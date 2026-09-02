@@ -50,23 +50,29 @@ Compact source of truth for unfinished development work. Detailed completed hist
  - Priority: `HIGH`
  - Status: `PHASE_1_AGREED`
  - Problem: Fork GoldenGateTwo into MarineDrive (US/Alpaca terminal). Swap Zerodha/Kite for Alpaca, rebrand, remove INR/IST/Indian-index assumptions. **HARD RULE — do NOT change logic, matching, strategy, risk, or math.**
- - Fix: 6 sequential phases, one subsystem per phase.
+ - Fix: 13 combined sequential phases (originally 38). One subsystem per phase. Do not skip ahead.
  - Evidence: `npm test`, `npm run lint`, `npm run build` all pass after each phase. `grep -rn "ZERODHA_KITE_LIVE"` count drops to zero after rename. `test/shadowEvidence.ts` and `test/shadowSampleProgress.ts` pass — `isTrustedLearningOutcome` must not start rejecting everything. Live Alpaca paper-trading runtime proof remains FIXED_UNVERIFIED.
  - **Phase 1 (DEFINE WHAT MUST NEVER CHANGE): AGREED by user.** 25 modules classified as KEEP EXACTLY / market-independent. 10 hidden assumptions flagged (INR fields, istDateKey, lotSizeAtEntry, exchange prefixes, liquidity thresholds, category enums, hardcoded tokens). **Do not change learning architecture, evidence integrity, capital-allocation logic, risk math, trade-selection logic, Champion/Challenger, counterfactual tracking, execution safety, observability, or shadow/live separation.**
  - **Learning integrity**: `ZERODHA_KITE_LIVE` evidence marker must be renamed atomically in one commit batch — every setter AND every checker together. Learning files NEVER touched — only adapter surface, routes, and quote producers may be rewritten. See `ENGINEERING.md` "MarineDrive Fork — Learning Integrity Guard" and `docs/FOUNDER_JOURNEY.md` 2026-09-02 entry.
- - Phases (sequential, do not skip):
-   - **Phase 0** — Read constitution
-   - **Phase 1** — Define what must never change ✓ AGREED
-   - **Phase 2** — Identify all India-specific assumptions (full migration checklist with REMOVE/REPLACE/KEEP/GENERALIZE)
-   - **Phase 3** — Broker adapter seam (create Alpaca adapter + stream manager, delete Zerodha)
-   - **Phase 4** — Rename Zerodha→Alpaca across codebase (atomic `ZERODHA_KITE_LIVE` → `ALPACA_LIVE`)
-   - **Phase 5** — Rebrand (MarineDrive name, marine palette, badges)
-   - **Phase 6** — Remove India concepts (INR→USD, IST→ET, indices→US symbols, lot→shares)
- - Risk: If `ZERODHA_KITE_LIVE` → `ALPACA_LIVE` rename is incomplete, learning silently breaks. If exchange prefix renaming in `quoteLookup.ts` breaks quote matching → `isLtpAvailable === false` → risk freeze → no exits → no learning outcomes.
+ - **Combined 13-phase plan (sequential, no parallel work):**
+   - **P0** — Read constitution
+   - **P1** — Define what must never change ✓ AGREED
+   - **P2** — Identify all India-specific assumptions (checklist: REMOVE/REPLACE/KEEP/GENERALIZE) — search only, no code changes
+   - **P3** — Broker adapter seam (create Alpaca adapter + stream manager, delete Zerodha)
+   - **P4** — Rename Zerodha→Alpaca across codebase (atomic `ZERODHA_KITE_LIVE` → `ALPACA_LIVE`). Must complete before P5+.
+   - **P5** — Rebrand + Remove India concepts (theme, strings, `INR→USD`, `IST→ET`, lot→shares, indices→US symbols). Different files, no trading logic conflict.
+   - **P6** — US market & session model (`istClock.ts` → `etClock.ts`, regime detection, VIX input)
+   - **P7** — US instrument & universe (candidateUniverse, contracts, option metadata, CALL/PUT, DTE)
+   - **P8** — US cost/friction + data quality (cost engine, quote quality, data schemas)
+   - **P9** — Execution layer (Paper/Shadow/Live separation, order types, partial fills, market halts)
+   - **P10** — Learning & strategy reset (Champion/Challenger, counterfactual, capital productivity, strategy portability). NOT learning gate files.
+   - **P11** — Ranking & sizing (auto-trader ranking, position sizing, shorting)
+   - **P12** — Session reset + EOD + observability (scheduling, telemetry)
+   - **P13** — Safety invariants + test migration + final migration map (verification only)
+ - **Dependency:** P0→P1→P2→P3→P4→P5→P6→P7→P8→P9→P10→P11→P12→P13. Each phase completes before next starts.
+ - **Risk:** If rename is incomplete, learning silently breaks. If exchange prefix renaming breaks quote matching → `isLtpAvailable === false` → risk freeze → no exits → no learning outcomes.
 
- ### GG-060 — Guarded Terminal Settings panel (user-authorized; overrides no-NEXT rule for this batch)
-
- ### GG-060 — Guarded Terminal Settings panel (user-authorized; overrides no-NEXT rule for this batch)
+  ### GG-060 — Guarded Terminal Settings panel (user-authorized; overrides no-NEXT rule for this batch)
 - Priority: `MEDIUM`
 - Status: `FIXED_UNVERIFIED`
 - Problem: Common runtime choices required editing code; no in-app settings surface existed.
