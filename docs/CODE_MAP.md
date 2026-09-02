@@ -3,6 +3,13 @@
 Reliability owners: `server/terminalAuth.ts` owns signed terminal sessions; `src/hooks/useAutoTraderOwnership.ts` and `src/utils/autoTraderOwnership.ts` own browser dispatch exclusivity/offline notices; `src/utils/outboxOwnership.ts` owns durable retry account matching. `scripts/run-tests.mjs` owns isolated suite execution. Deployment handoff: `docs/BATCH_HANDOFF.md`.
 Remix context: MarineDrive is the Alpaca/US terminal remix. Bug-fixes from primary GoldenGate are selectively ported; India/Zerodha specifics are discarded.
 
+**MarineDrive fork (GG-MD-001) — Phase 1 classification:**
+- **KEEP EXACTLY:** `tradingPhilosophy.ts`, `strategyMandates.ts`, `learningEligibility.ts`, `championEvaluation.ts`, `shadowExplorationBuckets.ts`, `learningPipelineOrchestrator.ts`, `evidenceSummary.ts`, `exitLearningResearch.ts`, `executionBoundary.ts`, `shadowLifecycleTracker.ts`, `coverageFunnelMetrics.ts`, `blackScholes.ts`, `orderFlowDepth.ts`, `multiTimeframeConfluence.ts`, `killSwitchExecutionDrill.ts`, `brokerOrderTimeoutRecovery.ts`, `brokerRestartRecovery.ts`, `dualLegComboExit.ts`, `autoTraderCandidatePolicy.ts`, `probabilityCalibrator.ts` (logic), `opportunityReplay.ts` (structure)
+- **KEEP LOGIC, RENAME MARKER:** `shadowEvidence.ts` — `ZERODHA_KITE_LIVE` → `ALPACA_LIVE` atomic rename only. Never touch gate functions.
+- **KEEP LOGIC, GENERALIZE:** `riskGate.ts` (liquidity thresholds), `confluenceEngine.ts` (VIX input), `signalScanner.ts` (instrument input), `positionRiskEngine.ts` (lot → contract-multiplier), `casStrategy.ts` (time windows), `quoteLookup.ts` (exchange prefixes), `symbolParser.ts` (CE/PE → CALL/PUT)
+- **KEEP LOGIC, RENAME CURRENCY FIELDS:** `capitalAllocationResearch.ts`, `capitalProductivityMetrics.ts`, `probabilityCalibrator.ts` (`INR` → `USD` type fields)
+- **REPLACE:** `zerodhaAdapter.ts` → `alpacaAdapter.ts`, `kiteTickerManager.ts` → `alpacaStreamManager.ts`, `zerodhaOrderNormalization.ts` → `alpacaOrderNormalization.ts`, `server/routes/zerodhaRoutes.ts` → `alpacaRoutes.ts`, `useZerodhaKiteSync.ts` → `useAlpacaStreamSync.ts`, `istClock.ts` → `etClock.ts`, `data/contracts.ts` → US instrument universe, `server/routes/zerodhaRoutes.ts` hardcoded tokens/URLs
+
 This index map allows instant, 1-step navigation across the entire codebase without repository scanning.
 
 ## How to Use This Map

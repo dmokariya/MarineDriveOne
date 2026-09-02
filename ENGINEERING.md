@@ -24,6 +24,33 @@
 - `docs/CODE_MAP.md` owns the day-to-day engineering workflow: start small, execution independence, no safety-gate bypass, diagnostics-first, verification cadence, test side-effect hygiene, and concise reporting.
 - Keep each rule in its owning file; reference it elsewhere instead of copying it.
 
+## MarineDrive Fork — Learning Integrity Guard (NON-NEGOTIABLE)
+
+**The single most dangerous class of change in this fork is silently breaking the evidence → learning chain.**
+
+The app's learning system (`shadowEvidence.ts`, `probabilityCalibrator.ts`, `shadowSampleProgress.ts`) depends on **evidence-integrity markers** that must remain byte-identical in behavior even as they get renamed. The critical marker is `ZERODHA_KITE_LIVE` (the `quoteSource` value). It is checked in:
+
+- `src/utils/shadowEvidence.ts`: `isVerifiedShadowPosition()` — requires `pos.quoteSource === 'ZERODHA_KITE_LIVE'`
+- `src/utils/shadowEvidence.ts`: `isEntryVerifiedShadowPosition()` — same check
+- `src/utils/shadowEvidence.ts`: `isTrustedLearningOutcome()` — requires `outcome.quoteSource === 'ZERODHA_KITE_LIVE'`
+
+**If this marker gets renamed to `ALPACA_LIVE` (or anything else) in some files but not all, the learning gate will silently start rejecting EVERY Shadow outcome as untrusted. No trades will feed learning. The app will still run — it just won't learn. This is the hardest bug to detect because nothing crashes.**
+
+### Rules for evidence-integrity markers during the fork
+
+1. **Atomic rename**: Every setter and every checker of `ZERODHA_KITE_LIVE` must be renamed in the same commit/commit batch. Never split it. Search for all 3 check functions AND all places that assign the value before and after.
+2. **Check before rename**: `grep -rn "ZERODHA_KITE_LIVE" --include="*.ts" --include="*.tsx"` then verify the count drops to zero after rename.
+3. **Test the gate**: After rename, run `test/shadowEvidence.ts` and `test/shadowSampleProgress.ts` — if `isTrustedLearningOutcome` starts rejecting everything, the rename is incomplete.
+4. **Never weaken the gate**: Do not comment out `quoteSource` checks to "unblock" learning during the rename. That produces fake trusted outcomes — worse than no learning at all.
+5. **`quoteLookup.ts` exchange prefixes** (`NFO:`, `NSE:`, `BSE:`, `BFO:`, `MCX:`) feed quote resolution which feeds evidence. Renaming exchange formats must not break quote matching, because unmatched quotes → `isLtpAvailable === false` → risk evaluation freeze → no exits → no learning outcomes.
+6. **`casStrategy.ts` time windows** (IST-based `15:00–15:25 IST`) and `istClock.ts` are NOT learning logic — but if the time-window gate breaks, CAS candidates stop emitting, which is a coverage loss, not a learning break. Still fix promptly.
+
+### Scope discipline for learning files
+
+- **NEVER** touch: `src/utils/shadowEvidence.ts`, `src/utils/shadowSampleProgress.ts`, `src/utils/probabilityCalibrator.ts`, `src/utils/shadowLifecycleTracker.ts`, `src/utils/learningEligibility.ts`, `src/utils/championEvaluation.ts`, `src/utils/capitalAllocationResearch.ts`, `src/utils/exitLearningResearch.ts`, `src/utils/shadowExplorationBuckets.ts`, `src/utils/learningPipelineOrchestrator.ts`, `src/utils/coverageFunnelMetrics.ts`, `src/utils/opportunityReplay.ts`, `src/utils/evidenceSummary.ts`, `src/utils/instrumentExpressionResearch.ts`, `test/shadowEvidence.ts`, `test/shadowSampleProgress.ts`, and any test in `test/` that asserts `quoteSource === 'ZERODHA_KITE_LIVE'` or `quoteSource === 'ALPACA_LIVE'`.
+- **SAFE to touch** (wiring only): `src/hooks/useZerodhaKiteSync.ts`, `src/utils/kiteTickerManager.ts`, `server/routes/zerodhaRoutes.ts`, `src/adapters/zerodhaAdapter.ts` — these produce evidence but never decide what counts as trusted.
+- **NEVER** change the `mayAlterTrading:false` / `researchOnly:true` invariants in any learning module output object.
+
 ## engineering workflow (non-negotiables)
 
 - **Execution is independent of learning/audit/reporting.** Trading must never wait on learning reports, Firestore writes, telemetry export, EOD digest, audit dashboards, or UI logs. On their failure, record/report the failure; execution continues.

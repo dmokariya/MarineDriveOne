@@ -9,6 +9,7 @@ Compact source of truth for unfinished development work. Detailed completed hist
 - Each item stays within seven fields: priority, owner, status, problem, fix, evidence, files/dependency.
 - `FIXED_UNVERIFIED` means code exists but runtime or deployment proof is missing.
 - Do not store secrets, account identifiers, trade records, test logs, or long explanations here.
+- **MarineDrive Fork — Learning Integrity Guard**: During the GoldenGate→MarineDrive fork, the `ZERODHA_KITE_LIVE` evidence-integrity marker must be renamed atomically across every setter and checker. If the rename is split across commits, `isTrustedLearningOutcome()` will silently reject all Shadow outcomes and learning will break with no visible crash. See `ENGINEERING.md` "MarineDrive Fork — Learning Integrity Guard" for the full protocol. No learning file may be touched during the rename — only the adapter surface, routes, and quote producers.
 
 ## Current state
 
@@ -31,6 +32,7 @@ Compact source of truth for unfinished development work. Detailed completed hist
 - User verified: Broker sync & reconciliation, multi-tab leader election, offline guard, session token memory custody, stock F&O multi-expiry ribbon, and Learning Audit panel tested and confirmed working.
 - Shadow Mode: Fully functional with verified Zerodha quotes, micro-sparklines, dual-leg linked combo auto-exits, trade quotas, and sample-size statistical tier enforcement.
 - Live Mode: **Not approved**; retained in supervised Shadow-only phase pending representative trade sample accumulation.
+- **MarineDrive fork (GG-MD-001):** Phase 1 (Define What Must Never Change) **AGREED by user.** 25 modules classified as KEEP EXACTLY / market-independent. 10 hidden assumptions flagged. Pending: Phase 2 (India-specific assumptions checklist) through Phase 6 (remove India concepts). See GG-MD-001 for full phase plan.
 
 ## Active priority work
 
@@ -44,7 +46,27 @@ Compact source of truth for unfinished development work. Detailed completed hist
 - Files/dependency: Runtime market session evidence; depends on active live Kite data sessions.
 - Helper: Read-only GG-005 counter added — `src/utils/shadowSampleProgress.ts` (pure trusted-AUTO count/targets) + authenticated GET `/api/evidence/shadow-sample-progress` (`server/routes/shadowSampleRoutes.ts`). View the live count when the app is running; read-only, never alters trading.
 
-### GG-060 — Guarded Terminal Settings panel (user-authorized; overrides no-NEXT rule for this batch)
+ ### GG-MD-001 — MarineDrive fork: GoldenGate → US/Alpaca terminal
+ - Priority: `HIGH`
+ - Status: `PHASE_1_AGREED`
+ - Problem: Fork GoldenGateTwo into MarineDrive (US/Alpaca terminal). Swap Zerodha/Kite for Alpaca, rebrand, remove INR/IST/Indian-index assumptions. **HARD RULE — do NOT change logic, matching, strategy, risk, or math.**
+ - Fix: 6 sequential phases, one subsystem per phase.
+ - Evidence: `npm test`, `npm run lint`, `npm run build` all pass after each phase. `grep -rn "ZERODHA_KITE_LIVE"` count drops to zero after rename. `test/shadowEvidence.ts` and `test/shadowSampleProgress.ts` pass — `isTrustedLearningOutcome` must not start rejecting everything. Live Alpaca paper-trading runtime proof remains FIXED_UNVERIFIED.
+ - **Phase 1 (DEFINE WHAT MUST NEVER CHANGE): AGREED by user.** 25 modules classified as KEEP EXACTLY / market-independent. 10 hidden assumptions flagged (INR fields, istDateKey, lotSizeAtEntry, exchange prefixes, liquidity thresholds, category enums, hardcoded tokens). **Do not change learning architecture, evidence integrity, capital-allocation logic, risk math, trade-selection logic, Champion/Challenger, counterfactual tracking, execution safety, observability, or shadow/live separation.**
+ - **Learning integrity**: `ZERODHA_KITE_LIVE` evidence marker must be renamed atomically in one commit batch — every setter AND every checker together. Learning files NEVER touched — only adapter surface, routes, and quote producers may be rewritten. See `ENGINEERING.md` "MarineDrive Fork — Learning Integrity Guard" and `docs/FOUNDER_JOURNEY.md` 2026-09-02 entry.
+ - Phases (sequential, do not skip):
+   - **Phase 0** — Read constitution
+   - **Phase 1** — Define what must never change ✓ AGREED
+   - **Phase 2** — Identify all India-specific assumptions (full migration checklist with REMOVE/REPLACE/KEEP/GENERALIZE)
+   - **Phase 3** — Broker adapter seam (create Alpaca adapter + stream manager, delete Zerodha)
+   - **Phase 4** — Rename Zerodha→Alpaca across codebase (atomic `ZERODHA_KITE_LIVE` → `ALPACA_LIVE`)
+   - **Phase 5** — Rebrand (MarineDrive name, marine palette, badges)
+   - **Phase 6** — Remove India concepts (INR→USD, IST→ET, indices→US symbols, lot→shares)
+ - Risk: If `ZERODHA_KITE_LIVE` → `ALPACA_LIVE` rename is incomplete, learning silently breaks. If exchange prefix renaming in `quoteLookup.ts` breaks quote matching → `isLtpAvailable === false` → risk freeze → no exits → no learning outcomes.
+
+ ### GG-060 — Guarded Terminal Settings panel (user-authorized; overrides no-NEXT rule for this batch)
+
+ ### GG-060 — Guarded Terminal Settings panel (user-authorized; overrides no-NEXT rule for this batch)
 - Priority: `MEDIUM`
 - Status: `FIXED_UNVERIFIED`
 - Problem: Common runtime choices required editing code; no in-app settings surface existed.
