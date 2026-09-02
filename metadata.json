@@ -1,0 +1,8 @@
+{
+  "name": "MarineDrive",
+  "description": "Autonomous US Equities & Options Trading Terminal powered by Alpaca",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

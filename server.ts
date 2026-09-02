@@ -1,0 +1,151 @@
+import express from "express";
+import path from "path";
+import { createTerminalAuth } from "./server/terminalAuth.js";
+import { createServer as createViteServer } from "vite";
+import { GoogleGenAI } from "@google/genai";
+import { fetchAndIndexInstruments } from "./server/instrumentMaster.js";
+import { initRiskStore } from "./server/riskStore.js";
+import { initTelemetryStore } from "./server/telemetryStore.js";
+import { initDataFileLogger } from "./server/dataFileLogger.js";
+import { initTradeEvidenceStore } from "./server/tradeEvidenceStore.js";
+import { hydrateFromSeedIfEmpty } from "./server/quantMemorySnapshot.js";
+import { registerRiskRoutes } from "./server/routes/riskRoutes.js";
+import { registerTelemetryRoutes } from "./server/routes/telemetryRoutes.js";
+import { registerOptionAnalyticsRoutes } from "./server/routes/optionAnalyticsRoutes.js";
+import { registerTradeEvidenceRoutes } from "./server/routes/tradeEvidenceRoutes.js";
+import { registerRegimeMatrixRoutes } from "./server/routes/regimeMatrixRoutes.js";
+import { registerPersistenceRoutes } from "./server/routes/persistenceRoutes.js";
+import { registerAiRoutes } from "./server/routes/aiRoutes.js";
+import { registerZerodhaRoutes } from "./server/routes/zerodhaRoutes.js";
+import { registerDataFileRoutes } from "./server/routes/dataFileRoutes.js";
+import { registerObservabilityRoutes } from "./server/routes/observabilityRoutes.js";
+import { registerShadowSampleRoutes } from "./server/routes/shadowSampleRoutes.js";
+import { registerLearningPipelineRoutes } from "./server/routes/learningPipelineRoutes.js";
+import { recordRegressionError } from "./server/regressionErrorStore.js";
+import { initializeTelemetry, shutdownTelemetry } from "./server/telemetry.js";
+
+async function startServer() {
+  initializeTelemetry();
+  const app = express();
+  const PORT = 3000;
+
+  // Cloud Run / Reverse Proxy trust configuration
+  app.set("trust proxy", 1);
+
+  app.use(express.json({ limit: "10mb" }));
+  app.use(express.urlencoded({ extended: true, limit: "10mb" }));
+
+  // Initialize persistent risk store across server restarts
+  const initialRiskState = initRiskStore();
+  console.log(`[Server] Risk store initialized. Kill Switch: ${initialRiskState.isServerKillSwitchActive ? 'ACTIVE' : 'DISENGAGED'}`);
+
+  // Initialize SQLite database for broker-confirmed trade evidence and hydrate seed if empty
+  initTradeEvidenceStore().then(async () => {
+    console.log('[Server] SQLite Trade Evidence database initialized.');
+    try {
+      const hyd = await hydrateFromSeedIfEmpty();
+      if (hyd.hydrated) {
+        console.log(`[Server] Quant Memory hydrated from seed: ${hyd.count} historical outcomes loaded.`);
+      }
+    } catch (e: any) {
+      console.warn('[Server] Seed hydration warning:', e.message);
+    }
+  }).catch(err => {
+    console.warn('[Server] Warning initializing trade evidence database:', err.message);
+  });
+
+  // Initialize quantitative signal telemetry store and persistent data files
+  initTelemetryStore();
+  initDataFileLogger();
+
+  // Initialize live Zerodha Instrument Master index
+  fetchAndIndexInstruments().catch(err => {
+    console.warn('[Instrument Master] Initial fetch error:', err.message);
+  });
+
+  // Lazy Gemini API Client Initialization
+  let aiClient: GoogleGenAI | null = null;
+  function getGeminiClient(): GoogleGenAI | null {
+    if (!aiClient && process.env.GEMINI_API_KEY) {
+      aiClient = new GoogleGenAI({
+        apiKey: process.env.GEMINI_API_KEY,
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          }
+        }
+      });
+    }
+    return aiClient;
+  }
+
+  // Health check API
+  app.get("/api/health", (req, res) => {
+    res.json({ status: "ok", mode: "full-stack" });
+  });
+
+  const terminalAuth = createTerminalAuth();
+  const { requireTerminalAuth } = terminalAuth;
+  terminalAuth.registerRoutes(app);
+
+  // ----------------------------------------------------------------------------
+  // MODULAR ROUTE REGISTRATIONS
+  // ----------------------------------------------------------------------------
+  app.use((req, res, next) => {
+    res.on('finish', () => {
+      if (res.statusCode >= 500) {
+        try {
+          recordRegressionError({
+            source: 'SERVER',
+            severity: 'ERROR',
+            message: `HTTP ${res.statusCode} ${req.method} ${req.path}`,
+            route: req.path,
+            statusCode: res.statusCode,
+            userAgent: req.headers['user-agent']
+          });
+        } catch (error) {
+          console.error('[Regression Ledger] Failed to record server error:', error);
+        }
+      }
+    });
+    next();
+  });
+  registerRiskRoutes(app, requireTerminalAuth);
+  registerTelemetryRoutes(app, requireTerminalAuth);
+  registerOptionAnalyticsRoutes(app);
+  registerTradeEvidenceRoutes(app, requireTerminalAuth);
+  registerPersistenceRoutes(app, requireTerminalAuth);
+  registerRegimeMatrixRoutes(app, requireTerminalAuth);
+  registerShadowSampleRoutes(app, requireTerminalAuth);
+  registerLearningPipelineRoutes(app, requireTerminalAuth);
+  registerAiRoutes(app, requireTerminalAuth, getGeminiClient);
+  registerZerodhaRoutes(app, requireTerminalAuth);
+  registerDataFileRoutes(app, requireTerminalAuth);
+  registerObservabilityRoutes(app, requireTerminalAuth);
+  // API misses must never fall through to the HTML application shell.
+  app.use('/api', (_req, res) => res.status(404).json({ success: false, message: 'API route not found on this deployment.' }));
+
+  // Vite middleware for development mode & static file fallback for production
+  if (process.env.NODE_ENV !== "production") {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: "spa",
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.join(process.cwd(), "dist");
+    app.use(express.static(distPath));
+    app.get("*", (req, res) => {
+      res.sendFile(path.join(distPath, "index.html"));
+    });
+  }
+
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`GoldenGate Terminal server running on http://0.0.0.0:${PORT}`);
+  });
+}
+
+process.once('SIGTERM', () => { void shutdownTelemetry(); });
+process.once('SIGINT', () => { void shutdownTelemetry(); });
+
+startServer();

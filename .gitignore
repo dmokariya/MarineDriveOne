@@ -1,0 +1,34 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# Runtime SQLite and data stores (Point 21)
+data/trade_evidence.sqlite
+data/trade_evidence.sqlite-journal
+data/orders_live.json
+data/orders_shadow.json
+data/server_risk_state.json
+data/server_risk_state.backup.json
+data/rejected_trades.json
+data/system_audit_logs.json
+data/price_feed_errors.json
+data/ai_market_briefing.md
+data/ai_reports/
+data/regression_errors.jsonl
+data/eod_archive_*.json
+data/eod_learning_digest.json
+docs/EOD_LEARNING_DIGEST.md
+data/durable_cloud_store.json
+data/empirical_outcomes_durable_mirror.json
+data/signal_performance_telemetry.json
+data/trade_journal.json
+data/free_tier_quota_errors.json
+
+# Retain only seed fixtures
+!data/seed_*.json
+

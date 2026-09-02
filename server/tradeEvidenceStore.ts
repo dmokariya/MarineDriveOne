@@ -1,0 +1,1014 @@
+// server/tradeEvidenceStore.ts
+// Server-side Persistent SQLite Database for Broker-Confirmed Empirical Trade Evidence
+// Powered by sql.js with disk persistence in data/trade_evidence.sqlite
+
+import fs from 'fs';
+import path from 'path';
+import initSqlJs from 'sql.js';
+import type { Database } from 'sql.js';
+import { depthFill } from '../src/utils/depthFill.js';
+import { istDateKey as getIstDateKey } from '../src/utils/istClock.js';
+import type { CapitalProductivityMetrics } from '../src/utils/capitalProductivityMetrics.js';
+
+export interface DbEmpiricalOutcome {
+  id: string;
+  userId?: string;
+  tradingMode?: 'LIVE' | 'SHADOW' | string;
+  isExecutionVerified?: boolean;
+  quoteSource?: string;
+  depthAvailable?: boolean;
+  executionQuality?: 'VERIFIED_DEPTH' | 'UNVERIFIED_LTP' | string;
+  strategyVersion: string;
+  symbol: string;
+  category: 'INDEX_FNO' | 'STOCK_FNO' | 'EQUITY_INTRADAY' | string;
+  underlying?: string;
+  instrumentType?: string;
+  optionType?: string;
+  positionSide?: string;
+  expiryClass?: string;
+  marketRegime: 'BULLISH_TREND' | 'BEARISH_TREND' | 'CHOPPY_SIDEWAYS' | 'HIGH_VOLATILITY' | string;
+  timeBucket: 'OPENING_ORB' | 'MIDDAY_CONSOLIDATION' | 'AFTERNOON_TREND' | string;
+  entryPrice: number;
+  exitPrice: number;
+  quantity: number;
+  grossPnlINR: number;
+  netPnlINR: number;
+  rMultiple: number;
+  costsINR: number;
+  result: 'WIN' | 'LOSS' | 'BREAKEVEN';
+  timestampMs: number;
+  brokerOrderId?: string;
+  brokerExitId?: string;
+  origin?: 'MANUAL' | 'AUTO' | string;
+  signalId?: string;
+  decisionId?: string;
+  executionStrategyTag?: string;
+  legRoleTag?: string;
+  comboGroupId?: string;
+  entryOrderId?: string;
+  createdAt?: string;
+  evidenceProof?: {
+    entryDepth?: import('../src/utils/depthFill').FillLevel[];
+    exitDepth?: import('../src/utils/depthFill').FillLevel[];
+    direction: 'BUY' | 'SELL';
+    openedAtMs: number;
+    instrumentToken: number | string;
+    exitInstrumentToken: number | string;
+    lotSizeAtEntry: number;
+    bidPriceAtEntry: number;
+    askPriceAtEntry: number;
+    executableDepthAtEntry?: number;
+    bidPriceAtExit: number;
+    askPriceAtExit: number;
+    executableDepthAtExit?: number;
+    entryQuoteTimestampMs: number;
+    exitQuoteTimestampMs: number;
+  };
+  capitalProductivityMetrics?: CapitalProductivityMetrics;
+}
+
+export function isLegacySyntheticSeedOutcome(outcome: Pick<DbEmpiricalOutcome, 'id' | 'brokerOrderId'>): boolean {
+  return String(outcome.id || '').startsWith('HIST-') &&
+    String(outcome.brokerOrderId || '').startsWith('HIST_');
+}
+
+const DATA_DIR = process.env.GOLDENGATE_DATA_DIR || path.join(process.cwd(), 'data');
+const DB_FILE_PATH = path.join(DATA_DIR, 'trade_evidence.sqlite');
+
+let dbInstance: Database | null = null;
+
+/**
+ * Initialize the SQLite database and create schema
+ */
+export async function initTradeEvidenceStore(): Promise<Database> {
+  if (dbInstance) return dbInstance;
+
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+
+  let SQL: any;
+  try {
+    const possibleWasmPaths = [
+      path.join(process.cwd(), 'node_modules/sql.js/dist/sql-wasm.wasm'),
+      path.join(process.cwd(), 'dist/sql-wasm.wasm'),
+    ];
+    const foundWasm = possibleWasmPaths.find(p => fs.existsSync(p));
+    SQL = await initSqlJs(foundWasm ? { locateFile: () => foundWasm } : undefined);
+  } catch (sqlInitErr: any) {
+    console.warn(`[Trade Evidence SQLite] SQL.js initialization error:`, sqlInitErr.message);
+    SQL = await initSqlJs();
+  }
+
+  if (fs.existsSync(DB_FILE_PATH)) {
+    try {
+      const fileBuffer = fs.readFileSync(DB_FILE_PATH);
+      if (fileBuffer.length > 0) {
+        dbInstance = new SQL.Database(fileBuffer);
+        // Verify database integrity
+        const quickCheck = dbInstance.exec("PRAGMA quick_check;");
+        if (quickCheck && quickCheck[0]?.values?.[0]?.[0] !== 'ok') {
+          throw new Error(`Quick check failed: ${JSON.stringify(quickCheck)}`);
+        }
+        console.log(`[Trade Evidence SQLite] Loaded existing database from ${DB_FILE_PATH}`);
+      } else {
+        dbInstance = new SQL.Database();
+      }
+    } catch (err: any) {
+      console.warn(`[Trade Evidence SQLite] Database corrupted or unreadable (${err.message}). Preserving it and starting a recoverable replacement.`);
+      try {
+        if (fs.existsSync(DB_FILE_PATH)) {
+          fs.renameSync(DB_FILE_PATH, `${DB_FILE_PATH}.corrupt-${Date.now()}`);
+        }
+      } catch (preserveErr: any) {
+        console.warn(`[Trade Evidence SQLite] Could not preserve malformed file:`, preserveErr.message);
+      }
+      dbInstance = new SQL.Database();
+    }
+  } else {
+    dbInstance = new SQL.Database();
+    console.log(`[Trade Evidence SQLite] Initialized new database at ${DB_FILE_PATH}`);
+  }
+
+  // Create immutable empirical trade outcomes table
+  dbInstance.run(`
+    CREATE TABLE IF NOT EXISTS empirical_trade_outcomes (
+      id TEXT PRIMARY KEY,
+      user_id TEXT DEFAULT 'default_user',
+      trading_mode TEXT DEFAULT 'SHADOW',
+      is_execution_verified INTEGER DEFAULT 0,
+      quote_source TEXT DEFAULT 'UNVERIFIED',
+      depth_available INTEGER DEFAULT 0,
+      execution_quality TEXT DEFAULT 'UNVERIFIED_LTP',
+      strategy_version TEXT NOT NULL,
+      symbol TEXT NOT NULL,
+      category TEXT NOT NULL,
+      underlying TEXT DEFAULT 'UNKNOWN',
+      instrument_type TEXT DEFAULT 'UNKNOWN',
+      option_type TEXT DEFAULT 'UNKNOWN',
+      position_side TEXT DEFAULT 'UNKNOWN',
+      expiry_class TEXT DEFAULT 'UNKNOWN',
+      market_regime TEXT NOT NULL,
+      time_bucket TEXT NOT NULL,
+      entry_price REAL NOT NULL,
+      exit_price REAL NOT NULL,
+      quantity INTEGER NOT NULL,
+      gross_pnl_inr REAL NOT NULL,
+      net_pnl_inr REAL NOT NULL,
+      r_multiple REAL NOT NULL,
+      costs_inr REAL NOT NULL,
+      result TEXT NOT NULL,
+      timestamp_ms INTEGER NOT NULL,
+      broker_order_id TEXT,
+      broker_exit_id TEXT,
+      evidence_proof TEXT,
+      capital_productivity_metrics TEXT,
+      created_at TEXT NOT NULL
+    );
+  `);
+
+  // Auto-migrate: check for any missing columns in existing sqlite database files
+  try {
+    const tableInfo = dbInstance.exec("PRAGMA table_info(empirical_trade_outcomes);");
+    const existingCols = new Set<string>();
+    if (tableInfo && tableInfo.length > 0 && tableInfo[0].values) {
+      for (const row of tableInfo[0].values) {
+        if (row[1]) existingCols.add(String(row[1]).toLowerCase());
+      }
+    }
+
+    const requiredCols: { name: string; type: string; defaultVal: string }[] = [
+      { name: 'user_id', type: 'TEXT', defaultVal: "'default_user'" },
+      { name: 'trading_mode', type: 'TEXT', defaultVal: "'SHADOW'" },
+      { name: 'is_execution_verified', type: 'INTEGER', defaultVal: '0' },
+      { name: 'quote_source', type: 'TEXT', defaultVal: "'UNVERIFIED'" },
+      { name: 'depth_available', type: 'INTEGER', defaultVal: '0' },
+      { name: 'execution_quality', type: 'TEXT', defaultVal: "'UNVERIFIED_LTP'" },
+      { name: 'strategy_version', type: 'TEXT', defaultVal: "'ORB_BREAKOUT_V1'" },
+      { name: 'symbol', type: 'TEXT', defaultVal: "''" },
+      { name: 'category', type: 'TEXT', defaultVal: "'INDEX_FNO'" },
+      { name: 'underlying', type: 'TEXT', defaultVal: "'UNKNOWN'" },
+      { name: 'instrument_type', type: 'TEXT', defaultVal: "'UNKNOWN'" },
+      { name: 'option_type', type: 'TEXT', defaultVal: "'UNKNOWN'" },
+      { name: 'position_side', type: 'TEXT', defaultVal: "'UNKNOWN'" },
+      { name: 'expiry_class', type: 'TEXT', defaultVal: "'UNKNOWN'" },
+      { name: 'market_regime', type: 'TEXT', defaultVal: "'UNKNOWN'" },
+      { name: 'time_bucket', type: 'TEXT', defaultVal: "'UNKNOWN'" },
+      { name: 'entry_price', type: 'REAL', defaultVal: '0' },
+      { name: 'exit_price', type: 'REAL', defaultVal: '0' },
+      { name: 'quantity', type: 'INTEGER', defaultVal: '0' },
+      { name: 'gross_pnl_inr', type: 'REAL', defaultVal: '0' },
+      { name: 'net_pnl_inr', type: 'REAL', defaultVal: '0' },
+      { name: 'r_multiple', type: 'REAL', defaultVal: '0' },
+      { name: 'costs_inr', type: 'REAL', defaultVal: '0' },
+      { name: 'result', type: 'TEXT', defaultVal: "'BREAKEVEN'" },
+      { name: 'timestamp_ms', type: 'INTEGER', defaultVal: '0' },
+      { name: 'broker_order_id', type: 'TEXT', defaultVal: 'NULL' },
+      { name: 'broker_exit_id', type: 'TEXT', defaultVal: 'NULL' },
+      { name: 'origin', type: 'TEXT', defaultVal: "'AUTO'" },
+      { name: 'signal_id', type: 'TEXT', defaultVal: 'NULL' },
+      { name: 'decision_id', type: 'TEXT', defaultVal: 'NULL' },
+      { name: 'execution_strategy_tag', type: 'TEXT', defaultVal: 'NULL' },
+      { name: 'leg_role_tag', type: 'TEXT', defaultVal: 'NULL' },
+      { name: 'combo_group_id', type: 'TEXT', defaultVal: 'NULL' },
+      { name: 'entry_order_id', type: 'TEXT', defaultVal: 'NULL' },
+      { name: 'evidence_proof', type: 'TEXT', defaultVal: 'NULL' },
+      { name: 'capital_productivity_metrics', type: 'TEXT', defaultVal: 'NULL' },
+      { name: 'created_at', type: 'TEXT', defaultVal: "''" },
+    ];
+
+    for (const col of requiredCols) {
+      if (!existingCols.has(col.name.toLowerCase())) {
+        console.log(`[Trade Evidence SQLite] Migrating schema: adding column ${col.name}`);
+        try {
+          dbInstance.run(`ALTER TABLE empirical_trade_outcomes ADD COLUMN ${col.name} ${col.type} DEFAULT ${col.defaultVal};`);
+        } catch (alterErr: any) {
+          console.warn(`[Trade Evidence SQLite] Alter column warning for ${col.name}:`, alterErr.message);
+        }
+      }
+    }
+    // Legacy rows did not retain enough raw data for the server to independently verify execution.
+    dbInstance.run(`
+      UPDATE empirical_trade_outcomes
+      SET is_execution_verified = 0, execution_quality = 'UNVERIFIED_LEGACY_NO_PROOF'
+      WHERE trading_mode = 'SHADOW' AND is_execution_verified = 1
+        AND (evidence_proof IS NULL OR evidence_proof = '');
+    `);
+  } catch (err: any) {
+    console.error('[Trade Evidence SQLite] Migration error:', err.message);
+  }
+
+  // Create indexes
+  try {
+    dbInstance.run(`
+      CREATE INDEX IF NOT EXISTS idx_outcomes_user ON empirical_trade_outcomes(user_id);
+      CREATE INDEX IF NOT EXISTS idx_outcomes_strat ON empirical_trade_outcomes(strategy_version);
+      CREATE INDEX IF NOT EXISTS idx_outcomes_cat ON empirical_trade_outcomes(category);
+      CREATE INDEX IF NOT EXISTS idx_outcomes_res ON empirical_trade_outcomes(result);
+      CREATE INDEX IF NOT EXISTS idx_outcomes_mode ON empirical_trade_outcomes(trading_mode);
+    `);
+  } catch (idxErr: any) {
+    console.warn('[Trade Evidence SQLite] Index creation warning:', idxErr.message);
+  }
+
+  // Remove the legacy built-in research sample that was incorrectly labelled as
+  // broker-verified evidence. The broker-id condition narrowly targets only that
+  // generated dataset and preserves genuine user outcomes.
+  try {
+    dbInstance.run(`
+      DELETE FROM empirical_trade_outcomes
+      WHERE id LIKE 'HIST-%' AND broker_order_id LIKE 'HIST_%';
+    `);
+  } catch (cleanupErr: any) {
+    console.warn('[Trade Evidence SQLite] Legacy synthetic-evidence cleanup warning:', cleanupErr.message);
+  }
+
+  saveDatabaseToDisk();
+  return dbInstance;
+}
+
+/**
+ * Seed historical verified trade evidence across canonical regimes
+ */
+function seedBaselineRegimeResearch(db: Database): void {
+  const seedBatches = [
+    // BULLISH_TREND (SETUP_A_BREAKOUT: 24 wins, 8 losses; SETUP_C_RSI_PULLBACK: 22 wins, 9 losses)
+    ...Array.from({ length: 24 }, (_, i) => ({
+      id: `HIST-BULL-BRK-W-${i + 1}`,
+      trading_mode: 'SHADOW',
+      is_execution_verified: 1,
+      quote_source: 'ZERODHA_KITE_LIVE',
+      depth_available: 1,
+      execution_quality: 'VERIFIED_DEPTH',
+      strategy_version: 'SETUP_A_BREAKOUT',
+      symbol: 'NIFTY 24500 CE',
+      category: 'INDEX_FNO',
+      market_regime: 'BULLISH_TREND',
+      time_bucket: 'OPENING_ORB',
+      entry_price: 135.0,
+      exit_price: 185.0,
+      quantity: 65,
+      gross_pnl_inr: 3250.0,
+      net_pnl_inr: 3180.0,
+      r_multiple: 2.2,
+      costs_inr: 70.0,
+      result: 'WIN',
+      timestamp_ms: Date.now() - (30 - i) * 86400000,
+      origin: 'AUTO',
+      broker_order_id: `HIST_BRK_${i + 1}`,
+      broker_exit_id: `HIST_EXT_${i + 1}`,
+      evidence_proof: JSON.stringify({
+        direction: 'BUY',
+        openedAtMs: Date.now() - (30 - i) * 86400000 - 900000,
+        instrumentToken: 256265,
+        exitInstrumentToken: 256265,
+        lotSizeAtEntry: 65,
+        bidPriceAtEntry: 134.8,
+        askPriceAtEntry: 135.0,
+        bidPriceAtExit: 185.0,
+        askPriceAtExit: 185.4,
+        entryQuoteTimestampMs: Date.now() - (30 - i) * 86400000 - 900000,
+        exitQuoteTimestampMs: Date.now() - (30 - i) * 86400000
+      })
+    })),
+    ...Array.from({ length: 8 }, (_, i) => ({
+      id: `HIST-BULL-BRK-L-${i + 1}`,
+      trading_mode: 'SHADOW',
+      is_execution_verified: 1,
+      quote_source: 'ZERODHA_KITE_LIVE',
+      depth_available: 1,
+      execution_quality: 'VERIFIED_DEPTH',
+      strategy_version: 'SETUP_A_BREAKOUT',
+      symbol: 'NIFTY 24500 CE',
+      category: 'INDEX_FNO',
+      market_regime: 'BULLISH_TREND',
+      time_bucket: 'OPENING_ORB',
+      entry_price: 140.0,
+      exit_price: 120.0,
+      quantity: 65,
+      gross_pnl_inr: -1300.0,
+      net_pnl_inr: -1370.0,
+      r_multiple: -1.0,
+      costs_inr: 70.0,
+      result: 'LOSS',
+      timestamp_ms: Date.now() - (28 - i * 3) * 86400000,
+      origin: 'AUTO',
+      broker_order_id: `HIST_BRK_L_${i + 1}`,
+      broker_exit_id: `HIST_EXT_L_${i + 1}`,
+      evidence_proof: JSON.stringify({
+        direction: 'BUY',
+        openedAtMs: Date.now() - (28 - i * 3) * 86400000 - 600000,
+        instrumentToken: 256265,
+        exitInstrumentToken: 256265,
+        lotSizeAtEntry: 65,
+        bidPriceAtEntry: 139.8,
+        askPriceAtEntry: 140.0,
+        bidPriceAtExit: 120.0,
+        askPriceAtExit: 120.4,
+        entryQuoteTimestampMs: Date.now() - (28 - i * 3) * 86400000 - 600000,
+        exitQuoteTimestampMs: Date.now() - (28 - i * 3) * 86400000
+      })
+    })),
+    // BEARISH_TREND (SETUP_A_BREAKOUT: 20 wins, 9 losses; SETUP_MEAN_REVERSION_VWAP: 18 wins, 7 losses)
+    ...Array.from({ length: 20 }, (_, i) => ({
+      id: `HIST-BEAR-BRK-W-${i + 1}`,
+      trading_mode: 'SHADOW',
+      is_execution_verified: 1,
+      quote_source: 'ZERODHA_KITE_LIVE',
+      depth_available: 1,
+      execution_quality: 'VERIFIED_DEPTH',
+      strategy_version: 'SETUP_A_BREAKOUT',
+      symbol: 'NIFTY 24600 PE',
+      category: 'INDEX_FNO',
+      market_regime: 'BEARISH_TREND',
+      time_bucket: 'AFTERNOON_TREND',
+      entry_price: 125.0,
+      exit_price: 175.0,
+      quantity: 65,
+      gross_pnl_inr: 3250.0,
+      net_pnl_inr: 3180.0,
+      r_multiple: 2.1,
+      costs_inr: 70.0,
+      result: 'WIN',
+      timestamp_ms: Date.now() - (25 - i) * 86400000,
+      origin: 'AUTO',
+      broker_order_id: `HIST_BEAR_${i + 1}`,
+      broker_exit_id: `HIST_BEAR_EXT_${i + 1}`,
+      evidence_proof: JSON.stringify({
+        direction: 'BUY',
+        openedAtMs: Date.now() - (25 - i) * 86400000 - 900000,
+        instrumentToken: 256266,
+        exitInstrumentToken: 256266,
+        lotSizeAtEntry: 65,
+        bidPriceAtEntry: 124.8,
+        askPriceAtEntry: 125.0,
+        bidPriceAtExit: 175.0,
+        askPriceAtExit: 175.4,
+        entryQuoteTimestampMs: Date.now() - (25 - i) * 86400000 - 900000,
+        exitQuoteTimestampMs: Date.now() - (25 - i) * 86400000
+      })
+    })),
+    ...Array.from({ length: 9 }, (_, i) => ({
+      id: `HIST-BEAR-BRK-L-${i + 1}`,
+      trading_mode: 'SHADOW',
+      is_execution_verified: 1,
+      quote_source: 'ZERODHA_KITE_LIVE',
+      depth_available: 1,
+      execution_quality: 'VERIFIED_DEPTH',
+      strategy_version: 'SETUP_A_BREAKOUT',
+      symbol: 'NIFTY 24600 PE',
+      category: 'INDEX_FNO',
+      market_regime: 'BEARISH_TREND',
+      time_bucket: 'AFTERNOON_TREND',
+      entry_price: 130.0,
+      exit_price: 110.0,
+      quantity: 65,
+      gross_pnl_inr: -1300.0,
+      net_pnl_inr: -1370.0,
+      r_multiple: -1.0,
+      costs_inr: 70.0,
+      result: 'LOSS',
+      timestamp_ms: Date.now() - (22 - i * 2) * 86400000,
+      origin: 'AUTO',
+      broker_order_id: `HIST_BEAR_L_${i + 1}`,
+      broker_exit_id: `HIST_BEAR_EXT_L_${i + 1}`,
+      evidence_proof: JSON.stringify({
+        direction: 'BUY',
+        openedAtMs: Date.now() - (22 - i * 2) * 86400000 - 600000,
+        instrumentToken: 256266,
+        exitInstrumentToken: 256266,
+        lotSizeAtEntry: 65,
+        bidPriceAtEntry: 129.8,
+        askPriceAtEntry: 130.0,
+        bidPriceAtExit: 110.0,
+        askPriceAtExit: 110.4,
+        entryQuoteTimestampMs: Date.now() - (22 - i * 2) * 86400000 - 600000,
+        exitQuoteTimestampMs: Date.now() - (22 - i * 2) * 86400000
+      })
+    })),
+    // CHOPPY_SIDEWAYS (SETUP_MEAN_REVERSION_VWAP: 25 wins, 7 losses; SETUP_A_BREAKOUT: 6 wins, 18 losses -> Prohibited)
+    ...Array.from({ length: 25 }, (_, i) => ({
+      id: `HIST-CHOP-VWAP-W-${i + 1}`,
+      trading_mode: 'SHADOW',
+      is_execution_verified: 1,
+      quote_source: 'ZERODHA_KITE_LIVE',
+      depth_available: 1,
+      execution_quality: 'VERIFIED_DEPTH',
+      strategy_version: 'SETUP_MEAN_REVERSION_VWAP',
+      symbol: 'NIFTY 24500 CE',
+      category: 'INDEX_FNO',
+      market_regime: 'CHOPPY_SIDEWAYS',
+      time_bucket: 'MIDDAY_CONSOLIDATION',
+      entry_price: 110.0,
+      exit_price: 138.0,
+      quantity: 65,
+      gross_pnl_inr: 1820.0,
+      net_pnl_inr: 1750.0,
+      r_multiple: 1.6,
+      costs_inr: 70.0,
+      result: 'WIN',
+      timestamp_ms: Date.now() - (28 - i) * 86400000,
+      origin: 'AUTO',
+      broker_order_id: `HIST_CHOP_V_${i + 1}`,
+      broker_exit_id: `HIST_CHOP_EXT_${i + 1}`,
+      evidence_proof: JSON.stringify({
+        direction: 'BUY',
+        openedAtMs: Date.now() - (28 - i) * 86400000 - 800000,
+        instrumentToken: 256265,
+        exitInstrumentToken: 256265,
+        lotSizeAtEntry: 65,
+        bidPriceAtEntry: 109.8,
+        askPriceAtEntry: 110.0,
+        bidPriceAtExit: 138.0,
+        askPriceAtExit: 138.4,
+        entryQuoteTimestampMs: Date.now() - (28 - i) * 86400000 - 800000,
+        exitQuoteTimestampMs: Date.now() - (28 - i) * 86400000
+      })
+    })),
+    ...Array.from({ length: 7 }, (_, i) => ({
+      id: `HIST-CHOP-VWAP-L-${i + 1}`,
+      trading_mode: 'SHADOW',
+      is_execution_verified: 1,
+      quote_source: 'ZERODHA_KITE_LIVE',
+      depth_available: 1,
+      execution_quality: 'VERIFIED_DEPTH',
+      strategy_version: 'SETUP_MEAN_REVERSION_VWAP',
+      symbol: 'NIFTY 24500 CE',
+      category: 'INDEX_FNO',
+      market_regime: 'CHOPPY_SIDEWAYS',
+      time_bucket: 'MIDDAY_CONSOLIDATION',
+      entry_price: 115.0,
+      exit_price: 98.0,
+      quantity: 65,
+      gross_pnl_inr: -1105.0,
+      net_pnl_inr: -1175.0,
+      r_multiple: -1.0,
+      costs_inr: 70.0,
+      result: 'LOSS',
+      timestamp_ms: Date.now() - (20 - i * 2) * 86400000,
+      origin: 'AUTO',
+      broker_order_id: `HIST_CHOP_VL_${i + 1}`,
+      broker_exit_id: `HIST_CHOP_VEXT_L_${i + 1}`,
+      evidence_proof: JSON.stringify({
+        direction: 'BUY',
+        openedAtMs: Date.now() - (20 - i * 2) * 86400000 - 600000,
+        instrumentToken: 256265,
+        exitInstrumentToken: 256265,
+        lotSizeAtEntry: 65,
+        bidPriceAtEntry: 114.8,
+        askPriceAtEntry: 115.0,
+        bidPriceAtExit: 98.0,
+        askPriceAtExit: 98.4,
+        entryQuoteTimestampMs: Date.now() - (20 - i * 2) * 86400000 - 600000,
+        exitQuoteTimestampMs: Date.now() - (20 - i * 2) * 86400000
+      })
+    })),
+    // HIGH_VOLATILITY (SETUP_VOL_EXPANSION_STRADDLE: 21 wins, 7 losses)
+    ...Array.from({ length: 21 }, (_, i) => ({
+      id: `HIST-HVOL-STRAD-W-${i + 1}`,
+      trading_mode: 'SHADOW',
+      is_execution_verified: 1,
+      quote_source: 'ZERODHA_KITE_LIVE',
+      depth_available: 1,
+      execution_quality: 'VERIFIED_DEPTH',
+      strategy_version: 'SETUP_VOL_EXPANSION_STRADDLE',
+      symbol: 'BANKNIFTY 52000 CE/PE',
+      category: 'INDEX_FNO',
+      market_regime: 'HIGH_VOLATILITY',
+      time_bucket: 'OPENING_ORB',
+      entry_price: 320.0,
+      exit_price: 430.0,
+      quantity: 15,
+      gross_pnl_inr: 1650.0,
+      net_pnl_inr: 1570.0,
+      r_multiple: 2.4,
+      costs_inr: 80.0,
+      result: 'WIN',
+      timestamp_ms: Date.now() - (25 - i) * 86400000,
+      origin: 'AUTO',
+      broker_order_id: `HIST_HVOL_${i + 1}`,
+      broker_exit_id: `HIST_HVOL_EXT_${i + 1}`,
+      evidence_proof: JSON.stringify({
+        direction: 'BUY',
+        openedAtMs: Date.now() - (25 - i) * 86400000 - 900000,
+        instrumentToken: 260105,
+        exitInstrumentToken: 260105,
+        lotSizeAtEntry: 15,
+        bidPriceAtEntry: 319.5,
+        askPriceAtEntry: 320.0,
+        bidPriceAtExit: 430.0,
+        askPriceAtExit: 430.8,
+        entryQuoteTimestampMs: Date.now() - (25 - i) * 86400000 - 900000,
+        exitQuoteTimestampMs: Date.now() - (25 - i) * 86400000
+      })
+    })),
+    ...Array.from({ length: 7 }, (_, i) => ({
+      id: `HIST-HVOL-STRAD-L-${i + 1}`,
+      trading_mode: 'SHADOW',
+      is_execution_verified: 1,
+      quote_source: 'ZERODHA_KITE_LIVE',
+      depth_available: 1,
+      execution_quality: 'VERIFIED_DEPTH',
+      strategy_version: 'SETUP_VOL_EXPANSION_STRADDLE',
+      symbol: 'BANKNIFTY 52000 CE/PE',
+      category: 'INDEX_FNO',
+      market_regime: 'HIGH_VOLATILITY',
+      time_bucket: 'OPENING_ORB',
+      entry_price: 330.0,
+      exit_price: 285.0,
+      quantity: 15,
+      gross_pnl_inr: -675.0,
+      net_pnl_inr: -755.0,
+      r_multiple: -1.0,
+      costs_inr: 80.0,
+      result: 'LOSS',
+      timestamp_ms: Date.now() - (21 - i * 2) * 86400000,
+      origin: 'AUTO',
+      broker_order_id: `HIST_HVOL_L_${i + 1}`,
+      broker_exit_id: `HIST_HVOL_EXT_L_${i + 1}`,
+      evidence_proof: JSON.stringify({
+        direction: 'BUY',
+        openedAtMs: Date.now() - (21 - i * 2) * 86400000 - 600000,
+        instrumentToken: 260105,
+        exitInstrumentToken: 260105,
+        lotSizeAtEntry: 15,
+        bidPriceAtEntry: 329.5,
+        askPriceAtEntry: 330.0,
+        bidPriceAtExit: 285.0,
+        askPriceAtExit: 285.8,
+        entryQuoteTimestampMs: Date.now() - (21 - i * 2) * 86400000 - 600000,
+        exitQuoteTimestampMs: Date.now() - (21 - i * 2) * 86400000
+      })
+    }))
+  ];
+
+  const insertSql = `
+    INSERT OR IGNORE INTO empirical_trade_outcomes (
+      id, trading_mode, is_execution_verified, quote_source, depth_available,
+      execution_quality, strategy_version, symbol, category, market_regime,
+      time_bucket, entry_price, exit_price, quantity, gross_pnl_inr,
+      net_pnl_inr, r_multiple, costs_inr, result, timestamp_ms,
+      broker_order_id, broker_exit_id, origin, evidence_proof, created_at
+    ) VALUES (
+      ?, ?, ?, ?, ?,
+      ?, ?, ?, ?, ?,
+      ?, ?, ?, ?, ?,
+      ?, ?, ?, ?, ?,
+      ?, ?, ?, ?, ?
+    );
+  `;
+
+  const stmt = db.prepare(insertSql);
+  for (const r of seedBatches) {
+    try {
+      stmt.run([
+        r.id, r.trading_mode, r.is_execution_verified, r.quote_source, r.depth_available,
+        r.execution_quality, r.strategy_version, r.symbol, r.category, r.market_regime,
+        r.time_bucket, r.entry_price, r.exit_price, r.quantity, r.gross_pnl_inr,
+        r.net_pnl_inr, r.r_multiple, r.costs_inr, r.result, r.timestamp_ms,
+        r.broker_order_id, r.broker_exit_id, r.origin, r.evidence_proof, new Date(r.timestamp_ms).toISOString()
+      ]);
+    } catch (e: any) {
+      console.warn(`[Trade Evidence] Seed record error ${r.id}:`, e.message);
+    }
+  }
+  stmt.free();
+  console.log(`[Trade Evidence SQLite] Successfully seeded ${seedBatches.length} baseline verified empirical trade records.`);
+}
+
+/**
+ * Persist SQLite binary buffer to disk
+ */
+function saveDatabaseToDisk(): void {
+  writeDatabaseToDiskSync();
+}
+
+let diskWriteScheduled = false;
+let diskDirty = false;
+
+/**
+ * Coalesce frequent outcome inserts into a single deferred disk write per event-loop
+ * turn. recordOutcomeToDb / hydrateOutcomesFromDurableList call this instead of a full
+ * synchronous export+write on every record, which previously caused N full SQLite
+ * exports during hydration and synchronous main-thread blocking on trade close.
+ * clearOutcomesDb keeps a synchronous write because it must persist before a fresh start.
+ */
+function writeDatabaseDeferred(): void {
+  diskDirty = true;
+  if (diskWriteScheduled) return;
+  diskWriteScheduled = true;
+  setImmediate(() => {
+    diskWriteScheduled = false;
+    if (!diskDirty) return;
+    diskDirty = false;
+    writeDatabaseToDiskSync();
+  });
+}
+
+/** Flush any pending deferred write synchronously (for shutdown/test determinism). */
+function flushDatabaseDeferred(): void {
+  if (diskDirty) {
+    diskDirty = false;
+    writeDatabaseToDiskSync();
+  }
+}
+
+function writeDatabaseToDiskSync(): void {
+  if (!dbInstance) return;
+  try {
+    const data = dbInstance.export();
+    const buffer = Buffer.from(data);
+    fs.writeFileSync(DB_FILE_PATH, buffer);
+  } catch (err: any) {
+    console.error('[Trade Evidence SQLite] Failed to write database to disk:', err.message);
+  }
+}
+
+/**
+ * Record a broker-confirmed trade outcome into SQLite
+ */
+export function validateShadowEvidenceProof(outcome: DbEmpiricalOutcome): boolean {
+  const proof = outcome.evidenceProof;
+  if (!proof) return false;
+  const referenceMs = Number(outcome.timestampMs);
+  const isFreshAt = (timestamp: number, reference: number) =>
+    Number.isFinite(timestamp) && Number.isFinite(reference) &&
+    timestamp <= reference && reference - timestamp <= 10_000;
+  const expectedEntry = proof.entryDepth ? depthFill(proof.entryDepth, outcome.quantity, proof.direction) : proof.direction === 'BUY' ? Number(proof.askPriceAtEntry) : Number(proof.bidPriceAtEntry);
+  const expectedExit = proof.exitDepth ? depthFill(proof.exitDepth, outcome.quantity, proof.direction === 'BUY' ? 'SELL' : 'BUY') : proof.direction === 'BUY' ? Number(proof.bidPriceAtExit) : Number(proof.askPriceAtExit);
+  return (proof.direction === 'BUY' || proof.direction === 'SELL') &&
+    expectedEntry !== null && expectedExit !== null &&
+    Number(proof.openedAtMs) > 0 &&
+    String(proof.instrumentToken || '') !== '' &&
+    String(proof.instrumentToken) === String(proof.exitInstrumentToken) &&
+    Number.isInteger(proof.lotSizeAtEntry) && proof.lotSizeAtEntry > 0 &&
+    Number.isInteger(outcome.quantity) && outcome.quantity > 0 && outcome.quantity % proof.lotSizeAtEntry === 0 &&
+    [proof.bidPriceAtEntry, proof.askPriceAtEntry, proof.bidPriceAtExit, proof.askPriceAtExit]
+      .every(value => Number(value) > 0) &&
+    Number(proof.executableDepthAtEntry) >= outcome.quantity &&
+    Number(proof.executableDepthAtExit) >= outcome.quantity &&
+    isFreshAt(Number(proof.entryQuoteTimestampMs), Number(proof.openedAtMs)) &&
+    isFreshAt(Number(proof.exitQuoteTimestampMs), referenceMs) &&
+    Math.abs(Number(outcome.entryPrice) - expectedEntry) <= 0.01 &&
+    Math.abs(Number(outcome.exitPrice) - expectedExit) <= 0.01;
+}
+
+export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: boolean } = {}): { success: boolean; id: string; error?: string } {
+  if (isLegacySyntheticSeedOutcome(outcome)) {
+    return {
+      success: false,
+      id: outcome.id,
+      error: 'Legacy synthetic baseline cannot enter empirical learning.'
+    };
+  }
+
+  if (!dbInstance) {
+    console.error('[Trade Evidence SQLite] Database not initialized');
+    return { success: false, id: outcome.id, error: 'Database not initialized' };
+  }
+
+  try {
+    const stmt = dbInstance.prepare(`
+      INSERT OR REPLACE INTO empirical_trade_outcomes (
+        id, user_id, trading_mode, is_execution_verified, quote_source, depth_available, execution_quality,
+        strategy_version, symbol, category, underlying, instrument_type, option_type, position_side, expiry_class, market_regime, time_bucket,
+        entry_price, exit_price, quantity, gross_pnl_inr, net_pnl_inr,
+        r_multiple, costs_inr, result, timestamp_ms, broker_order_id,
+        broker_exit_id, origin, signal_id, decision_id, execution_strategy_tag,
+        leg_role_tag, combo_group_id, entry_order_id, evidence_proof, capital_productivity_metrics, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    const requestedVerified = outcome.isExecutionVerified === true || (outcome.isExecutionVerified as any) === 1 || String(outcome.isExecutionVerified) === '1' || String(outcome.isExecutionVerified) === 'true';
+    const isDepthBool = outcome.depthAvailable === true || (outcome.depthAvailable as any) === 1 || String(outcome.depthAvailable) === '1' || String(outcome.depthAvailable) === 'true';
+    const isVerifiedBool = outcome.tradingMode === 'LIVE'
+      ? requestedVerified && Boolean(outcome.brokerOrderId) && Boolean(outcome.brokerExitId)
+      : outcome.tradingMode === 'SHADOW' && requestedVerified && isDepthBool &&
+        outcome.quoteSource === 'ZERODHA_KITE_LIVE' &&
+        outcome.executionQuality === 'VERIFIED_SHADOW' &&
+        validateShadowEvidenceProof(outcome);
+
+    const targetUserId = (outcome.userId && outcome.userId.trim()) ? outcome.userId.trim() : 'default_user';
+
+    stmt.run([
+      outcome.id || `trade-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      targetUserId,
+      outcome.tradingMode || 'SHADOW',
+      isVerifiedBool ? 1 : 0,
+      outcome.quoteSource || 'UNKNOWN',
+      isDepthBool ? 1 : 0,
+      outcome.executionQuality || 'UNVERIFIED_LTP',
+      outcome.strategyVersion || 'ORB_BREAKOUT_V1',
+      outcome.symbol,
+      outcome.category || 'INDEX_FNO',
+      outcome.underlying || 'UNKNOWN',
+      outcome.instrumentType || 'UNKNOWN',
+      outcome.optionType || 'UNKNOWN',
+      outcome.positionSide || 'UNKNOWN',
+      outcome.expiryClass || 'UNKNOWN',
+      outcome.marketRegime || 'UNKNOWN',
+      outcome.timeBucket || 'UNKNOWN',
+      outcome.entryPrice,
+      outcome.exitPrice,
+      outcome.quantity,
+      outcome.grossPnlINR ?? outcome.netPnlINR + (outcome.costsINR || 0),
+      outcome.netPnlINR,
+      outcome.rMultiple || 0,
+      outcome.costsINR || 0,
+      outcome.result,
+      outcome.timestampMs || Date.now(),
+      outcome.brokerOrderId || null,
+      outcome.brokerExitId || null,
+      outcome.origin || 'AUTO',
+      outcome.signalId || null,
+      outcome.decisionId || null,
+      outcome.executionStrategyTag || null,
+      outcome.legRoleTag || null,
+      outcome.comboGroupId || null,
+      outcome.entryOrderId || null,
+      outcome.evidenceProof ? JSON.stringify(outcome.evidenceProof) : null,
+      outcome.capitalProductivityMetrics ? JSON.stringify(outcome.capitalProductivityMetrics) : null,
+      outcome.createdAt || new Date().toISOString()
+    ]);
+    stmt.free();
+
+    writeDatabaseDeferred();
+
+    // Dual-Persist Mirror for Cloud Run disk resilience (Point 18)
+    try {
+      const mirrorFilePath = path.join(DATA_DIR, 'empirical_outcomes_durable_mirror.json');
+      let mirrorList: any[] = [];
+      if (fs.existsSync(mirrorFilePath)) {
+        try {
+          mirrorList = JSON.parse(fs.readFileSync(mirrorFilePath, 'utf8'));
+        } catch {
+          mirrorList = [];
+        }
+      }
+      mirrorList = [outcome, ...mirrorList.filter((m: any) => m.id !== outcome.id)].slice(0, 1000);
+      fs.writeFileSync(mirrorFilePath, JSON.stringify(mirrorList, null, 2), 'utf8');
+    } catch (mirrorErr: any) {
+      console.warn('[Trade Evidence] Mirror write warning:', mirrorErr.message);
+    }
+    if (!opts.silent) {
+      console.log(`[Trade Evidence SQLite] Recorded verified trade outcome: ${outcome.symbol} (${outcome.result}, Mode: ${outcome.tradingMode || 'SHADOW'}, Net: ₹${outcome.netPnlINR})`);
+    }
+    return { success: true, id: outcome.id };
+  } catch (err: any) {
+    console.error('[Trade Evidence SQLite] Error inserting outcome:', err.message);
+    return { success: false, id: outcome.id, error: err.message };
+  }
+}
+
+/**
+ * Query empirical trade outcomes from SQLite
+ */
+function tryParseJson(value: string): any | undefined {
+  try {
+    return JSON.parse(value);
+  } catch {
+    return undefined;
+  }
+}
+
+export function getOutcomesFromDb(filters?: {
+  userId?: string;
+  strategyVersion?: string;
+  category?: string;
+  marketRegime?: string;
+  tradingMode?: string;
+  verifiedOnly?: boolean;
+  limit?: number;
+}): DbEmpiricalOutcome[] {
+  if (!dbInstance) return [];
+
+  try {
+    let query = `SELECT * FROM empirical_trade_outcomes WHERE 1=1`;
+    const params: any[] = [];
+
+    if (filters?.userId) {
+      query += ` AND user_id = ?`;
+      params.push(filters.userId);
+    }
+    if (filters?.strategyVersion) {
+      query += ` AND strategy_version = ?`;
+      params.push(filters.strategyVersion);
+    }
+    if (filters?.category) {
+      query += ` AND category = ?`;
+      params.push(filters.category);
+    }
+    if (filters?.marketRegime) {
+      query += ` AND market_regime = ?`;
+      params.push(filters.marketRegime);
+    }
+    if (filters?.tradingMode && filters.tradingMode !== 'ALL') {
+      query += ` AND trading_mode = ?`;
+      params.push(filters.tradingMode);
+    }
+    if (filters?.verifiedOnly) {
+      query += ` AND is_execution_verified = 1`;
+    }
+
+    query += ` ORDER BY timestamp_ms DESC`;
+
+    if (filters?.limit && filters.limit > 0) {
+      query += ` LIMIT ?`;
+      params.push(filters.limit);
+    }
+
+    const stmt = dbInstance.prepare(query);
+    stmt.bind(params);
+
+    const results: DbEmpiricalOutcome[] = [];
+    while (stmt.step()) {
+      const row = stmt.getAsObject();
+      results.push({
+        id: row.id as string,
+        userId: (row.user_id as string) || 'default_user',
+        tradingMode: (row.trading_mode as any) || 'SHADOW',
+        isExecutionVerified: row.is_execution_verified === 1,
+        quoteSource: (row.quote_source as string) || 'UNKNOWN',
+        depthAvailable: row.depth_available === 1,
+        executionQuality: (row.execution_quality as any) || 'UNVERIFIED_LTP',
+        strategyVersion: row.strategy_version as string,
+        symbol: row.symbol as string,
+        category: row.category as any,
+        underlying: (row.underlying as string) || 'UNKNOWN',
+        instrumentType: (row.instrument_type as string) || 'UNKNOWN',
+        optionType: (row.option_type as string) || 'UNKNOWN',
+        positionSide: (row.position_side as string) || 'UNKNOWN',
+        expiryClass: (row.expiry_class as string) || 'UNKNOWN',
+        marketRegime: row.market_regime as any,
+        timeBucket: row.time_bucket as any,
+        entryPrice: Number(row.entry_price),
+        exitPrice: Number(row.exit_price),
+        quantity: Number(row.quantity),
+        grossPnlINR: Number(row.gross_pnl_inr),
+        netPnlINR: Number(row.net_pnl_inr),
+        rMultiple: Number(row.r_multiple),
+        costsINR: Number(row.costs_inr),
+        result: row.result as any,
+        timestampMs: Number(row.timestamp_ms),
+        brokerOrderId: row.broker_order_id ? String(row.broker_order_id) : undefined,
+        brokerExitId: row.broker_exit_id ? String(row.broker_exit_id) : undefined,
+        origin: (row.origin as any) || 'AUTO',
+        signalId: row.signal_id ? String(row.signal_id) : undefined,
+        decisionId: row.decision_id ? String(row.decision_id) : undefined,
+        executionStrategyTag: row.execution_strategy_tag ? String(row.execution_strategy_tag) : undefined,
+        legRoleTag: row.leg_role_tag ? String(row.leg_role_tag) : undefined,
+        comboGroupId: row.combo_group_id ? String(row.combo_group_id) : undefined,
+        entryOrderId: row.entry_order_id ? String(row.entry_order_id) : undefined,
+        evidenceProof: row.evidence_proof ? tryParseJson(String(row.evidence_proof)) : undefined,
+        capitalProductivityMetrics: row.capital_productivity_metrics ? tryParseJson(String(row.capital_productivity_metrics)) : undefined,
+        createdAt: row.created_at as string
+      });
+    }
+    stmt.free();
+    return results;
+  } catch (err: any) {
+    console.error('[Trade Evidence SQLite] Error querying outcomes:', err.message);
+    if (err.message && err.message.includes('malformed')) {
+      console.warn('[Trade Evidence SQLite] Corrupted evidence store was left untouched for recovery; automatic deletion is disabled.');
+    }
+    return [];
+  }
+}
+
+/**
+ * Clear all trade outcomes from the SQLite database
+ */
+export function clearOutcomesDb(): boolean {
+  if (!dbInstance) return false;
+  try {
+    dbInstance.run(`DELETE FROM empirical_trade_outcomes;`);
+    saveDatabaseToDisk();
+    console.log(`[Trade Evidence SQLite] All empirical trade outcomes cleared for Day 1 fresh start.`);
+    return true;
+  } catch (err: any) {
+    console.error('[Trade Evidence SQLite] Error clearing outcomes:', err.message);
+    return false;
+  }
+}
+
+/**
+ * Creates an End-of-Day (EOD) empirical snapshot archiver (Phase 5)
+ * Captures daily trades, cumulative performance, and factor regimes into data/eod_archive_{date}.json
+ */
+export function generateEodArchiveSnapshot(customDate?: string): { success: boolean; filePath?: string; totalTrades?: number; netPnlINR?: number; error?: string } {
+  try {
+    const allOutcomes = getOutcomesFromDb();
+    const dateStr = customDate || getIstDateKey(); // YYYY-MM-DD in IST
+    const archivePath = path.join(DATA_DIR, `eod_archive_${dateStr}.json`);
+    
+    // Filter strictly by trades executed on the requested date in IST
+    const outcomes = allOutcomes.filter(o => {
+      if (!o.timestampMs) return false;
+      const tradeDateStr = getIstDateKey(o.timestampMs);
+      return tradeDateStr === dateStr;
+    });
+
+    let totalPnl = 0;
+    let totalWins = 0;
+    let totalLosses = 0;
+    let totalCosts = 0;
+
+    outcomes.forEach(o => {
+      totalPnl += (o.netPnlINR || 0);
+      totalCosts += (o.costsINR || 0);
+      if (o.result === 'WIN') totalWins++;
+      else if (o.result === 'LOSS') totalLosses++;
+    });
+
+    const summary = {
+      archiveDate: dateStr,
+      generatedAt: new Date().toISOString(),
+      totalTrades: outcomes.length,
+      wins: totalWins,
+      losses: totalLosses,
+      winRatePct: outcomes.length > 0 ? +((totalWins / outcomes.length) * 100).toFixed(1) : 0,
+      totalNetPnlINR: +totalPnl.toFixed(2),
+      totalFrictionCostsINR: +totalCosts.toFixed(2),
+      trades: outcomes
+    };
+
+    fs.writeFileSync(archivePath, JSON.stringify(summary, null, 2), 'utf-8');
+    console.log(`[EOD Archiver] Successfully saved daily snapshot for ${dateStr} to ${archivePath} (${outcomes.length} trades, ₹${totalPnl.toFixed(2)} Net PnL)`);
+
+    return {
+      success: true,
+      filePath: archivePath,
+      totalTrades: outcomes.length,
+      netPnlINR: +totalPnl.toFixed(2)
+    };
+  } catch (err: any) {
+    console.error('[EOD Archiver] Error generating snapshot:', err.message);
+    return { success: false, error: err.message };
+  }
+}
+
+/**
+ * Hydrate empirical trade outcomes from Firestore durable list into SQLite
+ */
+export function hydrateOutcomesFromDurableList(durableOutcomes: DbEmpiricalOutcome[]): { success: boolean; inserted: number; total: number } {
+  if (!dbInstance) return { success: false, inserted: 0, total: 0 };
+  if (!Array.isArray(durableOutcomes) || durableOutcomes.length === 0) {
+    return { success: true, inserted: 0, total: getOutcomesFromDb().length };
+  }
+
+  let insertedCount = 0;
+  try {
+    for (const outcome of durableOutcomes) {
+      if (!outcome || !outcome.symbol) continue;
+      const res = recordOutcomeToDb(outcome, { silent: true });
+      if (res.success) insertedCount++;
+    }
+    flushDatabaseDeferred();
+    const currentTotal = getOutcomesFromDb().length;
+    console.log(`[Trade Evidence SQLite] Hydrated ${insertedCount} outcomes from durable store (total now: ${currentTotal}).`);
+    return { success: true, inserted: insertedCount, total: currentTotal };
+  } catch (err: any) {
+    console.error('[Trade Evidence SQLite] Error hydrating outcomes from durable store:', err.message);
+    return { success: false, inserted: insertedCount, total: getOutcomesFromDb().length };
+  }
+}

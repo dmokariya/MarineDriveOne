@@ -1,0 +1,386 @@
+import React, { useState, useEffect } from 'react';
+import { OptionChainMatrixResult, OptionChainStrikeRow } from '../types';
+import { 
+  TrendingUp, 
+  TrendingDown, 
+  Activity, 
+  Layers, 
+  RefreshCw, 
+  ShieldAlert, 
+  Zap, 
+  SlidersHorizontal,
+  ChevronRight,
+  Info,
+  Radio
+} from 'lucide-react';
+import { getTerminalAuthHeaders } from '../utils/authSession';
+
+interface OptionChainViewProps {
+  currentSpotPrices: {
+    NIFTY?: number;
+    BANKNIFTY?: number;
+    FINNIFTY?: number;
+    MIDCPNIFTY?: number;
+    SENSEX?: number;
+  };
+  onSelectStrike?: (symbol: string, strike: number, type: 'CE' | 'PE', price: number) => void;
+}
+
+export const OptionChainView: React.FC<OptionChainViewProps> = ({
+  currentSpotPrices,
+  onSelectStrike
+}) => {
+  const [selectedUnderlying, setSelectedUnderlying] = useState<'NIFTY' | 'BANKNIFTY' | 'FINNIFTY' | 'SENSEX'>('NIFTY');
+  const [strikesRange, setStrikesRange] = useState<number>(7);
+  const [chainData, setChainData] = useState<OptionChainMatrixResult | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<'ALL' | 'GREEKS' | 'OI'>('ALL');
+
+  const spot = currentSpotPrices[selectedUnderlying] || 
+    (selectedUnderlying === 'SENSEX' ? 80500 : (selectedUnderlying === 'BANKNIFTY' ? 52000 : 24500));
+
+  const fetchOptionChain = async () => {
+    setIsLoading(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch(`/api/zerodha/option-chain`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...getTerminalAuthHeaders()
+        },
+        body: JSON.stringify({
+          underlying: selectedUnderlying,
+          spotPrice: spot,
+          strikesCount: strikesRange
+        })
+      });
+      if (!res.ok) {
+        setErrorMsg(`Failed to fetch option chain (HTTP ${res.status}: ${res.statusText})`);
+        setChainData(null);
+        return;
+      }
+      const json = await res.json();
+      if (json.success && json.data) {
+        setChainData(json.data);
+      } else {
+        setErrorMsg(json.message || 'LTP & Greeks UNAVAILABLE: Connect active Zerodha Kite broker session.');
+        setChainData(null);
+      }
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Error communicating with option chain API');
+      setChainData(null);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchOptionChain();
+    const interval = setInterval(fetchOptionChain, 4000);
+    return () => clearInterval(interval);
+  }, [selectedUnderlying, strikesRange, spot]);
+
+  const pcr = chainData?.pcrRatio || 0;
+  const sentiment = chainData?.sentiment || 'NEUTRAL';
+  const isLive = !!chainData?.isLiveFeedActive;
+
+  const getSentimentBadge = () => {
+    if (!isLive || pcr === 0) {
+      return <span className="px-2 py-0.5 rounded text-xs font-semibold bg-slate-800 text-slate-400 border border-slate-700">OI / Greeks Offline</span>;
+    }
+    switch (sentiment) {
+      case 'STRONG_BULLISH':
+        return <span className="px-2 py-0.5 rounded text-xs font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">PCR Bullish ({pcr})</span>;
+      case 'MODERATE_BULLISH':
+        return <span className="px-2 py-0.5 rounded text-xs font-semibold bg-teal-500/20 text-teal-400 border border-teal-500/30">PCR Mild Bullish ({pcr})</span>;
+      case 'STRONG_BEARISH':
+        return <span className="px-2 py-0.5 rounded text-xs font-semibold bg-rose-500/20 text-rose-400 border border-rose-500/30">PCR Bearish ({pcr})</span>;
+      case 'MODERATE_BEARISH':
+        return <span className="px-2 py-0.5 rounded text-xs font-semibold bg-amber-500/20 text-amber-400 border border-amber-500/30">PCR Mild Bearish ({pcr})</span>;
+      default:
+        return <span className="px-2 py-0.5 rounded text-xs font-semibold bg-slate-700 text-slate-300 border border-slate-600">PCR Neutral ({pcr})</span>;
+    }
+  };
+
+  return (
+    <div id="option-chain-view-container" className="space-y-4 text-slate-200">
+      {/* Top Controls Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-slate-900/90 border border-slate-800 rounded-xl">
+        <div className="flex items-center gap-3">
+          <div className="p-2 rounded-lg bg-indigo-500/10 border border-indigo-500/30 text-indigo-400">
+            <Layers className="w-5 h-5" />
+          </div>
+          <div>
+            <h2 className="text-base font-bold text-white tracking-wide flex items-center gap-2">
+              Institutional Option Chain Matrix
+              {getSentimentBadge()}
+            </h2>
+            <p className="text-xs text-slate-400">
+              Live Greeks, Open Interest (OI) distribution, ATM Dynamic Range & Max Pain
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Underlying Selector */}
+          <div className="flex rounded-lg bg-slate-950 p-1 border border-slate-800">
+            {(['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'SENSEX'] as const).map((und) => (
+              <button
+                key={und}
+                id={`btn-select-chain-${und}`}
+                onClick={() => setSelectedUnderlying(und)}
+                className={`px-3 py-1 text-xs font-semibold rounded transition-colors ${
+                  selectedUnderlying === und 
+                    ? 'bg-indigo-600 text-white shadow' 
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                }`}
+              >
+                {und}
+              </button>
+            ))}
+          </div>
+
+          {/* View Mode Toggle */}
+          <div className="flex rounded-lg bg-slate-950 p-1 border border-slate-800 text-xs">
+            <button
+              onClick={() => setViewMode('ALL')}
+              className={`px-2.5 py-1 rounded font-medium ${viewMode === 'ALL' ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'}`}
+            >
+              Standard
+            </button>
+            <button
+              onClick={() => setViewMode('GREEKS')}
+              className={`px-2.5 py-1 rounded font-medium ${viewMode === 'GREEKS' ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'}`}
+            >
+              Greeks ($\Delta, \Theta$)
+            </button>
+            <button
+              onClick={() => setViewMode('OI')}
+              className={`px-2.5 py-1 rounded font-medium ${viewMode === 'OI' ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'}`}
+            >
+              OI & Volume
+            </button>
+          </div>
+
+          {/* Refresh Button */}
+          <button
+            id="btn-refresh-option-chain"
+            onClick={fetchOptionChain}
+            disabled={isLoading}
+            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition disabled:opacity-50"
+            title="Refresh Option Chain"
+          >
+            <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
+      </div>
+
+      {/* Error / Fail-Closed Notification */}
+      {errorMsg && (
+        <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-center gap-2.5 text-amber-300 text-xs">
+          <ShieldAlert className="w-4 h-4 flex-shrink-0 text-amber-400" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
+      {/* Metrics Summary Strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+        <div className="p-3 bg-slate-900/60 border border-slate-800/80 rounded-lg">
+          <span className="text-[11px] font-medium text-slate-400 block uppercase tracking-wider">Spot Price</span>
+          <span className="text-base font-bold text-white font-mono">₹{spot.toLocaleString('en-IN')}</span>
+        </div>
+        <div className="p-3 bg-slate-900/60 border border-slate-800/80 rounded-lg">
+          <span className="text-[11px] font-medium text-slate-400 block uppercase tracking-wider">ATM Strike</span>
+          <span className="text-base font-bold text-amber-400 font-mono">₹{chainData?.atmStrike.toLocaleString('en-IN') || '—'}</span>
+        </div>
+        <div className="p-3 bg-slate-900/60 border border-slate-800/80 rounded-lg">
+          <span className="text-[11px] font-medium text-slate-400 block uppercase tracking-wider">Put-Call Ratio (PCR)</span>
+          <span className={`text-base font-bold font-mono ${pcr >= 1.1 ? 'text-emerald-400' : pcr > 0 && pcr <= 0.9 ? 'text-rose-400' : 'text-slate-400'}`}>
+            {isLive && pcr > 0 ? pcr.toFixed(2) : 'UNAVAILABLE'}
+          </span>
+        </div>
+        <div className="p-3 bg-slate-900/60 border border-slate-800/80 rounded-lg">
+          <span className="text-[11px] font-medium text-slate-400 block uppercase tracking-wider">Max Pain Strike</span>
+          <span className="text-base font-bold text-purple-400 font-mono">
+            {isLive && (chainData?.totalCeOi || 0) > 0 ? `₹${chainData?.maxPainStrike.toLocaleString('en-IN')}` : 'UNAVAILABLE'}
+          </span>
+        </div>
+        <div className="p-3 bg-slate-900/60 border border-slate-800/80 rounded-lg">
+          <span className="text-[11px] font-medium text-slate-400 block uppercase tracking-wider">Total Call OI</span>
+          <span className="text-base font-bold text-rose-300 font-mono">
+            {isLive && (chainData?.totalCeOi || 0) > 0 ? (chainData?.totalCeOi || 0).toLocaleString('en-IN') : 'UNAVAILABLE'}
+          </span>
+        </div>
+        <div className="p-3 bg-slate-900/60 border border-slate-800/80 rounded-lg">
+          <span className="text-[11px] font-medium text-slate-400 block uppercase tracking-wider">Total Put OI</span>
+          <span className="text-base font-bold text-emerald-300 font-mono">
+            {isLive && (chainData?.totalPeOi || 0) > 0 ? (chainData?.totalPeOi || 0).toLocaleString('en-IN') : 'UNAVAILABLE'}
+          </span>
+        </div>
+      </div>
+
+      {/* Main Option Chain Table */}
+      <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950 shadow-2xl">
+        <table className="w-full text-xs text-left border-collapse font-mono">
+          <thead>
+            {/* Master Header */}
+            <tr className="bg-slate-900 border-b border-slate-800 text-slate-300 text-center font-sans">
+              <th colSpan={viewMode === 'GREEKS' ? 4 : viewMode === 'OI' ? 4 : 5} className="py-2 px-3 bg-rose-950/20 text-rose-400 font-bold border-r border-slate-800">
+                CALL OPTIONS (CE)
+              </th>
+              <th className="py-2 px-4 bg-slate-900 text-amber-400 font-extrabold border-r border-slate-800">
+                STRIKE
+              </th>
+              <th colSpan={viewMode === 'GREEKS' ? 4 : viewMode === 'OI' ? 4 : 5} className="py-2 px-3 bg-emerald-950/20 text-emerald-400 font-bold">
+                PUT OPTIONS (PE)
+              </th>
+            </tr>
+            {/* Column Sub-headers */}
+            <tr className="bg-slate-900/80 text-slate-400 border-b border-slate-800 text-[11px]">
+              {/* CE Columns */}
+              {viewMode !== 'GREEKS' && <th className="py-2 px-2 text-right">OI</th>}
+              {viewMode !== 'GREEKS' && <th className="py-2 px-2 text-right">Vol</th>}
+              {viewMode === 'GREEKS' && <th className="py-2 px-2 text-right">Delta (Δ)</th>}
+              {viewMode === 'GREEKS' && <th className="py-2 px-2 text-right">Theta (Θ)</th>}
+              <th className="py-2 px-2 text-right">IV%</th>
+              <th className="py-2 px-2 text-right font-bold text-rose-300 border-r border-slate-800">LTP (₹)</th>
+
+              {/* Center Strike Column */}
+              <th className="py-2 px-4 text-center font-bold text-amber-300 bg-slate-900 border-r border-slate-800">
+                STRIKE
+              </th>
+
+              {/* PE Columns */}
+              <th className="py-2 px-2 text-left font-bold text-emerald-300">LTP (₹)</th>
+              <th className="py-2 px-2 text-left">IV%</th>
+              {viewMode === 'GREEKS' && <th className="py-2 px-2 text-left">Delta (Δ)</th>}
+              {viewMode === 'GREEKS' && <th className="py-2 px-2 text-left">Theta (Θ)</th>}
+              {viewMode !== 'GREEKS' && <th className="py-2 px-2 text-left">Vol</th>}
+              {viewMode !== 'GREEKS' && <th className="py-2 px-2 text-left">OI</th>}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-800/60">
+            {chainData?.strikes.map((row) => {
+              const isAtm = row.isAtm;
+              const isCeItm = row.strike < spot;
+              const isPeItm = row.strike > spot;
+              const ceLive = !!row.ce.isLiveVerified;
+              const peLive = !!row.pe.isLiveVerified;
+
+              return (
+                <tr 
+                  key={row.strike}
+                  className={`transition-colors hover:bg-slate-800/40 ${
+                    isAtm ? 'bg-amber-500/10 font-semibold' : ''
+                  }`}
+                >
+                  {/* CE Side */}
+                  {viewMode !== 'GREEKS' && (
+                    <td className={`py-2 px-2 text-right ${isCeItm ? 'bg-rose-950/10' : ''}`}>
+                      {ceLive ? (
+                        <>
+                          <span className="text-slate-300">{row.ce.openInterest.toLocaleString('en-IN')}</span>
+                          <span className={`block text-[10px] ${row.ce.changeOi >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                            {row.ce.changeOi >= 0 ? `+${row.ce.changeOi}` : row.ce.changeOi}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-slate-600 text-[10px]">UNAVAIL</span>
+                      )}
+                    </td>
+                  )}
+                  {viewMode !== 'GREEKS' && (
+                    <td className={`py-2 px-2 text-right text-slate-400 ${isCeItm ? 'bg-rose-950/10' : ''}`}>
+                      {ceLive ? row.ce.volume.toLocaleString('en-IN') : '—'}
+                    </td>
+                  )}
+                  {viewMode === 'GREEKS' && (
+                    <td className={`py-2 px-2 text-right text-slate-300 ${isCeItm ? 'bg-rose-950/10' : ''}`}>
+                      {ceLive ? `+${row.ce.delta.toFixed(2)}` : '—'}
+                    </td>
+                  )}
+                  {viewMode === 'GREEKS' && (
+                    <td className={`py-2 px-2 text-right text-rose-400/80 ${isCeItm ? 'bg-rose-950/10' : ''}`}>
+                      {ceLive ? `₹${row.ce.theta.toFixed(1)}` : '—'}
+                    </td>
+                  )}
+                  <td className={`py-2 px-2 text-right text-slate-400 ${isCeItm ? 'bg-rose-950/10' : ''}`}>
+                    {ceLive ? `${row.ce.ivPct}%` : '—'}
+                  </td>
+                  <td 
+                    onClick={() => ceLive && onSelectStrike && onSelectStrike(row.ce.tradingsymbol || row.ce.symbol, row.strike, 'CE', row.ce.ltp)}
+                    className={`py-2 px-2 text-right font-bold border-r border-slate-800 ${
+                      ceLive 
+                        ? 'text-rose-300 cursor-pointer hover:bg-rose-500/20' 
+                        : 'text-slate-600 cursor-not-allowed'
+                    } ${isCeItm ? 'bg-rose-950/20' : ''}`}
+                    title={ceLive ? `Select ${row.ce.tradingsymbol || row.ce.symbol}` : 'Live quote unavailable from broker'}
+                  >
+                    {ceLive ? `₹${row.ce.ltp.toFixed(2)}` : <span className="text-[10px] text-slate-600">UNAVAIL</span>}
+                  </td>
+
+                  {/* Strike Column */}
+                  <td className={`py-2 px-4 text-center font-bold border-r border-slate-800 ${
+                    isAtm ? 'text-amber-400 bg-amber-500/20' : 'text-slate-100 bg-slate-900/90'
+                  }`}>
+                    <div className="flex items-center justify-center gap-1">
+                      {isAtm && <span className="px-1 py-0.2 text-[9px] bg-amber-500 text-slate-950 rounded font-black">ATM</span>}
+                      <span>{row.strike.toLocaleString('en-IN')}</span>
+                    </div>
+                  </td>
+
+                  {/* PE Side */}
+                  <td 
+                    onClick={() => peLive && onSelectStrike && onSelectStrike(row.pe.tradingsymbol || row.pe.symbol, row.strike, 'PE', row.pe.ltp)}
+                    className={`py-2 px-2 text-left font-bold border-r border-slate-800 ${
+                      peLive 
+                        ? 'text-emerald-300 cursor-pointer hover:bg-emerald-500/20' 
+                        : 'text-slate-600 cursor-not-allowed'
+                    } ${isPeItm ? 'bg-emerald-950/20' : ''}`}
+                    title={peLive ? `Select ${row.pe.tradingsymbol || row.pe.symbol}` : 'Live quote unavailable from broker'}
+                  >
+                    {peLive ? `₹${row.pe.ltp.toFixed(2)}` : <span className="text-[10px] text-slate-600">UNAVAIL</span>}
+                  </td>
+                  <td className={`py-2 px-2 text-left text-slate-400 ${isPeItm ? 'bg-emerald-950/10' : ''}`}>
+                    {peLive ? `${row.pe.ivPct}%` : '—'}
+                  </td>
+                  {viewMode === 'GREEKS' && (
+                    <td className={`py-2 px-2 text-left text-slate-300 ${isPeItm ? 'bg-emerald-950/10' : ''}`}>
+                      {peLive ? row.pe.delta.toFixed(2) : '—'}
+                    </td>
+                  )}
+                  {viewMode === 'GREEKS' && (
+                    <td className={`py-2 px-2 text-left text-rose-400/80 ${isPeItm ? 'bg-emerald-950/10' : ''}`}>
+                      {peLive ? `₹${row.pe.theta.toFixed(1)}` : '—'}
+                    </td>
+                  )}
+                  {viewMode !== 'GREEKS' && (
+                    <td className={`py-2 px-2 text-left text-slate-400 ${isPeItm ? 'bg-emerald-950/10' : ''}`}>
+                      {peLive ? row.pe.volume.toLocaleString('en-IN') : '—'}
+                    </td>
+                  )}
+                  {viewMode !== 'GREEKS' && (
+                    <td className={`py-2 px-2 text-left ${isPeItm ? 'bg-emerald-950/10' : ''}`}>
+                      {peLive ? (
+                        <>
+                          <span className="text-slate-300">{row.pe.openInterest.toLocaleString('en-IN')}</span>
+                          <span className={`block text-[10px] ${row.pe.changeOi >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                            {row.pe.changeOi >= 0 ? `+${row.pe.changeOi}` : row.pe.changeOi}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-slate-600 text-[10px]">UNAVAIL</span>
+                      )}
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};

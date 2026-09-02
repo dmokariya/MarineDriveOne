@@ -1,0 +1,195 @@
+import type { Express, RequestHandler } from 'express';
+import { resetRiskStateToDayOne } from '../riskStore.js';
+import {
+  clearOutcomesDb,
+  generateEodArchiveSnapshot,
+  getOutcomesFromDb,
+  hydrateOutcomesFromDurableList,
+  recordOutcomeToDb
+} from '../tradeEvidenceStore.js';
+import { saveEodLearningDigest } from '../eodLearningDigest.js';
+import { recordGoldenGateMetric, withTelemetrySpan } from '../telemetry.js';
+
+function getReqUserId(req: any): string {
+  const headerUser = req.headers['x-user-id'] || req.headers['x-client-uid'];
+  if (typeof headerUser === 'string' && headerUser.trim().length > 0) {
+    return headerUser.trim();
+  }
+  if (req.query?.userId && typeof req.query.userId === 'string' && req.query.userId.trim().length > 0) {
+    return req.query.userId.trim();
+  }
+  if (req.body?.userId && typeof req.body.userId === 'string' && req.body.userId.trim().length > 0) {
+    return req.body.userId.trim();
+  }
+  return 'default_user';
+}
+
+function getEvidenceOutcomes(req: any, res: any): void {
+  try {
+    const userId = getReqUserId(req);
+    const outcomes = getOutcomesFromDb({
+      userId: req.query.allUsers === 'true' ? undefined : userId,
+      strategyVersion: req.query.strategyVersion as string | undefined,
+      category: req.query.category as string | undefined,
+      marketRegime: req.query.marketRegime as string | undefined,
+      limit: parseInt(req.query.limit as string, 10) || 200
+    });
+    const strategyStats: Record<string, any> = {};
+
+    for (const outcome of outcomes) {
+      const strategy = outcome.strategyVersion || 'UNKNOWN';
+      const stats = strategyStats[strategy] ||= {
+        totalTrades: 0, wins: 0, losses: 0, breakevens: 0,
+        winRatePct: 0, grossPnlINR: 0, netPnlINR: 0,
+        totalCostsINR: 0, avgRMultiple: 0
+      };
+      stats.totalTrades++;
+      if (outcome.result === 'WIN') stats.wins++;
+      else if (outcome.result === 'LOSS') stats.losses++;
+      else stats.breakevens++;
+      stats.grossPnlINR += outcome.grossPnlINR || 0;
+      stats.netPnlINR += outcome.netPnlINR || 0;
+      stats.totalCostsINR += outcome.costsINR || 0;
+      stats.avgRMultiple += outcome.rMultiple || 0;
+    }
+
+    for (const stats of Object.values(strategyStats)) {
+      stats.winRatePct = stats.totalTrades > 0 ? +((stats.wins / stats.totalTrades) * 100).toFixed(1) : 0;
+      stats.grossPnlINR = +stats.grossPnlINR.toFixed(2);
+      stats.netPnlINR = +stats.netPnlINR.toFixed(2);
+      stats.totalCostsINR = +stats.totalCostsINR.toFixed(2);
+      stats.avgRMultiple = stats.totalTrades > 0 ? +(stats.avgRMultiple / stats.totalTrades).toFixed(2) : 0;
+    }
+    res.json({ success: true, count: outcomes.length, strategyStats, outcomes });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+}
+
+async function recordEvidenceOutcome(req: any, res: any): Promise<void> {
+  await withTelemetrySpan('goldengate.evidence.persistence', {
+    mode: req.body?.tradingMode || req.body?.mode,
+    strategyVersion: req.body?.strategyVersion,
+    underlying: req.body?.underlying,
+    instrument: req.body?.symbol,
+    tradeId: req.body?.id,
+    stage: 'evidence_persistence'
+  }, () => {
+  try {
+    const userId = getReqUserId(req);
+    const outcome = req.body;
+    if (!outcome || typeof outcome.symbol !== 'string' || outcome.symbol.trim() === '' ||
+      !['WIN', 'LOSS', 'BREAKEVEN'].includes(outcome.result) ||
+      typeof outcome.entryPrice !== 'number' || outcome.entryPrice <= 0 ||
+      typeof outcome.exitPrice !== 'number' || outcome.exitPrice <= 0 ||
+      typeof outcome.quantity !== 'number' || outcome.quantity <= 0 ||
+      typeof outcome.netPnlINR !== 'number') {
+      res.status(400).json({
+        success: false,
+        message: 'Valid trade outcome data required (symbol, result, entryPrice, exitPrice, quantity, netPnlINR).'
+      });
+      return;
+    }
+    const outcomeWithUser = { ...outcome, userId: outcome.userId || userId };
+    const saved = recordOutcomeToDb(outcomeWithUser);
+    if (!saved.success) {
+      res.status(400).json({ success: false, message: saved.error || 'Failed to persist outcome.' });
+      return;
+    }
+    recordGoldenGateMetric('closed_trades', 1, {
+      mode: outcomeWithUser.tradingMode || outcomeWithUser.mode,
+      strategyVersion: outcomeWithUser.strategyVersion,
+      underlying: outcomeWithUser.underlying,
+      instrumentClass: outcomeWithUser.category,
+      result: outcomeWithUser.result
+    });
+    res.json({ success: true, id: saved.id });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+  });
+}
+
+export function registerTradeEvidenceRoutes(app: Express, requireTerminalAuth: RequestHandler): void {
+  app.get('/api/evidence/outcomes', requireTerminalAuth, getEvidenceOutcomes);
+  app.get('/api/trade-evidence/outcomes', requireTerminalAuth, getEvidenceOutcomes);
+  app.post('/api/evidence/record', requireTerminalAuth, recordEvidenceOutcome);
+  app.post('/api/trade-evidence/record', requireTerminalAuth, recordEvidenceOutcome);
+
+  app.post('/api/trade-evidence/hydrate-from-firestore', requireTerminalAuth, (req, res) => {
+    try {
+      const outcomes = req.body?.outcomes;
+      if (!Array.isArray(outcomes)) return res.status(400).json({ success: false, message: 'Array of outcomes required.' });
+      const result = hydrateOutcomesFromDurableList(outcomes);
+      res.json({ success: result.success, inserted: result.inserted, total: result.total });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message });
+    }
+  });
+
+  app.post('/api/trade-evidence/reset', requireTerminalAuth, (_req, res) => {
+    try {
+      const success = clearOutcomesDb();
+      res.json({ success, message: success ? 'All empirical outcomes cleared.' : 'Failed to clear outcomes.' });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message });
+    }
+  });
+
+  app.post('/api/trade-evidence/eod-snapshot', requireTerminalAuth, async (req, res) => {
+    await withTelemetrySpan('goldengate.eod.processing', { stage: 'eod_processing' }, () => {
+    try {
+      const result = generateEodArchiveSnapshot(req.body?.customDate);
+      if (!result.success) return res.status(500).json({ success: false, message: result.error || 'Failed to generate EOD snapshot.' });
+      
+      // Also synthesize and save consolidated EOD Learning Digest into docs/EOD_LEARNING_DIGEST.md
+      const digestResult = saveEodLearningDigest(req.body?.customDate);
+      
+      res.json({
+        success: true,
+        message: `EOD Snapshot and Learning Digest archived successfully: ${result.totalTrades} trades, ₹${result.netPnlINR} Net PnL.`,
+        data: result,
+        digest: digestResult.report
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message });
+    }
+    });
+  });
+
+  app.get('/api/trade-evidence/eod-learning-digest', requireTerminalAuth, (req, res) => {
+    try {
+      const customDate = req.query.customDate as string | undefined;
+      const digestResult = saveEodLearningDigest(customDate);
+      res.json({ success: true, report: digestResult.report, mdPath: digestResult.mdPath });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message });
+    }
+  });
+
+  app.post('/api/trade-evidence/eod-learning-digest/generate', requireTerminalAuth, (req, res) => {
+    try {
+      const customDate = req.body?.customDate;
+      const digestResult = saveEodLearningDigest(customDate);
+      res.json({ success: true, report: digestResult.report, mdPath: digestResult.mdPath });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message });
+    }
+  });
+
+  app.post('/api/server/reset-day-one', requireTerminalAuth, (req, res) => {
+    try {
+      const userId = getReqUserId(req);
+      const riskState = resetRiskStateToDayOne(userId);
+      const dbCleared = clearOutcomesDb();
+      res.json({
+        success: true,
+        message: '✓ System successfully reset to Day 1. Realized PnL: ₹0.00, consecutive losses: 0, trade evidence cleared.',
+        riskState,
+        dbCleared
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message });
+    }
+  });
+}

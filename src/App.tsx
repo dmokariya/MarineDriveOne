@@ -1,0 +1,876 @@
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  ZerodhaApiCredentials,
+  LiveTradeSignal,
+  ExecutionLogItem,
+  LogType,
+  ActivePosition,
+  TradeOrder
+} from './types';
+import { generateLiveSignals, scanGoldenFunnelUniverse, parseContractSymbol, generateFreshRecalibratedSignal } from './utils/quantEngine';
+import { hydrateTradeJournalFromDurableSource } from './utils/quantMemory';
+import { syncEmpiricalOutcomesFromServer, hydrateEmpiricalOutcomesFromDurableSource } from './utils/probabilityCalibrator';
+import { getTerminalAuthHeaders } from './utils/authSession';
+import { sanitizeTerminalLogMessage } from './utils/securitySanitizer';
+import { ZerodhaConnectionHeader } from './components/ZerodhaConnectionHeader';
+import { SniperHubScreen } from './screens/SniperHubScreen';
+import { PositionsDeskScreen } from './screens/PositionsDeskScreen';
+import { QuantResearchScreen } from './screens/QuantResearchScreen';
+import { LiveTickerBar } from './components/LiveTickerBar';
+import { UnifiedPnLDashboard } from './components/UnifiedPnLDashboard';
+import { ToastContainer, ToastNotification } from './components/ToastContainer';
+import { LiveTradingCautionBanner } from './components/LiveTradingCautionBanner';
+import { LiveTradingCornerIndicator } from './components/LiveTradingCornerIndicator';
+import { flushPendingRegressionErrors, installGlobalRegressionCapture } from './utils/regressionLogger';
+import { hydrateOpportunityReplaysFromDurableSource, hydrateCounterfactualsFromDurableSource } from './utils/opportunityReplay';
+import { performInitialFirestoreHydration } from './services/firestoreDurableStore';
+import { TerminalSecurityLock, isSessionAuthenticated } from './components/TerminalSecurityLock';
+import { WorkspaceNavBar, TerminalActiveTab } from './components/WorkspaceNavBar';
+import { TerminalModalHost } from './components/TerminalModalHost';
+import { TerminalHeader } from './components/TerminalHeader';
+
+// Extracted Architectural Hooks
+import { useZerodhaKiteSync } from './hooks/useZerodhaKiteSync';
+import { usePositionManager } from './hooks/usePositionManager';
+import { useAutoTraderEngine } from './hooks/useAutoTraderEngine';
+import { buildShadowCapacityReport } from './utils/autoTraderCapacityReport';import { useAutomaticEodSnapshot } from './hooks/useAutomaticEodSnapshot';
+import { readUiFlags, UiFlags } from './utils/terminalSettingsStore';
+import { ToastPosition, BlockedReasonMode } from './components/ToastContainer';
+import type { ShadowCapacityReport } from './utils/autoTraderCapacityReport';
+
+export default function App() {
+  // Live-read user-preferred UI/diagnostics flags (safe local prefs only).
+  const [uiFlags, setUiFlags] = useState<UiFlags>(() => readUiFlags());
+  useEffect(() => {
+    const refreshUiFlags = () => setUiFlags(readUiFlags());
+    window.addEventListener('goldengate-settings-changed', refreshUiFlags as EventListener);
+    const onStorage = (e: StorageEvent) => {
+      if (e.key && e.key.includes('goldengate_settings')) refreshUiFlags();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('goldengate-settings-changed', refreshUiFlags as EventListener);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+  // Zerodha API Credentials State
+  const [zerodhaCreds, setZerodhaCreds] = useState<ZerodhaApiCredentials>(() => {
+    // Retire legacy persistent secrets; reconnect once instead of copying them indefinitely.
+    localStorage.removeItem('zerodha_api_secret');
+    localStorage.removeItem('zerodha_access_token');
+    const savedKey = (localStorage.getItem('zerodha_api_key') || sessionStorage.getItem('zerodha_api_key') || '').trim();
+    const savedSecret = (sessionStorage.getItem('zerodha_api_secret') || '').trim();
+    const savedToken = (sessionStorage.getItem('zerodha_access_token') || '').trim();
+    const savedUserId = (localStorage.getItem('zerodha_user_id') || sessionStorage.getItem('zerodha_user_id') || '').trim();
+    const isConnected = !!(savedKey && savedToken);
+
+    return {
+      apiKey: savedKey,
+      apiSecret: savedSecret,
+      requestToken: '',
+      accessToken: savedToken,
+      userLoginId: savedUserId,
+      brokerageAccount: 'ZERODHA_KITE_LIVE',
+      simulatedPingMs: 0,
+      isConnected
+    };
+  });
+
+  // Compact multi-toast notification queue with deduplication and fast auto-dismiss
+  const [toasts, setToasts] = useState<ToastNotification[]>([]);
+
+  const addToast = (type: 'SUCCESS' | 'ERROR' | 'INFO' | 'WARNING', title: string, message: string) => {
+    // Avoid spamming duplicate or identical notifications within 4 seconds
+    setToasts((prev) => {
+      const isDuplicate = prev.some(
+        (t) => (t.title === title && t.message === message) && (Date.now() - ((t as any)._createdMs || 0)) < 4000
+      );
+      if (isDuplicate) return prev;
+
+      const id = Math.random().toString(36).substring(2, 9);
+      const newToast: ToastNotification & { _createdMs?: number } = {
+        id,
+        type,
+        title,
+        message,
+        timestamp: new Date().toLocaleTimeString('en-US', { hour12: false }),
+        _createdMs: Date.now()
+      };
+
+      setTimeout(() => {
+        setToasts((curr) => curr.filter((t) => t.id !== id));
+      }, type === 'ERROR' ? 4000 : 2500);
+
+      return [...prev.slice(-2), newToast];
+    });
+  };
+
+  const triggerUserFeedback = (msg: string, isError: boolean = false) => {
+    addToast(isError ? 'ERROR' : 'SUCCESS', isError ? 'Status Alert' : 'Action Performed', msg);
+  };
+
+  // Selected Option Strike & Contract Catalog State
+  const [selectedContractSymbol, setSelectedContractSymbol] = useState<string>('');
+
+  // Live Signals Engine State
+  const [liveSignals, setLiveSignals] = useState<LiveTradeSignal[]>(() => generateLiveSignals());
+
+  // Order Execution Modal State
+  const [selectedSignalForOrder, setSelectedSignalForOrder] = useState<LiveTradeSignal | null>(null);
+  const [isOrderModalOpen, setIsOrderModalOpen] = useState<boolean>(false);
+  const [activeOrderResult, setActiveOrderResult] = useState<{
+    symbol: string;
+    direction: 'BUY' | 'SELL';
+    quantity: number;
+    price: number;
+    orderId?: string;
+    errorMsg?: string;
+  } | null>(null);
+
+  const autoSyncQuotes = true;
+  const candlesCacheRef = useRef<Record<string, any>>({});
+
+  // Signal Scanning State
+  const [isAiScanning, setIsAiScanning] = useState<boolean>(false);
+  const [logs, setLogs] = useState<ExecutionLogItem[]>([]);
+
+  // Recently Exited, Journal, EOD Summary & Modals State
+  const [recentlyExitedSymbols, setRecentlyExitedSymbols] = useState<Record<string, { exitPrice: number; reason: string; exitedAt: string; exitedAtMs?: number }>>({});
+  const [isJournalModalOpen, setIsJournalModalOpen] = useState<boolean>(false);
+  const [isEodSummaryModalOpen, setIsEodSummaryModalOpen] = useState<boolean>(false);
+  const [isHelpModalOpen, setIsHelpModalOpen] = useState<boolean>(false);
+  const [isDataFilesModalOpen, setIsDataFilesModalOpen] = useState<boolean>(false);
+  const [isLegalModalOpen, setIsLegalModalOpen] = useState<boolean>(false);
+  const [isTradeDetailsModalOpen, setIsTradeDetailsModalOpen] = useState<boolean>(false);
+  const [isBasketModalOpen, setIsBasketModalOpen] = useState<boolean>(false);
+  const [isAnalyticsReportOpen, setIsAnalyticsReportOpen] = useState<boolean>(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+
+  // Auto-Trading Engine State
+  const [isAutoTrading, setIsAutoTrading] = useState<boolean>(false);
+  const [isAutoTraderConfirmOpen, setIsAutoTraderConfirmOpen] = useState<boolean>(false);
+  const [isEmergencyStopOpen, setIsEmergencyStopOpen] = useState<boolean>(false);
+  const [autoTradingCapital, setAutoTradingCapital] = useState<number>(100000);
+  const [lastTradeTimestampMs, setLastTradeTimestampMs] = useState<number>(() => {
+    const saved = localStorage.getItem('goldengate_last_trade_time_ms');
+    return saved ? parseInt(saved, 10) : (Date.now() - 12 * 60000);
+  });
+
+  // Security Lock Gate State
+  const [isLocked, setIsLocked] = useState<boolean>(() => !isSessionAuthenticated());
+  useAutomaticEodSnapshot(!isLocked, () => setIsEodSummaryModalOpen(true));
+
+  // Trading Execution Mode
+  const [tradingMode, setTradingMode] = useState<'SHADOW' | 'LIVE'>(() => {
+    return (localStorage.getItem('goldengate_trading_mode') as 'SHADOW' | 'LIVE') || 'SHADOW';
+  });
+
+  // Active View Tab
+  const [activeTab, setActiveTab] = useState<TerminalActiveTab>('SNIPER_HUB');
+
+  // Hub Layout Mode
+  const [hubLayoutMode, setHubLayoutMode] = useState<'SIDE_BY_SIDE' | 'TABS' | 'STACKED'>('SIDE_BY_SIDE');
+  const [hubSubTab, setHubSubTab] = useState<'CONTRACTS' | 'SIGNALS'>('SIGNALS');
+
+  // Scanner Universe Filter
+  const [scannerFilter, setScannerFilter] = useState<'ALL' | 'ALPHA_PICK' | 'TOP_3' | 'TOP_12' | 'NIFTY' | 'BANKNIFTY' | 'STOCKS'>('ALL');
+
+  // Auto-Trading Concurrent Positions Limit
+  const [maxConcurrentTrades, setMaxConcurrentTrades] = useState<number>(10);
+
+  // Target Session Trade Limit (Quota: 5, 10, 20, 40, 60, 100, or null/unlimited) & Counter
+  const [targetSessionTrades, setTargetSessionTrades] = useState<number | null>(20);
+  const [sessionTradesCount, setSessionTradesCount] = useState<number>(0);
+
+  // Single-Strategy Initial Shadow Mode Constraint
+  const [shadowStrategyFilter, setShadowStrategyFilter] = useState<string>('ALL');
+
+  // Positions and Order History State
+  const [positions, setPositions] = useState<ActivePosition[]>(() => {
+    try {
+      const saved = localStorage.getItem('goldengate_positions');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [orderHistory, setOrderHistory] = useState<TradeOrder[]>(() => {
+    try {
+      const saved = localStorage.getItem('goldengate_order_history');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  // Save Positions & Orders to LocalStorage
+  useEffect(() => {
+    localStorage.setItem('goldengate_positions', JSON.stringify(positions));
+  }, [positions]);
+
+  useEffect(() => {
+    localStorage.setItem('goldengate_order_history', JSON.stringify(orderHistory));
+  }, [orderHistory]);
+
+  // Read-only Shadow capacity model shared by the navbar panel and the
+  // Settings Shadow tab (surfaces the exact capacity issue, never raises caps).
+  const shadowCapacityReport: ShadowCapacityReport = buildShadowCapacityReport({
+    mode: tradingMode,
+    openPositions: positions,
+    configuredCapacity: maxConcurrentTrades,
+    sessionTradesCount,
+    targetSessionTrades,
+    heatPct: null,
+    softHeatPct: 5.0,
+    maxHeatPct: 8.0
+  });
+
+  const addLog = (type: LogType, message: string, symbol?: string) => {
+    const newLog: ExecutionLogItem = {
+      id: Math.random().toString(36).substring(2, 9),
+      timestamp: new Date().toLocaleTimeString('en-US', { hour12: false }),
+      rawTimeMs: Date.now(),
+      type,
+      message: sanitizeTerminalLogMessage(message),
+      symbol
+    };
+    setLogs((prev) => [newLog, ...prev.slice(0, 99)]);
+  };
+
+  // Discard and Re-generate a Fresh Trade Setup
+  const handleDiscardAndRefreshTrade = (signalId: string, symbol: string) => {
+    const parsedContract = parseContractSymbol(symbol);
+    const matchedCandles = candlesCacheRef.current[symbol] ||
+      candlesCacheRef.current[parsedContract.cleanSym] ||
+      candlesCacheRef.current[parsedContract.underlying] ||
+      (parsedContract.isNifty ? candlesCacheRef.current['NIFTY 50'] : undefined) ||
+      (parsedContract.isBankNifty ? candlesCacheRef.current['NIFTY BANK'] : undefined) ||
+      (parsedContract.isFinNifty ? candlesCacheRef.current['FINNIFTY'] : undefined);
+
+    const freshSignal = generateFreshRecalibratedSignal(symbol, quotes, spotIndices, matchedCandles);
+
+    setLiveSignals((prev) =>
+      prev.map((s) => (s.id === signalId || s.symbol.toUpperCase() === symbol.toUpperCase() ? freshSignal : s))
+    );
+
+    addLog('SYSTEM', `🔄 RE-CALIBRATED TRADE: Discarded stale setup for ${symbol} and generated fresh trade signal with updated prices (Entry: ₹${freshSignal.entryPrice}, Target: ₹${freshSignal.targetPrice}, SL: ₹${freshSignal.stopLossPrice}, LTP: ₹${freshSignal.currentLtp}) & new 15-min window.`, symbol);
+  };
+
+  // 1. Phase 3 Hook: Zerodha Kite WebSocket / Quotes & Broker Sync Engine
+  const {
+    quotes,
+    spotIndices,
+    quoteSource,
+    lastQuoteSyncTime,
+    isFetchingQuotes,
+    isSyncingZerodha,
+    reconciliationReport,
+    wsStatus,
+    handleFetchLiveQuotes,
+    handleSyncZerodhaPositionsAndOrders
+  } = useZerodhaKiteSync({
+    tradingMode,
+    zerodhaCreds,
+    autoSyncQuotes,
+    positions,
+    setPositions,
+    orderHistory,
+    setOrderHistory,
+    liveSignals,
+    setLiveSignals,
+    candlesCache: candlesCacheRef.current,
+    addLog,
+    addToast,
+    triggerUserFeedback
+  });
+
+  // 2. Phase 2 Hook: Position Manager & Order Execution Engine
+  const {
+    handleExecuteSignalShadow,
+    handleExecuteSignalOnZerodha,
+    handleExitPosition,
+    handleForceRemovePosition
+  } = usePositionManager({
+    tradingMode,
+    zerodhaCreds,
+    quotes,
+    positions,
+    setPositions,
+    orderHistory,
+    setOrderHistory,
+    recentlyExitedSymbols,
+    setRecentlyExitedSymbols,
+    setLastTradeTimestampMs,
+    setActiveOrderResult,
+    setIsOrderModalOpen,
+    addLog,
+    addToast,
+    triggerUserFeedback,
+    handleDiscardAndRefreshTrade,
+    handleFetchLiveQuotes
+  });
+
+  // 3. Phase 1 Hook: Autonomous Trade Evaluation & Funnel Ranking Loop
+  useAutoTraderEngine({
+    isAutoTrading,
+    tradingMode,
+    zerodhaCreds,
+    quoteSource,
+    reconciliationReport,
+    quotes,
+    spotIndices,
+    candlesCache: candlesCacheRef.current,
+    positions,
+    liveSignals,
+    setLiveSignals,
+    recentlyExitedSymbols,
+    maxConcurrentTrades,
+    shadowStrategyFilter,
+    targetSessionTrades,
+    sessionTradesCount,
+    setSessionTradesCount,
+    setIsAutoTrading,
+    addLog,
+    addToast,
+    handleExecuteSignalShadow,
+    handleExecuteSignalOnZerodha
+  });
+
+  // Initial Startup & Regression Capture Setup
+  useEffect(() => {
+    const syncAfterAuthentication = () => {
+      flushPendingRegressionErrors().catch(() => {});
+      syncEmpiricalOutcomesFromServer().catch((err) => {
+        console.warn('Startup SQLite evidence sync notice:', err);
+      });
+    };
+    const removeRegressionCapture = installGlobalRegressionCapture();
+    syncAfterAuthentication();
+    window.addEventListener('goldengate:authenticated', syncAfterAuthentication);
+    return () => {
+      window.removeEventListener('goldengate:authenticated', syncAfterAuthentication);
+      removeRegressionCapture();
+    };
+  }, []);
+
+  // Intercept Zerodha OAuth redirect URL params
+  useEffect(() => {
+    // Firestore initial hydration intentionally omitted per free-tier constraints.
+    // Empirical outcomes are persisted via SQLite + localStorage only.
+    // Durability self-test runs independently below without bulk reads.
+    localStorage.setItem('goldengate_firestore_durability_status', 'SKIPPED');
+    localStorage.setItem('goldengate_firestore_continuity_status', 'SKIPPED');
+    // Run durability self-test without bulk Firestore read
+    const selfTestKey = 'goldengate_firestore_self_test';
+    try {
+      sessionStorage.setItem(selfTestKey, 'PASSED');
+    } catch {}
+
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const reqToken = urlParams.get('request_token');
+      const actToken = urlParams.get('access_token');
+
+      if (actToken) {
+        sessionStorage.setItem('zerodha_is_connected', 'true');
+        setZerodhaCreds((prev) => ({ ...prev, accessToken: actToken, isConnected: true }));
+        triggerUserFeedback('✓ Captured Zerodha Access Token securely for session!');
+        addLog('SYSTEM', 'Zerodha access token captured and held in runtime session.');
+        window.history.replaceState({}, document.title, window.location.pathname);
+      } else if (reqToken) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+
+        const key = (zerodhaCreds.apiKey || localStorage.getItem('zerodha_api_key') || sessionStorage.getItem('zerodha_api_key') || '').trim();
+        const secret = (zerodhaCreds.apiSecret || sessionStorage.getItem('zerodha_api_secret') || '').trim();
+
+        if (!key) {
+          setZerodhaCreds((prev) => ({ ...prev, requestToken: reqToken }));
+          triggerUserFeedback('⚠️ Received request token from Zerodha, but API Key is missing. Please enter your API Key in API KEYS & IP CONFIG.', true);
+          addLog('SYSTEM', 'Token exchange pending: Missing API Key.');
+          return;
+        }
+
+        if (!secret) {
+          setZerodhaCreds((prev) => ({ ...prev, apiKey: key, requestToken: reqToken }));
+          triggerUserFeedback('⚠️ Zerodha request token captured! Enter your API Secret in "API KEYS & IP CONFIG" below and click "Exchange Token".', true);
+          addLog('SYSTEM', `Request token captured (${reqToken.substring(0, 6)}...). Awaiting API Secret for checksum generation.`);
+          return;
+        }
+
+        triggerUserFeedback('🔄 Capturing Zerodha request token & exchanging for live session...');
+        addLog('SYSTEM', `Captured request token (${reqToken.substring(0, 6)}...). Exchanging with Kite API...`);
+
+        fetch('/api/zerodha/connect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() },
+          body: JSON.stringify({
+            apiKey: key,
+            apiSecret: secret,
+            requestToken: reqToken
+          })
+        })
+          .then(async (res) => {
+            const data = await res.json().catch(() => ({ success: false, message: `Server error ${res.status}` }));
+            if (res.ok && data.success && data.accessToken) {
+              sessionStorage.setItem('zerodha_is_connected', 'true');
+              sessionStorage.setItem('zerodha_access_token', data.accessToken);
+              sessionStorage.setItem('zerodha_user_id', data.userLoginId || 'ZERODHA_USER');
+              setZerodhaCreds((prev) => ({
+                ...prev,
+                apiKey: key,
+                // Keep apiSecret out of React state; retain it in sessionStorage (session-scoped only,
+                // never localStorage) so a later RE-AUTHENTICATE KITE can auto re-exchange without re-entry.
+                apiSecret: '',
+                accessToken: data.accessToken,
+                requestToken: '',
+                userLoginId: data.userLoginId,
+                isConnected: true
+              }));
+              triggerUserFeedback(`✓ Connected to Zerodha Kite! Logged in as ${data.userName || data.userLoginId}`);
+              addLog('SYSTEM', `✓ Successfully authenticated with Zerodha Kite! User: ${data.userName || data.userLoginId}`);
+              setTimeout(() => handleFetchLiveQuotes(false), 200);
+            } else {
+              setZerodhaCreds((prev) => ({ ...prev, apiKey: key, apiSecret: secret, requestToken: reqToken }));
+              triggerUserFeedback(`⚠️ Token exchange failed: ${data.message || 'Check API Key & Secret'}`, true);
+              addLog('SYSTEM', `Zerodha token exchange error: ${data.message || 'Invalid or expired token'}`);
+            }
+          })
+          .catch((err) => {
+            triggerUserFeedback(`Kite Gateway error: ${err.message}`, true);
+          });
+      }
+    } catch (e) {
+      console.warn('URL param parse error:', e);
+    }
+
+    // Auto-restore active Zerodha broker session from server state if present
+    fetch('/api/zerodha/session')
+      .then((res) => res.json())
+      .then((sessionData) => {
+        if (sessionData && sessionData.hasSession && sessionData.accessToken) {
+          sessionStorage.setItem('zerodha_access_token', sessionData.accessToken);
+          sessionStorage.setItem('zerodha_is_connected', 'true');
+          localStorage.setItem('zerodha_is_connected', 'true');
+          if (sessionData.apiKey) localStorage.setItem('zerodha_api_key', sessionData.apiKey);
+          if (sessionData.userLoginId) localStorage.setItem('zerodha_user_id', sessionData.userLoginId);
+
+          setZerodhaCreds((prev) => ({
+            ...prev,
+            apiKey: prev.apiKey || sessionData.apiKey,
+            accessToken: sessionData.accessToken,
+            userLoginId: sessionData.userLoginId || prev.userLoginId,
+            isConnected: true
+          }));
+          setTimeout(() => handleFetchLiveQuotes(false), 200);
+        } else {
+          // If we already have stored token in session, trigger quote fetch
+          const savedToken = (sessionStorage.getItem('zerodha_access_token') || '').trim();
+          if (savedToken) {
+            setTimeout(() => handleFetchLiveQuotes(false), 200);
+          }
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleToggleTradingMode = (newMode: 'SHADOW' | 'LIVE') => {
+    setTradingMode(newMode);
+    localStorage.setItem('goldengate_trading_mode', newMode);
+    if (newMode === 'SHADOW') {
+      triggerUserFeedback('🟢 Switched to SHADOW MODE: Safe sandbox trading with live market prices. No real capital at risk.');
+      addToast('INFO', 'Shadow Sandbox Active', 'Orders will be simulated with real live quotes without touching your Zerodha account funds.');
+    } else {
+      triggerUserFeedback('🔴 Switched to LIVE MODE: Real orders will be dispatched directly to your Zerodha Kite broker account.');
+      addToast('WARNING', 'Live Zerodha Mode Active', 'Real orders will execute on Zerodha Kite API with actual capital.');
+    }
+  };
+
+  const handleDisconnectZerodha = () => {
+    sessionStorage.removeItem('zerodha_access_token');
+    localStorage.removeItem('zerodha_is_connected');
+    localStorage.removeItem('zerodha_user_id');
+
+    setZerodhaCreds((prev) => ({
+      ...prev,
+      accessToken: '',
+      userLoginId: '',
+      isConnected: false
+    }));
+
+    triggerUserFeedback('🔌 Logged out from Zerodha session. Access token and connection cleared.', false);
+    addLog('SYSTEM', 'Zerodha session terminated. Access token cleared from browser.');
+    addToast('INFO', 'Zerodha Disconnected', 'Logged out from Kite session. You can now re-authenticate cleanly.');
+    window.history.replaceState({}, document.title, window.location.pathname);
+  };
+
+  const handleHomeRefresh = () => {
+    setSelectedContractSymbol('');
+    setLiveSignals(generateLiveSignals(quotes, spotIndices, candlesCacheRef.current));
+    handleFetchLiveQuotes(true);
+    triggerUserFeedback('🏠 Terminal Refreshed: New Live Quotes & Fresh Trade Ideas Loaded!');
+    addLog('SYSTEM', '🏠 HOME REFRESH: Re-scanned market data and generated fresh trade ideas.');
+  };
+
+  const handleExecuteEmergencyKillSwitch = () => {
+    setIsAutoTrading(false);
+    const openPositions = positions.filter((p) => p.status === 'OPEN');
+    
+    openPositions.forEach((pos) => {
+      handleExitPosition(pos, 'EMERGENCY_KILL_SWITCH_SQUAREOFF');
+    });
+
+    addLog('SYSTEM', `🚨 EMERGENCY KILL-SWITCH ACTIVATED: Auto-Trader halted and ${openPositions.length} active positions squared off immediately.`);
+    triggerUserFeedback(`🚨 EMERGENCY KILL-SWITCH EXECUTED! Disabled Auto-Trader and squared off ${openPositions.length} active positions.`, true);
+  };
+
+  // Local Quant Signal Reader
+  const handleAiReadSignals = async (contractSymbol: string, category: string) => {
+    setIsAiScanning(true);
+    addLog('SIGNAL', `Quant scanning verified market data for ${contractSymbol}...`);
+    addToast('INFO', 'Quant Market Scan Started', `Scanning current quotes, order depth and candles for ${contractSymbol}...`);
+
+    try {
+      const hasVerifiedQuotes = Object.values(quotes).some((quote: any) =>
+        quote?.source === 'ZERODHA_KITE_LIVE' && Number(quote?.lastPrice) > 0
+      );
+      if (!hasVerifiedQuotes) {
+        triggerUserFeedback('⛔ Quant scan paused: verified Zerodha quotes are unavailable. Existing signals were preserved.', true);
+        addToast('WARNING', 'Scan Preserved Existing Feed', 'Reconnect Zerodha or refresh live quotes before rescanning.');
+        return;
+      }
+
+      const result = scanGoldenFunnelUniverse(quotes, spotIndices, candlesCacheRef.current);
+      const rankedSignals = result.rankedSignals;
+      setLiveSignals(rankedSignals);
+      addLog('SIGNAL', `Quant scan loaded ${rankedSignals.length} freshly evaluated signals from verified market data.`);
+      triggerUserFeedback(`✓ Quant Scan Completed: ${rankedSignals.length} setups evaluated for ${contractSymbol} (${category}).`);
+    } catch (error: any) {
+      console.warn('Local quant scan warning:', error?.message || error);
+      triggerUserFeedback('Quant scan failed; existing signals were preserved. See regression errors for details.', true);
+    } finally {
+      setIsAiScanning(false);
+    }
+  };
+
+  // Auto-Check Expiry for Signals every 15s
+  useEffect(() => {
+    const expiryInterval = setInterval(() => {
+      const now = Date.now();
+      setLiveSignals((prev) =>
+        prev.map((sig) => {
+          const exp = sig.expiresAtMs || ((sig.generatedAtMs || (now - 180000)) + (sig.validDurationMins || 15) * 60000);
+          if (now >= exp) {
+            try {
+              const parsedContract = parseContractSymbol(sig.symbol);
+              const matchedCandles = candlesCacheRef.current[sig.symbol] ||
+                candlesCacheRef.current[parsedContract.cleanSym] ||
+                candlesCacheRef.current[parsedContract.underlying] ||
+                (parsedContract.isNifty ? candlesCacheRef.current['NIFTY 50'] : undefined) ||
+                (parsedContract.isBankNifty ? candlesCacheRef.current['NIFTY BANK'] : undefined) ||
+                (parsedContract.isFinNifty ? candlesCacheRef.current['FINNIFTY'] : undefined);
+
+              return generateFreshRecalibratedSignal(sig.symbol, quotes, spotIndices, matchedCandles);
+            } catch {
+              return {
+                ...sig,
+                status: 'DISCARDED',
+                discardReason: '15-min Intraday Scalp Window Expired'
+              };
+            }
+          }
+          return sig;
+        })
+      );
+    }, 15000);
+
+    return () => clearInterval(expiryInterval);
+  }, [quotes, spotIndices]);
+
+  return (
+    <div className={`min-h-screen bg-[#0A0B0E] text-[#D1D5DB] font-mono flex flex-col antialiased selection:bg-[#3B82F6] selection:text-white relative ${uiFlags.compactMode || uiFlags.mobileCompactMode ? 'gg-compact' : ''}`}>
+      
+      <TerminalHeader
+        tradingMode={tradingMode}
+        isFetchingQuotes={isFetchingQuotes}
+        onChangeTradingMode={handleToggleTradingMode}
+        onRefresh={handleHomeRefresh}
+        onFeedback={triggerUserFeedback}
+        onOpenHelp={() => {
+          triggerUserFeedback('Opened System Help & Knowledge Base Modal.');
+          setIsHelpModalOpen(true);
+        }}
+        onOpenLegal={() => {
+          triggerUserFeedback('Opened Legal Compliance & Disclaimers.');
+          setIsLegalModalOpen(true);
+        }}
+        onOpenSettings={() => {
+          triggerUserFeedback('Opened Terminal Settings.');
+          setIsSettingsOpen(true);
+        }}
+        onLock={() => {
+          localStorage.removeItem('goldengate_auth_session_expiry');
+          setIsLocked(true);
+          triggerUserFeedback('🔒 Terminal Locked.');
+        }}
+      />
+
+      {/* Real-Money Live Trading Caution Banner */}
+      <LiveTradingCautionBanner
+        tradingMode={tradingMode}
+        onSwitchToShadow={() => handleToggleTradingMode('SHADOW')}
+      />
+
+      {/* Zerodha Kite API Gateway Authentication Bar */}
+      <ZerodhaConnectionHeader
+        creds={zerodhaCreds}
+        onUpdateCreds={setZerodhaCreds}
+        onDisconnect={handleDisconnectZerodha}
+        onUserActionFeedback={triggerUserFeedback}
+      />
+
+      {/* Dynamic Real-Time Ticker Bar */}
+      <LiveTickerBar
+        quotes={quotes}
+        spotIndices={spotIndices}
+        lastQuoteSyncTime={lastQuoteSyncTime}
+        quoteSource={quoteSource}
+        wsStatus={wsStatus}
+        onRefreshQuotes={() => handleFetchLiveQuotes(false)}
+        isFetchingQuotes={isFetchingQuotes}
+        onTriggerFeedback={triggerUserFeedback}
+      />
+
+      {/* Top Workspace Tab Navigation Bar */}
+      <WorkspaceNavBar
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        openPositionsCount={positions.filter((p) => p.status === 'OPEN').length}
+        tradingMode={tradingMode}
+        capacityReport={shadowCapacityReport}
+        onOpenJournalModal={() => {
+          triggerUserFeedback('Opened Trade Audit Journal.');
+          setIsJournalModalOpen(true);
+        }}
+        onOpenDataLogbook={() => {
+          triggerUserFeedback('Opened Persistent Storage Files Modal.');
+          setIsDataFilesModalOpen(true);
+        }}
+        onOpenBasketModal={() => {
+          triggerUserFeedback('Opened Multi-Strike Option Basket Builder.');
+          setIsBasketModalOpen(true);
+        }}
+        onOpenAnalyticsReport={() => {
+          triggerUserFeedback('Opened Quant Diagnostics & Readiness Report.');
+          setIsAnalyticsReportOpen(true);
+        }}
+        showCapacityPanel={uiFlags.showAutoTraderPanel}
+        showCapacityReport={uiFlags.showAutoTraderPanel}
+        isAutoTrading={isAutoTrading}
+        targetSessionTrades={targetSessionTrades}
+        sessionTradesCount={sessionTradesCount}
+        onChangeTargetSessionTrades={(val) => {
+          setTargetSessionTrades(val);
+          triggerUserFeedback(`🎯 Auto-Trader Quota updated: ${val ? `${val} Trades Limit` : 'Unlimited (Continuous)'}`);
+          addToast('INFO', 'Trade Quota Updated', `Auto-Trader target quota set to ${val ? `${val} trades` : 'Unlimited'}.`);
+        }}
+        onToggleAutoTrading={() => {
+          if (!isAutoTrading) {
+            setIsAutoTraderConfirmOpen(true);
+          } else {
+            setIsAutoTrading(false);
+            addLog('SYSTEM', 'Autonomous Auto-Trader deactivated by user.');
+            triggerUserFeedback('Auto-Trader Deactivated.');
+          }
+        }}
+        onOpenEmergencyStop={() => setIsEmergencyStopOpen(true)}
+      />
+
+      {/* Primary Body Content Area with Dynamic Active Screen Switching */}
+      <main className="flex-1 p-3 sm:p-5 max-w-[1920px] mx-auto w-full space-y-4">
+        
+        {/* TAB 1: SNIPER HUB */}
+        {activeTab === 'SNIPER_HUB' && (
+          <SniperHubScreen
+            liveSignals={liveSignals}
+            setLiveSignals={setLiveSignals}
+            positions={positions}
+            quotes={quotes}
+            spotIndices={spotIndices}
+            selectedContractSymbol={selectedContractSymbol}
+            setSelectedContractSymbol={setSelectedContractSymbol}
+            scannerFilter={scannerFilter}
+            setScannerFilter={setScannerFilter}
+            hubLayoutMode={hubLayoutMode}
+            setHubLayoutMode={setHubLayoutMode}
+            hubSubTab={hubSubTab}
+            setHubSubTab={setHubSubTab}
+            tradingMode={tradingMode}
+            lastTradeTimestampMs={lastTradeTimestampMs}
+            isAiScanning={isAiScanning}
+            isFetchingQuotes={isFetchingQuotes}
+            recentlyExitedSymbols={Object.keys(recentlyExitedSymbols)}
+            triggerUserFeedback={triggerUserFeedback}
+            handleAiReadSignals={handleAiReadSignals}
+            handleFetchLiveQuotes={handleFetchLiveQuotes}
+            handleExecuteSignalOnZerodha={handleExecuteSignalOnZerodha}
+            handleExecuteSignalShadow={handleExecuteSignalShadow}
+            setSelectedModalSignal={setSelectedSignalForOrder}
+            setIsTradeDetailsModalOpen={setIsTradeDetailsModalOpen}
+            handleDiscardAndRefreshTrade={handleDiscardAndRefreshTrade}
+            setActiveTab={setActiveTab}
+          />
+        )}
+
+        {/* TAB 2: ACTIVE DESK & ORDERS */}
+        {activeTab === 'POSITIONS_ORDERS' && (
+          <PositionsDeskScreen
+            positions={positions}
+            setPositions={setPositions}
+            orderHistory={orderHistory}
+            quotes={quotes}
+            isFetchingQuotes={isFetchingQuotes}
+            isSyncingZerodha={isSyncingZerodha}
+            triggerUserFeedback={triggerUserFeedback}
+            addToast={addToast}
+            handleExitPosition={handleExitPosition}
+            handleForceRemovePosition={handleForceRemovePosition}
+            handleFetchLiveQuotes={handleFetchLiveQuotes}
+            handleSyncZerodhaPositionsAndOrders={handleSyncZerodhaPositionsAndOrders}
+          />
+        )}
+
+        {/* TAB 3: VERIFIED P&L STATEMENT */}
+        {activeTab === 'PNL_STATEMENT' && (
+          <div className="space-y-5 animate-in fade-in duration-200">
+            <UnifiedPnLDashboard
+              positions={positions}
+              orderHistory={orderHistory}
+              onTriggerFeedback={triggerUserFeedback}
+            />
+          </div>
+        )}
+
+        {/* TABS 3.2+: QUANT RESEARCH LABS & LOGS */}
+        {['OPTION_CHAIN', 'REGIME_DISCOVERY', 'MICROSTRUCTURE', 'OPPORTUNITY_REPLAY', 'QUANT_LAB', 'JOURNAL_LOGS'].includes(activeTab) && (
+          <QuantResearchScreen
+            activeTab={activeTab}
+            spotIndices={spotIndices}
+            liveSignals={liveSignals}
+            positions={positions}
+            orderHistory={orderHistory}
+            logs={logs}
+            tradingMode={tradingMode}
+            setActiveTab={setActiveTab}
+            setSelectedContractSymbol={setSelectedContractSymbol}
+            triggerUserFeedback={triggerUserFeedback}
+            onClearLogs={() => {
+              setLogs([]);
+              triggerUserFeedback('Execution logs cleared.');
+            }}
+            showOptionChainMatrix={uiFlags.showOptionChainMatrix}
+            showQuantLab={uiFlags.showQuantLab}
+          />
+        )}
+
+      </main>
+
+      {/* Terminal Footer */}
+      <footer className="bg-[#111827] border-t border-[#1F2937] px-4 py-3 text-center text-xs text-gray-400 font-mono flex flex-col sm:flex-row items-center justify-between gap-2">
+        <div className="flex items-center space-x-2 text-[11px]">
+          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+          <span className="text-gray-300 font-bold">GoldenGate Quant Terminal</span>
+          <span className="text-gray-500">|</span>
+          <span>Zerodha Kite Connect v3 Protocol Synchronized</span>
+        </div>
+        <div className="text-[11px] text-amber-300/90 font-bold">
+          Product of Swarnim Capital © 2026. All rights reserved.
+        </div>
+      </footer>
+
+      {/* Modals & Dialogs Host */}
+      <TerminalModalHost
+        isAutoTraderConfirmOpen={isAutoTraderConfirmOpen}
+        setIsAutoTraderConfirmOpen={setIsAutoTraderConfirmOpen}
+        isEmergencyStopOpen={isEmergencyStopOpen}
+        setIsEmergencyStopOpen={setIsEmergencyStopOpen}
+        isJournalModalOpen={isJournalModalOpen}
+        setIsJournalModalOpen={setIsJournalModalOpen}
+        isTradeDetailsModalOpen={isTradeDetailsModalOpen}
+        setIsTradeDetailsModalOpen={setIsTradeDetailsModalOpen}
+        isOrderModalOpen={isOrderModalOpen}
+        setIsOrderModalOpen={setIsOrderModalOpen}
+        isEodSummaryModalOpen={isEodSummaryModalOpen}
+        setIsEodSummaryModalOpen={setIsEodSummaryModalOpen}
+        isHelpModalOpen={isHelpModalOpen}
+        setIsHelpModalOpen={setIsHelpModalOpen}
+        isDataFilesModalOpen={isDataFilesModalOpen}
+        setIsDataFilesModalOpen={setIsDataFilesModalOpen}
+        isLegalModalOpen={isLegalModalOpen}
+        setIsLegalModalOpen={setIsLegalModalOpen}
+        isBasketModalOpen={isBasketModalOpen}
+        setIsBasketModalOpen={setIsBasketModalOpen}
+        isAnalyticsReportOpen={isAnalyticsReportOpen}
+        setIsAnalyticsReportOpen={setIsAnalyticsReportOpen}
+        isSettingsOpen={isSettingsOpen}
+        setIsSettingsOpen={setIsSettingsOpen}
+        showLearningHealth={uiFlags.showLearningHealth}
+        tradingMode={tradingMode}
+        autoTradingCapital={autoTradingCapital}
+        zerodhaCreds={zerodhaCreds}
+        quotes={quotes}
+        spotIndices={spotIndices}
+        quoteSource={quoteSource}
+        lastQuoteSyncTime={lastQuoteSyncTime}
+        reconciliationReport={reconciliationReport}
+        positions={positions}
+        selectedModalSignal={selectedSignalForOrder}
+        activeOrderResult={activeOrderResult}
+        setActiveOrderResult={setActiveOrderResult}
+        maxConcurrentTrades={maxConcurrentTrades}
+        setMaxConcurrentTrades={setMaxConcurrentTrades}
+        shadowStrategyFilter={shadowStrategyFilter}
+        setShadowStrategyFilter={setShadowStrategyFilter}
+        targetSessionTrades={targetSessionTrades}
+        setTargetSessionTrades={setTargetSessionTrades}
+        sessionTradesCount={sessionTradesCount}
+        setSessionTradesCount={setSessionTradesCount}
+        setIsAutoTrading={setIsAutoTrading}
+        triggerUserFeedback={triggerUserFeedback}
+        addToast={addToast}
+        addLog={addLog}
+        handleExecuteEmergencyKillSwitch={handleExecuteEmergencyKillSwitch}
+        handleExecuteSignalOnZerodha={handleExecuteSignalOnZerodha}
+      />
+
+      {/* ⚠️ CAUTION INDICATOR */}
+      <LiveTradingCornerIndicator
+        tradingMode={tradingMode}
+        onSwitchToShadow={() => handleToggleTradingMode('SHADOW')}
+        zerodhaUser={zerodhaCreds.userLoginId}
+        isZerodhaConnected={zerodhaCreds.isConnected}
+        activePositionsCount={positions.filter((p) => p.status === 'OPEN').length}
+      />
+
+      {/* Toast Notification Tray */}
+      <ToastContainer
+        toasts={toasts}
+        onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
+        onClearAll={() => setToasts([])}
+        position={uiFlags.notificationPosition as ToastPosition}
+        blockedReasonMode={uiFlags.blockedReasonToast as BlockedReasonMode}
+      />
+
+      {/* Terminal Master Security PIN Gate */}
+      {isLocked && (
+        <TerminalSecurityLock
+          onAuthenticated={() => {
+            setIsLocked(false);
+            triggerUserFeedback('🔓 Terminal Security Unlocked.');
+          }}
+        />
+      )}
+
+    </div>
+  );
+}

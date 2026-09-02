@@ -1,0 +1,215 @@
+import React, { useEffect, useState, useRef } from 'react';
+import { auth, getCurrentFirebaseUser, signInWithGoogle, signOutFirebaseUser } from '../services/firebase';
+import { onAuthStateChanged, User } from 'firebase/auth';
+import { LogIn, LogOut, Cloud, ShieldCheck, ChevronDown, CheckCircle2, User as UserIcon, AlertCircle } from 'lucide-react';
+import { verifyFirestoreContinuity } from '../services/firestoreDurableStore';
+
+interface GoogleAuthButtonProps {
+  onFeedback?: (msg: string, isError?: boolean) => void;
+}
+
+export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({ onFeedback }) => {
+  const [user, setUser] = useState<User | null>(() => getCurrentFirebaseUser());
+  const [isLoading, setIsLoading] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isVerifying, setIsVerifying] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setIsMenuOpen(false);
+      }
+    };
+    if (isMenuOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [isMenuOpen]);
+
+  const handleSignIn = async () => {
+    setIsLoading(true);
+    try {
+      const signedInUser = await signInWithGoogle();
+      setUser(signedInUser);
+      onFeedback?.(`Signed in with Google as ${signedInUser.email || 'Authenticated User'}`);
+    } catch (err: any) {
+      if (err?.code !== 'auth/popup-closed-by-user') {
+        const errorMsg = err?.message || 'Google sign-in failed.';
+        onFeedback?.(errorMsg, true);
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    setIsLoading(true);
+    try {
+      await signOutFirebaseUser();
+      setUser(null);
+      setIsMenuOpen(false);
+      onFeedback?.('Signed out from Google account. Persistence switched to local session.');
+    } catch (err: any) {
+      onFeedback?.(err?.message || 'Error signing out', true);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleVerifySync = async () => {
+    setIsVerifying(true);
+    try {
+      const success = await verifyFirestoreContinuity();
+      if (success) {
+        onFeedback?.('Firestore cloud continuity verified successfully!');
+      } else {
+        onFeedback?.('Firestore verification failed: check internet connection.', true);
+      }
+    } catch (err: any) {
+      onFeedback?.(err?.message || 'Verification error', true);
+    } finally {
+      setIsVerifying(false);
+    }
+  };
+
+  const isGoogleSignedIn = !!user && !user.isAnonymous;
+
+  return (
+    <div className="relative inline-block text-left" ref={menuRef}>
+      {isGoogleSignedIn ? (
+        <button
+          id="btn-google-account"
+          type="button"
+          onClick={() => setIsMenuOpen((prev) => !prev)}
+          className="flex items-center space-x-2 bg-[#0B0F19] hover:bg-[#1E293B] text-slate-200 border border-emerald-500/50 hover:border-emerald-400 px-2.5 sm:px-3 py-1.5 rounded text-[10.5px] sm:text-[11px] font-mono shadow transition-all active:scale-95 group shrink-0"
+          title={`Signed in as ${user.email} (UID: ${user.uid}). Click to manage Google session.`}
+        >
+          {user.photoURL ? (
+            <img
+              src={user.photoURL}
+              alt="Avatar"
+              referrerPolicy="no-referrer"
+              className="w-4 h-4 rounded-full border border-emerald-400 object-cover"
+            />
+          ) : (
+            <div className="w-4 h-4 rounded-full bg-emerald-500/20 text-emerald-300 flex items-center justify-center border border-emerald-500/40">
+              <UserIcon className="w-2.5 h-2.5" />
+            </div>
+          )}
+          <span className="flex items-center space-x-1 font-bold text-emerald-400">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+            <span className="max-w-[110px] sm:max-w-[160px] truncate text-slate-100">
+              {user.email ? user.email.split('@')[0] : 'Google User'}
+            </span>
+          </span>
+          <ChevronDown className="w-3 h-3 text-slate-400 group-hover:text-slate-200 transition-transform duration-200" />
+        </button>
+      ) : (
+        <button
+          id="btn-google-signin"
+          type="button"
+          onClick={handleSignIn}
+          disabled={isLoading}
+          className="flex items-center space-x-2 bg-gradient-to-r from-blue-600/90 to-indigo-600/90 hover:from-blue-500 hover:to-indigo-500 disabled:opacity-50 text-white font-bold px-2.5 sm:px-3 py-1.5 rounded text-[10.5px] sm:text-[11px] shadow border border-blue-400/40 transition-all uppercase tracking-wider active:scale-95 shrink-0"
+          title="Sign in with Google to enable automatic cross-session Firestore persistence for all trade outcomes"
+        >
+          {isLoading ? (
+            <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+          ) : (
+            <svg className="w-3.5 h-3.5" viewBox="0 0 24 24">
+              <path
+                fill="#EA4335"
+                d="M12 5c1.6 0 3 .6 4.1 1.7l3.1-3.1C17.3 1.8 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.9C6.2 7.4 8.9 5 12 5z"
+              />
+              <path
+                fill="#4285F4"
+                d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.6h6.5c-.3 1.5-1.1 2.8-2.4 3.7l3.7 2.9c2.2-2 3.7-5 3.7-8.9z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M5.3 14.7c-.2-.7-.4-1.5-.4-2.7s.1-2 .4-2.7L1.6 6.4C.6 8.3 0 10.1 0 12s.6 3.7 1.6 5.6l3.7-2.9z"
+              />
+              <path
+                fill="#34A853"
+                d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.1 0-5.8-2.4-6.7-5.3L1.6 16C3.5 19.8 7.4 23 12 23z"
+              />
+            </svg>
+          )}
+          <span className="hidden sm:inline">{isLoading ? 'SIGNING IN...' : 'GOOGLE SIGN IN'}</span>
+          <span className="sm:hidden">{isLoading ? '...' : 'SIGN IN'}</span>
+        </button>
+      )}
+
+      {/* Account Info & Management Dropdown */}
+      {isMenuOpen && isGoogleSignedIn && (
+        <div className="absolute right-0 mt-2 w-72 bg-[#0B0F19] border border-[#1E293B] rounded-lg shadow-2xl z-50 py-2.5 px-3 text-xs font-mono text-slate-300">
+          <div className="flex items-center space-x-2.5 pb-2.5 border-b border-[#1E293B]">
+            {user.photoURL ? (
+              <img
+                src={user.photoURL}
+                alt="Profile"
+                referrerPolicy="no-referrer"
+                className="w-8 h-8 rounded-full border border-emerald-400 object-cover"
+              />
+            ) : (
+              <div className="w-8 h-8 rounded-full bg-emerald-900/60 border border-emerald-500/40 flex items-center justify-center text-emerald-300 font-bold">
+                <UserIcon className="w-4 h-4" />
+              </div>
+            )}
+            <div className="overflow-hidden">
+              <p className="text-white font-bold truncate">{user.displayName || 'Google Trader'}</p>
+              <p className="text-[10px] text-slate-400 truncate">{user.email}</p>
+            </div>
+          </div>
+
+          <div className="py-2.5 space-y-1.5 text-[10.5px]">
+            <div className="flex items-center justify-between text-emerald-400 bg-emerald-950/40 px-2 py-1 rounded border border-emerald-800/40">
+              <span className="flex items-center space-x-1.5">
+                <Cloud className="w-3.5 h-3.5 text-emerald-400" />
+                <span className="font-semibold">Firestore Cloud Sync</span>
+              </span>
+              <span className="text-[9px] uppercase tracking-wider font-bold bg-emerald-500/20 text-emerald-300 px-1 py-0.5 rounded">
+                Active
+              </span>
+            </div>
+            <p className="text-[9.5px] text-slate-400 leading-tight">
+              Trade journals, calibrations, and empirical outcomes are synced to your secure cloud partition.
+            </p>
+          </div>
+
+          <div className="pt-2 border-t border-[#1E293B] space-y-1.5">
+            <button
+              type="button"
+              onClick={handleVerifySync}
+              disabled={isVerifying}
+              className="w-full flex items-center justify-center space-x-1.5 bg-[#1E293B] hover:bg-slate-700 text-slate-200 py-1.5 px-2 rounded font-semibold text-[10.5px] transition-colors"
+            >
+              <ShieldCheck className={`w-3.5 h-3.5 text-blue-400 ${isVerifying ? 'animate-spin' : ''}`} />
+              <span>{isVerifying ? 'Testing Continuity...' : 'Test Cloud Connection'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSignOut}
+              disabled={isLoading}
+              className="w-full flex items-center justify-center space-x-1.5 bg-rose-950/40 hover:bg-rose-900/60 border border-rose-800/40 text-rose-300 py-1.5 px-2 rounded font-semibold text-[10.5px] transition-colors"
+            >
+              <LogOut className="w-3.5 h-3.5 text-rose-400" />
+              <span>Sign Out</span>
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

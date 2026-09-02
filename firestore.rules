@@ -1,0 +1,49 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Institutional Zero-Trust Security Rules
+    // Global Default Deny for all unmapped paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // User-scoped private documents: ONLY authenticated user matching userId can access
+    match /users/{userId}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Shared trading evidence & journal collections are completely locked down from client writes
+    // All shared audit evidence and trading logs must flow through the terminal-authenticated backend server
+    match /empirical_trade_outcomes/{outcomeId} {
+      allow read, write: if false;
+    }
+
+    match /quant_trade_journal/{journalId} {
+      allow read, write: if false;
+    }
+
+    match /opportunity_replays/{replayId} {
+      allow read, write: if false;
+    }
+
+    match /counterfactual_excursions/{counterId} {
+      allow read, write: if false;
+    }
+
+    match /bayesian_prior_snapshots/{snapshotId} {
+      allow read, write: if false;
+    }
+
+    match /system_cumulative_metrics/{summaryId} {
+      allow read, write: if false;
+    }
+
+    match /trade_outcomes/{outcomeId} {
+      allow read, write: if false;
+    }
+
+    match /trade_journal/{journalId} {
+      allow read, write: if false;
+    }
+  }
+}

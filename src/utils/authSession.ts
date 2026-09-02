@@ -1,0 +1,120 @@
+// src/utils/authSession.ts
+// Canonical Master Authentication & Token Session Manager
+// Consolidates authentication storage under a single unified key across all components and server requests.
+
+import { getCurrentFirebaseUser } from '../services/firebase';
+
+export const TERMINAL_AUTH_STORAGE_KEY = 'goldengate_terminal_auth_token';
+export const TERMINAL_AUTH_EXPIRY_KEY = 'goldengate_terminal_auth_expiry';
+
+// Legacy fallback keys to ensure smooth migration if user previously logged in
+const LEGACY_STORAGE_KEYS = [
+  'goldengate_auth_session_token',
+  'terminal_auth_token'
+];
+
+/**
+ * Retrieves the active master terminal authentication token
+ */
+export function getTerminalAuthToken(): string | null {
+  if (typeof window === 'undefined') return null;
+
+  // 1. Check primary storage
+  let token = localStorage.getItem(TERMINAL_AUTH_STORAGE_KEY) || sessionStorage.getItem(TERMINAL_AUTH_STORAGE_KEY);
+  if (token) return token;
+
+  // 2. Check legacy keys
+  for (const key of LEGACY_STORAGE_KEYS) {
+    token = localStorage.getItem(key) || sessionStorage.getItem(key);
+    if (token) {
+      // Migrate to canonical key
+      localStorage.setItem(TERMINAL_AUTH_STORAGE_KEY, token);
+      return token;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Stores the authenticated session token and expiration timestamp
+ */
+export function setTerminalAuthToken(token: string, expiresAt: number): void {
+  if (typeof window === 'undefined') return;
+  localStorage.setItem(TERMINAL_AUTH_STORAGE_KEY, token);
+  localStorage.setItem(TERMINAL_AUTH_EXPIRY_KEY, expiresAt.toString());
+
+  // Also clean up legacy storage keys
+  LEGACY_STORAGE_KEYS.forEach(k => {
+    localStorage.removeItem(k);
+    sessionStorage.removeItem(k);
+  });
+  window.dispatchEvent(new CustomEvent('goldengate:authenticated'));
+}
+
+/**
+ * Clears terminal authentication state
+ */
+export function clearTerminalAuthToken(): void {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem(TERMINAL_AUTH_STORAGE_KEY);
+  localStorage.removeItem(TERMINAL_AUTH_EXPIRY_KEY);
+  LEGACY_STORAGE_KEYS.forEach(k => {
+    localStorage.removeItem(k);
+    sessionStorage.removeItem(k);
+  });
+}
+
+/**
+ * Checks if the current terminal session is authenticated and unexpired
+ */
+export function isSessionAuthenticated(): boolean {
+  if (typeof window === 'undefined') return true;
+  const token = getTerminalAuthToken();
+  if (!token) return false;
+
+  const expiry = localStorage.getItem(TERMINAL_AUTH_EXPIRY_KEY);
+  if (!expiry) return false;
+
+  const expiryMs = parseInt(expiry, 10);
+  if (isNaN(expiryMs) || Date.now() >= expiryMs) {
+    clearTerminalAuthToken();
+    return false;
+  }
+
+  return true;
+}
+
+/**
+ * Retrieves the current client user identity (Google Auth email/UID or local fallback)
+ */
+export function getClientUserId(): string {
+  if (typeof window === 'undefined') return 'default_user';
+  try {
+    const fbUser = getCurrentFirebaseUser();
+    if (fbUser?.email) return fbUser.email.toLowerCase().trim();
+    if (fbUser?.uid) return fbUser.uid.trim();
+  } catch {}
+
+  const storedEmail = localStorage.getItem('goldengate_user_email') || sessionStorage.getItem('goldengate_user_email');
+  if (storedEmail && storedEmail.trim().length > 0) {
+    return storedEmail.toLowerCase().trim();
+  }
+  return 'default_user';
+}
+
+/**
+ * Standardized HTTP Authorization Headers for API calls
+ */
+export function getTerminalAuthHeaders(): Record<string, string> {
+  const token = getTerminalAuthToken();
+  const userId = getClientUserId();
+  const headers: Record<string, string> = {
+    'x-user-id': userId
+  };
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+    headers['x-terminal-token'] = token;
+  }
+  return headers;
+}

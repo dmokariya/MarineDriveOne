@@ -1,0 +1,89 @@
+# GoldenGate Runtime Readiness Checklist
+
+## Full-auto Shadow
+
+- [ ] Sign in with Google and confirm Firestore write → read → refresh/restart → read continuity.
+- [ ] Connect Zerodha during market hours and confirm `ZERODHA_KITE_LIVE` with fresh timestamps.
+- [ ] Confirm official instrument master is loaded and coverage report includes every configured category.
+- [ ] Confirm selected contracts have genuine LTP, bid, ask, executable-side depth, lot size, volume and OI where required.
+- [ ] Start Shadow autotrading and observe at least one genuine entry without synthetic execution data.
+- [ ] Let the position close normally and confirm one exit record with bid/ask, costs, slippage and reason.
+- [ ] Refresh/restart and confirm the outcome persists exactly once.
+- [ ] Confirm Learning Health moves the record through executed → closed → verified → calibration eligible.
+- [ ] Confirm rejected, stale, fallback, manual and incomplete observations remain excluded from calibration.
+- [ ] Capture date, deployed revision and redacted evidence before marking GG-003/GG-004 verified.
+
+## Learning maturity
+
+- [ ] Preserve broad Shadow exploration across configured instruments, directions, expiries, strategies and regimes.
+- [ ] Review coverage gaps rather than optimizing recent win rate.
+- [ ] Reach 30 trusted AUTO outcomes before preliminary comparison.
+- [ ] Reach approximately 100 representative trusted AUTO outcomes before a Live maturity decision.
+- [ ] Review sample size, out-of-sample warnings, costs, slippage and exclusion counts.
+- [ ] Archive or quarantine questionable legacy evidence; do not delete it before export.
+
+## Cloud Run and Firebase
+
+- [ ] Confirm Google sign-in uses the intended Firebase project and user-scoped rules.
+- [ ] Confirm Firestore works after Google sign-in; Firebase Anonymous Auth is not required when Google sign-in is the intended private identity path.
+- [ ] Confirm Firestore continuity and pending outbox flush after sign-in.
+- [ ] Confirm required Cloud Run secret variable names without displaying their values.
+- [ ] Confirm production refuses protected operations when terminal secrets are absent.
+- [ ] Confirm risk state survives a Cloud Run restart and does not diverge across instances.
+- [ ] Confirm one 15:30 IST EOD snapshot is produced and remains idempotent across refresh/restart.
+- [ ] Confirm logs, collections and exports remain within retention limits.
+
+## Before any Live autotrading
+
+- [ ] GG-028 risk-route authentication is verified in deployment.
+- [ ] GG-029 production secret fail-closed behavior is verified.
+- [ ] GG-030 durable kill-switch/daily-loss state is verified across restart and multiple instances.
+- [ ] Broker reconciliation reports no orphan, phantom, quantity, fill or status mismatch.
+- [ ] Emergency stop cancels pending orders and squares off intended positions in a supervised drill.
+- [ ] Registered Zerodha IPv4 matches actual Cloud Run egress.
+- [ ] Daily loss circuit breaker and restart recovery are observed in the deployed environment.
+- [ ] Minimum-size supervised Live pilot is explicitly approved and compared against Kite records.
+
+## Evidence record template
+
+```text
+DATE/TIME IST:
+DEPLOYED COMMIT:
+ENVIRONMENT:
+CHECK:
+RESULT: PASS | FAIL | BLOCKED
+REDACTED EVIDENCE LOCATION:
+FOLLOW-UP LEDGER ID:
+```
+
+## Operational Cautions & Constraints (with Technical Reasons)
+
+1. **Runtime Node >=22 Requirement**
+   - **Caution**: The build and runtime environments MUST use Node.js >= 22 (as declared in `package.json` `"engines": { "node": ">=22" }`).
+   - **Reason**: Dependencies including Tailwind CSS v4 (`@tailwindcss/oxide`) and modern Vite plugins compile against Node 20+ native C/Rust bindings; running under Node 18 results in native binding resolution failures.
+
+2. **In-Memory Bounded Retention (Free-Tier Stability)**
+   - **Caution**: All in-memory structures (sliding-window rate limiters, opportunity replay buffers, telemetry caches, offline retry outbox) must enforce explicit maximum capacity limits with oldest-entry eviction.
+   - **Reason**: Container memory on the Cloud Run free tier is constrained (~512MB/1GB). Unbounded Maps keyed by client IP or unevicted trade ticks will cause progressive memory leaks and ungraceful container crashes.
+
+3. **Execution Independence from Observability & Persistence**
+   - **Caution**: Active order execution, risk gating, and position exit logic must NEVER await, block on, or fail due to errors in OpenTelemetry exporters, Firestore writes, learning pipeline generation, or UI telemetry logs.
+   - **Reason**: Market orders and emergency stops must execute within millisecond budgets. External network timeouts or cloud quota exhaustion must not delay capital-protecting actions.
+
+4. **Futures vs Options Execution Scope**
+   - **Caution**: Index & stock futures are discovered and classified for universe coverage reporting, but live/shadow autotrader execution is strictly scoped to CE/PE option contracts.
+   - **Reason**: Futures execution requires multi-leg contract specifications, distinct margin models, physical/cash settlement parameters, and expiry rollover logic that exceed current options-focused safety boundaries.
+
+5. **Rate Limiting on Research & Observability Endpoints**
+   - **Caution**: `/api/observability/health` (10 req/min) and `/api/evidence/regime-matrix` (30 req/min) must enforce sliding-window IP rate limiting.
+   - **Reason**: Protects server resources from polling loops, script scraping, and denial-of-service exhaustion on public routes.
+
+## Shadow-breadth + execution-independence (user action required)
+
+- [ ] **GG-034 Hydration Bound Verification**: Confirm in browser DevTools / server logs that Firestore collection hydration caps at 1000 items per collection and 5000 items globally, with retry outbox capped at 300 entries.
+- [ ] **GG-005 Shadow Sample Progress Verification**: Hit `/api/evidence/shadow-sample-progress` with terminal auth or check UI header counter; observe trusted AUTO count incrementing towards preliminary target (30) and maturity target (100) with honest exclusion categorization.
+- [ ] In an isolated checkout run `npm ci` then `npm run build` under Node 22 (`/opt/homebrew/opt/node@22/bin/node`). RESOLVED 2026-09-01: build passes under Node 22 (verified, exit 0, both bundles).
+- [ ] Shadow-run a fresh expiry signature; confirm the expired setup does not trade and does not re-fire every refresh cycle.
+- [ ] While a Shadow position exits, watch the terminal log for `[ExecutionBoundary] Non-trading evidence failure` — confirms an evidence/journal failure was contained without blocking or delaying the exit.
+- [ ] Confirm Shadow trades still require genuine verified quotes/depth and produce complete entry/exit proof (no synthetic-volume inflation of `VERIFIED_SHADOW`).
+- [ ] Maintain futures decision: index/stock futures quote coverage reported as discovered in candidate universe, with execution intentionally deferred.

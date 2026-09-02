@@ -1,0 +1,105 @@
+import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+
+const suites = [
+  "test/auditPhaseReliability.ts",
+  "test/automationTickReliability.ts",
+  "test/preLiveHardening.ts",
+  "test/optionsAndSizingMath.ts",
+  "test/brokerReconciliationAndSafety.ts",
+  "test/executionReliability.ts",
+  "test/evidenceIntegrity.ts",
+  "test/capitalProductivityLearning.ts",
+  "test/tradingPhilosophyGovernance.ts",
+  "test/learningEligibilityCanonical.ts",
+  "test/mandateAwareLearning.ts",
+  "test/championEvaluation.ts",
+  "test/championLifecycleIntegration.ts",
+  "test/instrumentExpressionResearch.ts",
+  "test/exitLearningResearch.ts",
+  "test/shadowExplorationBuckets.ts",
+  "test/coverageFunnelMetrics.ts",
+  "test/sessionExport.ts",
+  "test/exceptionalOpportunity.ts",
+  "test/portfolioRiskGovernor.ts",
+  "test/durableBounds.ts",
+  "test/openTelemetryObservability.ts",
+  "test/telemetryAuth.ts",
+  "test/quantConfluenceAndRisk.ts",
+  "test/uiSafety.ts",
+  "test/eodAutomation.ts",
+  "test/collectionRetention.ts",
+  "test/keyMarketLevels.ts",
+  "test/autoTraderCandidatePolicy.ts",
+  "test/autoTraderShadowRotation.ts",
+  "test/autoTraderQuota.ts",
+  "test/brokerOrderTimeoutRecovery.ts",
+  "test/brokerRestartRecovery.ts",
+  "test/killSwitchDrill.ts",
+  "test/marketSessionReplay.ts",
+  "test/readinessTree.ts",
+  "test/shadowLifecycle.ts",
+  "test/shadowLifecycleClosure.ts",
+  "test/candidateUniverseAndExpiry.ts",
+  "test/shadowMarketLevelsContext.ts",
+  "test/kiteWebSocketSync.ts",
+  "test/dailyTradeReportExport.ts",
+  "test/terminalAuthentication.ts",
+  "test/autoTraderOwnership.ts",
+  "test/expiryBoundary.ts",
+  "test/brokerCredentialStorage.ts",
+  "test/outboxOwnership.ts",
+  "test/multiUserIsolation.ts",
+  "test/durableRiskStore.ts",
+  "test/brokerAdapterInterface.ts",
+  "test/eodLearningDigestTest.ts",
+  "test/evidenceSummary.ts",
+  "test/dualLegComboExitTest.ts",
+  "test/e2eCriticalFlowSmokeTest.ts",
+  "test/stockFnoAndMultiExpiryCoverage.ts",
+  "test/orderFlowDepthAndMtfConfluence.ts",
+  "test/learningPipelineOrchestrator.ts",
+  "test/shadowSampleProgress.ts",
+  "test/verifiedVsTotalCounting.ts",
+  "test/learningProvenance.ts",
+  "test/shadowEntryVerification.ts",
+  "test/rawDepthEvidenceArchive.ts",
+  "test/rateLimiter.ts",
+  "test/autoTraderDiagnostics.ts",
+  "test/quoteCoverage.ts",
+  "test/signalExpiryRefreshLoop.ts",
+  "test/shadowPolicyBroadness.ts",
+  "test/shadowCapacityReport.ts",
+  "test/executionBoundary.ts",
+  "test/terminalSettings.ts",
+  "test/shadowLifecycleIntegration.ts",
+  "test/learningRuntimeSeparation.ts",
+  "test/casClosingFlow.ts",
+  "test/pushQualityHardening.ts",
+  "test/safeStorageAndErrorBoundary.ts"
+];
+const root = mkdtempSync(path.join(tmpdir(), 'goldengate-tests-'));
+const tsxBin = path.join(process.cwd(), 'node_modules', '.bin', process.platform === 'win32' ? 'tsx.cmd' : 'tsx');
+let passed = 0;
+try {
+  for (const suite of suites) {
+    const dataDir = path.join(root, path.basename(suite, '.ts'));
+    mkdirSync(dataDir, { recursive: true });
+    const result = spawnSync(tsxBin, [suite], {
+      stdio: 'inherit',
+      env: { ...process.env, GOLDENGATE_DATA_DIR: dataDir }
+    });
+    if (result.status !== 0) {
+      console.error(`FAILED: ${suite}`, result.error?.message || '');
+      process.exitCode = 1;
+      break;
+    }
+    passed++;
+  }
+  console.log(`Suite summary: ${passed}/${suites.length} passed; ${process.exitCode ? 1 : 0} failed; ${suites.length - passed - (process.exitCode ? 1 : 0)} not run.`);
+} finally {
+  // root is a fresh test-owned mkdtemp directory, never the repository data directory.
+  rmSync(root, { recursive: true, force: true });
+}

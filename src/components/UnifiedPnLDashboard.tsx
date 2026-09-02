@@ -1,0 +1,584 @@
+import React, { useState, useMemo } from 'react';
+import { ActivePosition, TradeOrder } from '../types';
+import { QuantTradeRecord, getQuantTradeJournal, isTodayTrade } from '../utils/quantMemory';
+import { 
+  TrendingUp, 
+  TrendingDown, 
+  Download, 
+  Calendar, 
+  Filter, 
+  CheckCircle2, 
+  XCircle, 
+  Layers, 
+  Sparkles, 
+  ChevronRight, 
+  Search, 
+  BarChart2, 
+  Cpu, 
+  Activity, 
+  Zap,
+  Clock
+} from 'lucide-react';
+
+interface UnifiedPnLDashboardProps {
+  positions: ActivePosition[];
+  orderHistory: TradeOrder[];
+  onTriggerFeedback?: (msg: string) => void;
+}
+
+export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
+  positions,
+  orderHistory,
+  onTriggerFeedback
+}) => {
+  const [activeBook, setActiveBook] = useState<'LIVE_REAL' | 'SHADOW_SANDBOX'>('LIVE_REAL');
+  const [timeframeFilter, setTimeframeFilter] = useState<'TODAY' | 'ALL_TIME'>('TODAY');
+  const [segmentFilter, setSegmentFilter] = useState<'ALL' | 'NIFTY' | 'BANKNIFTY' | 'EQUITY_STOCKS'>('ALL');
+  const [outcomeFilter, setOutcomeFilter] = useState<'ALL' | 'PROFIT' | 'LOSS' | 'BREAKEVEN'>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Fetch full verified trade journal
+  const tradeJournal: QuantTradeRecord[] = useMemo(() => {
+    return getQuantTradeJournal();
+  }, [positions, orderHistory]);
+
+  // Strict separation of Real Kite trades vs Shadow Sandbox trades
+  const realKiteTrades = useMemo(() => {
+    return tradeJournal.filter(t => t.tradingMode === 'LIVE');
+  }, [tradeJournal]);
+
+  const shadowTrades = useMemo(() => {
+    return tradeJournal.filter(t => t.tradingMode === 'SHADOW' || !t.tradingMode);
+  }, [tradeJournal]);
+
+  // Current active dataset
+  const currentBookTrades = activeBook === 'LIVE_REAL' ? realKiteTrades : shadowTrades;
+
+  // Open positions for current book
+  const activeOpenPositions = useMemo(() => {
+    return positions.filter(p => {
+      if (p.status !== 'OPEN') return false;
+      if (activeBook === 'LIVE_REAL') {
+        return p.mode === 'LIVE' || (!p.isPaper && p.orderId && !p.orderId.startsWith('SHADOW-'));
+      } else {
+        return p.mode === 'SHADOW' || p.isPaper || (p.orderId && p.orderId.startsWith('SHADOW-'));
+      }
+    });
+  }, [positions, activeBook]);
+
+  // Trades filtered by timeframe (Today vs All-time)
+  const activeDataset = useMemo(() => {
+    if (timeframeFilter === 'TODAY') {
+      return currentBookTrades.filter(t => isTodayTrade(t));
+    }
+    return currentBookTrades;
+  }, [currentBookTrades, timeframeFilter]);
+
+  // Filtered trades by search, segment, and outcome
+  const filteredTrades = useMemo(() => {
+    return activeDataset.filter(t => {
+      // Search query
+      if (searchQuery.trim()) {
+        const query = searchQuery.toLowerCase();
+        const matchesSym = t.symbol.toLowerCase().includes(query);
+        const matchesVer = (t.strategyVersion || '').toLowerCase().includes(query);
+        if (!matchesSym && !matchesVer) return false;
+      }
+
+      // Segment filter
+      if (segmentFilter === 'NIFTY' && !t.symbol.includes('NIFTY')) return false;
+      if (segmentFilter === 'BANKNIFTY' && !t.symbol.includes('BANKNIFTY')) return false;
+      if (segmentFilter === 'EQUITY_STOCKS' && (t.symbol.includes('NIFTY') || t.symbol.includes('SENSEX'))) return false;
+
+      // Outcome filter
+      if (outcomeFilter === 'PROFIT' && (t.result !== 'WIN' && t.realizedPnL <= 0)) return false;
+      if (outcomeFilter === 'LOSS' && (t.result !== 'LOSS' && t.realizedPnL >= 0)) return false;
+      if (outcomeFilter === 'BREAKEVEN' && t.result !== 'BREAKEVEN' && Math.abs(t.realizedPnL) > 10) return false;
+
+      return true;
+    });
+  }, [activeDataset, searchQuery, segmentFilter, outcomeFilter]);
+
+  // Metrics computation for active book and timeframe
+  const grossPnL = activeDataset.reduce((sum, t) => sum + (t.grossPnL !== undefined ? t.grossPnL : t.realizedPnL || 0), 0);
+  const totalCharges = activeDataset.reduce((sum, t) => sum + (t.transactionCosts || 0), 0);
+  const netRealizedPnL = activeDataset.reduce((sum, t) => sum + (t.realizedPnL || 0), 0);
+  const unrealizedPnL = activeOpenPositions.reduce((sum, p) => sum + (p.unrealizedPnL || 0), 0);
+
+  const winningTrades = activeDataset.filter(t => t.result === 'WIN' || (t.result !== 'BREAKEVEN' && t.realizedPnL > 10));
+  const losingTrades = activeDataset.filter(t => t.result === 'LOSS' || (t.result !== 'BREAKEVEN' && t.realizedPnL < -10));
+  const breakevenTrades = activeDataset.filter(t => t.result === 'BREAKEVEN' || Math.abs(t.realizedPnL) <= 10);
+  const winRate = activeDataset.length > 0 ? (winningTrades.length / activeDataset.length) * 100 : 0;
+
+  // Comparison metrics between books (Today & All-Time)
+  const realTodayTrades = realKiteTrades.filter(t => isTodayTrade(t));
+  const shadowTodayTrades = shadowTrades.filter(t => isTodayTrade(t));
+  const realTodayPnL = realTodayTrades.reduce((sum, t) => sum + (t.realizedPnL || 0), 0);
+  const shadowTodayPnL = shadowTodayTrades.reduce((sum, t) => sum + (t.realizedPnL || 0), 0);
+  const realTotalPnL = realKiteTrades.reduce((sum, t) => sum + (t.realizedPnL || 0), 0);
+  const shadowTotalPnL = shadowTrades.reduce((sum, t) => sum + (t.realizedPnL || 0), 0);
+
+  // CSV / JSON Export handler
+  const handleExportPnL = (format: 'JSON' | 'CSV') => {
+    try {
+      if (format === 'JSON') {
+        const payload = {
+          bookType: activeBook,
+          timeframe: timeframeFilter,
+          exportTimestamp: new Date().toISOString(),
+          metrics: {
+            grossPnL,
+            totalCharges,
+            netRealizedPnL,
+            unrealizedPnL,
+            totalTrades: activeDataset.length,
+            winRatePct: winRate.toFixed(1)
+          },
+          tradeRecords: activeDataset
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `pnl-statement-${activeBook.toLowerCase()}-${timeframeFilter.toLowerCase()}-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      } else {
+        // CSV Format
+        const headers = ['Symbol', 'Mode', 'EntryPrice', 'ExitPrice', 'Quantity', 'GrossPnL', 'TaxesAndCharges', 'NetRealizedPnL', 'Result', 'Strategy', 'ExitReason', 'Time', 'Date'];
+        const rows = activeDataset.map(t => [
+          `"${t.symbol}"`,
+          t.tradingMode || 'SHADOW',
+          t.entryPrice,
+          t.exitPrice,
+          t.quantity,
+          (t.grossPnL !== undefined ? t.grossPnL : t.realizedPnL).toFixed(2),
+          (t.transactionCosts || 0).toFixed(2),
+          t.realizedPnL.toFixed(2),
+          t.result,
+          `"${t.strategyVersion || 'SNIPER_V1'}"`,
+          `"${t.exitReason || 'SQUAREOFF'}"`,
+          `"${t.closedAtTime || ''}"`,
+          `"${t.dateStr || ''}"`
+        ]);
+        const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+        const blob = new Blob([csvContent], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `pnl-statement-${activeBook.toLowerCase()}-${timeframeFilter.toLowerCase()}-${new Date().toISOString().slice(0, 10)}.csv`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      }
+      if (onTriggerFeedback) {
+        onTriggerFeedback(`✓ Exported ${activeBook} (${timeframeFilter}) P&L report successfully.`);
+      }
+    } catch (e: any) {
+      console.error('Failed to export P&L report:', e);
+    }
+  };
+
+  // Generate Year-to-Date Heatmap Squares (Zerodha Style)
+  const heatmapMonths = ['SEPT', 'OCT', 'NOV', 'DEC', 'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUNE', 'JULY', 'AUG'];
+
+  return (
+    <div id="unified-pnl-dashboard" className="bg-[#111827] border border-[#1F2937] rounded-xl p-4 sm:p-6 space-y-6 font-mono text-xs text-[#D1D5DB] shadow-2xl">
+      
+      {/* 1. TOP HEADER & DUAL-BOOK SELECTOR (REAL LIVE vs SHADOW QUANT) */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#1F2937] pb-4">
+        <div>
+          <div className="flex items-center space-x-2.5">
+            <BarChart2 className="w-5 h-5 text-emerald-400" />
+            <h2 className="text-base sm:text-lg font-black text-white uppercase tracking-wider flex items-center space-x-2">
+              <span>Verified P&L Statement</span>
+              <span className="text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 px-2 py-0.5 rounded-full font-bold">
+                PRO-DESK AUDITED
+              </span>
+            </h2>
+          </div>
+          <p className="text-[11px] text-gray-400 mt-0.5">
+            Strictly segregated accounting for Real Zerodha Kite broker fills vs Sandboxed Quant paper trades.
+          </p>
+        </div>
+
+        {/* Prominent Real vs Shadow Book Switcher */}
+        <div className="flex items-center bg-[#0A0B0E] p-1.5 rounded-lg border-2 border-gray-800 shadow-inner">
+          <button
+            onClick={() => {
+              setActiveBook('LIVE_REAL');
+              if (onTriggerFeedback) onTriggerFeedback('Switched to 🔴 Real Zerodha Kite P&L Book');
+            }}
+            className={`flex items-center space-x-2 px-3.5 py-2 rounded-md font-black text-xs uppercase tracking-wider transition-all cursor-pointer ${
+              activeBook === 'LIVE_REAL'
+                ? 'bg-rose-600 text-white shadow-lg ring-2 ring-rose-400'
+                : 'text-gray-400 hover:text-gray-200'
+            }`}
+          >
+            <span className="w-2.5 h-2.5 rounded-full bg-rose-200 animate-pulse shrink-0" />
+            <span>🔴 Real Kite P&L ({realKiteTrades.length})</span>
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveBook('SHADOW_SANDBOX');
+              if (onTriggerFeedback) onTriggerFeedback('Switched to 🟣 Shadow Quant Paper P&L Book');
+            }}
+            className={`flex items-center space-x-2 px-3.5 py-2 rounded-md font-black text-xs uppercase tracking-wider transition-all cursor-pointer ${
+              activeBook === 'SHADOW_SANDBOX'
+                ? 'bg-purple-600 text-white shadow-lg ring-2 ring-purple-400'
+                : 'text-gray-400 hover:text-gray-200'
+            }`}
+          >
+            <span className="w-2.5 h-2.5 rounded-full bg-purple-300 animate-pulse shrink-0" />
+            <span>🟣 Shadow Quant P&L ({shadowTrades.length})</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 2. DUAL-BOOK SUMMARY COMPARISON BANNER */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-[#0A0B0E] p-3 rounded-lg border border-gray-800">
+        <div className={`p-3 rounded border flex items-center justify-between ${
+          activeBook === 'LIVE_REAL' ? 'bg-rose-950/20 border-rose-500/50 ring-1 ring-rose-500/40' : 'bg-gray-900/40 border-gray-800'
+        }`}>
+          <div className="flex items-center space-x-2">
+            <span className="w-3 h-3 rounded-full bg-rose-500 shrink-0" />
+            <div>
+              <span className="text-[10px] text-gray-400 font-bold uppercase block">🔴 Real Zerodha Kite Book</span>
+              <span className="text-[11px] text-gray-300">{realKiteTrades.length} Total Fills ({realTodayTrades.length} Today)</span>
+            </div>
+          </div>
+          <div className="text-right">
+            <span className="text-[10px] text-gray-400 block uppercase">
+              {timeframeFilter === 'TODAY' ? 'Today Realized' : 'Total Settled'}
+            </span>
+            <span className={`text-sm font-black ${(timeframeFilter === 'TODAY' ? realTodayPnL : realTotalPnL) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+              {(timeframeFilter === 'TODAY' ? realTodayPnL : realTotalPnL) >= 0 ? '+' : ''}₹{(timeframeFilter === 'TODAY' ? realTodayPnL : realTotalPnL).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </span>
+          </div>
+        </div>
+
+        <div className={`p-3 rounded border flex items-center justify-between ${
+          activeBook === 'SHADOW_SANDBOX' ? 'bg-purple-950/20 border-purple-500/50 ring-1 ring-purple-500/40' : 'bg-gray-900/40 border-gray-800'
+        }`}>
+          <div className="flex items-center space-x-2">
+            <span className="w-3 h-3 rounded-full bg-purple-500 shrink-0" />
+            <div>
+              <span className="text-[10px] text-gray-400 font-bold uppercase block">🟣 Shadow Paper Exploration</span>
+              <span className="text-[11px] text-gray-300">{shadowTrades.length} Total Sim ({shadowTodayTrades.length} Today)</span>
+            </div>
+          </div>
+          <div className="text-right">
+            <span className="text-[10px] text-gray-400 block uppercase">
+              {timeframeFilter === 'TODAY' ? 'Today Realized' : 'Total Simulated'}
+            </span>
+            <span className={`text-sm font-black ${(timeframeFilter === 'TODAY' ? shadowTodayPnL : shadowTotalPnL) >= 0 ? 'text-purple-300' : 'text-rose-400'}`}>
+              {(timeframeFilter === 'TODAY' ? shadowTodayPnL : shadowTotalPnL) >= 0 ? '+' : ''}₹{(timeframeFilter === 'TODAY' ? shadowTodayPnL : shadowTotalPnL).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. TIMEFRAME SELECTOR (TODAY vs ALL TIME) */}
+      <div className="flex items-center justify-between bg-[#0A0B0E] p-2.5 rounded-lg border border-gray-800">
+        <div className="flex items-center space-x-2">
+          <Clock className="w-4 h-4 text-blue-400" />
+          <span className="text-xs font-bold text-gray-300 uppercase">Statement Period:</span>
+          <div className="flex bg-gray-900 p-0.5 rounded border border-gray-800">
+            <button
+              onClick={() => setTimeframeFilter('TODAY')}
+              className={`px-3 py-1 text-xs font-bold rounded transition-all cursor-pointer ${
+                timeframeFilter === 'TODAY'
+                  ? 'bg-blue-600 text-white shadow'
+                  : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              Today ({activeBook === 'LIVE_REAL' ? realTodayTrades.length : shadowTodayTrades.length} Trades)
+            </button>
+            <button
+              onClick={() => setTimeframeFilter('ALL_TIME')}
+              className={`px-3 py-1 text-xs font-bold rounded transition-all cursor-pointer ${
+                timeframeFilter === 'ALL_TIME'
+                  ? 'bg-blue-600 text-white shadow'
+                  : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              All Time ({currentBookTrades.length} Trades)
+            </button>
+          </div>
+        </div>
+
+        <span className="text-[10px] text-gray-400 hidden sm:inline">
+          {timeframeFilter === 'TODAY' ? 'Showing gains, losses & regulatory costs for current day session' : 'Showing all historical trade records'}
+        </span>
+      </div>
+
+      {/* 4. KEY ZERODHA-STYLE STAT CARDS (GROSS P&L, CHARGES, NET REALIZED, UNREALIZED, WIN-RATE) */}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+        {/* Gross P&L */}
+        <div className="bg-[#0B0F19] p-3.5 rounded-lg border border-gray-800">
+          <span className="text-[10px] text-gray-400 uppercase font-bold block mb-1">
+            Gross P&L {timeframeFilter === 'TODAY' ? '(Today)' : ''}
+          </span>
+          <div className={`text-lg sm:text-xl font-black ${grossPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+            {grossPnL >= 0 ? '+' : ''}₹{grossPnL.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </div>
+          <span className="text-[10px] text-gray-400 block mt-0.5">
+            {winningTrades.length} Wins / {losingTrades.length} Losses
+          </span>
+        </div>
+
+        {/* Charges & Taxes */}
+        <div className="bg-[#0B0F19] p-3.5 rounded-lg border border-gray-800">
+          <span className="text-[10px] text-gray-400 uppercase font-bold block mb-1">
+            Charges & Taxes
+          </span>
+          <div className="text-lg sm:text-xl font-black text-blue-400">
+            ₹{totalCharges.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </div>
+          <span className="text-[10px] text-gray-400 block mt-0.5">
+            STT, Brokerage & GST
+          </span>
+        </div>
+
+        {/* Net Realised P&L */}
+        <div className="bg-[#0B0F19] p-3.5 rounded-lg border border-gray-800">
+          <span className="text-[10px] text-gray-400 uppercase font-bold block mb-1">
+            Net Realised P&L {timeframeFilter === 'TODAY' ? '(Today)' : ''}
+          </span>
+          <div className={`text-lg sm:text-xl font-black ${netRealizedPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+            {netRealizedPnL >= 0 ? '+' : ''}₹{netRealizedPnL.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </div>
+          <span className="text-[10px] text-gray-400 block mt-0.5">
+            After all costs & taxes
+          </span>
+        </div>
+
+        {/* Unrealised P&L */}
+        <div className="bg-[#0B0F19] p-3.5 rounded-lg border border-gray-800">
+          <span className="text-[10px] text-gray-400 uppercase font-bold block mb-1">
+            Unrealised P&L
+          </span>
+          <div className={`text-lg sm:text-xl font-black ${unrealizedPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+            {unrealizedPnL >= 0 ? '+' : ''}₹{unrealizedPnL.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </div>
+          <span className="text-[10px] text-gray-400 block mt-0.5">
+            {activeOpenPositions.length} Open Positions
+          </span>
+        </div>
+
+        {/* Win-Rate & Expectancy */}
+        <div className="bg-[#0B0F19] p-3.5 rounded-lg border border-gray-800 col-span-2 lg:col-span-1">
+          <span className="text-[10px] text-gray-400 uppercase font-bold block mb-1">
+            Win-Rate {timeframeFilter === 'TODAY' ? '(Today)' : ''}
+          </span>
+          <div className="text-lg sm:text-xl font-black text-amber-400">
+            {winRate.toFixed(1)}%
+          </div>
+          <span className="text-[10px] text-gray-400 block mt-0.5">
+            {activeDataset.length} Closed Trades
+          </span>
+        </div>
+      </div>
+
+      {/* 5. FILTER BAR & SEARCH (Segment, Outcome, Search, Export) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-[#0B0F19] p-3 rounded-lg border border-gray-800">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Segment Filter */}
+          <div className="flex items-center space-x-1 bg-gray-900 px-2 py-1 rounded border border-gray-800">
+            <span className="text-[10px] text-gray-400 uppercase font-bold mr-1">Segment:</span>
+            <button
+              onClick={() => setSegmentFilter('ALL')}
+              className={`px-2 py-0.5 text-[10.5px] rounded ${segmentFilter === 'ALL' ? 'bg-amber-500 text-black font-black' : 'text-gray-400 hover:text-white'}`}
+            >
+              All
+            </button>
+            <button
+              onClick={() => setSegmentFilter('NIFTY')}
+              className={`px-2 py-0.5 text-[10.5px] rounded ${segmentFilter === 'NIFTY' ? 'bg-blue-600 text-white font-black' : 'text-gray-400 hover:text-white'}`}
+            >
+              Nifty
+            </button>
+            <button
+              onClick={() => setSegmentFilter('BANKNIFTY')}
+              className={`px-2 py-0.5 text-[10.5px] rounded ${segmentFilter === 'BANKNIFTY' ? 'bg-indigo-600 text-white font-black' : 'text-gray-400 hover:text-white'}`}
+            >
+              BankNifty
+            </button>
+            <button
+              onClick={() => setSegmentFilter('EQUITY_STOCKS')}
+              className={`px-2 py-0.5 text-[10.5px] rounded ${segmentFilter === 'EQUITY_STOCKS' ? 'bg-teal-600 text-white font-black' : 'text-gray-400 hover:text-white'}`}
+            >
+              Stocks
+            </button>
+          </div>
+
+          {/* Outcome Filter */}
+          <div className="flex items-center space-x-1 bg-gray-900 px-2 py-1 rounded border border-gray-800">
+            <span className="text-[10px] text-gray-400 uppercase font-bold mr-1">P&L:</span>
+            <button
+              onClick={() => setOutcomeFilter('ALL')}
+              className={`px-2 py-0.5 text-[10.5px] rounded ${outcomeFilter === 'ALL' ? 'bg-amber-500 text-black font-black' : 'text-gray-400 hover:text-white'}`}
+            >
+              Combined
+            </button>
+            <button
+              onClick={() => setOutcomeFilter('PROFIT')}
+              className={`px-2 py-0.5 text-[10.5px] rounded ${outcomeFilter === 'PROFIT' ? 'bg-emerald-600 text-white font-black' : 'text-gray-400 hover:text-white'}`}
+            >
+              Profit ({winningTrades.length})
+            </button>
+            <button
+              onClick={() => setOutcomeFilter('LOSS')}
+              className={`px-2 py-0.5 text-[10.5px] rounded ${outcomeFilter === 'LOSS' ? 'bg-rose-600 text-white font-black' : 'text-gray-400 hover:text-white'}`}
+            >
+              Loss ({losingTrades.length})
+            </button>
+            <button
+              onClick={() => setOutcomeFilter('BREAKEVEN')}
+              className={`px-2 py-0.5 text-[10.5px] rounded ${outcomeFilter === 'BREAKEVEN' ? 'bg-blue-600 text-white font-black' : 'text-gray-400 hover:text-white'}`}
+            >
+              Breakeven ({breakevenTrades.length})
+            </button>
+          </div>
+
+          {/* Search Box */}
+          <div className="flex items-center space-x-1.5 bg-gray-900 px-2.5 py-1 rounded border border-gray-800">
+            <Search className="w-3.5 h-3.5 text-gray-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search symbol, e.g. INFY..."
+              className="bg-transparent border-none outline-none text-xs text-white placeholder-gray-500 w-32 sm:w-44"
+            />
+          </div>
+        </div>
+
+        {/* Export Buttons (CSV / JSON) & One-Click Deep Analytics Report */}
+        <div className="flex items-center space-x-2">
+          {/* One-Click Deep Breakdown Button */}
+          <button
+            id="btn-pnl-open-breakdown-report"
+            onClick={() => {
+              const btn = document.getElementById('btn-open-analytics-report');
+              if (btn) btn.click();
+              else if (onTriggerFeedback) onTriggerFeedback('Opening Institutional PE/CE Breakdown Analytics Report...');
+            }}
+            className="px-3 py-1 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white border border-indigo-400 rounded font-black text-[10.5px] flex items-center space-x-1.5 cursor-pointer transition-all active:scale-95 shadow-md"
+            title="Open Deep PE vs CE vs Equities Performance & Alpha Report"
+          >
+            <BarChart2 className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
+            <span>📊 PE/CE Analytics</span>
+          </button>
+
+          <button
+            onClick={() => handleExportPnL('CSV')}
+            className="px-2.5 py-1 bg-gray-800 hover:bg-gray-700 text-gray-200 hover:text-white border border-gray-700 rounded font-bold text-[10.5px] flex items-center space-x-1 cursor-pointer transition-all active:scale-95"
+            title="Download CSV Statement"
+          >
+            <Download className="w-3.5 h-3.5 text-amber-400" />
+            <span>Export CSV</span>
+          </button>
+
+          <button
+            onClick={() => handleExportPnL('JSON')}
+            className="px-2.5 py-1 bg-gray-800 hover:bg-gray-700 text-gray-200 hover:text-white border border-gray-700 rounded font-bold text-[10.5px] flex items-center space-x-1 cursor-pointer transition-all active:scale-95"
+            title="Download JSON Statement with Full Trade Metadata"
+          >
+            <Download className="w-3.5 h-3.5 text-blue-400" />
+            <span>Export JSON</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 6. ZERODHA-STYLE DETAILED TRADES TABLE */}
+      <div className="overflow-x-auto rounded-lg border border-gray-800">
+        <table className="w-full text-left text-xs border-collapse">
+          <thead>
+            <tr className="bg-[#0B0F19] text-gray-400 border-b border-gray-800 text-[10.5px] uppercase font-bold tracking-wider">
+              <th className="py-2.5 px-3">Symbol / Contract</th>
+              <th className="py-2.5 px-3 text-right">Qty</th>
+              <th className="py-2.5 px-3 text-right">Buy Avg</th>
+              <th className="py-2.5 px-3 text-right">Buy Value</th>
+              <th className="py-2.5 px-3 text-right">Sell Avg</th>
+              <th className="py-2.5 px-3 text-right">Sell Value</th>
+              <th className="py-2.5 px-3 text-right">Gross P&L</th>
+              <th className="py-2.5 px-3 text-right">Taxes</th>
+              <th className="py-2.5 px-3 text-right">Net Realised</th>
+              <th className="py-2.5 px-3 text-right">Exit Reason</th>
+              <th className="py-2.5 px-3 text-right">Time</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-800/60 font-mono">
+            {filteredTrades.length === 0 ? (
+              <tr>
+                <td colSpan={11} className="py-8 text-center text-gray-400">
+                  <Activity className="w-6 h-6 mx-auto mb-2 text-gray-600 animate-pulse" />
+                  <p className="font-bold text-gray-300">
+                    No trades matching filter in {activeBook === 'LIVE_REAL' ? 'Real Kite' : 'Shadow Quant'} Book ({timeframeFilter === 'TODAY' ? 'Today' : 'All-Time'}).
+                  </p>
+                  <p className="text-[10px] text-gray-400 mt-1">
+                    Execute trades in {activeBook === 'LIVE_REAL' ? '🔴 Live Mode' : '🟣 Shadow Mode'} or adjust filters to view records.
+                  </p>
+                </td>
+              </tr>
+            ) : (
+              filteredTrades.map((t, idx) => {
+                const buyValue = t.entryPrice * t.quantity;
+                const sellValue = t.exitPrice * t.quantity;
+                const isBreakeven = t.result === 'BREAKEVEN' || (Math.abs(t.realizedPnL) <= 10 && t.result !== 'WIN' && t.result !== 'LOSS');
+                const isProfit = !isBreakeven && (t.result === 'WIN' || t.realizedPnL > 0);
+                const pnlPct = buyValue > 0 ? (t.realizedPnL / buyValue) * 100 : 0;
+                const itemGrossPnL = t.grossPnL !== undefined ? t.grossPnL : t.realizedPnL;
+
+                return (
+                  <tr key={t.id || idx} className="hover:bg-gray-900/60 transition-colors">
+                    <td className="py-2.5 px-3">
+                      <div className="font-bold text-white flex items-center space-x-1.5">
+                        <span className={`w-1.5 h-1.5 rounded-full ${isBreakeven ? 'bg-blue-400' : isProfit ? 'bg-emerald-400' : 'bg-rose-400'}`} />
+                        <span>{t.symbol}</span>
+                      </div>
+                      <span className="text-[10px] text-gray-400 block">{t.strategyVersion || 'SNIPER_V1'}</span>
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-gray-200">{t.quantity}</td>
+                    <td className="py-2.5 px-3 text-right text-gray-300">₹{t.entryPrice.toFixed(2)}</td>
+                    <td className="py-2.5 px-3 text-right text-gray-300">₹{buyValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                    <td className="py-2.5 px-3 text-right text-gray-300">₹{t.exitPrice.toFixed(2)}</td>
+                    <td className="py-2.5 px-3 text-right text-gray-300">₹{sellValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                    <td className="py-2.5 px-3 text-right font-bold">
+                      <span className={isBreakeven ? 'text-blue-300' : itemGrossPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                        {itemGrossPnL >= 0 ? '+' : ''}₹{itemGrossPnL.toFixed(2)}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-blue-400">
+                      ₹{(t.transactionCosts || 0).toFixed(2)}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-bold">
+                      <span className={isBreakeven ? 'text-blue-300' : isProfit ? 'text-emerald-400' : 'text-rose-400'}>
+                        {t.realizedPnL >= 0 ? '+' : ''}₹{t.realizedPnL.toFixed(2)}
+                      </span>
+                      <span className={`text-[10px] block ${isBreakeven ? 'text-blue-400' : isProfit ? 'text-emerald-500' : 'text-rose-500'}`}>
+                        {pnlPct >= 0 ? '+' : ''}{pnlPct.toFixed(2)}%
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 text-right">
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                        isBreakeven ? 'bg-blue-950/60 text-blue-300 border border-blue-800' : isProfit ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-800' : 'bg-rose-950/60 text-rose-300 border border-rose-800'
+                      }`}>
+                        {t.exitReason || (isBreakeven ? 'BREAKEVEN_EXIT' : isProfit ? 'TARGET_HIT' : 'STOP_LOSS')}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-gray-400 text-[10px]">
+                      {t.closedAtTime || 'Today'}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+
+    </div>
+  );
+};

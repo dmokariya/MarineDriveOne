@@ -1,0 +1,304 @@
+import React, { useRef } from 'react';
+import { useStableInterval } from './useStableInterval.js';
+import { availableAutoSlots } from '../utils/autoTraderCapacity.js';
+import { reportWorker } from '../utils/automationHealth.js';
+import { reconciliationAllowsLive } from '../utils/reconciliationHealth.js';
+import { useAutoTraderOwnership } from './useAutoTraderOwnership.js';
+import { LiveTradeSignal, ActivePosition, CandleData, LogType } from '../types.js';
+import { scanGoldenFunnelUniverse } from '../utils/quantEngine.js';
+import { lookupLiveQuote } from '../utils/quoteLookup.js';
+import { normalizeQuantityToLot } from '../utils/shadowEvidence.js';
+import { evaluateExecutionQuoteEligibility } from '../utils/executionEligibility.js';
+import { registerCandidateSelectionSetForReplay, registerRejectedSignalForReplay } from '../utils/opportunityReplay.js';
+import { emitEvidenceSafely } from '../utils/executionBoundary.js';
+import { ReconciliationReport } from '../utils/brokerReconciliation.js';
+import { evaluateAutoTraderCandidatePolicy, isAutoTraderSignalLifecycleEligible } from '../utils/autoTraderCandidatePolicy.js';
+import { rankAutoTraderCandidates } from '../utils/autoTraderShadowRotation.js';
+import { evaluateCasClosingFlowPortfolio } from '../utils/casStrategy.js';
+import { validateTradeCountObjective } from '../config/tradingPhilosophy.js';
+import {
+  buildAutoTraderDiagnostics,
+  publishAutoTraderDiagnostics,
+  type AutoTraderDiagnosticsSummary
+} from '../utils/autoTraderDiagnostics.js';
+
+export interface UseAutoTraderEngineProps {
+  isAutoTrading: boolean;
+  tradingMode: 'SHADOW' | 'LIVE';
+  zerodhaCreds: { isConnected: boolean; apiKey: string; accessToken: string };
+  quoteSource: string;
+  reconciliationReport: ReconciliationReport | null;
+  quotes: Record<string, any>;
+  spotIndices: Record<string, number>;
+  candlesCache: Record<string, any>;
+  positions: ActivePosition[];
+  liveSignals: LiveTradeSignal[];
+  setLiveSignals: React.Dispatch<React.SetStateAction<LiveTradeSignal[]>>;
+  recentlyExitedSymbols: Record<string, { exitPrice: number; reason: string; exitedAt: string; exitedAtMs?: number }>;
+  maxConcurrentTrades: number;
+  shadowStrategyFilter: string;
+  targetSessionTrades?: number | null;
+  sessionTradesCount?: number;
+  setSessionTradesCount?: React.Dispatch<React.SetStateAction<number>>;
+  setIsAutoTrading?: React.Dispatch<React.SetStateAction<boolean>>;
+  addLog: (type: LogType, message: string, symbol?: string) => void;
+  addToast: (type: 'SUCCESS' | 'ERROR' | 'INFO' | 'WARNING', title: string, message: string) => void;
+  handleExecuteSignalShadow: (signal: LiveTradeSignal, origin: 'MANUAL' | 'AUTO') => Promise<boolean>;
+  handleExecuteSignalOnZerodha: (signal: LiveTradeSignal, origin: 'MANUAL' | 'AUTO') => Promise<boolean>;
+}
+
+export function useAutoTraderEngine({
+  isAutoTrading,
+  tradingMode,
+  zerodhaCreds,
+  quoteSource,
+  reconciliationReport,
+  quotes,
+  spotIndices,
+  candlesCache,
+  positions,
+  liveSignals,
+  setLiveSignals,
+  recentlyExitedSymbols,
+  maxConcurrentTrades,
+  shadowStrategyFilter,
+  targetSessionTrades = null,
+  sessionTradesCount = 0,
+  setSessionTradesCount,
+  setIsAutoTrading,
+  addLog,
+  addToast,
+  handleExecuteSignalShadow,
+  handleExecuteSignalOnZerodha
+}: UseAutoTraderEngineProps) {
+  const lastAutoScannerRunRef = useRef<number>(0);
+  const inFlightSymbolsRef = useRef<Set<string>>(new Set());
+  const ownership = useAutoTraderOwnership(isAutoTrading, message => addToast('WARNING', 'Auto-trader connection', message));
+
+  useStableInterval(() => {
+      reportWorker('entry', !navigator.onLine ? 'PAUSED — offline' : !ownership.current ? 'PAUSED — another tab owns automation' : 'Scanning');
+      if (!ownership.current || !navigator.onLine) return;
+
+      // Quota Guard: Auto-pause when target trade count has been fulfilled.
+      // Constitution (GG-047) forbids Live from optimizing for a target trade count;
+      // only apply a count-based quota when the objective is permitted for this mode.
+      const tradeCountObjective = validateTradeCountObjective(tradingMode, targetSessionTrades);
+      if (tradeCountObjective.allowed && targetSessionTrades !== null && targetSessionTrades > 0 && sessionTradesCount >= targetSessionTrades) {
+        reportWorker('entry', `COMPLETED — session quota of ${targetSessionTrades} trades reached`);
+        if (setIsAutoTrading) {
+          setIsAutoTrading(false);
+        }
+        addLog('SYSTEM', `🏁 TARGET TRADE QUOTA REACHED: Auto-Trader completed all ${targetSessionTrades} scheduled trades for this session (${sessionTradesCount}/${targetSessionTrades}). Execution paused.`);
+        addToast('INFO', 'Target Trade Quota Reached', `Auto-Trader completed ${targetSessionTrades} trades and paused cleanly.`);
+        return;
+      }
+      // In LIVE real-money mode, require Zerodha connection
+      if (tradingMode === 'LIVE' && (!zerodhaCreds.isConnected || quoteSource !== 'ZERODHA_KITE_LIVE')) {
+        addLog('SYSTEM', '⛔ AUTO-TRADER PAUSED: Real-Money Live Trading requires active Zerodha connection with Live Feed.');
+        return;
+      }
+
+      // Reconciliation Gate: Block new automated entries if broker discrepancies exist ONLY in LIVE mode
+      if (tradingMode === 'LIVE' && !reconciliationAllowsLive(reconciliationReport)) {
+        reportWorker('entry', 'PAUSED — reconciliation missing, stale or mismatched');
+        return;
+      }
+
+      // Periodic Auto-Scanner Run: Automatically re-scan Golden Funnel universe every 15s to catch emerging breakouts
+      const now = Date.now();
+      if (now - lastAutoScannerRunRef.current >= 15000) {
+        lastAutoScannerRunRef.current = now;
+        try {
+          const scanRes = scanGoldenFunnelUniverse(quotes, spotIndices, candlesCache);
+          const mergedSignals: LiveTradeSignal[] = scanRes.rankedSignals && scanRes.rankedSignals.length > 0
+            ? [...scanRes.rankedSignals]
+            : [];
+          // CAS_CLOSE_FLOW_V1 — Shadow-only closing-flow research candidates. Research
+          // only: merge candidates into the same feed so they flow through the identical
+          // executionEligibility / candidatePolicy / rotation path. Never affects LIVE.
+          if (tradingMode === 'SHADOW' && mergedSignals.length > 0) {
+            try {
+              const casResult = evaluateCasClosingFlowPortfolio(
+                mergedSignals.map((sig) => ({
+                  symbol: sig.symbol,
+                  tradingsymbol: sig.zerodhaPayload?.tradingsymbol || sig.symbol,
+                  underlyingSymbol: sig.underlyingSymbol || sig.symbol,
+                  isOption: /(?:CE|PE)$/i.test((sig.zerodhaPayload?.tradingsymbol || sig.symbol).replace(/\s+/g, '')),
+                  optionStyle: sig.optionStyle,
+                  quantity: Number(sig.zerodhaPayload?.quantity) || 1,
+                  instrumentToken: sig.instrumentToken,
+                  pcr: undefined
+                })),
+                (symbol) => {
+                  const q = lookupLiveQuote(symbol, symbol, quotes) as any;
+                  const depth = (q && q.depth && (q.depth.buy?.length || q.depth.sell?.length)) ? q.depth : undefined;
+                  return {
+                    candles: candlesCache[symbol] as CandleData[] | undefined,
+                    levels: (q as any)?.keyMarketLevels,
+                    lastPrice: Number((q as any)?.lastPrice) || 0,
+                    bid: (q as any)?.depth?.buy?.[0]?.price,
+                    ask: (q as any)?.depth?.sell?.[0]?.price,
+                    depth,
+                    nowMs: now
+                  };
+                },
+                now
+              );
+              if (casResult.signals.length > 0) {
+                mergedSignals.push(...casResult.signals);
+              }
+            } catch (err: any) {
+              console.warn('CAS closing-flow evaluation warning:', err?.message || err);
+            }
+          }
+          if (mergedSignals.length > 0) {
+            setLiveSignals(mergedSignals);
+          }
+        } catch (err: any) {
+          console.warn('Auto-trader scanner run warning:', err?.message || err);
+        }
+      }
+
+      // Selective Auto-Trade Scanning: Configurable max concurrent positions (up to 20 in Shadow mode, strictly 3 in Live mode)
+      const currentOpen = positions.filter((p) => p.status === 'OPEN');
+      const slotsAvailable = availableAutoSlots(positions, tradingMode, maxConcurrentTrades);
+      const maxPositionsAllowed = currentOpen.length + slotsAvailable;
+      
+      if (slotsAvailable > 0) {
+        const exclusions: Record<string, number> = {};
+        const blockedReasons: Array<{ reason: string }> = [];
+        const highlyConfidentCandidates = liveSignals.filter((sig) => {
+          const isAlreadyOpen = currentOpen.some((p) => p.symbol.toUpperCase() === sig.symbol.toUpperCase());
+          const isEntryInFlight = inFlightSymbolsRef.current.has(sig.symbol.toUpperCase());
+          
+          // 5-minute symbol cooldown allows active continuous rotation (increased from prior short guard to prevent rapid counter-trend re-entry)
+          const exitInfo = recentlyExitedSymbols[sig.symbol];
+          const isRecentlyExited = exitInfo ? (Date.now() - (exitInfo.exitedAtMs || 0)) < 15 * 60 * 1000 : false;
+
+          const netExpectedValueINR = sig.netExpectedValueINR ?? sig.likelihoodCalculation?.expectedValueINR ?? 0;
+          const candidateQuote = lookupLiveQuote(sig.symbol, sig.zerodhaPayload?.tradingsymbol, quotes);
+          const candidateLotSize = Number((candidateQuote as any)?.lotSize);
+          const requestedQuantity = Number(sig.zerodhaPayload?.quantity);
+          const candidateQuantity = Number.isInteger(candidateLotSize) && candidateLotSize > 0
+            ? (normalizeQuantityToLot(requestedQuantity, candidateLotSize) || candidateLotSize)
+            : requestedQuantity;
+          const candidateIsOption = sig.optionStyle === 'CALL' || sig.optionStyle === 'PUT' || /(?:CE|PE)$/i.test((sig.zerodhaPayload?.tradingsymbol || sig.symbol).replace(/\s+/g, ''));
+          const executionEligibility = evaluateExecutionQuoteEligibility({
+            quote: candidateQuote as any,
+            direction: sig.direction,
+            quantity: candidateQuantity,
+            requireOpenInterest: candidateIsOption
+          });
+          const isTradableSource = executionEligibility.approved;
+
+          const isLiveMode = tradingMode === 'LIVE';
+
+          // Enforce strategy filter when in single-strategy shadow mode
+          const isStrategyMatched = tradingMode === 'SHADOW' && shadowStrategyFilter !== 'ALL'
+            ? ((sig.strategyVersion || 'VWAP_PULLBACK_V1') === shadowStrategyFilter)
+            : true;
+
+          const candidatePolicy = evaluateAutoTraderCandidatePolicy({
+            mode: tradingMode,
+            executionQuoteApproved: executionEligibility.approved,
+            signalExecutionApproved: sig.executionVerdict === 'EXECUTE_ORDER',
+            strategyMatched: isStrategyMatched,
+            strategyQualified: sig.isStrategyQualified,
+            isMustTakeTrade: sig.isMustTakeTrade,
+            isBadTradeWarning: sig.isBadTradeWarning,
+            isCounterTrend: sig.isCounterTrend,
+            netExpectedValueINR,
+            delta: sig.greeks?.delta,
+            goldenGateScore: sig.goldenGateScore,
+            winProbabilityPct: sig.winProbabilityPct
+          });
+          const isStrategyQualified = candidatePolicy.qualified;
+
+          // Register blocked / filtered signals for Opportunity Replay deterministically.
+          // Counterfactual/replay is a non-trading side effect: it may observe and record,
+          // but a failure here must never block candidate filtering or entry execution.
+          if (!isStrategyQualified && sig.entryPrice > 0) {
+            const filterReason = `${candidatePolicy.reason || 'Candidate policy rejected the trade'} (${executionEligibility.reason})`;
+            emitEvidenceSafely('COUNTERFACTUAL', () => { registerRejectedSignalForReplay(sig, filterReason); return true; });
+          }
+
+          const nowMs = Date.now();
+          const expMs = sig.expiresAtMs || ((sig.generatedAtMs || (nowMs - 180000)) + (sig.validDurationMins || 15) * 60000);
+          const isNotExpired = isAutoTraderSignalLifecycleEligible(tradingMode, sig.status, expMs, nowMs);
+
+          const reason = !isTradableSource ? executionEligibility.reason : !isStrategyQualified ? candidatePolicy.reason || 'Policy' :
+            isAlreadyOpen ? 'Already open' : isEntryInFlight ? 'Entry pending' : isRecentlyExited ? 'Cooldown' : !isNotExpired ? 'Expired' : '';
+          if (reason) {
+            exclusions[reason] = (exclusions[reason] || 0) + 1;
+            blockedReasons.push({ reason });
+          }
+          return !reason;
+        });
+        const diagnostics = buildAutoTraderDiagnostics({
+          mode: tradingMode,
+          blocked: blockedReasons,
+          eligibleCount: highlyConfidentCandidates.length,
+          executedCount: 0
+        });
+        publishAutoTraderDiagnostics(diagnostics);
+        const diagLine = diagnostics.blockedBy['expired_discarded']
+          ? `; expired: ${diagnostics.blockedBy['expired_discarded']}`
+          : '';
+        reportWorker('entry', `${diagnostics.eligible} eligible / ${diagnostics.observed} observed; ${slotsAvailable} slots.${diagLine} ${Object.entries(exclusions).slice(0, 4).map(([k,v]) => `${k}: ${v}`).join('; ')}`);
+        if (diagnostics.observed > 0) {
+          addLog('SYSTEM', `🤖 AUTO-TRADER DIAGNOSTICS: observed=${diagnostics.observed} eligible=${diagnostics.eligible} blocked=${diagnostics.blocked} | ${Object.entries(diagnostics.blockedBy).map(([k,v]) => `${k}:${v}`).join(' ')}`, '');
+        }
+
+        if (highlyConfidentCandidates.length > 0) {
+          // Bounded batch size respecting available concurrent slots and session trade quota
+          const remainingQuota = tradeCountObjective.allowed && targetSessionTrades !== null && targetSessionTrades > 0
+            ? Math.max(0, targetSessionTrades - sessionTradesCount)
+            : 2;
+          const maxBatchCount = Math.min(
+            Math.max(0, slotsAvailable - inFlightSymbolsRef.current.size),
+            remainingQuota,
+            2
+          );
+
+          if (maxBatchCount <= 0) return;
+
+          const batchToExecute = rankAutoTraderCandidates(
+            highlyConfidentCandidates,
+            tradingMode,
+            maxBatchCount
+          );
+          if (tradingMode === 'SHADOW' && highlyConfidentCandidates.length > batchToExecute.length) {
+            // Non-trading selection-set replay: observe only; a throw here must never
+            // block the executions that were just ranked and approved.
+            emitEvidenceSafely('COUNTERFACTUAL', () => { registerCandidateSelectionSetForReplay(batchToExecute, highlyConfidentCandidates); return true; });
+          }
+
+          publishAutoTraderDiagnostics(buildAutoTraderDiagnostics({
+            mode: tradingMode,
+            blocked: blockedReasons,
+            eligibleCount: highlyConfidentCandidates.length,
+            executedCount: batchToExecute.length
+          }));
+
+          batchToExecute.forEach((topSig) => {
+            const symbolKey = topSig.symbol.toUpperCase();
+            if (inFlightSymbolsRef.current.has(symbolKey)) return;
+            inFlightSymbolsRef.current.add(symbolKey);
+            if (setSessionTradesCount) {
+              setSessionTradesCount(prev => prev + 1);
+            }
+            addLog('SIGNAL', `🤖 AUTO-TRADER (ROTATION ENTRY): Executing ${topSig.symbol} (Score: ${topSig.goldenGateScore}/100, Strategy: ${topSig.strategyVersion}, EV: ₹${topSig.netExpectedValueINR || topSig.likelihoodCalculation?.expectedValueINR || 0}) [Active: ${currentOpen.length + 1}/${maxPositionsAllowed}]`, topSig.symbol);
+            addToast('INFO', 'Auto-Trader Rotation Entry', `Auto-Trader triggered qualified setup: ${topSig.symbol} (Score: ${topSig.goldenGateScore}/100, ${topSig.strategyVersion}).`);
+            const execution = tradingMode === 'SHADOW'
+              ? handleExecuteSignalShadow(topSig, 'AUTO')
+              : handleExecuteSignalOnZerodha(topSig, 'AUTO');
+            void Promise.resolve(execution)
+              .catch((err: any) => {
+                console.warn('[AutoTrader] Entry execution failed:', err?.message || err);
+              })
+              .finally(() => inFlightSymbolsRef.current.delete(symbolKey));
+          });
+        }
+      } else reportWorker('entry', 'PAUSED — automatic or combined Shadow capacity reached');
+  }, isAutoTrading ? 2500 : null);
+}

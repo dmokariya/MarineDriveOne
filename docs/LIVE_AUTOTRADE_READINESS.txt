@@ -1,0 +1,208 @@
+GOLDENGATE — LIVE AUTOTRADE READINESS LIST
+Updated: 2026-09-01
+
+IMPORTANT
+Code tests cannot prove profitability, broker availability, achievable live fills, or safe unattended operation.
+Do not enable unattended live autotrading until every REQUIRED BEFORE LIVE item below has observed evidence.
+
+CURRENT SHORT ANSWER
+
+GoldenGate is in a code-ready-to-test Shadow stage, not a live-autotrading stage.
+The next proof is runtime: Cloud Run + Zerodha + market-hours Shadow sessions must show fresh quotes, honest entries/exits, durable evidence, rejection reasons and learning counts.
+Use docs/RUNTIME_SHADOW_PROOF_CHECKLIST.md for that proof.
+
+======================================================================
+A. IMPLEMENTED AND LOCALLY VERIFIED
+======================================================================
+
+[PASS] 1. Missing, stale, synthetic, unverified, or incomplete quotes fail closed instead of becoming executable orders.
+Evidence: execution reliability and pre-live hardening tests pass.
+
+[PASS] 2. Missing/zero option volume, open interest, two-sided depth, or executable-side quantity blocks execution.
+Evidence: focused execution reliability tests pass.
+
+[PASS] 3. Shadow BUY fills use the real ask and shadow SELL fills use the real bid rather than ideal LTP.
+Evidence: focused BUY and SELL execution tests pass.
+
+[PASS] 4. Shadow and live evidence are separated, and manual, synthetic, off-hours, stale, or incomplete outcomes cannot silently train the autotrader.
+Evidence: evidence-integrity and pre-live hardening tests pass.
+
+[PASS] 5. Missing win probability now fails closed to 0 instead of inventing 80% or 88% confidence.
+Evidence: evidence-integrity regression tests pass.
+
+[PASS] 6. Signal ID, decision ID, order ID, strategy version, instrument token, origin, and evidence dimensions flow through execution and outcome records.
+Evidence: evidence-integrity regression tests pass.
+
+[PASS] 7. CE/PE, weekly/monthly, underlying, position side, instrument type, strategy, and regime evidence can be separated during calibration.
+Evidence: evidence-dimension and calibration-filter tests pass.
+
+[PASS] 8. Broker reconciliation blocks trading for orphan broker positions, phantom local positions, and unconfirmed fills.
+Evidence: broker-reconciliation tests pass.
+
+[PASS] 9. Per-symbol entry locks and overlapping quote/reconciliation request guards are implemented.
+Evidence: pre-live hardening tests pass.
+
+[PASS] 10. Dual-leg execution handles first-leg failure and reports second-leg partial failure instead of presenting a complete combination.
+Evidence: shadow and live dual-combination reliability tests pass.
+
+[PASS] 11. Server risk state includes kill-switch, daily-loss, consecutive-loss, sizing, drawdown step-down, stop, trailing-stop, and breakeven behavior.
+Evidence: pre-live hardening and quant/risk tests pass.
+
+[PASS] 12. Transaction-cost calculations include brokerage, STT, exchange charges, GST, SEBI charges, stamp duty logic, and incremental market impact.
+Evidence: transaction-cost and microstructure tests pass.
+
+[PASS] 13. Expiry parsing, current lot sizes, unknown-contract rejection, and instrument-master resolution have automated coverage.
+Evidence: pre-live hardening tests pass.
+
+[PASS] 14. The learning system reports insufficient evidence instead of fabricating baseline win rates, and walk-forward promotion returns an explicit approval decision.
+Evidence: calibration, Monte Carlo, learning-health, and walk-forward tests pass.
+
+[PASS] 15. Protected telemetry, evidence, reset, snapshot, and regression routes retain terminal authentication.
+Evidence: telemetry/authentication tests pass.
+
+[PASS] 16. Tests use isolated temporary evidence storage and no longer write synthetic test outcomes into tracked production evidence files.
+Evidence: complete suite passed without modifying the tracked evidence mirror.
+
+[PASS] 17. Local quality checks currently pass under a supported Node runtime.
+Evidence: 218 tests passed, zero failed/skipped; TypeScript passed; production build passed.
+
+[PASS] 18. Node 22+ and deterministic dependency installation are configured for CI.
+Evidence: package engine requirement, package-lock.json, and npm ci workflow are present.
+
+[PASS] 19. Ambiguous broker order timeout recovery is locally modeled with stable client/order tag reconciliation.
+Evidence: broker-order-timeout recovery tests pass; deployed broker timeout behavior still needs a supervised broker-state drill.
+
+[PASS] 20. Restart recovery is locally modeled with broker truth winning over stale local state.
+Evidence: broker restart recovery tests pass; Cloud Run/browser restart behavior still needs runtime verification.
+
+[PASS] 21. Kill-switch execution drill is locally modeled across new-entry blocking and emergency planning.
+Evidence: kill-switch drill tests pass; deployed operational emergency-stop drill still needs supervised runtime verification.
+
+[PASS] 22. Shadow full-lifecycle learning path is locally tested from candidate through closed verified learning outcome.
+Evidence: shadow lifecycle integration tests pass; live broker lifecycle still needs supervised runtime verification.
+
+======================================================================
+B. STILL REQUIRED BEFORE ANY LIVE AUTOTRADING
+======================================================================
+
+[TODO-HIGH] 1. Prove ambiguous broker order timeout behavior against deployed Zerodha state.
+Required behavior: reconcile by stable client/order tag before any retry so a timeout cannot create a duplicate order.
+
+[TODO-HIGH] 2. Prove restart recovery in the deployed Cloud Run/browser environment.
+Required behavior: broker truth wins, discrepancies block new entries, and no stale local position triggers an automatic exit.
+
+[TODO-HIGH] 3. Run a supervised operational kill-switch drill against real broker states.
+Required behavior: block new entries, apply the explicitly selected cancel/exit policy, and record every broker outcome without claiming success prematurely.
+
+[TODO-HIGH] 4. Verify every live risk limit is enforced on the server or reconciled broker state, not only in browser memory.
+Required limits: daily loss, per-trade risk, maximum open positions, maximum lots, symbol exposure, consecutive losses, and duplicate orders.
+
+[TODO-HIGH] 5. Prove full Live lifecycle evidence against real broker orders before trusting live automation.
+Required behavior: signal -> entry order -> broker fill -> position -> exit order -> broker fill -> net outcome -> durable record -> calibration eligibility; incomplete or mismatched identifiers fail closed at every transition.
+
+[TODO-MEDIUM] 6. Stop creating estimated entry-context values such as fallback RVOL, VWAP, RSI, and ATR for records eligible for trusted learning.
+Required behavior: store missing/unknown explicitly or exclude those dimensions from learning unless backed by real timestamped data.
+
+[TODO-MEDIUM] 7. Make deployed build identity observable through a small authenticated/version endpoint or UI label containing the Git commit SHA.
+Required behavior: operators can prove that Cloud Run runs the same revision that passed CI.
+
+[TODO-MEDIUM] 8. Expand expiry/instrument-master edge-case tests beyond the current weekly/monthly/expired-contract coverage.
+Required behavior: expiry-day, holiday-adjusted expiry, stale instrument master, renamed symbols, missing instrument tokens, unresolved or expired contracts cannot become executable.
+
+[TODO-MEDIUM] 9. Add an independent alert adapter for critical events without adding paid infrastructure by default.
+Minimum events: Zerodha disconnect, reconciliation mismatch, rejected/unknown order, kill switch, persistence failure, and daily-loss breach.
+
+[TODO-LOW] 10. Move the mixed static/dynamic LegalComplianceModal import to one loading pattern and continue splitting the large main bundle only if startup measurement justifies it.
+This is maintainability/performance work and is not a direct trading-safety blocker.
+
+======================================================================
+C. CURRENT SCANNER COVERAGE — DO NOT ASSUME MORE
+======================================================================
+
+[IMPLEMENTED] NIFTY weekly/nearest-expiry CE and PE ladders.
+[IMPLEMENTED] BANKNIFTY weekly/nearest-expiry CE and PE ladders.
+[IMPLEMENTED] FINNIFTY weekly/nearest-expiry CE and PE ladders.
+[IMPLEMENTED] SENSEX weekly/nearest-expiry CE and PE ladders.
+[IMPLEMENTED] MIDCPNIFTY and BANKEX option ladders are generated for quote coverage.
+[IMPLEMENTED] Cash-equity intraday candidates from the configured liquid-equity universe.
+[IMPLEMENTED] Stock F&O CE and PE option candidates are generated and classified as STOCK_FNO in local tests.
+[IMPLEMENTED] Multi-expiry ribbon filtering for near-week, monthly and all option strikes is locally tested.
+
+[NOT CONFIRMED] Futures scanner coverage.
+[NOT CONFIRMED] Futures execution.
+[NOT CONFIRMED] Deployed market-hours quote/depth/OI coverage for every configured instrument class.
+
+Add these categories progressively as separately tested Shadow-only coverage so the system can learn broadly. Do not enable the same coverage in Live mode until its evidence passes the live-promotion gates.
+
+======================================================================
+======================================================================
+
+[REQUIRED] 1. Push all local commits and confirm the GoldenGate Quality GitHub Action passes on the exact commit.
+
+[REQUIRED] 2. Deploy that exact commit to Cloud Run using Node 22 or newer and record the deployed revision.
+
+[REQUIRED] 3. Confirm Zerodha authentication, registered IP requirements, access-token renewal, cold-start recovery, and reconnect behavior.
+
+[REQUIRED] 4. During market hours, verify fresh LTP, bid, ask, depth, volume, OI, quote timestamp, and instrument token for every executable contract.
+
+[REQUIRED] 5. Complete authenticated Firestore write/read/delete verification in the deployed project and confirm failures appear in the regression viewer.
+
+[REQUIRED] 6. Run multiple complete full-auto shadow sessions across opening, midday, afternoon, trending, sideways, and volatile regimes.
+
+[REQUIRED] 7. Verify every shadow trade has achievable entry and exit prices, adequate depth, latency, slippage, complete charges, and final net P&L.
+
+[REQUIRED] 8. Inspect rejection counts daily so one broken data field or gate cannot silently suppress the entire scanner.
+
+[REQUIRED] 9. Confirm trusted-learning counts increase only for complete verified AUTO shadow outcomes and that manual/unverified/off-hours records remain excluded.
+
+[REQUIRED] 10. Accumulate sufficient samples separately for each strategy, underlying, CE/PE, direction, expiry class, and regime.
+
+[REQUIRED] 11. Separate training and evaluation periods; do not judge calibration using the same trades that updated it.
+
+[REQUIRED] 12. Compare the calibrated system with a fixed baseline using unseen trades, net expectancy, drawdown, probability of ruin, costs, and rejection rates.
+
+[REQUIRED] 13. Compare shadow fills with contemporaneous broker depth to measure whether the execution model is optimistic or conservative.
+
+[REQUIRED] 14. Exercise real broker states in a controlled environment: accepted, rejected, open, partial, complete, cancelled, modified, timeout, and unknown.
+
+[REQUIRED] 15. Restart the browser and Cloud Run while test orders/positions exist and verify safe reconstruction from broker truth.
+
+[REQUIRED] 16. Conduct an operational emergency-stop drill and verify alerts, cancellation/exit policy, reconciliation, and durable audit records.
+
+[REQUIRED] 17. Verify Cloud Run secrets, quotas, instance behavior, database persistence assumptions, log retention, and rollback procedure.
+
+[REQUIRED] 18. Keep the last known-good deployed revision and document how to disable automation and roll back quickly.
+
+[REQUIRED] 19. Begin live validation only with a supervised minimum-lot pilot, strict capital cap, strict daily-loss cap, and one approved instrument/strategy.
+
+[REQUIRED] 20. Promote in stages: verified shadow -> supervised minimum-lot live -> limited auto-live -> unattended live only after new evidence.
+
+======================================================================
+E. NON-NEGOTIABLE PROMOTION GATES
+======================================================================
+
+[GATE] No failing CI, typecheck, test, or production build.
+[GATE] No unresolved broker/local reconciliation mismatch.
+[GATE] No missing or stale quote/depth for an executable order.
+[GATE] No synthetic, fallback, manual, off-hours, or incomplete evidence in autonomous calibration.
+[GATE] No unexplained duplicate, orphan, phantom, partial, or unknown order.
+[GATE] No unverified persistence or Firestore continuity failure.
+[GATE] No breached daily-loss, capital, position, lot, or symbol-exposure limit.
+[GATE] No live promotion based only on recent profit, a small sample, or in-sample performance.
+[GATE] Unattended live trading remains disabled until supervised live behavior matches shadow assumptions.
+
+CURRENT DECISION
+
+Code-level shadow safeguards: LOCALLY TESTED.
+Deployed full-auto shadow readiness: REQUIRES CLOUD RUN, FIRESTORE, AND MARKET-HOURS VERIFICATION.
+Supervised minimum-lot live readiness: NOT YET VERIFIED.
+Unattended live autotrading readiness: NOT READY.
+
+REVIEW NOTE (2026-09-01): Re-reviewed after latest dependency/readiness hardening. `npm ci
+--no-audit --no-fund`, `npm test` (74/74 suites), `npm run lint`, and `npm run build` pass under
+Node 22. Local engineering covers timeout recovery, restart recovery, kill-switch drill, Shadow
+full-lifecycle evidence, settings/research isolation, stock F&O CE/PE coverage, multi-expiry
+filtering, bounded stores, and package-lock push quality. Decision unchanged for Live: NOT READY
+for unattended live autotrading because deployed Cloud Run + Zerodha + Firestore + real broker-state
+proof is still missing. Full-auto Shadow is ready for supervised market-hours proof using
+`docs/RUNTIME_SHADOW_PROOF_CHECKLIST.md`.

@@ -1,0 +1,105 @@
+import type { Express, RequestHandler } from 'express';
+import { evaluateMarketCalendar } from '../../src/utils/marketCalendar.js';
+import { getISTMarketSession } from '../marketSession.js';
+import {
+  getRiskState,
+  recordTradeResult,
+  setServerKillSwitch,
+  updateRiskParameters
+} from '../riskStore.js';
+
+function getReqUserId(req: any): string {
+  const headerUser = req.headers['x-user-id'] || req.headers['x-client-uid'];
+  if (typeof headerUser === 'string' && headerUser.trim().length > 0) {
+    return headerUser.trim();
+  }
+  if (req.query?.userId && typeof req.query.userId === 'string' && req.query.userId.trim().length > 0) {
+    return req.query.userId.trim();
+  }
+  if (req.body?.userId && typeof req.body.userId === 'string' && req.body.userId.trim().length > 0) {
+    return req.body.userId.trim();
+  }
+  return 'default_user';
+}
+
+export function registerRiskRoutes(app: Express, requireTerminalAuth: RequestHandler): void {
+  app.get('/api/server/kill-switch', (req, res) => {
+    const userId = getReqUserId(req);
+    const state = getRiskState(userId);
+    res.json({
+      success: true,
+      userId: state.userId || userId,
+      isActive: state.isServerKillSwitchActive,
+      reason: state.killSwitchReason,
+      updatedAt: state.killSwitchUpdatedAt
+    });
+  });
+
+  app.post('/api/server/kill-switch', requireTerminalAuth, (req, res) => {
+    const userId = getReqUserId(req);
+    const { active, reason, isGlobalMaster } = req.body;
+    const updatedState = setServerKillSwitch(!!active, reason, userId, !!isGlobalMaster);
+    console.log(`[Server Risk Guard] Kill Switch toggled for ${userId} to ${updatedState.isServerKillSwitchActive}. Reason: ${reason || 'Manual user toggle'}`);
+    res.json({
+      success: true,
+      userId: updatedState.userId || userId,
+      isActive: updatedState.isServerKillSwitchActive,
+      reason: updatedState.killSwitchReason,
+      message: updatedState.isServerKillSwitchActive
+        ? '⚠️ EMERGENCY SERVER KILL SWITCH ENGAGED. All order routing blocked.'
+        : '✓ Server Kill Switch disengaged. Order routing active.',
+      updatedAt: updatedState.killSwitchUpdatedAt
+    });
+  });
+
+  app.get('/api/server/risk-state', (req, res) => {
+    const userId = getReqUserId(req);
+    res.json({
+      success: true,
+      riskState: getRiskState(userId),
+      marketSession: getISTMarketSession()
+    });
+  });
+
+  app.post('/api/server/risk-state', requireTerminalAuth, (req, res) => {
+    const userId = getReqUserId(req);
+    // Only configuration fields belong in persisted state, never transport credentials.
+    const params: Record<string, number> = {};
+    for (const key of ['accountEquity', 'maxConsecutiveLosses', 'maxPortfolioDirectionalLimit', 'riskPerTradePct', 'slippageTolerancePct', 'staleThresholdMs']) {
+      if (req.body[key] === undefined) continue;
+      if (typeof req.body[key] !== 'number' || !Number.isFinite(req.body[key]) || req.body[key] <= 0) {
+        res.status(400).json({ success: false, error: `Invalid risk parameter: ${key}` });
+        return;
+      }
+      params[key] = req.body[key];
+    }
+    const updated = updateRiskParameters(params, userId);
+    res.json({
+      success: true,
+      riskState: updated,
+      message: '✓ Persistent risk parameters updated successfully.'
+    });
+  });
+
+  app.post('/api/zerodha/record-trade-result', requireTerminalAuth, (req, res) => {
+    const userId = getReqUserId(req);
+    const { pnlINR = 0 } = req.body;
+    if (typeof pnlINR !== 'number' || !Number.isFinite(pnlINR)) {
+      res.status(400).json({ success: false, error: 'pnlINR must be a finite number' });
+      return;
+    }
+    const updated = recordTradeResult(pnlINR, userId);
+    res.json({
+      success: true,
+      userId: updated.userId || userId,
+      dailyRealizedPnlINR: updated.dailyRealizedPnlINR,
+      consecutiveLossCount: updated.consecutiveLossCount,
+      totalOrdersPlacedToday: updated.totalOrdersPlacedToday,
+      updatedAt: updated.updatedAt
+    });
+  });
+
+  app.get('/api/server/market-calendar', (_req, res) => {
+    res.json({ success: true, calendar: evaluateMarketCalendar() });
+  });
+}

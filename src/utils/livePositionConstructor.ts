@@ -1,0 +1,111 @@
+import { ActivePosition, LiveTradeSignal } from '../types.js';
+import { buildExceptionalManagementPolicy, classifyOpportunity } from './exceptionalOpportunity.js';
+
+export interface ConstructLivePositionParams {
+  orderId: string;
+  signal: LiveTradeSignal;
+  tradingsymbol: string;
+  exchange: ActivePosition['exchange'] | string;
+  transactionType: 'BUY' | 'SELL';
+  filledQty: number;
+  executedAvgPrice: number;
+  origin: 'MANUAL' | 'AUTO';
+}
+
+export function constructLivePosition({
+  orderId,
+  signal,
+  tradingsymbol,
+  exchange,
+  transactionType,
+  filledQty,
+  executedAvgPrice,
+  origin
+}: ConstructLivePositionParams): ActivePosition {
+  const initialStopLoss = signal.stopLossPrice || +(executedAvgPrice * 0.90).toFixed(2);
+  const initialTrailingSL = +(executedAvgPrice * 0.95).toFixed(2);
+  const opportunityClassification = classifyOpportunity({
+    rvol: signal.priceAction?.rvol,
+    goldenGateScore: signal.goldenGateScore,
+    spreadPct: signal.spreadPct,
+    marketRegime: signal.marketRegime,
+    volatilityRegime: signal.volatilityRegime,
+    persistenceScore: signal.persistenceScore,
+    breakoutStrengthPct: signal.breakoutStrengthPct,
+    relativeStrengthRatio: signal.relativeStrengthRatio,
+    breadthScore: signal.breadthScore,
+    eventState: signal.eventState,
+    eventContext: signal.eventContext,
+    isExecutionVerified: true,
+    liquidityVerified: Number(signal.spreadPct || 0) <= 0.8
+  });
+  const exceptionalPolicy = buildExceptionalManagementPolicy({
+    classification: opportunityClassification.classification,
+    exceptionalManagementAllowed: opportunityClassification.exceptionalManagementAllowed,
+    stopLossPrice: initialStopLoss,
+    maxAllowedMins: 12
+  });
+
+  const position: ActivePosition = {
+    id: `pos-${Date.now()}`,
+    orderId,
+    symbol: signal.symbol,
+    tradingsymbol,
+    exchange: (exchange || 'NFO') as ActivePosition['exchange'],
+    direction: transactionType,
+    quantity: filledQty,
+    entryPrice: executedAvgPrice,
+    currentPrice: executedAvgPrice,
+    highestPriceReached: executedAvgPrice,
+    lowestPriceReached: executedAvgPrice,
+    trailingStopLossPrice: initialTrailingSL,
+    trailingDistancePct: 5.0,
+    targetPrice: signal.targetPrice,
+    stopLossPrice: initialStopLoss,
+    unrealizedPnL: 0,
+    unrealizedPnLPct: 0,
+    timestamp: new Date().toLocaleTimeString(),
+    openedAtMs: Date.now(),
+    status: 'OPEN',
+    mode: 'LIVE',
+    isPaper: false,
+    origin,
+    strategyVersion: signal.strategyVersion || 'VWAP_PULLBACK_V1',
+    executionStrategyTag: signal.executionStrategyTag || 'SINGLE_DIRECTIONAL',
+    legRoleTag: signal.legRoleTag,
+    comboGroupId: signal.comboGroupId,
+    isDualLeg: signal.executionStrategyTag === 'DUAL_STRANGLE_COMBO',
+    expectedTimeHorizon: signal.expectedTimeHorizon || '15 - 30 Mins',
+    winProbabilityPct: typeof signal.winProbabilityPct === 'number' && Number.isFinite(signal.winProbabilityPct)
+      ? signal.winProbabilityPct
+      : 0,
+    holdingTimeMins: 0,
+    maxAllowedMins: 12,
+    autoTimeStopEnabled: true,
+    autoTrailingStopEnabled: true,
+    entryTimeContext: {
+      marketRegime: signal.marketRegime,
+      rvol: signal.priceAction?.rvol || 1.5,
+      vwap: signal.likelihoodCalculation?.technicalIndicatorsBreakdown?.vwap || signal.entryPrice,
+      rsi: signal.likelihoodCalculation?.technicalIndicatorsBreakdown?.rsi || 50,
+      atr: signal.atr || (signal.entryPrice * 0.015),
+      spreadPct: signal.spreadPct || 0.1,
+      goldenGateScore: signal.goldenGateScore,
+      confidenceLevel: signal.confidenceLevel,
+      keyMarketLevels: signal.keyMarketLevels,
+      opportunityClassification: opportunityClassification.classification,
+      opportunityClassificationReasons: opportunityClassification.reasons,
+      eventState: opportunityClassification.eventState,
+      exceptionalManagementActivated: exceptionalPolicy.enabled,
+      exceptionalRunnerPolicy: exceptionalPolicy
+    }
+  };
+  Object.assign(position, {
+    opportunityClassification: opportunityClassification.classification,
+    opportunityClassificationReasons: opportunityClassification.reasons,
+    eventState: opportunityClassification.eventState,
+    exceptionalManagementActivated: exceptionalPolicy.enabled,
+    exceptionalRunnerPolicy: exceptionalPolicy
+  });
+  return position;
+}

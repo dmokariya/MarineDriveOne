@@ -1,0 +1,126 @@
+// src/utils/apiClient.ts
+// Standardized, resilient, authenticated API fetch utility
+// Centralizes Master Terminal Auth, token propagation, 401 handling, timeout, and bounded retries.
+
+import { getTerminalAuthHeaders, clearTerminalAuthToken } from './authSession';
+
+export interface ApiFetchOptions extends RequestInit {
+  timeoutMs?: number;
+  retries?: number;
+  retryDelayMs?: number;
+  skipAuth?: boolean;
+}
+
+export interface ApiFetchResult<T = any> {
+  ok: boolean;
+  status: number;
+  data?: T;
+  error?: string;
+}
+
+/**
+ * Standardized authenticated fetch utility for all backend REST communications.
+ */
+export async function authenticatedFetch<T = any>(
+  url: string,
+  options: ApiFetchOptions = {}
+): Promise<ApiFetchResult<T>> {
+  const {
+    timeoutMs = 10000,
+    retries = 2,
+    retryDelayMs = 500,
+    skipAuth = false,
+    headers = {},
+    ...restOptions
+  } = options;
+
+  let attempt = 0;
+  let lastError: string = 'Unknown network error';
+  let lastStatus = 0;
+
+  while (attempt <= retries) {
+    attempt++;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const authHeaders = skipAuth ? {} : getTerminalAuthHeaders();
+      const mergedHeaders = {
+        'Content-Type': 'application/json',
+        ...authHeaders,
+        ...(headers as Record<string, string>)
+      };
+
+      const response = await fetch(url, {
+        ...restOptions,
+        headers: mergedHeaders,
+        signal: controller.signal
+      });
+
+      clearTimeout(timer);
+      lastStatus = response.status;
+
+      if (response.status === 401) {
+        // Session expired or invalid master credentials
+        console.warn(`[authenticatedFetch] Received 401 Unauthorized for ${url}`);
+        return {
+          ok: false,
+          status: 401,
+          error: 'Master security session expired or unauthorized. Please unlock terminal.'
+        };
+      }
+
+      if (response.status === 429) {
+        // Rate limited
+        const retryAfter = response.headers.get('Retry-After') || '1';
+        console.warn(`[authenticatedFetch] Rate limited on ${url}, Retry-After: ${retryAfter}s`);
+        if (attempt <= retries) {
+          await new Promise(res => setTimeout(res, Math.max(retryDelayMs, parseInt(retryAfter, 10) * 1000)));
+          continue;
+        }
+      }
+
+      const contentType = response.headers.get('content-type') || '';
+      let parsedData: any = null;
+      if (contentType.includes('application/json')) {
+        parsedData = await response.json();
+      } else {
+        parsedData = await response.text();
+      }
+
+      if (!response.ok) {
+        const errorMsg = (parsedData && typeof parsedData === 'object' && (parsedData.error || parsedData.message)) 
+          || `HTTP ${response.status}: ${response.statusText}`;
+        return {
+          ok: false,
+          status: response.status,
+          data: parsedData,
+          error: errorMsg
+        };
+      }
+
+      return {
+        ok: true,
+        status: response.status,
+        data: parsedData
+      };
+    } catch (err: any) {
+      clearTimeout(timer);
+      if (err.name === 'AbortError') {
+        lastError = `Request timeout after ${timeoutMs}ms`;
+      } else {
+        lastError = err?.message || 'Network request failed';
+      }
+
+      if (attempt <= retries) {
+        await new Promise(res => setTimeout(res, retryDelayMs * attempt));
+      }
+    }
+  }
+
+  return {
+    ok: false,
+    status: lastStatus || 0,
+    error: lastError
+  };
+}
