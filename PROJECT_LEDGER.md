@@ -33,6 +33,8 @@ Compact source of truth for unfinished development work. Detailed completed hist
 - Shadow Mode: Fully functional with verified Zerodha quotes, micro-sparklines, dual-leg linked combo auto-exits, trade quotas, and sample-size statistical tier enforcement.
 - Live Mode: **Not approved**; retained in supervised Shadow-only phase pending representative trade sample accumulation.
 - **MarineDrive fork (GG-MD-001):** Phase 1 (Define What Must Never Change) **AGREED** by user. 25 modules classified as KEEP EXACTLY / market-independent. 10 hidden assumptions flagged. **GG-005 sample accumulation frozen during migration** — no mixing Indian/Zerodha evidence with US/Alpaca evidence. Fresh trusted US evidence population after P4. Pending: P2 (India assumptions checklist) through P13 (safety & verification). See GG-MD-001 for full 13-phase plan.
+- **MarineDrive fork (2026-09-04, documentation + data-audit sitting):** User reviewed "what's been done vs pending" and supplied 13 explicit engineering tasks + a recommended implementation order to replace the 13-phase plan. Recorded in GG-MD-001. Also audited `data/` — found 3 committed India seed files (`seed_empirical_memory.json`, `seed_trade_journal.json`, `seed_orders_archive.json`, ~1.1 MB combined, India trade evidence) that `server/quantMemorySnapshot.ts` would hydrate as trusted learning on cold start, violating GG-005. Recorded as GG-MD-DATA-001 (quarantine, no delete). No secrets found. **No code changed this sitting** — ledger + fix-log documentation only. Next: user approves P2 inventory (search-only) execution.
+- **GoldenGate Sync Backlog ingested (2026-09-04):** User supplied GoldenGate's post-remix hardening audit (MD-SEC-01..03, MD-EXEC-01..03, MD-DATA-01..04, MD-ARCH-01). Verified against MarineDrive current files and recorded under `### GoldenGate Sync Backlog (2026-09-03)` with per-item MarineDrive relevance notes (India ₹/STT/Kite specifics flagged as adapt-or-defer, not copy). Confirmed gaps: `server/operatorAuth.ts`, `emergencyLatch.ts`, `pendingSquareOffManifest.ts` all MISSING; LIVE-mode toggle gate absent (App.tsx:478); spread gate uses India ₹ thresholds not 1.5%/5.0% mode-aware. Partial already-done: Zerodha `apiSecret` already sessionStorage-only; core P1 quote/depth gate already in `executionEligibility.ts`. Implementation order: MD-SEC-01 → MD-EXEC-01 first (pending operator approval).
 
 ## Active priority work
 
@@ -48,31 +50,90 @@ Compact source of truth for unfinished development work. Detailed completed hist
 
  ### GG-MD-001 — MarineDrive fork: GoldenGate → US/Alpaca terminal
  - Priority: `HIGH`
- - Status: `PHASE_1_AGREED`
+  - Status: `PHASE_1_AGREED` (2026-09-04: explicit 13 tasks + implementation order recorded; data quarantine audited — see GG-MD-DATA-001)
  - Problem: Fork GoldenGateTwo into MarineDrive (US/Alpaca terminal). Swap Zerodha/Kite for Alpaca, rebrand, remove INR/IST/Indian-index assumptions. **HARD RULE — do NOT change logic, matching, strategy, risk, or math.**
  - Fix: 13 combined sequential phases (originally 38). One subsystem per phase. Do not skip ahead.
  - Evidence: `npm test`, `npm run lint`, `npm run build` all pass after each phase. `grep -rn "ZERODHA_KITE_LIVE"` count drops to zero after rename. `test/shadowEvidence.ts` and `test/shadowSampleProgress.ts` pass — `isTrustedLearningOutcome` must not start rejecting everything. Live Alpaca paper-trading runtime proof remains FIXED_UNVERIFIED.
  - **Phase 1 (DEFINE WHAT MUST NEVER CHANGE): AGREED by user.** 25 modules classified as KEEP EXACTLY / market-independent. 10 hidden assumptions flagged (INR fields, istDateKey, lotSizeAtEntry, exchange prefixes, liquidity thresholds, category enums, hardcoded tokens). **Do not change learning architecture, evidence integrity, capital-allocation logic, risk math, trade-selection logic, Champion/Challenger, counterfactual tracking, execution safety, observability, or shadow/live separation.**
  - **Learning integrity**: `ZERODHA_KITE_LIVE` evidence marker renamed atomically in P4. **Narrow exception:** `ZERODHA_KITE_LIVE` literal string inside `src/utils/shadowEvidence.ts` checker functions (`isVerifiedShadowPosition`, `isEntryVerifiedShadowPosition`, `isTrustedLearningOutcome`) and their tests (`test/shadowEvidence.ts`, `test/shadowSampleProgress.ts`) may be renamed to `ALPACA_LIVE` — this is the ONLY permitted touch of learning files, and it is literal string replacement only. Learning logic/math/eligibility MUST NOT change: `probabilityCalibrator.ts`, `shadowLifecycleTracker.ts`, `learningEligibility.ts`, `championEvaluation.ts`, `capitalAllocationResearch.ts`, `exitLearningResearch.ts`, `shadowExplorationBuckets.ts`, `learningPipelineOrchestrator.ts`, `coverageFunnelMetrics.ts`, `opportunityReplay.ts`, `evidenceSummary.ts`, `instrumentExpressionResearch.ts`. Never weaken `isVerifiedShadowPosition`, `isEntryVerifiedShadowPosition`, `isTrustedLearningOutcome` conditions, quote freshness/depth requirements, or sample eligibility thresholds. `mayAlterTrading:false` / `researchOnly:true` invariants preserved. See `ENGINEERING.md` "MarineDrive Fork — Learning Integrity Guard".
- - **Combined 13-phase plan (sequential, no parallel work):**
-   - **P0** — Read constitution
-   - **P1** — Define what must never change ✓ AGREED
-   - **P2** — Identify all India-specific assumptions (checklist: REMOVE/REPLACE/KEEP/GENERALIZE) — search only, no code changes
-   - **P3** — Broker adapter seam (create Alpaca adapter + stream manager, delete Zerodha)
-   - **P4** — Rename Zerodha→Alpaca across codebase (atomic `ZERODHA_KITE_LIVE` → `ALPACA_LIVE`). Must complete before P5+.
-   - **P5** — Rebrand + Remove India concepts (theme, strings, `INR→USD`, `IST→ET`, lot→shares, indices→US symbols). Different files, no trading logic conflict.
-   - **P6** — US market & session model (`istClock.ts` → `etClock.ts`, regime detection, VIX input)
-   - **P7** — US instrument & universe (candidateUniverse, contracts, option metadata, CALL/PUT, DTE)
-   - **P8** — US cost/friction + data quality (cost engine, quote quality, data schemas)
-   - **P9** — Execution layer (Paper/Shadow/Live separation, order types, partial fills, market halts)
-   - **P10** — Learning & strategy reset (Champion/Challenger, counterfactual, capital productivity, strategy portability). NOT learning gate files.
-   - **P11** — Ranking & sizing (auto-trader ranking, position sizing, shorting)
-   - **P12** — Session reset + EOD + observability (scheduling, telemetry)
-   - **P13** — Safety invariants + test migration + final migration map (verification only)
- - **Dependency:** P0→P1→P2→P3→P4→P5→P6→P7→P8→P9→P10→P11→P12→P13. Each phase completes before next starts.
- - **Risk:** If rename is incomplete, learning silently breaks. If exchange prefix renaming breaks quote matching → `isLtpAvailable === false` → risk freeze → no exits → no learning outcomes.
+  - **Explicit task decomposition (user-authorised 2026-09-04).** The 13-phase plan refines into these explicit, individually-ownable engineering tasks. Each is a `NOT_STARTED` ledger item to be opened in order. **NOTE:** `src/adapters/alpacaAdapter.ts` (340 lines), `server/adapters/alpacaAdapter.ts` (111 lines), `src/types/alpaca.ts` (192 lines), and `src/config/marketProfile.ts` (177 lines) already exist but are ORPHANED — created speculatively, unwired into any route/hook/module (verified 2026-09-04: `server.ts` still registers `registerZerodhaRoutes`; no module imports the Alpaca files). Treat them as draft scaffolding to be wired, not as done work.
 
-  ### GG-060 — Guarded Terminal Settings panel (user-authorized; overrides no-NEXT rule for this batch)
+    1. **Server credential custody** — Alpaca API key/secret must live ONLY in server-side env (Cloud Run secrets) and be forwarded from the browser through terminal-authenticated routes; the browser must never hold or route trading through Alpaca secrets. Fail-closed when secrets absent.
+    2. **Paper/Live hard separation** — conspicuous per-mode account + endpoint attestation (paper-api vs api.alpaca.markets) so Paper and Live can never share credentials/endpoints; Live structurally disabled until approved.
+    3. **Broker clock/calendar cache** — authoritative US market calendar with holiday + half-day/early-close handling; fail-closed when the calendar cannot be resolved (no session = no trade).
+    4. **Feed-entitlement provenance** — distinguish IEX/SIP vs indicative/OPRA feeds; track delayed status, quote/trade timestamps and conditions; never treat a delayed/indicative quote as executable.
+    5. **Separate equity vs option evidence-quality policies** — equities and options have different quote/volume/OI/multiplier requirements; do not reuse one blanket rule for both.
+    6. **Alpaca WebSocket lifecycle** — auth, symbol subscription limits, reconnect, sequence/gap detection, and stale-state propagation to downstream risk (stale stream must freeze evaluation, not feed fake ticks).
+    7. **Account eligibility gate** — block on `account_blocked`, `trading_blocked`, `trade_suspended_by_user`, insufficient buying power, PDT/day-trade count, shortability, and option-approval level.
+    8. **Complete order-state machine** — idempotent `client_order_id`, partial fills, replacements, cancel-vs-fill races, and restart reconciliation (broker truth wins).
+    9. **US fee/slippage model** — SEC/FINRA/TAF, option contract + exchange + regulatory fees where applicable, with a versioned assumptions schema (replace `calculateIndianFnoTransactionCosts`/`INDIAN_TAX_STRUCTURE`).
+    10. **Asset/contract discovery** — OCC option symbology, contract multiplier, deliverables, corporate actions, and bounded contract pagination (replace `resolveZerodhaInstrument`/`instrumentMaster.ts`).
+    11. **Historical seed quarantine** — every evidence row carries an explicit `marketProfile` + `broker` + `feed` + `calibrationGeneration` identifier so India seed rows can never enter the US trusted sample.
+    12. **Migration test** — a test proving NO GoldenGate/Indian record can enter the MarineDrive US trusted-sample counter (guard for GG-005 freeze).
+    13. **Futures out of scope** — futures remain excluded unless a separate US futures broker/data design is approved; Alpaca must NOT inherit GoldenGate futures assumptions (extends GG-FUT-01).
+
+  - **Recommended implementation order (user-authorised 2026-09-04), replacing the old P0–P13 dependency chain:**
+    1. Finish P2 as an explicit **REMOVE/REPLACE/GENERALIZE/KEEP** inventory (search-only).
+    2. Define the canonical US domain + evidence schema, including `marketProfile`/`broker`/`feed` provenance and dataset-generation separation.
+    3. Wire the **server-side** Alpaca adapter in **paper-only** mode; keep Live structurally disabled.
+    4. Implement authoritative clock/calendar, assets/contracts discovery, and feed-entitlement handling (tasks 3, 4, 10).
+    5. Build real stock + option quote streams with honest unavailable/stale states (tasks 5, 6).
+    6. Implement account gating, the full order lifecycle, and reconciliation (tasks 7, 8).
+    7. Replace US universe, option symbology, sizing, fees, liquidity, and session-dependent logic (tasks 9, 7, P7).
+    8. **Atomically** migrate `ZERODHA_KITE_LIVE` to a precise source classification — preferably distinguishing broker, asset class, and feed rather than one broad `ALPACA_LIVE` string (P4; see Learning Integrity Guard).
+    9. Quarantine all GoldenGate learning data; start an empty US calibration generation (tasks 11, 12).
+    10. Run tests/build, then supervised Alpaca paper sessions (normal day, early close, reconnect, stale quotes, partial fills, restart recovery).
+    11. Only then unfreeze GG-005 and begin fresh US Shadow accumulation.
+
+  - **Dependency (simplified):** P1 ✓ → P2 inventory → US domain/schema → server paper adapter → clock/calendar+contracts+feed → quote streams → account/order lifecycle → universe/fees/sizing → atomic source rename → seed quarantine → paper session proof → GG-005 unfreeze.
+  - **Risk:** If rename is incomplete, learning silently breaks. If exchange prefix/feed renaming breaks quote matching → `isLtpAvailable === false` → risk freeze → no exits → no learning outcomes. If India seed rows hydrate into the US DB before task 11, GG-005 freeze is violated.
+
+ ### GG-MD-DATA-001 — Quarantine GoldenGate India seed/runtime data for MarineDrive fork
+ - Priority: `HIGH`
+ - Status: `AUDITED_PENDING_QUARANTINE`
+ - Problem: `data/seed_empirical_memory.json` (527 KB), `data/seed_trade_journal.json` (453 KB), `data/seed_orders_archive.json` (165 KB) are **committed** to the repo and carry GoldenGate India trade evidence — 228×NIFTY / 118×BANKNIFTY / 251×ZERODHA / 279×zerodha marker instances across the three files. `server/quantMemorySnapshot.ts` hydrates `seed_empirical_memory.json` into SQLite on cold start via `hydrateFromSeedIfEmpty()` (treats `quoteSource === 'ZERODHA_KITE_LIVE'` rows as `VERIFIED_SHADOW`, `verifiedShadow`), and `createQuantMemorySnapshot()` re-writes them using `grossPnlINR`/`netPnlINR` INR fields. If left as-is, MarineDrive would load Indian empirical outcomes as trusted US learning → directly violates GG-005 freeze.
+ - Fix (quarantine, do NOT delete): (1) git-move the three seed files out of the committed path into a quarantined location (`data/legacy_goldengate/` or move to the primary GoldenGate repo only) and point the seed hydration path at a NEW empty US seed set; (2) version-stamp the evidence schema with `marketProfile`/`broker`/`feed`/`calibrationGeneration` so India rows can never satisfy the US trusted gate (task 11); (3) ensure `hydrateFromSeedIfEmpty`/`createQuantMemorySnapshot` do not run against India `.json` on MarineDrive server start.
+ - Evidence: No live secrets found in seed files (`grep` for `access_token`/`api_secret`/`DM_*` returned only camelCase field-name false positives). No India record enters the US trusted counter (task 12 migration test, pending). `data/trade_evidence.sqlite*` and runtime JSON are already gitignored.
+  - Files/dependency: `data/seed_*.json`, `.gitignore`, `server/quantMemorySnapshot.ts`, task 11/12 schema + migration test.
+
+### GoldenGate Sync Backlog (2026-09-03)
+
+Port of GoldenGate's post-remix hardening/security/data-honesty/execution audit. **MarineDrive relevance filter applied** — structural/security items port as-is (swapped Kite→Alpaca); India-market items (STT/SEBI/₹ cost math, NSE/BSE, NIFTY lot rules) are **adapted or deferred**, never blindly copied. Status columns below reflect a 2026-09-04 read of MarineDrive's current files, not implementation.
+
+#### 1. Critical security & access hardening (HIGH)
+
+| ID | Status | Item & MarineDrive notes |
+|---|---|---|
+| MD-SEC-01 | IN_PROGRESS_PARTIAL | **Never persist broker `apiSecret` to cloud/disk.** MarineDrive already keeps Zerodha `apiSecret` sessionStorage-only (App.tsx:422 comment). GAP: `safeStorage.ts` whitelist still includes `alpaca_api_secret`/`zerodha_api_secret`, and the client `AlpacaBrokerAdapter` (src/adapters/alpacaAdapter.ts) holds `_credentials.apiSecret` in memory + reads it from fetch bodies. Fix: (a) server-side Alpaca secrets only (Cloud Run env); (b) confirm no Firestore/disk write of secrets; (c) prompt operator cleanly to re-enter secret on tab refresh. **Implement FIRST.**
+| MD-SEC-02 | NOT_STARTED | **Server kill-switch dual-layer operator binding.** `server/routes/riskRoutes.ts:38` POST kill-switch uses only `requireTerminalAuth`. Need `server/operatorAuth.ts`: terminal auth AND verified Google operator ID token (`x-google-id-token`) against `OPERATOR_ALLOWLIST` env (fail-closed). MarineDrive names env `MARINEDRIVE_OPERATOR_ALLOWLIST` or keep `GOLDENGATE_` alias for continuity.
+| MD-SEC-03 | NOT_STARTED | **Reload-resistant local emergency latch.** No `emergencyLatch.ts`. Implement browser `localStorage` latch (`marinedrive_emergency_latch`); AutoTrader init checks it on boot and stays halted until operator clicks "Clear Emergency Stop."
+
+#### 2. Execution safety & broker orphan guards (HIGH)
+
+| ID | Status | Item & MarineDrive notes |
+|---|---|---|
+| MD-EXEC-01 | NOT_STARTED | **Pending square-off manifest (disconnect orphan guard).** No `pendingSquareOffManifest.ts`. Before emergency exits, persist all open LIVE positions to bounded `marinedrive_pending_squareoff`; on broker reconnect, auto re-dispatch deferred square-offs. **Implement SECOND (with MD-SEC-01).** Adapted to Alpaca reconnect.
+| MD-EXEC-02 | NOT_STARTED | **Single-leg vs multi-leg namespace isolation.** Tag multi-leg strangles/spreads (`parentGroupId`) so the single-leg AutoTrader loop ignores auto-stop on a hedged leg. Verify against `dualLegComboExit.ts` / `usePositionManager.ts`. Alpaca supports `order_class` bracket/oco/oto — revisit leg linking for US.
+| MD-EXEC-03 | NOT_STARTED | **Live-mode switching gate.** `handleToggleTradingMode` (App.tsx:478) does NOT check `isConnected`. Block LIVE toggle when broker disconnected; clear visual feedback. Also keep Live structurally disabled until P9 specialization.
+
+#### 3. Data honesty & statistical integrity (MEDIUM-HIGH)
+
+| ID | Status | Item & MarineDrive notes |
+|---|---|---|
+| MD-DATA-01 | NOT_STARTED | **Net vs gross P&L sign agreement + real friction.** MarineDrive must use USD cost model, NOT `calculateIndianFnoTransactionCosts`/STT/SEBI/₹. Port the *structure* (derive % strictly from Net P&L; render "Gross ±$X − Costs $Y"; no flat ₹100 stub) and swap the cost function to the US fee model (MD task 9). India ₹ math is irrelevant — do not copy.
+| MD-DATA-02 | NOT_STARTED | **Audited vs Shadow mix disclosure.** Gate "AUDITED" badge to `verificationStatus === 'BROKER_CONFIRMED'`; else label "Includes Shadow / Estimated" + "Verified Only" toggle. Check `TradingPerformanceSummary.tsx` (304 ln).
+| MD-DATA-03 | NOT_STARTED | **Honest feed & moneyness badging.** Replace "LIVE TIMED"/"Synchronized" blinkers: show ACTIVE only when quotes <45s fresh; Shadow/Paper labels; PAUSED — NO MARKET DATA when disconnected (no animation). Prefix `~` + dim fallback-derived moneyness; disable `[SCAN]` when quotes stale >60s. Check `ContractCatalog.tsx` moneyness + feed badges.
+| MD-DATA-04 | NOT_STARTED | **Honest stagnant time-stop wording.** Clarify to "Auto Time-Stop Worker (12-min stagnant PnL −1%..+1%)" — profitable runners never killed. Search time-stop copy in `usePositionManager.ts`.
+
+#### 4. Shadow exploration & learning philosophy (ARCHITECTURAL)
+
+| ID | Status | Item & MarineDrive notes |
+|---|---|---|
+| MD-ARCH-01 | IN_PROGRESS_PARTIAL | **P1 vs P2 rejection separation.** P1 (data gate: missing depth / stale quote / spread too wide → never execute, capture in `opportunityReplay` as counterfactual) already partially enforced in `executionEligibility.ts`/`riskGate.ts`. GAP: spread uses India ₹-premium-derived thresholds (riskGate.ts `ciocMarketQualityThresholds`, 0.35–2.50%) not the mode-aware 1.5% LIVE / 5.0% SHADOW gate; P2 (Shadow must execute genuine-liquid setups ignoring score<35/EV≤0/isBadTradeWarning) is not formalized. Re-map thresholds to USD option/premium ranges per MD task 5/7; do NOT copy Indian ₹ thresholds.
+
+**Implementation plan:** MD-SEC-01 → MD-EXEC-01 first (operator-approved), then MD-SEC-02/03 → MD-EXEC-02/03 → MD-DATA-* → MD-ARCH-01. Each opens as its own IN_PROGRESS item with named test + `npm run build` at completion.
+
+ ### GG-060 — Guarded Terminal Settings panel (user-authorized; overrides no-NEXT rule for this batch)
 - Priority: `MEDIUM`
 - Status: `FIXED_UNVERIFIED`
 - Problem: Common runtime choices required editing code; no in-app settings surface existed.
