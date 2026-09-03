@@ -49,7 +49,7 @@ function makeOutcome(overrides: Partial<EmpiricalTradeOutcome> = {}): EmpiricalT
     timestampMs: BASE_MS,
     tradingMode: 'SHADOW',
     isExecutionVerified: true,
-    quoteSource: 'ZERODHA_KITE_LIVE',
+    quoteSource: 'ALPACA_LIVE',
     executionQuality: 'VERIFIED_SHADOW',
     origin: 'AUTO',
     evidenceProof: {
@@ -140,7 +140,7 @@ const randomPool = Array.from({ length: 200 }, (_, i) => makeOutcome({
   marketRegime: i % 7 === 0 ? 'UNKNOWN' : i % 7 === 1 ? 'BULLISH_TREND' : 'CHOPPY_SIDEWAYS',
   tradingMode: i % 13 === 0 ? 'LIVE' : 'SHADOW',
   executionQuality: i % 11 === 0 ? 'VERIFIED_SHADOW_OFF_HOURS' : i % 3 === 0 ? 'VERIFIED_DEPTH' : 'VERIFIED_SHADOW',
-  quoteSource: i % 9 === 0 ? 'DEMO' : 'ZERODHA_KITE_LIVE',
+  quoteSource: i % 9 === 0 ? 'DEMO' : 'ALPACA_LIVE',
   isExecutionVerified: i % 17 === 0 ? false : true
 }));
 for (const o of randomPool) {

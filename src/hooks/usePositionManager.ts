@@ -206,7 +206,7 @@ export function usePositionManager({
       origin,
       strategyVersion: signal.strategyVersion || 'ORB_BREAKOUT_V1',
       verificationStatus: 'VERIFIED_SHADOW',
-      quoteSource: 'ZERODHA_KITE_LIVE',
+      quoteSource: 'ALPACA_LIVE',
       signalId: signal.id,
       decisionId: `DEC_${Date.now()}`
     };
@@ -287,7 +287,7 @@ export function usePositionManager({
       executableDepthAtEntry: prep.executableDepth,
       entryDepth: (signal.direction === 'BUY' ? q?.depth?.sell : q?.depth?.buy)?.slice(0,5).map(l=>({price:Number(l.price),quantity:Number(l.quantity)})),
       entryQuoteTimestampMs: prep.entryQuoteTimestampMs,
-      quoteSource: 'ZERODHA_KITE_LIVE',
+      quoteSource: 'ALPACA_LIVE',
       entryTimeContext: {
         predictionVersion: 'entry-model-2026-08-31',
         marketRegime: signal.marketRegime,
@@ -518,7 +518,7 @@ export function usePositionManager({
                   product,
                   status: 'FILLED',
                   latencyMs: 120,
-                  signalSource: 'ZERODHA_KITE_LIVE',
+                  signalSource: 'ALPACA_LIVE',
                   winProbabilityPct: signal.winProbabilityPct,
                   netExpectedValueINR: signal.netExpectedValueINR
                 })
@@ -656,7 +656,7 @@ export function usePositionManager({
         executableDepthAtExit: prepExit.executableDepthAtExit,
         exitDepth: (pos.direction === 'BUY' ? quote?.depth?.buy : quote?.depth?.sell)?.slice(0,5).map(l=>({price:Number(l.price),quantity:Number(l.quantity)})),
         exitQuoteTimestampMs: prepExit.exitQuoteTimestampMs,
-        quoteSource: pos.quoteSource === 'ZERODHA_KITE_LIVE' && prepExit.hasVerifiedExitEvidence ? 'ZERODHA_KITE_LIVE' : 'ESTIMATED_TICK'
+        quoteSource: pos.quoteSource === 'ALPACA_LIVE' && prepExit.hasVerifiedExitEvidence ? 'ALPACA_LIVE' : 'ESTIMATED_TICK'
       };
 
       const journalEvidence = emitEvidenceSafely('JOURNAL', () => recordClosedTradeToJournal(posToRecord, prepExit.exitReason));

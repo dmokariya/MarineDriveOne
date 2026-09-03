@@ -55,7 +55,7 @@ export function evaluateExecutionQuoteEligibility(params: {
     executableDepth
   });
 
-  if (quote?.source !== 'ZERODHA_KITE_LIVE') return reject('Verified Zerodha quote source is required.');
+  if (quote?.source !== 'ALPACA_LIVE') return reject('Verified Zerodha quote source is required.');
   if (!quote?.instrumentToken) return reject('Verified instrument token is missing.');
   if (!Number.isInteger(lotSize) || lotSize <= 0) return reject('Verified instrument lot size is missing.');
   if (!Number.isInteger(quantity) || quantity <= 0 || quantity % lotSize !== 0) return reject('Order quantity is not a positive whole-lot multiple.');

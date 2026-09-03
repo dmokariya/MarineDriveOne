@@ -35,7 +35,7 @@ function signal(overrides: Partial<LiveTradeSignal> = {}): LiveTradeSignal {
     confidenceLevel: 'MEDIUM',
     indicatorConfluence: [],
     timestamp: '10:30:00',
-    source: 'ZERODHA_KITE_LIVE',
+    source: 'ALPACA_LIVE',
     dataTimestampMs: Date.now(),
     spotPriceUsed: 24800,
     underlyingSymbol: 'NIFTY',
@@ -104,7 +104,7 @@ test('Item C: verified quote depth is captured into each observed tick and survi
       depth
     }
   };
-  updateReplayAndCounterfactualTicks(quotes, { source: 'ZERODHA_KITE_LIVE', receivedAtMs: now });
+  updateReplayAndCounterfactualTicks(quotes, { source: 'ALPACA_LIVE', receivedAtMs: now });
 
   const replays = getOpportunityReplays();
   assert.equal(replays.length, 1);
@@ -133,7 +133,7 @@ test('Item C: depth capture fails closed when quote has no depth, keeping price-
   const quotes = {
     'NIFTY26SEP24800CE': { lastPrice: 121, isLtpAvailable: true, timestampMs: now }
   };
-  updateReplayAndCounterfactualTicks(quotes, { source: 'ZERODHA_KITE_LIVE', receivedAtMs: now });
+  updateReplayAndCounterfactualTicks(quotes, { source: 'ALPACA_LIVE', receivedAtMs: now });
 
   const replays = getOpportunityReplays();
   const lastTick = replays[0].observedTicks[replays[0].observedTicks.length - 1];

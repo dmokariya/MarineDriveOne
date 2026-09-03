@@ -91,7 +91,7 @@ export function parseOptionContract(sym: string): {
 export function lookupLiveQuote(
   symbol: string,
   tradingsymbol: string | undefined,
-  quotes: Record<string, any>,
+  quotes: Record<string, NormalizedQuote>,
   instrumentToken?: number | string
 ): NormalizedQuote | null {
   if (!quotes || typeof quotes !== 'object') return null;

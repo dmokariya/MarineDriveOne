@@ -1,5 +1,5 @@
 export type DataFeedStatus = 'LIVE' | 'STALE' | 'UNAVAILABLE' | 'DISCONNECTED';
-export type SignalProvenanceSource = 'ZERODHA_KITE_LIVE' | 'SHADOW_SIMULATED' | 'INSUFFICIENT_DATA';
+export type SignalProvenanceSource = 'ALPACA_LIVE' | 'SHADOW_SIMULATED' | 'INSUFFICIENT_DATA';
 
 export type DatasetTier =
   | 'DATASET_LIVE_BROKER' // Tier 1: Real Broker-Executed Live Fills
@@ -201,7 +201,7 @@ export interface RealizedEvidenceLog {
   timeOfDay: TimeOfDayBucket;
   marketRegime: string;
   timestamp: string;
-  source: 'ZERODHA_KITE_LIVE' | 'PAPER_SHADOW';
+  source: 'ALPACA_LIVE' | 'PAPER_SHADOW';
 }
 
 export interface TradeableContract {

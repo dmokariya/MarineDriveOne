@@ -34,7 +34,7 @@ function makeOutcome(overrides: Partial<EmpiricalTradeOutcome> = {}): EmpiricalT
     timestampMs: BASE_MS,
     tradingMode: 'SHADOW',
     isExecutionVerified: true,
-    quoteSource: 'ZERODHA_KITE_LIVE',
+    quoteSource: 'ALPACA_LIVE',
     executionQuality: 'VERIFIED_SHADOW',
     origin: 'AUTO',
     evidenceProof: {

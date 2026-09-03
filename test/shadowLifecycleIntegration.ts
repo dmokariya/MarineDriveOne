@@ -54,9 +54,9 @@ const SYMBOL = 'NIFTY26AUG24500CE';
 const TOKEN = 293957;
 const LOT = 50;
 
-// ---- Fixtures: a fresh ZERODHA_KITE_LIVE quote with executable depth ----
+// ---- Fixtures: a fresh ALPACA_LIVE quote with executable depth ----
 const entryQuote: any = {
-  source: 'ZERODHA_KITE_LIVE',
+  source: 'ALPACA_LIVE',
   instrumentToken: TOKEN,
   lotSize: LOT,
   timestampMs: T0 - 1000,
@@ -101,7 +101,7 @@ function makeSignal(id: string, gs: number, ev: number): LiveTradeSignal {
     status: 'ACTIVE',
     expectedTimeHorizon: '12 - 25 Mins (Intraday Scalp)',
     laymanReason: 'Strong confluence breakout candidate.',
-    source: 'ZERODHA_KITE_LIVE',
+    source: 'ALPACA_LIVE',
     dataTimestampMs: T0 - 1000,
     spotPriceUsed: 24600,
     underlyingSymbol: 'NIFTY',
@@ -200,7 +200,7 @@ const openPos: ActivePosition = {
   askPriceAtEntry: entryPrep.bestAsk,
   executableDepthAtEntry: entryPrep.executableDepth,
   instrumentToken: entryPrep.instrumentToken,
-  quoteSource: 'ZERODHA_KITE_LIVE',
+  quoteSource: 'ALPACA_LIVE',
   mode: 'SHADOW',
   origin: 'AUTO',
   status: 'OPEN',
@@ -247,7 +247,7 @@ const closedPos: ActivePosition = {
   exitDepth: exitQuote.depth.buy.slice(0, 5),
   executableDepthAtExit: exitPrep.executableDepthAtExit,
   exitQuoteTimestampMs: exitPrep.exitQuoteTimestampMs,
-  quoteSource: 'ZERODHA_KITE_LIVE'
+  quoteSource: 'ALPACA_LIVE'
 };
 
 // Full entry+exit proof now exists → complete verification passes.
@@ -272,7 +272,7 @@ const outcome: EmpiricalTradeOutcome = {
   timestampMs: T0 + 2000,
   tradingMode: 'SHADOW',
   isExecutionVerified: 1,
-  quoteSource: 'ZERODHA_KITE_LIVE',
+  quoteSource: 'ALPACA_LIVE',
   depthAvailable: 1,
   executionQuality: 'VERIFIED_SHADOW',
   origin: 'AUTO',

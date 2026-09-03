@@ -162,7 +162,7 @@ export async function hydrateFromSeedIfEmpty(): Promise<{ hydrated: boolean; cou
         const isVerifiedShadow = outcome.tradingMode === 'SHADOW' &&
           (outcome.isExecutionVerified === true || (outcome.isExecutionVerified as any) === 1) &&
           outcome.executionQuality === 'VERIFIED_SHADOW' &&
-          outcome.quoteSource === 'ZERODHA_KITE_LIVE' &&
+          outcome.quoteSource === 'ALPACA_LIVE' &&
           (outcome.depthAvailable === true || (outcome.depthAvailable as any) === 1);
         const isVerified = isVerifiedLive || isVerifiedShadow;
         const hasDepth = outcome.depthAvailable === true || isVerified;

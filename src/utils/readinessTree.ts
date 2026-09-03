@@ -145,11 +145,11 @@ export function buildReadinessTree(input: ReadinessRuntimeEvidence): ReadinessNo
     ),
     leaf(
       'live-feed', 'Verified live quote source',
-      input.quoteSource === 'ZERODHA_KITE_LIVE' ? 'VERIFIED' : 'BLOCKED',
+      input.quoteSource === 'ALPACA_LIVE' ? 'VERIFIED' : 'BLOCKED',
       input.isZerodhaConnected ? 'ENGINEERING' : 'USER',
       `${input.quoteSource || 'UNKNOWN'} · ${input.quotesCount} quote records · last sync ${input.lastQuoteSyncTime || 'never'}.`,
       'Reconnect or diagnose token, instrument mapping, WebSocket and HTTP fallback.',
-      'Quote source must equal ZERODHA_KITE_LIVE.', true
+      'Quote source must equal ALPACA_LIVE.', true
     ),
     leaf(
       'instrument-master', 'Official instrument master loaded',

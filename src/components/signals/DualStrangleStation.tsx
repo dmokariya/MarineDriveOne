@@ -104,7 +104,7 @@ export const DualStrangleStation: React.FC<DualStrangleStationProps> = ({
       legRoleTag: 'STRANGLE_CALL_LEG',
       comboGroupId: hedgeId,
       strategyAttribution: defaultAttribution,
-      source: 'ZERODHA_KITE_LIVE',
+      source: 'ALPACA_LIVE',
       isMustTakeTrade: true,
       laymanReason: `Dual-Directional Volatility Breakout Leg 1 (Call). Targets explosive moves when ${dualStrangleIndex} rallies.`,
       likelihoodCalculation: {
@@ -152,7 +152,7 @@ export const DualStrangleStation: React.FC<DualStrangleStationProps> = ({
       legRoleTag: 'STRANGLE_PUT_LEG',
       comboGroupId: hedgeId,
       strategyAttribution: defaultAttribution,
-      source: 'ZERODHA_KITE_LIVE',
+      source: 'ALPACA_LIVE',
       isMustTakeTrade: true,
       laymanReason: `Dual-Directional Volatility Breakout Leg 2 (Put). Targets explosive moves when ${dualStrangleIndex} drops.`,
       likelihoodCalculation: {

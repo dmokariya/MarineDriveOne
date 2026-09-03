@@ -77,7 +77,7 @@ function outcome(id: string, overrides: Partial<EmpiricalTradeOutcome> & Record<
     timestampMs: new Date('2026-08-01T10:00:00+05:30').getTime(),
     tradingMode: 'LIVE',
     isExecutionVerified: true,
-    quoteSource: 'ZERODHA_KITE_LIVE',
+    quoteSource: 'ALPACA_LIVE',
     depthAvailable: true,
     executionQuality: 'VERIFIED_DEPTH',
     brokerOrderId: `B-${id}`,

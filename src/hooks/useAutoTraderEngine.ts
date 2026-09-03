@@ -93,7 +93,7 @@ export function useAutoTraderEngine({
         return;
       }
       // In LIVE real-money mode, require Zerodha connection
-      if (tradingMode === 'LIVE' && (!zerodhaCreds.isConnected || quoteSource !== 'ZERODHA_KITE_LIVE')) {
+      if (tradingMode === 'LIVE' && (!zerodhaCreds.isConnected || quoteSource !== 'ALPACA_LIVE')) {
         addLog('SYSTEM', '⛔ AUTO-TRADER PAUSED: Real-Money Live Trading requires active Zerodha connection with Live Feed.');
         return;
       }

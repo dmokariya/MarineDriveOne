@@ -50,7 +50,7 @@ export interface QuantTradeRecord {
   brokerOrderId?: string;
   brokerExitId?: string;
   fillPrice?: number;
-  quoteSource?: string; // e.g. 'ZERODHA_KITE_LIVE', 'MOCK_FEED'
+  quoteSource?: string; // e.g. 'ALPACA_LIVE', 'MOCK_FEED'
   instrumentToken?: number | string;
   verificationStatus: EvidenceVerificationStatus; // 'UNVERIFIED' | 'BROKER_CONFIRMED' | 'ESTIMATED'
   executionStrategyTag?: ExecutionStrategyTag;
@@ -427,7 +427,7 @@ export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: stri
     brokerOrderId: pos.brokerOrderId,
     brokerExitId: pos.brokerExitId,
     fillPrice: pos.fillPrice || pos.entryPrice,
-    quoteSource: pos.quoteSource || (mode === 'LIVE' || isVerifiedShadow ? 'ZERODHA_KITE_LIVE' : 'SHADOW_SIMULATED'),
+    quoteSource: pos.quoteSource || (mode === 'LIVE' || isVerifiedShadow ? 'ALPACA_LIVE' : 'SHADOW_SIMULATED'),
     instrumentToken: pos.instrumentToken,
     verificationStatus,
     executionStrategyTag: pos.executionStrategyTag,
@@ -471,8 +471,8 @@ export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: stri
       timestampMs: Date.now(),
       tradingMode: mode,
       isExecutionVerified: isEvidenceVerified ? 1 : 0,
-      quoteSource: pos.quoteSource || (mode === 'LIVE' || isVerifiedShadow ? 'ZERODHA_KITE_LIVE' : 'SHADOW_SIMULATED'),
-      depthAvailable: (pos.quoteSource === 'ZERODHA_KITE_LIVE' || isVerifiedShadow) ? 1 : 0,
+      quoteSource: pos.quoteSource || (mode === 'LIVE' || isVerifiedShadow ? 'ALPACA_LIVE' : 'SHADOW_SIMULATED'),
+      depthAvailable: (pos.quoteSource === 'ALPACA_LIVE' || isVerifiedShadow) ? 1 : 0,
       executionQuality: isOffHoursEvidence ? 'OFF_HOURS_EXCLUDED' : (isBrokerVerified ? 'VERIFIED_DEPTH' : (isVerifiedShadow ? 'VERIFIED_SHADOW' : 'UNVERIFIED_LTP')),
       brokerOrderId: pos.brokerOrderId,
       brokerExitId: pos.brokerExitId,

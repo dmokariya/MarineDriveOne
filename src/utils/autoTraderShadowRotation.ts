@@ -34,7 +34,7 @@ function candidateRank(
   const baseGS = signal.goldenGateScore ?? 0;
 
   // Canonical eligible evidence: only AUTO (Kite live) sources, non-discarded, valid regime
-  const isTrusted = signal.source === 'ZERODHA_KITE_LIVE' &&
+  const isTrusted = signal.source === 'ALPACA_LIVE' &&
     signal.status !== 'DISCARDED' &&
     !['UNKNOWN', 'OFF_HOURS_SIMULATION'].includes(signal.marketRegime || '');
 

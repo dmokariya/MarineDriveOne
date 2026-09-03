@@ -277,7 +277,7 @@ function seedBaselineRegimeResearch(db: Database): void {
       id: `HIST-BULL-BRK-W-${i + 1}`,
       trading_mode: 'SHADOW',
       is_execution_verified: 1,
-      quote_source: 'ZERODHA_KITE_LIVE',
+      quote_source: 'ALPACA_LIVE',
       depth_available: 1,
       execution_quality: 'VERIFIED_DEPTH',
       strategy_version: 'SETUP_A_BREAKOUT',
@@ -315,7 +315,7 @@ function seedBaselineRegimeResearch(db: Database): void {
       id: `HIST-BULL-BRK-L-${i + 1}`,
       trading_mode: 'SHADOW',
       is_execution_verified: 1,
-      quote_source: 'ZERODHA_KITE_LIVE',
+      quote_source: 'ALPACA_LIVE',
       depth_available: 1,
       execution_quality: 'VERIFIED_DEPTH',
       strategy_version: 'SETUP_A_BREAKOUT',
@@ -354,7 +354,7 @@ function seedBaselineRegimeResearch(db: Database): void {
       id: `HIST-BEAR-BRK-W-${i + 1}`,
       trading_mode: 'SHADOW',
       is_execution_verified: 1,
-      quote_source: 'ZERODHA_KITE_LIVE',
+      quote_source: 'ALPACA_LIVE',
       depth_available: 1,
       execution_quality: 'VERIFIED_DEPTH',
       strategy_version: 'SETUP_A_BREAKOUT',
@@ -392,7 +392,7 @@ function seedBaselineRegimeResearch(db: Database): void {
       id: `HIST-BEAR-BRK-L-${i + 1}`,
       trading_mode: 'SHADOW',
       is_execution_verified: 1,
-      quote_source: 'ZERODHA_KITE_LIVE',
+      quote_source: 'ALPACA_LIVE',
       depth_available: 1,
       execution_quality: 'VERIFIED_DEPTH',
       strategy_version: 'SETUP_A_BREAKOUT',
@@ -431,7 +431,7 @@ function seedBaselineRegimeResearch(db: Database): void {
       id: `HIST-CHOP-VWAP-W-${i + 1}`,
       trading_mode: 'SHADOW',
       is_execution_verified: 1,
-      quote_source: 'ZERODHA_KITE_LIVE',
+      quote_source: 'ALPACA_LIVE',
       depth_available: 1,
       execution_quality: 'VERIFIED_DEPTH',
       strategy_version: 'SETUP_MEAN_REVERSION_VWAP',
@@ -469,7 +469,7 @@ function seedBaselineRegimeResearch(db: Database): void {
       id: `HIST-CHOP-VWAP-L-${i + 1}`,
       trading_mode: 'SHADOW',
       is_execution_verified: 1,
-      quote_source: 'ZERODHA_KITE_LIVE',
+      quote_source: 'ALPACA_LIVE',
       depth_available: 1,
       execution_quality: 'VERIFIED_DEPTH',
       strategy_version: 'SETUP_MEAN_REVERSION_VWAP',
@@ -508,7 +508,7 @@ function seedBaselineRegimeResearch(db: Database): void {
       id: `HIST-HVOL-STRAD-W-${i + 1}`,
       trading_mode: 'SHADOW',
       is_execution_verified: 1,
-      quote_source: 'ZERODHA_KITE_LIVE',
+      quote_source: 'ALPACA_LIVE',
       depth_available: 1,
       execution_quality: 'VERIFIED_DEPTH',
       strategy_version: 'SETUP_VOL_EXPANSION_STRADDLE',
@@ -546,7 +546,7 @@ function seedBaselineRegimeResearch(db: Database): void {
       id: `HIST-HVOL-STRAD-L-${i + 1}`,
       trading_mode: 'SHADOW',
       is_execution_verified: 1,
-      quote_source: 'ZERODHA_KITE_LIVE',
+      quote_source: 'ALPACA_LIVE',
       depth_available: 1,
       execution_quality: 'VERIFIED_DEPTH',
       strategy_version: 'SETUP_VOL_EXPANSION_STRADDLE',
@@ -724,7 +724,7 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
     const isVerifiedBool = outcome.tradingMode === 'LIVE'
       ? requestedVerified && Boolean(outcome.brokerOrderId) && Boolean(outcome.brokerExitId)
       : outcome.tradingMode === 'SHADOW' && requestedVerified && isDepthBool &&
-        outcome.quoteSource === 'ZERODHA_KITE_LIVE' &&
+        outcome.quoteSource === 'ALPACA_LIVE' &&
         outcome.executionQuality === 'VERIFIED_SHADOW' &&
         validateShadowEvidenceProof(outcome);
 

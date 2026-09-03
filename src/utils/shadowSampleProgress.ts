@@ -118,7 +118,7 @@ export function classifyOutcomeExclusionReason(
       outcome.executionQuality !== 'VERIFIED_SHADOW') {
     return 'UNVERIFIED_EXECUTION_QUALITY';
   }
-  if (outcome.quoteSource !== 'ZERODHA_KITE_LIVE') return 'UNVERIFIED_QUOTE_SOURCE';
+  if (outcome.quoteSource !== 'ALPACA_LIVE') return 'UNVERIFIED_QUOTE_SOURCE';
   if (!hasCompleteShadowEvidenceProof(outcome)) return 'INCOMPLETE_EVIDENCE_PROOF';
   return null;
 }

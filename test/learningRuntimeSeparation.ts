@@ -58,7 +58,7 @@ const TOKEN = 293957;
 const SYMBOL = 'NIFTY26AUG24500CE';
 
 const quote: any = {
-  source: 'ZERODHA_KITE_LIVE',
+  source: 'ALPACA_LIVE',
   instrumentToken: TOKEN,
   lotSize: LOT,
   timestampMs: T0,
@@ -93,7 +93,7 @@ const pos: ActivePosition = {
   askPriceAtEntry: 120.5,
   executableDepthAtEntry: 2400,
   instrumentToken: TOKEN,
-  quoteSource: 'ZERODHA_KITE_LIVE',
+  quoteSource: 'ALPACA_LIVE',
   mode: 'SHADOW',
   origin: 'AUTO',
   status: 'OPEN'

@@ -377,7 +377,7 @@ export function evaluatePreTradeRiskGate(params: RiskGateValidationParams): PreT
   // 7. Live Data Freshness Gate (Requirement 5: Kept strictly for Live, relaxed for Shadow)
   const quoteTimestamp = liveQuote?.timestampMs || signal.dataTimestampMs || 0;
   const quoteAgeMs = nowMs - quoteTimestamp;
-  if (isLive && (signal.source !== 'ZERODHA_KITE_LIVE' || quoteAgeMs > staleThresholdMs)) {
+  if (isLive && (signal.source !== 'ALPACA_LIVE' || quoteAgeMs > staleThresholdMs)) {
     return {
       approved: false,
       rejectionCode: 'STALE_DATA',

@@ -34,11 +34,11 @@ test('canonical aliases collapse and stale/demo quotes cannot feed live ribbon',
   assert.equal(canonicalMarketSymbol('NFO:NSE:NIFTY 50'),'NIFTY');
   assert.equal(canonicalMarketSymbol('NSE:NIFTY BANK'),'BANKNIFTY');
   assert.equal(freshMarketQuote({lastPrice:100,source:'DEMO',timestampMs:1000},1000),false);
-  assert.equal(freshMarketQuote({lastPrice:100,source:'ZERODHA_KITE_LIVE',timestampMs:1},20000),false);
+  assert.equal(freshMarketQuote({lastPrice:100,source:'ALPACA_LIVE',timestampMs:1},20000),false);
 });
 test('ribbon uses official metadata, deduplicates tokens, and rejects expired contracts', () => {
   const now=Date.parse('2026-08-31T10:00:00+05:30');
-  const q={source:'ZERODHA_KITE_LIVE',timestampMs:now,lastPrice:100,instrumentToken:123,
+  const q={source:'ALPACA_LIVE',timestampMs:now,lastPrice:100,instrumentToken:123,
     tradingsymbol:'OFFICIAL_SYMBOL',underlying:'NIFTY',strike:24000,instrumentType:'CE',expiry:'2026-09-01'};
   const rows=buildLiveRibbonItems('NIFTY',24000,{a:q,b:q},[],now);
   assert.equal(rows.length,1); assert.equal(rows[0].sym,'OFFICIAL_SYMBOL');
@@ -49,13 +49,13 @@ test('depth sweeps price BUY and SELL quantities rather than inventing top-level
   assert.equal(depthFill([{price:100,quantity:2},{price:102,quantity:2}],4,'BUY'),101);
   assert.equal(depthFill([{price:100,quantity:2},{price:98,quantity:2}],4,'SELL'),99);
   assert.equal(depthFill([{price:100,quantity:2}],4,'BUY'),null);
-  const q={source:'ZERODHA_KITE_LIVE',instrumentToken:1,lotSize:1,timestampMs:1000,lastPrice:100,volume:100,
+  const q={source:'ALPACA_LIVE',instrumentToken:1,lotSize:1,timestampMs:1000,lastPrice:100,volume:100,
     depth:{buy:[{price:99,quantity:2,orders:1},{price:98,quantity:2,orders:1}],sell:[{price:101,quantity:2,orders:1},{price:102,quantity:2,orders:1}]}};
   assert.equal(evaluateExecutionQuoteEligibility({quote:q,direction:'BUY',quantity:4,requireOpenInterest:false,nowMs:1000}).fillPrice,101.5);
 });
 const now=Date.now();
 function outcome(id:string,at:number) { return {id, origin:'AUTO',tradingMode:'SHADOW',marketRegime:'BULLISH_TREND',
-  result:'WIN',timestampMs:at,isExecutionVerified:1,executionQuality:'VERIFIED_SHADOW',quoteSource:'ZERODHA_KITE_LIVE',
+  result:'WIN',timestampMs:at,isExecutionVerified:1,executionQuality:'VERIFIED_SHADOW',quoteSource:'ALPACA_LIVE',
   quantity:1,entryPrice:100,exitPrice:101,evidenceProof:{direction:'BUY',openedAtMs:at-100,
     instrumentToken:1,exitInstrumentToken:1,lotSizeAtEntry:1,bidPriceAtEntry:99,askPriceAtEntry:100,
     bidPriceAtExit:101,askPriceAtExit:102,executableDepthAtEntry:5,executableDepthAtExit:5,

@@ -45,7 +45,7 @@ const testPosition: ActivePosition = {
   timestamp: new Date().toLocaleTimeString(),
   status: 'OPEN',
   mode: 'SHADOW',
-  quoteSource: 'ZERODHA_KITE_LIVE',
+  quoteSource: 'ALPACA_LIVE',
   instrumentToken: 123456,
   exitInstrumentToken: 123456,
   bidPriceAtEntry: 24605.0,

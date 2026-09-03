@@ -41,7 +41,7 @@ test('verifies execution quote eligibility using market depth fixture', () => {
     timestampMs: now - 200,
     volume: 50000,
     oi: 120000,
-    source: 'ZERODHA_KITE_LIVE',
+    source: 'ALPACA_LIVE',
     lotSize: 65,
     depth
   };

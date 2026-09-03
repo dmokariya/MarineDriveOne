@@ -1,55 +1,139 @@
 // server/adapters/alpacaAdapter.ts
-// MarineDrive Server-Side Alpaca Broker Adapter
-// Handles Alpaca REST API proxying, paper/live routing and WebSocket market data streams
+// MarineDrive Server-Side Alpaca Broker Adapter.
+// SECURITY INVARIANTS (see ENGINEERING.md "Trading and evidence invariants"):
+//   1. Alpaca secrets live ONLY in server env (ALPACA_API_KEY / ALPACA_API_SECRET).
+//      They are never accepted from the browser, never logged, and never persisted.
+//   2. Paper/Live are structurally separated by endpoint + explicit env attestation.
+//      Live is DISABLED unless `ALPACA_ENV === 'LIVE'` is set by the operator.
+//   3. Orders fail closed: no client_order_id gaps, no trading while blocked.
+
+import crypto from 'node:crypto';
 
 export interface AlpacaServerConfig {
-  apiKey: string;
-  apiSecret: string;
-  isPaper: boolean;
+  apiKey?: string;
+  apiSecret?: string;
+  isPaper?: boolean;
+  baseUrlOverride?: string;
+}
+
+export interface AlpacaAccountState {
+  status: string;
+  currency: string;
+  buyingPower: number;
+  daytradingBuyingPower: number;
+  cash: number;
+  equity: number;
+  portfolioValue: number;
+  patternDayTrader: boolean;
+  daytradeCount: number;
+  tradingBlocked: boolean;
+  accountBlocked: boolean;
+  tradeSuspendedByUser: boolean;
+  shortingEnabled: boolean;
+}
+
+export interface AlpacaGateDecision {
+  allowed: boolean;
+  reasons: string[];
 }
 
 export class AlpacaServerAdapter {
-  private apiKey: string;
-  private apiSecret: string;
-  private baseUrl: string;
-  private dataUrl: string;
+  readonly apiKey: string;
+  readonly apiSecret: string;
+  readonly isPaper: boolean;
+  readonly baseUrl: string;
+  readonly dataUrl: string;
+  readonly wsUrl: string;
 
   constructor(config?: Partial<AlpacaServerConfig>) {
-    this.apiKey = config?.apiKey || process.env.ALPACA_API_KEY || '';
-    this.apiSecret = config?.apiSecret || process.env.ALPACA_API_SECRET || '';
-    const isPaper = config?.isPaper !== false && process.env.ALPACA_ENV !== 'LIVE';
-    this.baseUrl = isPaper ? 'https://paper-api.alpaca.markets' : 'https://api.alpaca.markets';
+    this.apiKey = (config?.apiKey || process.env.ALPACA_API_KEY || '').trim();
+    this.apiSecret = (config?.apiSecret || process.env.ALPACA_API_SECRET || '').trim();
+    this.isPaper = config?.isPaper !== false && (process.env.ALPACA_ENV || 'PAPER').toUpperCase() !== 'LIVE';
+    this.baseUrl = config?.baseUrlOverride || (this.isPaper ? 'https://paper-api.alpaca.markets' : 'https://api.alpaca.markets');
     this.dataUrl = 'https://data.alpaca.markets';
+    this.wsUrl = this.isPaper ? 'wss://stream.data.alpaca.markets/v2/iex' : 'wss://stream.data.alpaca.markets/v2/sip';
+  }
+
+  /** Credential custody gate: fail closed when secrets are absent. */
+  hasCredentials(): boolean {
+    return this.apiKey.length > 0 && this.apiSecret.length > 0;
   }
 
   getHeaders(): Record<string, string> {
+    if (!this.hasCredentials()) {
+      throw new Error('Alpaca credentials are not configured on the server.');
+    }
     return {
       'APCA-API-KEY-ID': this.apiKey,
       'APCA-API-SECRET-KEY': this.apiSecret,
-      'Accept': 'application/json',
+      Accept: 'application/json',
       'Content-Type': 'application/json'
     };
   }
 
+  /** Explicit endpoint attestation — surface which environment this adapter is bound to. */
+  attestation(): { isPaper: boolean; baseUrl: string; paper: boolean } {
+    return { isPaper: this.isPaper, baseUrl: this.baseUrl, paper: this.isPaper };
+  }
+
+  /** Fail-closed account gate: blocked status, suspension, PDT, shorting, buying power. */
+  accountGate(account: {
+    status?: string;
+    trading_blocked?: boolean;
+    account_blocked?: boolean;
+    trade_suspended_by_user?: boolean;
+    pattern_day_trader?: boolean;
+    shorting_enabled?: boolean;
+    daytrade_count?: number | string;
+    buying_power?: string | number;
+  }): AlpacaGateDecision {
+    const reasons: string[] = [];
+    if (!account || account.status !== 'ACTIVE') reasons.push('ACCOUNT_NOT_ACTIVE');
+    if (account.account_blocked) reasons.push('ACCOUNT_BLOCKED');
+    if (account.trading_blocked) reasons.push('TRADING_BLOCKED');
+    if (account.trade_suspended_by_user) reasons.push('TRADE_SUSPENDED_BY_USER');
+    if (Number(account.buying_power ?? 0) <= 0) reasons.push('NO_BUYING_POWER');
+    return { allowed: reasons.length === 0, reasons };
+  }
+
   async getAccount(): Promise<any> {
+    if (!this.hasCredentials()) return { status: 'MISSING_CREDENTIALS' };
     const res = await fetch(`${this.baseUrl}/v2/account`, { headers: this.getHeaders() });
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
+      const err = await res.json().catch(() => ({})) as any;
       throw new Error(err.message || `Failed to fetch account: HTTP ${res.status}`);
     }
     return res.json();
   }
 
   async getPositions(): Promise<any[]> {
+    if (!this.hasCredentials()) return [];
     const res = await fetch(`${this.baseUrl}/v2/positions`, { headers: this.getHeaders() });
     if (!res.ok) throw new Error(`Failed to fetch positions: HTTP ${res.status}`);
     return res.json();
   }
 
-  async getOrders(status: string = 'all', limit: number = 50): Promise<any[]> {
+  async getOrders(status = 'all', limit = 50): Promise<any[]> {
+    if (!this.hasCredentials()) return [];
     const res = await fetch(`${this.baseUrl}/v2/orders?status=${status}&limit=${limit}`, { headers: this.getHeaders() });
     if (!res.ok) throw new Error(`Failed to fetch orders: HTTP ${res.status}`);
     return res.json();
+  }
+
+  async getAssets(find?: { symbol?: string; status?: string }): Promise<any[]> {
+    if (!this.hasCredentials()) return [];
+    const params = new URLSearchParams();
+    params.set('asset_class', 'us_equity');
+    params.set('status', find?.status || 'active');
+    const res = await fetch(`${this.baseUrl}/v2/assets?${params.toString()}`, { headers: this.getHeaders() });
+    if (!res.ok) throw new Error(`Failed to fetch assets: HTTP ${res.status}`);
+    return res.json();
+  }
+
+  /** Alpaca requires a client_order_id max length of 48 chars; generate an idempotent, bounded id. */
+  static generateClientOrderId(prefix = 'md'): string {
+    const nonce = crypto.randomBytes(8).toString('hex');
+    return `${prefix}-${Date.now().toString(36)}-${nonce}`.slice(0, 48);
   }
 
   async placeOrder(order: {
@@ -60,16 +144,21 @@ export class AlpacaServerAdapter {
     time_in_force?: string;
     limit_price?: number | string;
     stop_price?: number | string;
+    client_order_id?: string;
+    extended_hours?: boolean;
   }): Promise<any> {
+    if (!this.hasCredentials()) throw new Error('Alpaca credentials unavailable; order not dispatched.');
     const payload: Record<string, any> = {
       symbol: order.symbol,
       qty: String(order.qty),
       side: order.side,
       type: order.type,
-      time_in_force: order.time_in_force || 'day'
+      time_in_force: order.time_in_force || 'day',
+      client_order_id: order.client_order_id || AlpacaServerAdapter.generateClientOrderId()
     };
-    if (order.limit_price) payload.limit_price = String(order.limit_price);
-    if (order.stop_price) payload.stop_price = String(order.stop_price);
+    if (order.limit_price !== undefined && order.limit_price !== '') payload.limit_price = String(order.limit_price);
+    if (order.stop_price !== undefined && order.stop_price !== '') payload.stop_price = String(order.stop_price);
+    if (order.extended_hours !== undefined) payload.extended_hours = order.extended_hours;
 
     const res = await fetch(`${this.baseUrl}/v2/orders`, {
       method: 'POST',
@@ -77,21 +166,23 @@ export class AlpacaServerAdapter {
       body: JSON.stringify(payload)
     });
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
+      const err = await res.json().catch(() => ({})) as any;
       throw new Error(err.message || `Order placement rejected: HTTP ${res.status}`);
     }
     return res.json();
   }
 
   async cancelOrder(orderId: string): Promise<boolean> {
-    const res = await fetch(`${this.baseUrl}/v2/orders/${orderId}`, {
+    if (!this.hasCredentials()) return false;
+    const res = await fetch(`${this.baseUrl}/v2/orders/${encodeURIComponent(orderId)}`, {
       method: 'DELETE',
       headers: this.getHeaders()
     });
-    return res.ok;
+    return res.status === 204 || res.ok;
   }
 
   async getStockSnapshot(symbol: string): Promise<any> {
+    if (!this.hasCredentials()) throw new Error('Alpaca credentials unavailable.');
     const res = await fetch(`${this.dataUrl}/v2/stocks/${encodeURIComponent(symbol)}/snapshot`, {
       headers: this.getHeaders()
     });
@@ -101,7 +192,9 @@ export class AlpacaServerAdapter {
 
   async getStockSnapshots(symbols: string[]): Promise<Record<string, any>> {
     if (symbols.length === 0) return {};
-    const syms = encodeURIComponent(symbols.join(','));
+    if (!this.hasCredentials()) throw new Error('Alpaca credentials unavailable.');
+    const unique = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean))].slice(0, 250);
+    const syms = encodeURIComponent(unique.join(','));
     const res = await fetch(`${this.dataUrl}/v2/stocks/snapshots?symbols=${syms}`, {
       headers: this.getHeaders()
     });

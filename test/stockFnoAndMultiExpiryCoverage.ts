@@ -78,7 +78,7 @@ test('Multi-Expiry Ribbon: filters near-week vs monthly vs all option strikes ac
       instrumentType: 'CE',
       underlying: 'NIFTY',
       expiry: '2026-09-04',
-      source: 'ZERODHA_KITE_LIVE',
+      source: 'ALPACA_LIVE',
       timestampMs: now - 100,
       depth: { buy: [{ price: 119.9, quantity: 150 }], sell: [{ price: 120.1, quantity: 150 }] }
     },
@@ -89,7 +89,7 @@ test('Multi-Expiry Ribbon: filters near-week vs monthly vs all option strikes ac
       instrumentType: 'PE',
       underlying: 'NIFTY',
       expiry: '2026-09-04',
-      source: 'ZERODHA_KITE_LIVE',
+      source: 'ALPACA_LIVE',
       timestampMs: now - 100,
       depth: { buy: [{ price: 114.9, quantity: 150 }], sell: [{ price: 115.1, quantity: 150 }] }
     },
@@ -100,7 +100,7 @@ test('Multi-Expiry Ribbon: filters near-week vs monthly vs all option strikes ac
       instrumentType: 'CE',
       underlying: 'NIFTY',
       expiry: '2026-09-25',
-      source: 'ZERODHA_KITE_LIVE',
+      source: 'ALPACA_LIVE',
       timestampMs: now - 100,
       depth: { buy: [{ price: 279.5, quantity: 150 }], sell: [{ price: 280.5, quantity: 150 }] }
     },
@@ -111,7 +111,7 @@ test('Multi-Expiry Ribbon: filters near-week vs monthly vs all option strikes ac
       instrumentType: 'PE',
       underlying: 'NIFTY',
       expiry: '2026-09-25',
-      source: 'ZERODHA_KITE_LIVE',
+      source: 'ALPACA_LIVE',
       timestampMs: now - 100,
       depth: { buy: [{ price: 259.5, quantity: 150 }], sell: [{ price: 260.5, quantity: 150 }] }
     }

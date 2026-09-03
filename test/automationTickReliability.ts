@@ -78,7 +78,7 @@ test('BUY/SELL action levels preserve setup distances, not option decay percenta
 });
 
 const now = Date.now();
-const quote = { source: 'ZERODHA_KITE_LIVE', instrumentToken: 1, lotSize: 1, timestampMs: now,
+const quote = { source: 'ALPACA_LIVE', instrumentToken: 1, lotSize: 1, timestampMs: now,
   lastPrice: 100, volume: 1000, depth: { buy: [{ price: 99.9, quantity: 10 }], sell: [{ price: 100.1, quantity: 10 }] } };
 test('Shadow entry rejects wrong-way levels but accepts real-depth BUY and SELL', () => {
   assert.equal(prepareShadowPositionEntry(signal, quote, now).approved, true);
@@ -94,7 +94,7 @@ test('risk guardian requests a time exit for a stagnant manual Shadow position',
 
 test('verified manual Shadow is eligible; missing proof, off-hours, unknown origin and manual Live are not', () => {
   const outcome: any = { origin: 'MANUAL', tradingMode: 'SHADOW', marketRegime: 'BULLISH_TREND',
-    timestampMs: now, isExecutionVerified: 1, executionQuality: 'VERIFIED_SHADOW', quoteSource: 'ZERODHA_KITE_LIVE',
+    timestampMs: now, isExecutionVerified: 1, executionQuality: 'VERIFIED_SHADOW', quoteSource: 'ALPACA_LIVE',
     quantity: 1, entryPrice: 100.1, exitPrice: 101, evidenceProof: { direction: 'BUY', openedAtMs: now - 60000,
       instrumentToken: 1, exitInstrumentToken: 1, lotSizeAtEntry: 1, bidPriceAtEntry: 100, askPriceAtEntry: 100.1,
       bidPriceAtExit: 101, askPriceAtExit: 101.1, executableDepthAtEntry: 10, executableDepthAtExit: 10,

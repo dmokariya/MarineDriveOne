@@ -61,7 +61,7 @@ export const LiveTickerBar: React.FC<LiveTickerBarProps> = ({
   // Explicit 4-state WebSocket Connection Indicator: CONNECTED | DEGRADED | HTTP FALLBACK | DISCONNECTED
   let displayStatus: WebSocketConnectionStatus = wsStatus || 'DISCONNECTED';
   if (!wsStatus) {
-    if (quoteSource === 'ZERODHA_KITE_LIVE') {
+    if (quoteSource === 'ALPACA_LIVE') {
       displayStatus = 'CONNECTED';
     } else if (quoteSource === 'DEGRADED') {
       displayStatus = 'DEGRADED';

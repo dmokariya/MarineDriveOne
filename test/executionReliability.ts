@@ -5,7 +5,7 @@ import { normalizeBrokerOrderStatus, resolveZerodhaEntryRequest } from '../src/u
 const NOW = 2_000_000;
 const baseQuote: ExecutionQuoteInput = {
   lastPrice: 100.5,
-  source: 'ZERODHA_KITE_LIVE',
+  source: 'ALPACA_LIVE',
   instrumentToken: 12345,
   lotSize: 25,
   timestampMs: NOW - 500,

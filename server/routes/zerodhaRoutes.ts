@@ -313,7 +313,7 @@ export function registerZerodhaRoutes(
           accessToken: data.data.access_token,
           userLoginId: data.data.user_id || "ZERODHA_LIVE_USER",
           userName: data.data.user_name || "Zerodha Trader",
-          brokerageAccount: "ZERODHA_KITE_LIVE",
+          brokerageAccount: "ALPACA_LIVE",
           message: "Successfully connected to Zerodha Kite API!"
         });
       } else {
@@ -1064,7 +1064,7 @@ export function registerZerodhaRoutes(
                 oi: item.oi || 0,
                 depth: item.depth || null,
                 ohlc: item.ohlc || null,
-                source: 'ZERODHA_KITE_LIVE',
+                source: 'ALPACA_LIVE',
                 isLtpAvailable: lastPrice > 0
               };
 
@@ -1096,7 +1096,7 @@ export function registerZerodhaRoutes(
             const comprehensive = buildComprehensiveQuotes(rawList, fetchedQuotes);
             return res.json({
               success: true,
-              source: 'ZERODHA_KITE_LIVE',
+              source: 'ALPACA_LIVE',
               quotes: comprehensive.quotes,
               spotIndices: { ...comprehensive.spotIndices, ...spotIndices },
               dataTimestampMs: Date.now(),
@@ -1204,7 +1204,7 @@ export function registerZerodhaRoutes(
       const matrix = buildOptionChainMatrix(underlying, spotPrice, strikesCount, liveQuotes);
       return res.json({
         success: true,
-        source: Object.keys(liveQuotes).length > 0 ? 'ZERODHA_KITE_LIVE' : 'CALCULATED_BLACK_SCHOLES',
+        source: Object.keys(liveQuotes).length > 0 ? 'ALPACA_LIVE' : 'CALCULATED_BLACK_SCHOLES',
         isExecutionVerified: Object.keys(liveQuotes).length > 0,
         data: matrix
       });
@@ -1274,7 +1274,7 @@ export function registerZerodhaRoutes(
       if (ok && data?.status === "success" && Array.isArray(data.data?.candles)) {
         return res.json({
           success: true,
-          source: 'ZERODHA_KITE_LIVE',
+          source: 'ALPACA_LIVE',
           candles: data.data.candles
         });
       } else {

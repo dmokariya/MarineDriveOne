@@ -70,7 +70,7 @@ export default function App() {
       requestToken: '',
       accessToken: savedToken,
       userLoginId: savedUserId,
-      brokerageAccount: 'ZERODHA_KITE_LIVE',
+      brokerageAccount: 'ALPACA_LIVE',
       simulatedPingMs: 0,
       isConnected
     };
@@ -532,7 +532,7 @@ export default function App() {
 
     try {
       const hasVerifiedQuotes = Object.values(quotes).some((quote: any) =>
-        quote?.source === 'ZERODHA_KITE_LIVE' && Number(quote?.lastPrice) > 0
+        quote?.source === 'ALPACA_LIVE' && Number(quote?.lastPrice) > 0
       );
       if (!hasVerifiedQuotes) {
         triggerUserFeedback('⛔ Quant scan paused: verified Zerodha quotes are unavailable. Existing signals were preserved.', true);

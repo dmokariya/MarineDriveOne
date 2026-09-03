@@ -263,7 +263,7 @@ async function runAllTests() {
   const evidenceNow = Date.now();
   const verifiedShadowPos = {
     ...unverifiedShadowPos,
-    quoteSource: 'ZERODHA_KITE_LIVE', instrumentToken: 12345, exitInstrumentToken: 12345, lotSizeAtEntry: 65,
+    quoteSource: 'ALPACA_LIVE', instrumentToken: 12345, exitInstrumentToken: 12345, lotSizeAtEntry: 65,
     bidPriceAtEntry: 119.8, askPriceAtEntry: 120.2, bidPriceAtExit: 129.8, askPriceAtExit: 130.2,
     executableDepthAtEntry: 130, executableDepthAtExit: 130,
     entryQuoteTimestampMs: evidenceNow - 1000, exitQuoteTimestampMs: evidenceNow - 500
@@ -326,7 +326,7 @@ async function runAllTests() {
     id: 'test-verified-1',
     isExecutionVerified: 1,
     executionQuality: 'VERIFIED_SHADOW',
-    quoteSource: 'ZERODHA_KITE_LIVE',
+    quoteSource: 'ALPACA_LIVE',
     origin: 'AUTO' as const,
     evidenceProof: {
       direction: 'BUY' as const,

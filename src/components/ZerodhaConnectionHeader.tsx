@@ -245,7 +245,7 @@ export const ZerodhaConnectionHeader: React.FC<ZerodhaConnectionHeaderProps> = (
           requestToken: '',
           accessToken: data.accessToken,
           userLoginId: data.userLoginId,
-          brokerageAccount: data.brokerageAccount || 'ZERODHA_KITE_LIVE',
+          brokerageAccount: data.brokerageAccount || 'ALPACA_LIVE',
           simulatedPingMs: Number(data.latencyMs) || 0,
           isConnected: true
         });

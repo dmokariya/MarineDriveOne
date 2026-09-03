@@ -118,7 +118,7 @@ export interface LiveMarketQuote {
   oi: number;
   depth: any;
   timestampMs: number;
-  source: 'ZERODHA_KITE_LIVE' | 'UNAVAILABLE';
+  source: 'ALPACA_LIVE' | 'UNAVAILABLE';
   isLtpAvailable?: boolean;
 }
 
@@ -305,7 +305,7 @@ export function buildComprehensiveQuotes(
         oi: spotQuote.oi || 0,
         depth: spotQuote.depth || null,
         timestampMs: Date.now(),
-        source: 'ZERODHA_KITE_LIVE',
+        source: 'ALPACA_LIVE',
         isLtpAvailable: true
       };
 
@@ -370,7 +370,7 @@ export function buildComprehensiveQuotes(
         oi: kiteMatch.oi || 0,
         depth: kiteMatch.depth || null,
         timestampMs: Date.now(),
-        source: 'ZERODHA_KITE_LIVE',
+        source: 'ALPACA_LIVE',
         isLtpAvailable: true
       };
 

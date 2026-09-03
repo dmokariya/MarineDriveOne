@@ -86,7 +86,7 @@ const replayNow = Date.now();
 assert.equal(
   isVerifiedReplayQuote(
     { lastPrice: 125, timestampMs: replayNow - 1_000, isLtpAvailable: true },
-    { source: 'ZERODHA_KITE_LIVE', receivedAtMs: replayNow }
+    { source: 'ALPACA_LIVE', receivedAtMs: replayNow }
   ),
   true,
   'Fresh Zerodha quotes must remain eligible for replay observation.'
@@ -102,7 +102,7 @@ assert.equal(
 assert.equal(
   isVerifiedReplayQuote(
     { lastPrice: 125, timestampMs: replayNow - 20_000, isLtpAvailable: true },
-    { source: 'ZERODHA_KITE_LIVE', receivedAtMs: replayNow }
+    { source: 'ALPACA_LIVE', receivedAtMs: replayNow }
   ),
   false,
   'Stale Zerodha quotes must not update counterfactual learning.'

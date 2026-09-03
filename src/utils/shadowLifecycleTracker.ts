@@ -219,7 +219,7 @@ class ShadowLifecycleTracker {
     if (outcome.origin === 'MANUAL' && outcome.tradingMode !== 'SHADOW') return 'MANUAL_ORIGIN';
     if (outcome.executionQuality?.includes('OFF_HOURS')) return 'OFF_HOURS';
     if (outcome.marketRegime === 'UNKNOWN') return 'UNKNOWN_REGIME';
-    if (outcome.quoteSource !== 'ZERODHA_KITE_LIVE') return 'UNVERIFIED_QUOTE_SOURCE';
+    if (outcome.quoteSource !== 'ALPACA_LIVE') return 'UNVERIFIED_QUOTE_SOURCE';
     if (outcome.tradingMode === 'SHADOW') {
       if (outcome.executionQuality !== 'VERIFIED_SHADOW') return 'UNVERIFIED_EXECUTION_QUALITY';
       if (!hasCompleteShadowEvidenceProof(outcome)) return 'INCOMPLETE_EVIDENCE_PROOF';

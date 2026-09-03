@@ -157,7 +157,7 @@ export interface ReplayQuoteContext {
 export function isVerifiedReplayQuote(quote: any, context: ReplayQuoteContext): boolean {
   const quoteTimestampMs = Number(quote?.timestampMs);
   return (
-    context.source === 'ZERODHA_KITE_LIVE' &&
+    context.source === 'ALPACA_LIVE' &&
     quote?.isLtpAvailable !== false &&
     Number.isFinite(quote?.lastPrice) &&
     quote.lastPrice > 0 &&
@@ -482,7 +482,7 @@ export function updateReplayAndCounterfactualTicks(
   quotes: Record<string, any>,
   context: ReplayQuoteContext = { source: 'UNVERIFIED', receivedAtMs: Date.now() }
 ) {
-  if (!quotes || context.source !== 'ZERODHA_KITE_LIVE') return;
+  if (!quotes || context.source !== 'ALPACA_LIVE') return;
 
   const now = context.receivedAtMs;
   // 1. Update Opportunity Replays

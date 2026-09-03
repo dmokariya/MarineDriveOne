@@ -283,7 +283,7 @@ export const PositionsTable: React.FC<PositionsTableProps> = ({
                   </div>
 
                   {/* Quick Simulation Buttons for TSL & Time Stop Testing */}
-                  {pos.mode === 'SHADOW' && pos.quoteSource !== 'ZERODHA_KITE_LIVE' && <details className="text-[9px] text-amber-300">
+                  {pos.mode === 'SHADOW' && pos.quoteSource !== 'ALPACA_LIVE' && <details className="text-[9px] text-amber-300">
                     <summary className="cursor-pointer">Research simulation controls (unverified only)</summary>
                   <div className="flex flex-wrap items-center justify-end gap-1 text-[8px]">
                     <button

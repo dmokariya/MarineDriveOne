@@ -208,7 +208,7 @@ export function evaluateCasClosingFlow(input: CasInput): CasClosingFlowAssessmen
     category: (input.isOption ? 'STOCK_FNO' : 'EQUITY_INTRADAY') as LiveTradeSignal['category'],
     timeframe: '5m' as const,
     expectedTimeHorizon: 'Close-flow scalp (time-stopped by 15:28 IST)',
-    source: 'ZERODHA_KITE_LIVE' as const,
+    source: 'ALPACA_LIVE' as const,
     dataTimestampMs: nowMs,
     spotPriceUsed: lastPrice,
     underlyingSymbol: input.underlyingSymbol || 'UNKNOWN',

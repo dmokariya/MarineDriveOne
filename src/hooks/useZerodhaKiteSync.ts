@@ -86,7 +86,7 @@ export function useZerodhaKiteSync({
         ...(existing as any),
         ...tick,
         depth: tick.depth || (existing as any).depth,
-        source: 'ZERODHA_KITE_LIVE',
+        source: 'ALPACA_LIVE',
         isLtpAvailable: tick.lastPrice > 0
       };
       changed = true;
@@ -152,7 +152,7 @@ export function useZerodhaKiteSync({
     }));
     setLastQuoteSyncTime(new Date().toLocaleTimeString());
     updateReplayAndCounterfactualTicks(nextQuotes, {
-      source: 'ZERODHA_KITE_LIVE',
+      source: 'ALPACA_LIVE',
       receivedAtMs: Date.now()
     });
   }, [setPositions, setOrderHistory]);
@@ -241,7 +241,7 @@ export function useZerodhaKiteSync({
         if (data.spotIndices) {
           setSpotIndices(data.spotIndices);
         }
-        setQuoteSource(data.source || 'ZERODHA_KITE_LIVE');
+        setQuoteSource(data.source || 'ALPACA_LIVE');
         const syncTime = new Date().toLocaleTimeString();
         setLastQuoteSyncTime(syncTime);
 
@@ -356,7 +356,7 @@ export function useZerodhaKiteSync({
                 generatedAtMs: startsFreshLifecycle ? nowMs : sig.generatedAtMs,
                 expiresAtMs: startsFreshLifecycle ? nowMs + (sig.validDurationMins || 15) * 60_000 : sig.expiresAtMs,
                 timestamp: startsFreshLifecycle ? new Date(nowMs).toLocaleTimeString() : sig.timestamp,
-                source: 'ZERODHA_KITE_LIVE',
+                source: 'ALPACA_LIVE',
                 currentLtp: liveLtp,
                 entryPrice: evaluated.executableEntryPrice || liveLtp,
                 targetPrice: evaluated.targetPrice,
@@ -397,7 +397,7 @@ export function useZerodhaKiteSync({
         );
 
         updateReplayAndCounterfactualTicks(data.quotes, {
-          source: data.source || 'ZERODHA_KITE_LIVE',
+          source: data.source || 'ALPACA_LIVE',
           receivedAtMs: Date.now()
         });
 

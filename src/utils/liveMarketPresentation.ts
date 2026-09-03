@@ -7,7 +7,7 @@ export function canonicalMarketSymbol(value: string) {
 }
 
 export function freshMarketQuote(quote: any, now = Date.now()) {
-  return quote?.source === 'ZERODHA_KITE_LIVE' && Number(quote.lastPrice)>0 &&
+  return quote?.source === 'ALPACA_LIVE' && Number(quote.lastPrice)>0 &&
     Number(quote.timestampMs)>0 && Number(quote.timestampMs)<=now && now-Number(quote.timestampMs)<=10000;
 }
 

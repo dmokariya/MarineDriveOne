@@ -49,7 +49,7 @@ function makeClosedPos(overrides: Partial<ActivePosition> = {}): ActivePosition 
     executableDepthAtEntry: 40,
     executableDepthAtExit: 40,
     exitQuoteTimestampMs: Date.now() - 500,
-    quoteSource: 'ZERODHA_KITE_LIVE',
+    quoteSource: 'ALPACA_LIVE',
     timestamp: new Date().toLocaleTimeString()
   } as unknown as ActivePosition;
   return { ...base, ...overrides };

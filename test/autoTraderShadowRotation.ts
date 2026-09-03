@@ -19,7 +19,7 @@ function signal(overrides: Partial<LiveTradeSignal>): LiveTradeSignal {
     confidenceLevel: 'MEDIUM',
     indicatorConfluence: [],
     timestamp: '10:00:00',
-    source: 'ZERODHA_KITE_LIVE',
+    source: 'ALPACA_LIVE',
     dataTimestampMs: Date.now(),
     spotPriceUsed: 24800,
     underlyingSymbol: overrides.underlyingSymbol || 'NIFTY',

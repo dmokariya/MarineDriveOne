@@ -17,6 +17,7 @@ import { registerRegimeMatrixRoutes } from "./server/routes/regimeMatrixRoutes.j
 import { registerPersistenceRoutes } from "./server/routes/persistenceRoutes.js";
 import { registerAiRoutes } from "./server/routes/aiRoutes.js";
 import { registerZerodhaRoutes } from "./server/routes/zerodhaRoutes.js";
+import { registerAlpacaRoutes } from "./server/routes/alpacaRoutes.js";
 import { registerDataFileRoutes } from "./server/routes/dataFileRoutes.js";
 import { registerObservabilityRoutes } from "./server/routes/observabilityRoutes.js";
 import { registerShadowSampleRoutes } from "./server/routes/shadowSampleRoutes.js";
@@ -120,6 +121,7 @@ async function startServer() {
   registerLearningPipelineRoutes(app, requireTerminalAuth);
   registerAiRoutes(app, requireTerminalAuth, getGeminiClient);
   registerZerodhaRoutes(app, requireTerminalAuth);
+  registerAlpacaRoutes(app, requireTerminalAuth);
   registerDataFileRoutes(app, requireTerminalAuth);
   registerObservabilityRoutes(app, requireTerminalAuth);
   // API misses must never fall through to the HTML application shell.

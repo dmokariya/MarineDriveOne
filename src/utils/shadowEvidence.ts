@@ -21,7 +21,7 @@ export function isFreshQuote(timestampMs: unknown, nowMs = Date.now(), maxAgeMs 
 export function isVerifiedShadowPosition(pos: ActivePosition, nowMs = Date.now()): boolean {
   const entryReferenceMs = Number(pos.openedAtMs) || nowMs;
   return pos.mode === 'SHADOW' &&
-    pos.quoteSource === 'ZERODHA_KITE_LIVE' &&
+    pos.quoteSource === 'ALPACA_LIVE' &&
     Boolean(pos.instrumentToken) && Boolean(pos.exitInstrumentToken) &&
     String(pos.instrumentToken) === String(pos.exitInstrumentToken) &&
     Number.isInteger(pos.lotSizeAtEntry) && Number(pos.lotSizeAtEntry) > 0 &&
@@ -46,7 +46,7 @@ export function isVerifiedShadowPosition(pos: ActivePosition, nowMs = Date.now()
  */
 export function isEntryVerifiedShadowPosition(pos: ActivePosition, nowMs = Date.now()): boolean {
   return pos.mode === 'SHADOW' &&
-    pos.quoteSource === 'ZERODHA_KITE_LIVE' &&
+    pos.quoteSource === 'ALPACA_LIVE' &&
     Boolean(pos.instrumentToken) &&
     Number.isInteger(pos.lotSizeAtEntry) && Number(pos.lotSizeAtEntry) > 0 &&
     Number.isInteger(pos.quantity) && pos.quantity > 0 && pos.quantity % Number(pos.lotSizeAtEntry) === 0 &&
@@ -92,6 +92,6 @@ export function isTrustedLearningOutcome(outcome: EmpiricalTradeOutcome): boolea
   return outcome.tradingMode === 'SHADOW' &&
     (outcome.isExecutionVerified === 1 || outcome.isExecutionVerified === true) &&
     outcome.executionQuality === 'VERIFIED_SHADOW' &&
-    outcome.quoteSource === 'ZERODHA_KITE_LIVE' &&
+    outcome.quoteSource === 'ALPACA_LIVE' &&
     hasCompleteShadowEvidenceProof(outcome);
 }
