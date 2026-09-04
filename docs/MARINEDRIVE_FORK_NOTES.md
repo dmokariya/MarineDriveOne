@@ -1,11 +1,11 @@
 # MarineDrive Fork / Remix Notes
 
-Purpose: Operational guide and architecture rules for MarineDrive as an active remix of GoldenGate.
+Purpose: Operational guide and architecture rules for MarineDrive as an active remix of MarineDrive.
 
 ## Active Remix Operating Model
 
-1. **Primary Bug-Fixing in GoldenGate**: Dinesh uses the primary GoldenGate repository to troubleshoot core bugs, harden architectures, and establish testing baselines.
-2. **Porting to MarineDrive**: Prompts and tasks from GoldenGate are brought over to this repository.
+1. **Primary Bug-Fixing in MarineDrive**: Dinesh uses the primary MarineDrive repository to troubleshoot core bugs, harden architectures, and establish testing baselines.
+2. **Porting to MarineDrive**: Prompts and tasks from MarineDrive are brought over to this repository.
 3. **Selective Relevance Filter**:
    - **DO NOT** blindly apply Zerodha, Kite API, IST market sessions, STT/SEBI tax, NSE/BSE holidays, or Indian option lot rules to MarineDrive.
    - Explicitly identify India-specific parts as irrelevant and discard them.
@@ -14,9 +14,9 @@ Purpose: Operational guide and architecture rules for MarineDrive as an active r
 
 ## Recommendation
 
-MarineDrive is US-focused and Alpaca-powered. Inherit GoldenGate's discipline and architecture without inheriting India-specific market assumptions.
+MarineDrive is US-focused and Alpaca-powered. Inherit MarineDrive's discipline and architecture without inheriting India-specific market assumptions.
 
-## Copy from GoldenGate
+## Copy from MarineDrive
 
 - Evidence integrity rules.
 - Shadow-first workflow.
@@ -40,10 +40,10 @@ MarineDrive is US-focused and Alpaca-powered. Inherit GoldenGate's discipline an
 
 ## Do not copy as trusted learning
 
-- GoldenGate empirical win rates.
-- GoldenGate calibrated coefficients.
-- GoldenGate slippage/liquidity assumptions.
-- GoldenGate P&L or trade history.
+- MarineDrive empirical win rates.
+- MarineDrive calibrated coefficients.
+- MarineDrive slippage/liquidity assumptions.
+- MarineDrive P&L or trade history.
 - India-specific event/regime conclusions.
 - Any secrets, tokens, account identifiers or private data.
 
@@ -59,7 +59,7 @@ These are safe to do only when touching the same area for another reason:
 
 ## Fork checklist
 
-1. Start from the last GoldenGate commit with passing CI and local build.
+1. Start from the last MarineDrive commit with passing CI and local build.
 2. Rename app identity, docs and user-facing labels.
 3. Delete or ignore India broker credentials and data archives.
 4. Add US market profile.
@@ -69,7 +69,7 @@ These are safe to do only when touching the same area for another reason:
 
 ## Caution
 
-MarineDrive should not be a copy of GoldenGate with symbols renamed. It should inherit the discipline, not the assumptions.
+MarineDrive should not be a copy of MarineDrive with symbols renamed. It should inherit the discipline, not the assumptions.
 
 ## Learning Integrity — The Fork's Hardest Risk
 

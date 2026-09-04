@@ -1,5 +1,5 @@
 // src/utils/walkForwardEngine.ts
-// GoldenGate Walk-Forward & Out-of-Sample Validation Engine
+// MarineDrive Walk-Forward & Out-of-Sample Validation Engine
 // Strictly partitions data into In-Sample (60%), Out-of-Sample (20%), and Walk-Forward (20%)
 // Optimizes for Out-of-Sample Expectancy in R and Drawdown Recovery Factor,
 // factoring in realistic Indian transaction costs and execution slippage.

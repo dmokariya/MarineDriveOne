@@ -1,4 +1,4 @@
-# GoldenGate Runtime Readiness Checklist
+# MarineDrive Runtime Readiness Checklist
 
 ## Full-auto Shadow
 

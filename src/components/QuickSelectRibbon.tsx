@@ -233,7 +233,7 @@ export const QuickSelectRibbon: React.FC<QuickSelectRibbonProps> = ({
                   onTriggerFeedback(`Selected: ${item.sym} (${hasQuote ? `LTP: ₹${item.ltp.toFixed(2)}` : 'Quote pending'})`);
                 }
               }}
-              title={`${item.sym} | GoldenGate Evidence Score: ${score}/100 | ${hasQuote ? `LTP: ₹${item.ltp.toFixed(2)}` : 'Quote pending'}`}
+              title={`${item.sym} | MarineDrive Evidence Score: ${score}/100 | ${hasQuote ? `LTP: ₹${item.ltp.toFixed(2)}` : 'Quote pending'}`}
               className={`shrink-0 px-3 py-2 rounded text-[11px] font-mono border transition-all flex flex-col items-start min-w-[145px] text-left relative group ${
                 isSelected
                   ? 'bg-blue-600 text-white border-blue-400 ring-2 ring-blue-400/60 shadow-lg scale-105 z-10'

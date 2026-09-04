@@ -25,7 +25,7 @@ export function emitLearningOutcomeEvent(outcome: EmpiricalTradeOutcome): void {
   if (typeof window !== 'undefined') {
     try {
       window.dispatchEvent(
-        new CustomEvent('goldengate:learning-outcome-recorded', {
+        new CustomEvent('marinedrive:learning-outcome-recorded', {
           detail: outcome
         })
       );
@@ -48,13 +48,13 @@ export function subscribeToLearningOutcomes(callback: LearningEventListener): ()
       const customEvent = e as CustomEvent<EmpiricalTradeOutcome>;
       callback(customEvent.detail);
     };
-    window.addEventListener('goldengate:learning-outcome-recorded', domListener);
+    window.addEventListener('marinedrive:learning-outcome-recorded', domListener);
   }
 
   return () => {
     listeners.delete(callback);
     if (typeof window !== 'undefined' && domListener) {
-      window.removeEventListener('goldengate:learning-outcome-recorded', domListener);
+      window.removeEventListener('marinedrive:learning-outcome-recorded', domListener);
     }
   };
 }

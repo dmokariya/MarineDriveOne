@@ -157,7 +157,7 @@ assert.equal(shadowLifecycleTracker.isOrphanShadowPosition(staleYesterdayPositio
 
 // 7. Restart Hydration preserves lifecycle state
 shadowLifecycleTracker.persistToStorage();
-assert.ok(storage.has('goldengate_shadow_lifecycle_v1'), 'Storage should have persisted lifecycle records');
+assert.ok(storage.has('marinedrive_shadow_lifecycle_v1'), 'Storage should have persisted lifecycle records');
 
 // 8. Evaluate summary calculation and 7-stage funnel
 const summary = shadowLifecycleTracker.evaluateSummary(

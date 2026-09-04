@@ -43,13 +43,13 @@ export default function App() {
   const [uiFlags, setUiFlags] = useState<UiFlags>(() => readUiFlags());
   useEffect(() => {
     const refreshUiFlags = () => setUiFlags(readUiFlags());
-    window.addEventListener('goldengate-settings-changed', refreshUiFlags as EventListener);
+    window.addEventListener('marinedrive-settings-changed', refreshUiFlags as EventListener);
     const onStorage = (e: StorageEvent) => {
-      if (e.key && e.key.includes('goldengate_settings')) refreshUiFlags();
+      if (e.key && e.key.includes('marinedrive_settings')) refreshUiFlags();
     };
     window.addEventListener('storage', onStorage);
     return () => {
-      window.removeEventListener('goldengate-settings-changed', refreshUiFlags as EventListener);
+      window.removeEventListener('marinedrive-settings-changed', refreshUiFlags as EventListener);
       window.removeEventListener('storage', onStorage);
     };
   }, []);
@@ -152,7 +152,7 @@ export default function App() {
   const [isEmergencyStopOpen, setIsEmergencyStopOpen] = useState<boolean>(false);
   const [autoTradingCapital, setAutoTradingCapital] = useState<number>(100000);
   const [lastTradeTimestampMs, setLastTradeTimestampMs] = useState<number>(() => {
-    const saved = localStorage.getItem('goldengate_last_trade_time_ms');
+    const saved = localStorage.getItem('marinedrive_last_trade_time_ms');
     return saved ? parseInt(saved, 10) : (Date.now() - 12 * 60000);
   });
 
@@ -162,7 +162,7 @@ export default function App() {
 
   // Trading Execution Mode
   const [tradingMode, setTradingMode] = useState<'SHADOW' | 'LIVE'>(() => {
-    return (localStorage.getItem('goldengate_trading_mode') as 'SHADOW' | 'LIVE') || 'SHADOW';
+    return (localStorage.getItem('marinedrive_trading_mode') as 'SHADOW' | 'LIVE') || 'SHADOW';
   });
 
   // Active View Tab
@@ -188,7 +188,7 @@ export default function App() {
   // Positions and Order History State
   const [positions, setPositions] = useState<ActivePosition[]>(() => {
     try {
-      const saved = localStorage.getItem('goldengate_positions');
+      const saved = localStorage.getItem('marinedrive_positions');
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
@@ -197,7 +197,7 @@ export default function App() {
 
   const [orderHistory, setOrderHistory] = useState<TradeOrder[]>(() => {
     try {
-      const saved = localStorage.getItem('goldengate_order_history');
+      const saved = localStorage.getItem('marinedrive_order_history');
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
@@ -206,11 +206,11 @@ export default function App() {
 
   // Save Positions & Orders to LocalStorage
   useEffect(() => {
-    localStorage.setItem('goldengate_positions', JSON.stringify(positions));
+    localStorage.setItem('marinedrive_positions', JSON.stringify(positions));
   }, [positions]);
 
   useEffect(() => {
-    localStorage.setItem('goldengate_order_history', JSON.stringify(orderHistory));
+    localStorage.setItem('marinedrive_order_history', JSON.stringify(orderHistory));
   }, [orderHistory]);
 
   // Read-only Shadow capacity model shared by the navbar panel and the
@@ -347,9 +347,9 @@ export default function App() {
     };
     const removeRegressionCapture = installGlobalRegressionCapture();
     syncAfterAuthentication();
-    window.addEventListener('goldengate:authenticated', syncAfterAuthentication);
+    window.addEventListener('marinedrive:authenticated', syncAfterAuthentication);
     return () => {
-      window.removeEventListener('goldengate:authenticated', syncAfterAuthentication);
+      window.removeEventListener('marinedrive:authenticated', syncAfterAuthentication);
       removeRegressionCapture();
     };
   }, []);
@@ -359,10 +359,10 @@ export default function App() {
     // Firestore initial hydration intentionally omitted per free-tier constraints.
     // Empirical outcomes are persisted via SQLite + localStorage only.
     // Durability self-test runs independently below without bulk reads.
-    localStorage.setItem('goldengate_firestore_durability_status', 'SKIPPED');
-    localStorage.setItem('goldengate_firestore_continuity_status', 'SKIPPED');
+    localStorage.setItem('marinedrive_firestore_durability_status', 'SKIPPED');
+    localStorage.setItem('marinedrive_firestore_continuity_status', 'SKIPPED');
     // Run durability self-test without bulk Firestore read
-    const selfTestKey = 'goldengate_firestore_self_test';
+    const selfTestKey = 'marinedrive_firestore_self_test';
     try {
       sessionStorage.setItem(selfTestKey, 'PASSED');
     } catch {}
@@ -476,7 +476,7 @@ export default function App() {
 
   const handleToggleTradingMode = (newMode: 'SHADOW' | 'LIVE') => {
     setTradingMode(newMode);
-    localStorage.setItem('goldengate_trading_mode', newMode);
+    localStorage.setItem('marinedrive_trading_mode', newMode);
     if (newMode === 'SHADOW') {
       triggerUserFeedback('🟢 Switched to SHADOW MODE: Safe sandbox trading with live market prices. No real capital at risk.');
       addToast('INFO', 'Shadow Sandbox Active', 'Orders will be simulated with real live quotes without touching your Zerodha account funds.');
@@ -609,7 +609,7 @@ export default function App() {
           setIsSettingsOpen(true);
         }}
         onLock={() => {
-          localStorage.removeItem('goldengate_auth_session_expiry');
+          localStorage.removeItem('marinedrive_auth_session_expiry');
           setIsLocked(true);
           triggerUserFeedback('🔒 Terminal Locked.');
         }}
@@ -776,7 +776,7 @@ export default function App() {
       <footer className="bg-[#111827] border-t border-[#1F2937] px-4 py-3 text-center text-xs text-gray-400 font-mono flex flex-col sm:flex-row items-center justify-between gap-2">
         <div className="flex items-center space-x-2 text-[11px]">
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-          <span className="text-gray-300 font-bold">GoldenGate Quant Terminal</span>
+          <span className="text-gray-300 font-bold">MarineDrive Quant Terminal</span>
           <span className="text-gray-500">|</span>
           <span>Zerodha Kite Connect v3 Protocol Synchronized</span>
         </div>

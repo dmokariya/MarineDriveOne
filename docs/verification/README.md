@@ -14,7 +14,7 @@ environment. These checklists make that evidence capture clickable and repeatabl
 
 ## The shared protocol (do for EVERY checklist)
 
-Run these in a clean terminal inside the repo (`/tmp/goldengate`), then the runtime
+Run these in a clean terminal inside the repo (`/tmp/marinedrive`), then the runtime
 steps in the live environment:
 
 ```bash

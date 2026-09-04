@@ -168,7 +168,7 @@ export function buildCoverageFunnel(
  * exporter. The caller decides whether/what to emit, keeping monitoring fully
  * independent of trading.
  */
-export function toGoldenGateFunnelMetrics(report: CoverageFunnelReport) {
+export function toMarineDriveFunnelMetrics(report: CoverageFunnelReport) {
   const { stages } = report;
   return {
     candidates_evaluated: stages.observed,

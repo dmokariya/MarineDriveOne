@@ -13,12 +13,12 @@ import {
 } from '../server/riskStore.js';
 
 test('Durable Risk Store: preserves kill switch and daily losses across simulated restart', () => {
-  const dataDir = process.env.GOLDENGATE_DATA_DIR || path.join(process.cwd(), 'data');
+  const dataDir = process.env.MARINEDRIVE_DATA_DIR || path.join(process.cwd(), 'data');
   fs.mkdirSync(dataDir, { recursive: true });
 
   // 1. Initial boot and setup
   initRiskStore();
-  const user = 'trader_primary@goldengate.io';
+  const user = 'trader_primary@marinedrive.io';
 
   setServerKillSwitch(true, 'Max drawdown limit hit', user);
   recordTradeResult(-1850, user);
@@ -49,12 +49,12 @@ test('Durable Risk Store: preserves kill switch and daily losses across simulate
 });
 
 test('Durable Risk Store: backup mirror recovery when primary file is corrupted', () => {
-  const dataDir = process.env.GOLDENGATE_DATA_DIR || path.join(process.cwd(), 'data');
+  const dataDir = process.env.MARINEDRIVE_DATA_DIR || path.join(process.cwd(), 'data');
   const primaryFile = path.join(dataDir, 'server_risk_state.json');
   const backupFile = path.join(dataDir, 'server_risk_state.backup.json');
 
   initRiskStore();
-  const user = 'trader_backup_test@goldengate.io';
+  const user = 'trader_backup_test@marinedrive.io';
   setServerKillSwitch(true, 'Backup verification emergency stop', user);
   recordTradeResult(-2500, user);
 
@@ -70,7 +70,7 @@ test('Durable Risk Store: backup mirror recovery when primary file is corrupted'
 });
 
 test('Durable Risk Store: fails closed when both primary and backup files are corrupt', () => {
-  const dataDir = process.env.GOLDENGATE_DATA_DIR || path.join(process.cwd(), 'data');
+  const dataDir = process.env.MARINEDRIVE_DATA_DIR || path.join(process.cwd(), 'data');
   const primaryFile = path.join(dataDir, 'server_risk_state.json');
   const backupFile = path.join(dataDir, 'server_risk_state.backup.json');
 

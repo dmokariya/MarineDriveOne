@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 import type { Express, RequestHandler, Response } from 'express';
 
-const DEFAULT_SALT = '_goldengate_salt_2026';
-export const DEFAULT_TERMINAL_PASSWORD = 'Goldengate@Quant2026!';
+const DEFAULT_SALT = 'REPLACE_WITH_A_RANDOM_32_BYTE_SALT';
+export const DEFAULT_TERMINAL_PASSWORD = 'Marinedrive@Quant2026!';
 
 /**
  * Creates the terminal-authentication factory for broker mutation, evidence,
@@ -31,7 +31,7 @@ export function createTerminalAuth(env: NodeJS.ProcessEnv = process.env) {
   const equalHex = (a: string, b: string) => /^[a-f0-9]{64}$/i.test(a)
     && crypto.timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));
   const sign = (expiry: number) => crypto.createHmac('sha256', masterHash!)
-    .update(`${expiry}_goldengate_session`).digest('hex');
+    .update(`${expiry}_marinedrive_session`).digest('hex');
 
   function validateToken(token: unknown, now = Date.now()): boolean {
     if (!masterHash || typeof token !== 'string' || !/^\d{13}\.[a-f0-9]{64}$/i.test(token)) return false;

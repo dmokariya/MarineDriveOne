@@ -547,7 +547,7 @@ export function evaluateContractQuantMetrics(
 
   let mustTakeReason: string | undefined = undefined;
   if (isMustTakeTrade) {
-    mustTakeReason = `🔥 PRIME EVIDENCE-VERIFIED EDGE (GoldenGate Score: ${totalScore}/100, Net EV: +₹${netExpectedValueINR}/lot): Strike ${strikePrice} (${moneyness.replace('_', ' ')}) exhibits +${absDelta.toFixed(2)} Delta with minimal time decay (-${thetaDecayPctPerDay}%/day) and verified trend confirmation.`;
+    mustTakeReason = `🔥 PRIME EVIDENCE-VERIFIED EDGE (MarineDrive Score: ${totalScore}/100, Net EV: +₹${netExpectedValueINR}/lot): Strike ${strikePrice} (${moneyness.replace('_', ' ')}) exhibits +${absDelta.toFixed(2)} Delta with minimal time decay (-${thetaDecayPctPerDay}%/day) and verified trend confirmation.`;
   }
 
   let laymanReason = '';

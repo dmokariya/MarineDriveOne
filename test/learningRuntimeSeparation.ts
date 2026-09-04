@@ -228,7 +228,7 @@ emitEvidenceSafely('OUTCOME_SYNC', () => { throw new Error('firestore outbox ful
 assert.equal(reconciliationAllowsLive(recon, T0 + 1000), true, 'reconciliation result unchanged after evidence failure');
 
 // Learning data reads are internally fault-tolerant (corrupt payload -> [], never a throw).
-storage.set('goldengate_empirical_outcomes_v2', '{corrupt-json');
+storage.set('marinedrive_empirical_outcomes_v2', '{corrupt-json');
 assert.deepEqual(getStoredEmpiricalOutcomes(), [], 'corrupt learning payload degrades to empty, never throws');
 
 // ---- 6. Static guardrails ------------------------------------------------

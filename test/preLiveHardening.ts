@@ -1,5 +1,5 @@
 // test/preLiveHardening.ts
-// Automated Test Suite for GoldenGate Pre-Live Hardening & Execution Safety
+// Automated Test Suite for MarineDrive Pre-Live Hardening & Execution Safety
 
 import { readFileSync } from 'node:fs';
 
@@ -31,7 +31,7 @@ function assert(condition: boolean, testName: string, detail?: string) {
 
 async function runAllTests() {
   console.log('\n===============================================================');
-  console.log('🧪 RUNNING GOLDENGATE PRE-LIVE HARDENING & EXECUTION SAFETY TESTS');
+  console.log('🧪 RUNNING MARINEDRIVE PRE-LIVE HARDENING & EXECUTION SAFETY TESTS');
   console.log('===============================================================\n');
 
   // ---------------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 # CHANGELOG & COMMIT LOG
 
-This document tracks all changes, feature implementations, and quantitative architecture upgrades for every GitHub push/release of the **GoldenGate Terminal** (Zerodha Algo Trading & Quant Platform).
+This document tracks all changes, feature implementations, and quantitative architecture upgrades for every GitHub push/release of the **MarineDrive Terminal** (Zerodha Algo Trading & Quant Platform).
 
 ---
 
@@ -77,7 +77,7 @@ This document tracks all changes, feature implementations, and quantitative arch
 1. **Coverage/Funnel Metrics (GG-056)**:
    - `src/utils/coverageFunnelMetrics.ts` computes a pure, exporter-independent funnel with per-category coverage.
    - Honesty invariants: `UNVERIFIED` evidence stays in the honest EXECUTED bucket and never counts as verified; `LEARNING_ELIGIBLE` is a strict subset of `VERIFIED`; every observed candidate is partitioned exactly once (broad discovery preserved).
-   - Contract: `monitoringIndependent:true`, `tradingUnaffected:true`, `mayAlterTrading:false`; `toGoldenGateFunnelMetrics` maps counts to telemetry names without calling any exporter.
+   - Contract: `monitoringIndependent:true`, `tradingUnaffected:true`, `mayAlterTrading:false`; `toMarineDriveFunnelMetrics` maps counts to telemetry names without calling any exporter.
 
 2. **Quality**: Full suite 52/52 suites, TypeScript diagnostics (0 errors) and production build all pass.
 
@@ -208,7 +208,7 @@ This document tracks all changes, feature implementations, and quantitative arch
 
 ### [v2.5.0] - Independent Pre-Trade Risk Gate & Strategy Attribution Architecture
 **Date**: 2026-08-20  
-**Summary**: Decoupled Signal Generation from Pre-Trade Execution Risk validation, added multi-factor Quantitative Strategy Attribution (GoldenGate score), net expected value with fee deductions, synthetic data isolation, and server-side kill switch controls.
+**Summary**: Decoupled Signal Generation from Pre-Trade Execution Risk validation, added multi-factor Quantitative Strategy Attribution (MarineDrive score), net expected value with fee deductions, synthetic data isolation, and server-side kill switch controls.
 
 #### 🚀 Key Features & Changes:
 1. **Independent Pre-Trade Risk & Execution Gate (`src/utils/riskGate.ts`, `server.ts`)**:
@@ -223,7 +223,7 @@ This document tracks all changes, feature implementations, and quantitative arch
      - Portfolio directional correlation limit (max 3 concurrent directional trades).
    - Added `/api/zerodha/validate-pre-trade` and `/api/server/kill-switch` server endpoints.
 
-2. **Multi-Factor Strategy Attribution & GoldenGate Score (`src/utils/quantEngine.ts`)**:
+2. **Multi-Factor Strategy Attribution & MarineDrive Score (`src/utils/quantEngine.ts`)**:
    - Replaced unexplainable probabilistic models with transparent multi-factor scoring:
      - Regime & Trend Confluence (20 pts).
      - Technical Momentum / RSI / EMA (15 pts).

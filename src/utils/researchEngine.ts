@@ -13,8 +13,8 @@ import {
   AssetCategory
 } from '../types';
 
-const RESEARCH_SIGNAL_LOGS_KEY = 'goldengate_research_signal_logs';
-const CUSTOM_CHALLENGERS_KEY = 'goldengate_custom_challengers';
+const RESEARCH_SIGNAL_LOGS_KEY = 'marinedrive_research_signal_logs';
+const CUSTOM_CHALLENGERS_KEY = 'marinedrive_custom_challengers';
 
 // -------------------------------------------------------------------------------------------------
 // COST REALISM CONSTANTS (Indian Regulatory STT, Exchange, SEBI, GST, Stamp & Slippage)
@@ -368,7 +368,7 @@ export function computeParameterStability(logs: ResearchSignalLog[]): ParameterS
     },
     {
       parameterKey: 'SCORE_CUTOFF',
-      parameterName: 'GoldenGate Confluence Score Cutoff',
+      parameterName: 'MarineDrive Confluence Score Cutoff',
       description: 'Evaluates selective trade entry gate from permissive 60 to hyper-selective 85.',
       testedValues: [60, 65, 70, 75, 80, 85],
       currentProductionValue: 75,
@@ -576,7 +576,7 @@ export function getChampionAndChallengerModels(providedLogs?: ResearchSignalLog[
 
   const champion: ChampionChallengerModel = {
     id: 'CHAMPION_V1_PRODUCTION',
-    name: 'GoldenGate Production Core (Champion)',
+    name: 'MarineDrive Production Core (Champion)',
     role: 'CHAMPION',
     tagline: hasSufficientEvidence
       ? 'Live Production Multi-Factor Confluence (Active)'
@@ -951,7 +951,7 @@ export function computeOpportunityCostAnalysis(logs: ResearchSignalLog[]): {
     averageSelectionAlphaR: avgAlpha,
     capitalConcentrationEfficiencyPct: efficiency,
     summary: records.length >= 5
-      ? `GoldenGate's Top-Decile Opportunity Ranking delivers an average Selection Alpha of +${avgAlpha}R per execution cycle compared to alternative candidates. Capital concentration efficiency: ${efficiency}%.`
+      ? `MarineDrive's Top-Decile Opportunity Ranking delivers an average Selection Alpha of +${avgAlpha}R per execution cycle compared to alternative candidates. Capital concentration efficiency: ${efficiency}%.`
       : `INSUFFICIENT REAL EVIDENCE (N = ${records.length} / 5 minimum cycles recorded). Logging forward cycles continuously.`
   };
 }

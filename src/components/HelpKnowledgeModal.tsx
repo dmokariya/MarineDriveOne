@@ -187,7 +187,7 @@ export const HelpKnowledgeModal: React.FC<HelpKnowledgeModalProps> = ({ isOpen, 
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-black text-slate-100 flex items-center space-x-2">
-                <span>GoldenGate Knowledge & Action Guide</span>
+                <span>MarineDrive Knowledge & Action Guide</span>
                 <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/30">
                   Interactive Help
                 </span>

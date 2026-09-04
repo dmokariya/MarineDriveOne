@@ -1,6 +1,6 @@
-# GoldenGate Observability
+# MarineDrive Observability
 
-GoldenGate uses OpenTelemetry only for operational traces and metrics. It must never become the source of truth for trading evidence, P&L, MFE/MAE, capital efficiency, learning, or counterfactual research.
+MarineDrive uses OpenTelemetry only for operational traces and metrics. It must never become the source of truth for trading evidence, P&L, MFE/MAE, capital efficiency, learning, or counterfactual research.
 
 ## Free-only setup
 
@@ -12,7 +12,7 @@ OpenTelemetry is disabled unless OTLP export environment variables are configure
 
 Use Grafana Cloud's OTLP endpoint and credentials in Cloud Run environment variables or secrets:
 
-- `OTEL_SERVICE_NAME=goldengate-terminal`
+- `OTEL_SERVICE_NAME=marinedrive-terminal`
 - `OTEL_EXPORTER_OTLP_ENDPOINT=https://otlp-gateway-<grafana-zone>.grafana.net/otlp`
 - `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=https://otlp-gateway-<grafana-zone>.grafana.net/otlp/v1/traces`
 - `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT=https://otlp-gateway-<grafana-zone>.grafana.net/otlp/v1/metrics`
@@ -43,4 +43,4 @@ Current server-side instrumentation covers coarse lifecycle points:
 - EOD processing
 - bounded operational counters for entries, rejections, closed trades, broker errors and reconciliation failures
 
-GoldenGate intentionally does not trace every market tick.
+MarineDrive intentionally does not trace every market tick.

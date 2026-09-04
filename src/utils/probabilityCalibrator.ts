@@ -142,7 +142,7 @@ export interface CalibrationStats {
   evidenceLabel: string;
 }
 
-const STORAGE_KEY_EMPIRICAL_OUTCOMES = 'goldengate_empirical_outcomes_v2';
+const STORAGE_KEY_EMPIRICAL_OUTCOMES = 'marinedrive_empirical_outcomes_v2';
 export const MAX_EMPIRICAL_OUTCOMES_RETENTION = 500;
 
 let inMemoryOutcomesCache: EmpiricalTradeOutcome[] | null = null;

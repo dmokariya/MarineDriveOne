@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildCoverageFunnel,
-  toGoldenGateFunnelMetrics,
+  toMarineDriveFunnelMetrics,
   COVERAGE_FUNNEL_VERSION,
   type FunnelCandidate
 } from '../src/utils/coverageFunnelMetrics';
@@ -112,14 +112,14 @@ test('empty input produces a zero funnel without error', () => {
   assert.equal(report.monotonic, true);
 });
 
-test('toGoldenGateFunnelMetrics maps counts to telemetry metric names', () => {
+test('toMarineDriveFunnelMetrics maps counts to telemetry metric names', () => {
   const candidates = [
     c('a', { rejected: true }),
     c('b', { executed: true }),
     c('c', { verified: true, learningEligible: true })
   ];
   const report = buildCoverageFunnel(candidates);
-  const metrics = toGoldenGateFunnelMetrics(report);
+  const metrics = toMarineDriveFunnelMetrics(report);
   assert.equal(metrics.candidates_evaluated, 3);
   assert.equal(metrics.candidates_eligible, 1);
   assert.equal(metrics.trades_entered, 2);

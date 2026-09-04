@@ -26,7 +26,7 @@ import {
 import {
   buildComprehensiveQuotes
 } from "../liveMarketData.js";
-import { recordGoldenGateMetric, withTelemetrySpan } from "../telemetry.js";
+import { recordMarineDriveMetric, withTelemetrySpan } from "../telemetry.js";
 
 export function registerZerodhaRoutes(
   app: express.Express,
@@ -90,7 +90,7 @@ export function registerZerodhaRoutes(
 
     try {
       const res = await fetch(url, options);
-      recordGoldenGateMetric('broker_response_latency_ms', Date.now() - requestStartedAt, {
+      recordMarineDriveMetric('broker_response_latency_ms', Date.now() - requestStartedAt, {
         source: 'ZERODHA_KITE',
         status: String(res.status)
       });
@@ -133,7 +133,7 @@ export function registerZerodhaRoutes(
       };
     } finally {
       if (retryCount === 0) {
-        recordGoldenGateMetric('execution_latency_ms', Date.now() - requestStartedAt, { source: 'ZERODHA_KITE' });
+        recordMarineDriveMetric('execution_latency_ms', Date.now() - requestStartedAt, { source: 'ZERODHA_KITE' });
       }
     }
   }
@@ -514,14 +514,14 @@ export function registerZerodhaRoutes(
 
   // Reconcile Endpoint
   app.post("/api/zerodha/reconcile", requireTerminalAuth, async (req, res) => {
-    await withTelemetrySpan('goldengate.broker.reconciliation', {
+    await withTelemetrySpan('marinedrive.broker.reconciliation', {
       stage: 'broker_reconciliation',
       source: 'ZERODHA_KITE'
     }, async () => {
     try {
       const { apiKey, accessToken } = req.body;
       if (!apiKey || !accessToken) {
-        recordGoldenGateMetric('reconciliation_failures', 1, { source: 'ZERODHA_KITE', reason: 'MISSING_SESSION' });
+        recordMarineDriveMetric('reconciliation_failures', 1, { source: 'ZERODHA_KITE', reason: 'MISSING_SESSION' });
         return res.status(401).json({ success: false, message: "Zerodha credentials required." });
       }
 
@@ -543,7 +543,7 @@ export function registerZerodhaRoutes(
 
       if (!posOk || !ordOk || posData.status !== 'success' || ordData.status !== 'success' ||
           !Array.isArray(posData.data?.net) || !Array.isArray(ordData.data)) {
-        recordGoldenGateMetric('reconciliation_failures', 1, { source: 'ZERODHA_KITE', reason: 'BROKER_UNAVAILABLE' });
+        recordMarineDriveMetric('reconciliation_failures', 1, { source: 'ZERODHA_KITE', reason: 'BROKER_UNAVAILABLE' });
         return res.status(502).json({ success: false, message: 'Broker reconciliation unavailable; no empty-book inference permitted.' });
       }
       const netPositions = posData.data.net;
@@ -575,7 +575,7 @@ export function registerZerodhaRoutes(
         orders: orders.slice(-20)
       });
     } catch (err: any) {
-      recordGoldenGateMetric('reconciliation_failures', 1, { source: 'ZERODHA_KITE', reason: 'BROKER_EXCEPTION' });
+      recordMarineDriveMetric('reconciliation_failures', 1, { source: 'ZERODHA_KITE', reason: 'BROKER_EXCEPTION' });
       res.status(500).json({ success: false, message: err.message });
     }
     });
@@ -583,7 +583,7 @@ export function registerZerodhaRoutes(
 
   // Execute Order Endpoint
   app.post("/api/zerodha/execute-order", requireTerminalAuth, async (req, res) => {
-    await withTelemetrySpan('goldengate.order.submission', {
+    await withTelemetrySpan('marinedrive.order.submission', {
       mode: req.body?.is_paper || req.body?.execution_mode === 'PAPER_SHADOW' ? 'SHADOW' : 'LIVE',
       strategyVersion: req.body?.strategyVersion,
       underlying: req.body?.underlying,
@@ -617,7 +617,7 @@ export function registerZerodhaRoutes(
       const isPaperTrading = is_paper || execution_mode === 'PAPER_SHADOW';
 
       if (!isPaperTrading && (!apiKey || !accessToken)) {
-        recordGoldenGateMetric('trades_rejected', 1, { mode: 'LIVE', reason: 'MISSING_SESSION', source: 'ZERODHA_KITE' });
+        recordMarineDriveMetric('trades_rejected', 1, { mode: 'LIVE', reason: 'MISSING_SESSION', source: 'ZERODHA_KITE' });
         return res.status(401).json({
           success: false,
           errorType: "NoZerodhaSession",
@@ -627,7 +627,7 @@ export function registerZerodhaRoutes(
       }
 
       if (!tradingsymbol) {
-        recordGoldenGateMetric('trades_rejected', 1, { mode: isPaperTrading ? 'SHADOW' : 'LIVE', reason: 'MISSING_TRADING_SYMBOL' });
+        recordMarineDriveMetric('trades_rejected', 1, { mode: isPaperTrading ? 'SHADOW' : 'LIVE', reason: 'MISSING_TRADING_SYMBOL' });
         return res.status(400).json({
           success: false,
           errorType: "MISSING_TRADING_SYMBOL",
@@ -637,7 +637,7 @@ export function registerZerodhaRoutes(
 
       const riskState = getRiskState();
       if (riskState.isServerKillSwitchActive) {
-        recordGoldenGateMetric('trades_rejected', 1, { mode: isPaperTrading ? 'SHADOW' : 'LIVE', reason: 'SERVER_KILL_SWITCH_ACTIVE' });
+        recordMarineDriveMetric('trades_rejected', 1, { mode: isPaperTrading ? 'SHADOW' : 'LIVE', reason: 'SERVER_KILL_SWITCH_ACTIVE' });
         return res.status(403).json({
           success: false,
           errorType: 'SERVER_KILL_SWITCH_ACTIVE',
@@ -647,7 +647,7 @@ export function registerZerodhaRoutes(
       }
 
       if (signal_id && isDuplicateSignal(signal_id)) {
-        recordGoldenGateMetric('trades_rejected', 1, { mode: isPaperTrading ? 'SHADOW' : 'LIVE', reason: 'DUPLICATE_SIGNAL' });
+        recordMarineDriveMetric('trades_rejected', 1, { mode: isPaperTrading ? 'SHADOW' : 'LIVE', reason: 'DUPLICATE_SIGNAL' });
         return res.status(409).json({
           success: false,
           errorType: 'DUPLICATE_SIGNAL_IDEMPOTENT',
@@ -658,7 +658,7 @@ export function registerZerodhaRoutes(
 
       const cooldownCheck = isReEntryCooldownActive(tradingsymbol, transaction_type);
       if (cooldownCheck.active) {
-        recordGoldenGateMetric('trades_rejected', 1, { mode: isPaperTrading ? 'SHADOW' : 'LIVE', reason: 'REENTRY_COOLDOWN' });
+        recordMarineDriveMetric('trades_rejected', 1, { mode: isPaperTrading ? 'SHADOW' : 'LIVE', reason: 'REENTRY_COOLDOWN' });
         return res.status(429).json({
           success: false,
           errorType: 'REENTRY_COOLDOWN_ACTIVE',
@@ -683,7 +683,7 @@ export function registerZerodhaRoutes(
 
       if (isPaperTrading) {
         const shadowOrderId = `SHADOW-${Date.now()}`;
-        recordGoldenGateMetric('trades_entered', 1, {
+        recordMarineDriveMetric('trades_entered', 1, {
           mode: 'SHADOW',
           strategyVersion: req.body?.strategyVersion,
           underlying: req.body?.underlying,
@@ -730,7 +730,7 @@ export function registerZerodhaRoutes(
       });
 
       if (kiteData.status === "success" && kiteData.data?.order_id) {
-        recordGoldenGateMetric('trades_entered', 1, {
+        recordMarineDriveMetric('trades_entered', 1, {
           mode: 'LIVE',
           strategyVersion: req.body?.strategyVersion,
           underlying: req.body?.underlying,
@@ -748,7 +748,7 @@ export function registerZerodhaRoutes(
           message: `Order submitted to Zerodha Kite. ID: ${kiteData.data.order_id}`
         });
       } else {
-        recordGoldenGateMetric('broker_errors', 1, {
+        recordMarineDriveMetric('broker_errors', 1, {
           mode: 'LIVE',
           source: 'ZERODHA_KITE',
           reason: kiteData.error_type || 'ORDER_REJECTED'
@@ -760,7 +760,7 @@ export function registerZerodhaRoutes(
         });
       }
     } catch (err: any) {
-      recordGoldenGateMetric('broker_errors', 1, {
+      recordMarineDriveMetric('broker_errors', 1, {
         mode: req.body?.is_paper || req.body?.execution_mode === 'PAPER_SHADOW' ? 'SHADOW' : 'LIVE',
         source: 'ZERODHA_KITE',
         reason: 'ORDER_EXCEPTION'

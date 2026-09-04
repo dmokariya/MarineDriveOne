@@ -6,7 +6,7 @@ import { NodeSDK } from '@opentelemetry/sdk-node';
 
 type TelemetryStatus = 'DISABLED' | 'READY' | 'DEGRADED';
 
-type GoldenGateMetricName =
+type MarineDriveMetricName =
   | 'candidates_evaluated'
   | 'candidates_eligible'
   | 'trades_entered'
@@ -105,7 +105,7 @@ export function initializeTelemetry(env: NodeJS.ProcessEnv = process.env): void 
     const traceExporter = new OTLPTraceExporter();
     const metricExporter = new OTLPMetricExporter();
     sdk = new NodeSDK({
-      serviceName: env.OTEL_SERVICE_NAME || 'goldengate-terminal',
+      serviceName: env.OTEL_SERVICE_NAME || 'marinedrive-terminal',
       traceExporter,
       metricReader: new PeriodicExportingMetricReader({
         exporter: metricExporter,
@@ -145,7 +145,7 @@ export function getTelemetryHealth() {
 
 export function recordTelemetryEvent(name: string, attrs: Record<string, unknown> = {}): void {
   try {
-    const span = trace.getTracer('goldengate-server').startSpan(name, {
+    const span = trace.getTracer('marinedrive-server').startSpan(name, {
       attributes: sanitizeTelemetryAttributes(attrs)
     });
     span.end();
@@ -159,7 +159,7 @@ export async function withTelemetrySpan<T>(
   attrs: Record<string, unknown>,
   work: () => Promise<T> | T
 ): Promise<T> {
-  const tracer = trace.getTracer('goldengate-server');
+  const tracer = trace.getTracer('marinedrive-server');
   let span: ReturnType<typeof tracer.startSpan> | null = null;
   try {
     span = tracer.startSpan(name, { attributes: sanitizeTelemetryAttributes(attrs) });
@@ -188,14 +188,14 @@ export async function withTelemetrySpan<T>(
   }
 }
 
-export function recordGoldenGateMetric(name: GoldenGateMetricName, value = 1, attrs: Record<string, unknown> = {}): void {
+export function recordMarineDriveMetric(name: MarineDriveMetricName, value = 1, attrs: Record<string, unknown> = {}): void {
   try {
-    const meter = metrics.getMeter('goldengate-server');
+    const meter = metrics.getMeter('marinedrive-server');
     const labels = boundedMetricAttributes(attrs);
     if (name.endsWith('_latency_ms')) {
-      meter.createHistogram(`goldengate_${name}`).record(value, labels);
+      meter.createHistogram(`marinedrive_${name}`).record(value, labels);
     } else {
-      meter.createCounter(`goldengate_${name}`).add(value, labels);
+      meter.createCounter(`marinedrive_${name}`).add(value, labels);
     }
   } catch (error) {
     rememberTelemetryFailure(error);

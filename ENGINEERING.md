@@ -1,7 +1,7 @@
-# GoldenGateTwo / MarineDrive Agent Instructions
+# MarineDriveTwo / MarineDrive Agent Instructions
 
 **CRITICAL APP IDENTITY & REMIX CONTEXT (MarineDrive / US App)**:
-- **This app is a remix/fork of the primary GoldenGate repository.** The user uses the primary GoldenGate app for core bug fixing and then ports prompts to this app ("MarineDrive").
+- **This app is a remix/fork of the primary MarineDrive repository.** The user uses the primary MarineDrive app for core bug fixing and then ports prompts to this app ("MarineDrive").
 - **Strict Relevance Filter**: You MUST NEVER blindly implement changes or features from prompt context if they are irrelevant to this US / Alpaca-focused app.
 - **Broker & Market Focus**: This app is focused on **US Equities, Options, and Alpaca**. India-specific fixes (Zerodha/Kite, NSE/BSE, IST holidays, STT/SEBI taxes, NIFTY/BANKNIFTY-specific hardcoding) are **no longer relevant** here unless specifically requested. If a prompt or task mentions Zerodha or India-specific fixes, explicitly state that it is irrelevant to MarineDrive and do not blindly implement Zerodha logic.
 - Preserve capital, evidence integrity, security, and free-tier compatibility. Never describe the system as profitable, safe, verified, or fixed unless a named test or observed result proves that exact claim.

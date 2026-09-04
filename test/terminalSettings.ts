@@ -107,7 +107,7 @@ memoryStorage._reset();
 writeSetting('ui.compactMode', true);
 const oversized = { 'ui.compactMode': true, 'quote.universe': new Array(2000).fill('X').join('') };
 const store = memoryStorage as any;
-store.setItem('goldengate_settings_v1', JSON.stringify(oversized).slice(0, 50));
+store.setItem('marinedrive_settings_v1', JSON.stringify(oversized).slice(0, 50));
 const sanitized = readSettings();
 assert.ok(sanitized['quote.universe'] === undefined, 'Malformed/oversized values are stripped on read.');
 pass();

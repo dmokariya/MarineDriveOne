@@ -41,7 +41,7 @@ interface OutboxItem {
   addedAt: number;
 }
 
-const OUTBOX_KEY = 'goldengate_durable_write_outbox_v1';
+const OUTBOX_KEY = 'marinedrive_durable_write_outbox_v1';
 // Bound the retry outbox so memory footprint and localStorage payload stay bounded
 // during offline bursts and initial sync. When exceeded, the most recent documents
 // win and the oldest pending retries are evicted (their payload is retained on disk).
@@ -252,7 +252,7 @@ async function hydrateCollection<T>(collectionName: string, pageSize = 500): Pro
 export async function verifyFirestoreDurabilityOnce(): Promise<boolean> {
   try {
     const user = await ensureFirebaseAuth();
-    const selfTestKey = `goldengate_firestore_self_test_v1_${user.uid}`;
+    const selfTestKey = `marinedrive_firestore_self_test_v1_${user.uid}`;
     if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(selfTestKey) === 'PASSED') return true;
     const testRef = doc(db, 'users', user.uid, 'durability_diagnostics', 'client-self-test');
     const nonce = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -284,7 +284,7 @@ export interface FirestoreContinuityResult {
 export async function verifyFirestoreContinuity(): Promise<FirestoreContinuityResult> {
   try {
     const user = await ensureFirebaseAuth();
-    const sessionKey = 'goldengate_firestore_continuity_session_id';
+    const sessionKey = 'marinedrive_firestore_continuity_session_id';
     let sessionId = sessionStorage.getItem(sessionKey);
     if (!sessionId) {
       sessionId = `SESSION_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -303,7 +303,7 @@ export async function verifyFirestoreContinuity(): Promise<FirestoreContinuityRe
     await setDoc(checkpointRef, {
       sessionId,
       checkedAtMs: Date.now(),
-      appVersion: 'goldengate-two'
+      appVersion: 'marinedrive-two'
     });
 
     lastSyncSuccessMs = Date.now();

@@ -248,7 +248,7 @@ export const DataFilesLogbook: React.FC<DataFilesLogbookProps> = ({
       }
       // Trigger durability probe
       const passed = await verifyFirestoreDurabilityOnce();
-      localStorage.setItem('goldengate_firestore_durability_status', passed ? 'PASSED' : 'FAILED');
+      localStorage.setItem('marinedrive_firestore_durability_status', passed ? 'PASSED' : 'FAILED');
       setCloudTestResult(passed ? 'PASSED' : 'FAILED');
       await verifyFirestoreContinuity();
     } catch (err: any) {
@@ -278,10 +278,10 @@ export const DataFilesLogbook: React.FC<DataFilesLogbookProps> = ({
     setCloudTestResult(null);
     try {
       const passed = await verifyFirestoreDurabilityOnce();
-      localStorage.setItem('goldengate_firestore_durability_status', passed ? 'PASSED' : 'FAILED');
+      localStorage.setItem('marinedrive_firestore_durability_status', passed ? 'PASSED' : 'FAILED');
       setCloudTestResult(passed ? 'PASSED' : 'FAILED');
       const continuity = await verifyFirestoreContinuity();
-      localStorage.setItem('goldengate_firestore_continuity_status', continuity.status);
+      localStorage.setItem('marinedrive_firestore_continuity_status', continuity.status);
       if (addToast) {
         if (passed) {
           addToast('SUCCESS', 'Cloud Durability Verified', 'Write/read/delete probe passed. Continuous persistence healthy.');

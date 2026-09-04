@@ -58,7 +58,7 @@ const mockJournals: QuantTradeRecord[] = Array.from({ length: 600 }, (_, i) => (
   lessonLearned: 'Test lesson',
   verificationStatus: 'ESTIMATED'
 }));
-mockStorage.set('goldengate_quant_trade_journal', JSON.stringify(mockJournals));
+mockStorage.set('marinedrive_quant_trade_journal', JSON.stringify(mockJournals));
 
 const mockPos: ActivePosition = {
   id: 'pos-test-overflow',
@@ -136,7 +136,7 @@ for (let i = 0; i < 600; i++) {
   });
 }
 shadowLifecycleTracker.persistToStorage();
-const rawLifecycle = mockStorage.get('goldengate_shadow_lifecycle_v1');
+const rawLifecycle = mockStorage.get('marinedrive_shadow_lifecycle_v1');
 assert.ok(rawLifecycle, 'Lifecycle storage must exist');
 const parsedLifecycle = JSON.parse(rawLifecycle);
 assert.ok(parsedLifecycle.length <= 500, `Stored lifecycle records (${parsedLifecycle.length}) must be <= 500`);

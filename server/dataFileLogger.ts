@@ -1,11 +1,11 @@
 // server/dataFileLogger.ts
-// Persistent File Storage Engine for GoldenGate Trading Terminal
+// Persistent File Storage Engine for MarineDrive Trading Terminal
 // Collects and writes all orders, logs, live vs shadow profits, rejected trades, and feed errors into dedicated files.
 
 import fs from 'fs';
 import path from 'path';
 
-const DATA_DIR = (process.env.GOLDENGATE_DATA_DIR || path.join(process.cwd(), 'data'));
+const DATA_DIR = (process.env.MARINEDRIVE_DATA_DIR || path.join(process.cwd(), 'data'));
 
 export interface StoredOrderRecord {
   id: string;
@@ -500,7 +500,7 @@ export function generateAiMarkdownReport(): string {
 
   const timestamp = new Date().toISOString();
 
-  let md = `# 📊 GoldenGate Trading Terminal — System Execution & Quant Audit Report
+  let md = `# 📊 MarineDrive Trading Terminal — System Execution & Quant Audit Report
 > Generated on: ${timestamp}
 > Purpose: Quant Analysis & Model Consultation (external model consultation)
 
@@ -597,7 +597,7 @@ export function generateAiMarkdownReport(): string {
   }
 
   md += `---
-*End of GoldenGate Trading Terminal Consultation Report.*
+*End of MarineDrive Trading Terminal Consultation Report.*
 `;
 
   return md;

@@ -1,5 +1,5 @@
 // src/utils/regimeRouter.ts
-// GoldenGate Selective Evidence-Based Trading Engine
+// MarineDrive Selective Evidence-Based Trading Engine
 // 1. Regime-to-Strategy Routing & Hurdle Arbitration
 // 2. Volatility-Scaled Position Sizing (ATR, Risk Parity, Fractional Kelly)
 // 3. Trend Persistence & Kaufman Efficiency Scoring (Hurst Proxy)

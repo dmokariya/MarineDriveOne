@@ -7,7 +7,7 @@ import { Play, TrendingUp, ShieldAlert, Award, FileSpreadsheet, CheckCircle2, XC
 export const BacktestView: React.FC = () => {
   const [selectedSymbol, setSelectedSymbol] = useState<string>(TRADABLE_ASSETS[0].symbol);
   const [timeframe, setTimeframe] = useState<'1m' | '5m'>('5m');
-  const [strategyName, setStrategyName] = useState<string>('GoldenGate Multi-Pillar Edge Model');
+  const [strategyName, setStrategyName] = useState<string>('MarineDrive Multi-Pillar Edge Model');
   const [report, setReport] = useState<BacktestReport | null>(null);
   const [wfReport, setWfReport] = useState<WalkForwardValidationReport | null>(null);
   const [dataSource, setDataSource] = useState<'ZERODHA_KITE_HISTORICAL' | 'SYNTHETIC_CANDLES'>('SYNTHETIC_CANDLES');

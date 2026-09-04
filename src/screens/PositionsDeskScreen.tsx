@@ -61,7 +61,7 @@ export const PositionsDeskScreen: React.FC<PositionsDeskScreenProps> = ({
         }}
         onClearAllPositions={() => {
           setPositions([]);
-          localStorage.removeItem('goldengate_positions');
+          localStorage.removeItem('marinedrive_positions');
           triggerUserFeedback('Cleared all local positions from tracking desk.');
           addToast('INFO', 'Tracking Desk Cleared', 'All open positions removed from tracking desk.');
         }}

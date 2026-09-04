@@ -90,7 +90,7 @@ assert.ok(
 
 // Test 2: Generate Markdown
 const md = generateMarkdownEodLearningDigest(report);
-assert.ok(md.includes('# GoldenGate End-of-Day (EOD) Learning Intelligence Digest'), 'Must include title header');
+assert.ok(md.includes('# MarineDrive End-of-Day (EOD) Learning Intelligence Digest'), 'Must include title header');
 assert.ok(md.includes('What Won vs. What Didn\'t'), 'Must include strategy win/loss section');
 assert.ok(md.includes('Market Regime Edge Matrix'), 'Must include regime edge matrix');
 assert.ok(md.includes('VWAP_PULLBACK_V1'), 'Must include strategy name');
@@ -98,7 +98,7 @@ assert.ok(md.includes('Observation Only (N < 20)'), 'Must display observation ti
 
 // Test 3: Save to an isolated temporary directory so tracked repo files
 // (docs/EOD_LEARNING_DIGEST.md, data/eod_learning_digest.json) are never dirtied.
-const tempOutDir = fs.mkdtempSync(path.join(os.tmpdir(), 'goldengate-eod-test-'));
+const tempOutDir = fs.mkdtempSync(path.join(os.tmpdir(), 'marinedrive-eod-test-'));
 const saveResult = saveEodLearningDigest(undefined, tempOutDir);
 assert.ok(saveResult.success, 'Saving digest must succeed');
 assert.ok(fs.existsSync(saveResult.mdPath), 'Markdown digest file must exist on disk');

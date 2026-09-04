@@ -1,6 +1,6 @@
 // server/quantMemorySnapshot.ts
 // Automated Quant Memory Archiver & Persistent Seed Hydration Engine
-// Ensures the GoldenGate algorithmic engine retains all learned empirical trade outcomes,
+// Ensures the MarineDrive algorithmic engine retains all learned empirical trade outcomes,
 // Bayesian probability posteriors, and trade journals across GitHub exports, container redeploys, and local clones.
 
 import fs from 'fs';
@@ -8,7 +8,7 @@ import path from 'path';
 import { getStoredOrders, getStoredJournal, getStoredRejectedTrades, getStoredAuditLogs } from './dataFileLogger.js';
 import { getOutcomesFromDb, recordOutcomeToDb, DbEmpiricalOutcome } from './tradeEvidenceStore.js';
 
-const DATA_DIR = (process.env.GOLDENGATE_DATA_DIR || path.join(process.cwd(), 'data'));
+const DATA_DIR = (process.env.MARINEDRIVE_DATA_DIR || path.join(process.cwd(), 'data'));
 const SEED_MEMORY_PATH = path.join(DATA_DIR, 'seed_empirical_memory.json');
 const SEED_JOURNAL_PATH = path.join(DATA_DIR, 'seed_trade_journal.json');
 const SEED_ORDERS_PATH = path.join(DATA_DIR, 'seed_orders_archive.json');
@@ -127,7 +127,7 @@ export async function hydrateFromSeedIfEmpty(): Promise<{ hydrated: boolean; cou
       };
     }
 
-    // MarineDrive quarantine (Issue 11): legacy GoldenGate India seeds carry
+    // MarineDrive quarantine (Issue 11): legacy MarineDrive India seeds carry
     // `ZERODHA_KITE_LIVE` and India-specific categories. They must never hydrate
     // the US learning state; MarineDrive starts from a fresh US evidence population.
     // Any record whose quoteSource is not ALPACA_LIVE is rejected below.

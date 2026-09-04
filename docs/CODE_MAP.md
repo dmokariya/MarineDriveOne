@@ -1,7 +1,7 @@
-# MarineDrive / GoldenGate Terminal - Code Map & Navigation Directory
+# MarineDrive / MarineDrive Terminal - Code Map & Navigation Directory
 
 Reliability owners: `server/terminalAuth.ts` owns signed terminal sessions; `src/hooks/useAutoTraderOwnership.ts` and `src/utils/autoTraderOwnership.ts` own browser dispatch exclusivity/offline notices; `src/utils/outboxOwnership.ts` owns durable retry account matching. `scripts/run-tests.mjs` owns isolated suite execution. Deployment handoff: `docs/BATCH_HANDOFF.md`.
-Remix context: MarineDrive is the Alpaca/US terminal remix. Bug-fixes from primary GoldenGate are selectively ported; India/Zerodha specifics are discarded.
+Remix context: MarineDrive is the Alpaca/US terminal remix. Bug-fixes from primary MarineDrive are selectively ported; India/Zerodha specifics are discarded.
 
 **MarineDrive fork (GG-MD-001) — Phase 1 classification:**
 - **KEEP EXACTLY:** `tradingPhilosophy.ts`, `strategyMandates.ts`, `learningEligibility.ts`, `championEvaluation.ts`, `shadowExplorationBuckets.ts`, `learningPipelineOrchestrator.ts`, `evidenceSummary.ts`, `exitLearningResearch.ts`, `executionBoundary.ts`, `shadowLifecycleTracker.ts`, `coverageFunnelMetrics.ts`, `blackScholes.ts`, `orderFlowDepth.ts`, `multiTimeframeConfluence.ts`, `killSwitchExecutionDrill.ts`, `brokerOrderTimeoutRecovery.ts`, `brokerRestartRecovery.ts`, `dualLegComboExit.ts`, `autoTraderCandidatePolicy.ts`, `probabilityCalibrator.ts` (logic), `opportunityReplay.ts` (structure)
@@ -18,7 +18,7 @@ Tracking documents: completed summaries live in `/docs/COMPLETED_LEDGER.md`; env
 
 Founder/product memory lives in `/docs/FOUNDER_JOURNEY.md`; update it when Dinesh's thinking, roadmap, or tradeoff decisions materially change.
 
-Cross-app sharing documents: `/docs/CROSS_APP_LEARNING_PROTOCOL.md` defines what GoldenGate and a future MarineDrive app may share; `/docs/CROSS_APP_FIX_LOG.md` stores reusable bug/fix lessons; `/docs/MARINEDRIVE_FORK_NOTES.md` lists fork-safe copy/replace rules.
+Cross-app sharing documents: `/docs/CROSS_APP_LEARNING_PROTOCOL.md` defines what MarineDrive and a future MarineDrive app may share; `/docs/CROSS_APP_FIX_LOG.md` stores reusable bug/fix lessons; `/docs/MARINEDRIVE_FORK_NOTES.md` lists fork-safe copy/replace rules.
 
 ## 1. Top-Level Entry Points & Hooks
 - `src/App.tsx`: Top-level orchestration, state providers, layout shell & modal routing (~875 lines; further extraction pending).
@@ -62,7 +62,7 @@ Cross-app sharing documents: `/docs/CROSS_APP_LEARNING_PROTOCOL.md` defines what
 ## 4. Modal Dialogs & Tools
 - `src/components/SettingsModal.tsx`: Guarded Terminal Settings panel — 9 tabs (UI/Layout, Shadow, Live, Diagnostics, Quote, Learning, Security, Storage, Observability) with GREEN (safe editable) / AMBER (confirmation) / RED (locked/constitutional) levels, Save/Reset, and WIRED vs STAGED badges. Read-only; never alters trading/risk/learning.
 - `src/config/terminalSettings.ts`: Declarative settings schema registry + `WIRED_UI_SETTING_KEYS`; pure data, defines which settings are editable vs constitutional.
-- `src/utils/terminalSettingsStore.ts`: Bounded localStorage-backed settings store (`goldengate_settings_v1`, ≤16 KiB, editable keys only) + typed `readUiFlags()` for UI/diagnostic display flags; never stores secrets and is never imported by execution modules.
+- `src/utils/terminalSettingsStore.ts`: Bounded localStorage-backed settings store (`marinedrive_settings_v1`, ≤16 KiB, editable keys only) + typed `readUiFlags()` for UI/diagnostic display flags; never stores secrets and is never imported by execution modules.
 - `src/components/EmergencyStopModal.tsx`: Emergency kill-switch for immediate position square-off and auto-trader halt.
 - `src/components/AutoTraderConfirmModal.tsx`: Confirmation prompt to start automated execution.
 - `src/components/TradeAnalyticsReportModal.tsx`: PE vs CE win/loss ratio, profit factors, institutional analytics report.
@@ -79,7 +79,7 @@ Cross-app sharing documents: `/docs/CROSS_APP_LEARNING_PROTOCOL.md` defines what
 - `src/adapters/brokerAdapter.ts`: Canonical Broker Adapter interfaces (Quote, OrderRequest, OrderResult, Position, Margin).
 - `src/adapters/zerodhaAdapter.ts`: Zerodha Kite broker adapter implementation wrapping raw Kite Connect payloads into canonical domain shapes.
 - `src/utils/quantEngine.ts`: Main barrel export for all quantitative models.
-- `src/config/tradingPhilosophy.ts`: Machine-readable GoldenGate constitution: survival-first objective, diagnostic-only win-rate/trade-count rules and learning autonomy boundaries.
+- `src/config/tradingPhilosophy.ts`: Machine-readable MarineDrive constitution: survival-first objective, diagnostic-only win-rate/trade-count rules and learning autonomy boundaries.
 - `src/config/strategyMandates.ts`: Strategy mandate metadata helper for COMPOUNDER/ASYMMETRIC/EXCEPTIONAL/RESEARCH evaluation and outcome provenance without changing formulas.
 - `src/utils/learningEligibility.ts`: Canonical trusted-sample/session-span/OOS/regime-context eligibility gate for learning consumers.
 - `src/utils/evidenceSummary.ts`: Canonical read-only reporting fingerprint (GG-FB-01) — `buildEvidenceSummary(outcomes)` computes ONE unified `{uniqueTradingDays, calendarSpanDays, maxSingleDayContributionPct, regimeDistribution, volatilityDistribution, totalTrustedCount}` surfaced verbatim on capital-allocation, exit-learning and Shadow-bucket reports so all three reconcile identically. REPORTING ONLY: it never computes the learning decision, so each module's eligibility behavior is byte-identical.

@@ -666,7 +666,7 @@ export function computeOpportunityCostAnalysis(logs: ResearchSignalLog[]): {
     averageSelectionAlphaR: avgAlpha,
     capitalConcentrationEfficiencyPct: efficiency,
     summary: records.length >= 5
-      ? `GoldenGate's Top-Decile Opportunity Ranking delivers an average Selection Alpha of +${avgAlpha}R per execution cycle compared to alternative candidates. Capital concentration efficiency: ${efficiency}%.`
+      ? `MarineDrive's Top-Decile Opportunity Ranking delivers an average Selection Alpha of +${avgAlpha}R per execution cycle compared to alternative candidates. Capital concentration efficiency: ${efficiency}%.`
       : `INSUFFICIENT REAL EVIDENCE (N = ${records.length} / 5 minimum cycles recorded). Logging forward cycles continuously.`
   };
 }

@@ -25,39 +25,39 @@ async function runOptionsAndSizingTests() {
   console.log('🧪 RUNNING OPTIONS & SIZING MATHEMATICAL INTEGRITY TESTS');
   console.log('===============================================================\n');
 
-  // 1. SENSEX_FNO & Contract Parsing
-  const sensexParsed = parseContractSymbol('SENSEX 81000 CE');
-  assert(sensexParsed.isSensex === true, 'parseContractSymbol correctly identifies SENSEX underlying');
-  assert(sensexParsed.optionType === 'CE', 'parseContractSymbol correctly extracts CE option type');
+  // 1. US ETF & Contract Parsing (SPY/QQQ)
+  const spyParsed = parseContractSymbol('SPY 580 CE');
+  assert(spyParsed.isSpy === true, 'parseContractSymbol correctly identifies SPY underlying');
+  assert(spyParsed.optionType === 'CE', 'parseContractSymbol correctly extracts CE option type');
 
-  const sensexMetric = evaluateContractQuantMetrics('SENSEX 81000 CE', 150, { lastPrice: 150, changePct: 1.2 });
-  assert(sensexMetric.category === 'SENSEX_FNO', 'SENSEX option is strictly classified as SENSEX_FNO (not generic equity)');
+  const spyMetric = evaluateContractQuantMetrics('SPY 580 CE', 5.5, { lastPrice: 5.5, changePct: 1.2 });
+  assert(spyMetric.category === 'SPY_FNO', 'SPY option is strictly classified as SPY_FNO (not generic equity)');
 
-  // 2. Lot Size Registry Alignment
-  const niftyCfg = UNDERLYING_CONFIGS['NIFTY'];
-  const bankNiftyCfg = UNDERLYING_CONFIGS['BANKNIFTY'];
-  const finNiftyCfg = UNDERLYING_CONFIGS['FINNIFTY'];
-  const sensexCfg = UNDERLYING_CONFIGS['SENSEX'];
-  const midcpCfg = UNDERLYING_CONFIGS['MIDCPNIFTY'];
-  assert(niftyCfg?.lotSize === 65, 'NIFTY option lot size is verified at 65 (NSE revised format)');
-  assert(bankNiftyCfg?.lotSize === 15, 'BANKNIFTY option lot size is verified at 15');
-  assert(finNiftyCfg?.lotSize === 40, 'FINNIFTY option lot size is verified at 40');
-  assert(sensexCfg?.lotSize === 10, 'SENSEX option lot size is verified at 10');
-  assert(midcpCfg?.lotSize === 50, 'MIDCPNIFTY option lot size is verified at 50');
+  // 2. Lot Size Registry Alignment — US OCC standard 100 shares per contract
+  const spyCfg = UNDERLYING_CONFIGS['SPY'];
+  const qqqCfg = UNDERLYING_CONFIGS['QQQ'];
+  const diaCfg = UNDERLYING_CONFIGS['DIA'];
+  const iwmCfg = UNDERLYING_CONFIGS['IWM'];
+  const xlkCfg = UNDERLYING_CONFIGS['XLK'];
+  assert(spyCfg?.lotSize === 100, 'SPY option lot size is OCC standard 100');
+  assert(qqqCfg?.lotSize === 100, 'QQQ option lot size is OCC standard 100');
+  assert(diaCfg?.lotSize === 100, 'DIA option lot size is OCC standard 100');
+  assert(iwmCfg?.lotSize === 100, 'IWM option lot size is OCC standard 100');
+  assert(xlkCfg?.lotSize === 100, 'XLK option lot size is OCC standard 100');
 
   // Equity intraday lot size
   const allEquitiesLotOne = TOP_LIQUID_EQUITIES.every(e => e.lotSize === 1);
   assert(allEquitiesLotOne, 'All top liquid equity stock contracts have intraday lotSize = 1');
 
   // 3. Expiry and DTE calculations
-  const testExpiry = getNearestWeeklyExpiry('NIFTY');
+  const testExpiry = getNearestWeeklyExpiry('SPY');
   assert(typeof testExpiry.dte === 'number' && testExpiry.dte >= 0, 'getNearestWeeklyExpiry returns numeric DTE >= 0');
   assert(Boolean(testExpiry.expiryDateStr && testExpiry.displayStr), 'getNearestWeeklyExpiry populates standard expiry strings');
 
   // 4. Black-Scholes Greeks Consistency & Delta bounds
   const bsAtmCall = calculateBlackScholes({
-    spot: 24800,
-    strike: 24800,
+    spot: 580,
+    strike: 580,
     timeToExpiryYears: 7 / 365.25,
     riskFreeRate: 0.065,
     iv: 0.14,
@@ -68,8 +68,8 @@ async function runOptionsAndSizingTests() {
   assert(bsAtmCall.thetaPerDay < 0, 'Long Option Theta is strictly negative (time decay cost)');
 
   const bsAtmPut = calculateBlackScholes({
-    spot: 24800,
-    strike: 24800,
+    spot: 580,
+    strike: 580,
     timeToExpiryYears: 7 / 365.25,
     riskFreeRate: 0.065,
     iv: 0.14,
@@ -77,34 +77,34 @@ async function runOptionsAndSizingTests() {
   });
   assert(bsAtmPut.delta <= -0.40 && bsAtmPut.delta >= -0.60, 'ATM Put Delta is mathematically bounded in [-0.60, -0.40]');
 
-  // 5. Strict Risk Sizing Tests (0.20% Sizing Tier & Stepdown)
+  // 5. Strict Risk Sizing Tests (0.20% Sizing Tier & Stepdown) — US 100-share lots
   const sizing = calculateRiskBasedQuantity(
     100000, // accountEquity
     100,    // entryPrice
-    90,     // stopLossPrice (₹10 distance)
-    65,     // lotSize
+    90,     // stopLossPrice ($10 distance)
+    100,    // lotSize (OCC 100)
     0.20,   // 0.20% risk
     15000,  // maxPremium
     0.5     // drawdown < 1.0%
   );
-  assert(sizing.riskBudgetINR === 200, '0.20% validation tier allocates exactly ₹200 risk on ₹100,000 capital');
+  assert(sizing.riskBudgetINR === 200, '0.20% validation tier allocates exactly $200 risk on $100,000 capital');
   assert(sizing.lotCount >= 0, 'Allocated lots calculated mathematically');
 
   const stepdownSizing = calculateRiskBasedQuantity(
     100000,
     100,
     90,
-    65,
+    100,
     0.20,
     15000,
     1.2 // Drawdown >= 1.0%
   );
   assert(stepdownSizing.isDrawdownStepdownApplied === true, 'Drawdown >= 1.0% activates risk stepdown (50% cut)');
-  assert(stepdownSizing.riskBudgetINR === 100, 'Stepdown cuts per-trade risk in half to ₹100');
+  assert(stepdownSizing.riskBudgetINR === 100, 'Stepdown cuts per-trade risk in half to $100');
 
-  // 6. Smart Strike Selection & Microstructure Engine
+  // 6. Smart Strike Selection & Microstructure Engine — US SPY (numeric values scaled to keep delta 0.50)
   const optimalContractVerdict = evaluateSmartContractSelection({
-    symbol: 'NIFTY 24800 CE',
+    symbol: 'SPY 580 CE',
     underlyingSpot: 24800,
     strike: 24800,
     optionType: 'CE',
@@ -118,7 +118,7 @@ async function runOptionsAndSizingTests() {
   assert(optimalContractVerdict.isSpreadAcceptable === true, 'Spread is strictly acceptable');
 
   const wideSpreadVerdict = evaluateSmartContractSelection({
-    symbol: 'NIFTY 24800 CE',
+    symbol: 'SPY 580 CE',
     underlyingSpot: 24800,
     strike: 24800,
     optionType: 'CE',
@@ -130,7 +130,7 @@ async function runOptionsAndSizingTests() {
   assert(wideSpreadVerdict.verdict === 'REJECTED_WIDE_SPREAD', 'Contract with wide spread is rejected by smart contract selector');
 
   const otmStrikeVerdict = evaluateSmartContractSelection({
-    symbol: 'NIFTY 26000 CE',
+    symbol: 'SPY 610 CE',
     underlyingSpot: 24800,
     strike: 26000,
     optionType: 'CE',

@@ -1,6 +1,6 @@
 # Cross-App Fix Log
 
-Purpose: this is the reusable playbook for bugs, fixes and verification patterns that GoldenGate and a future MarineDrive app can share without sharing market-specific trading coefficients.
+Purpose: this is the reusable playbook for bugs, fixes and verification patterns that MarineDrive and a future MarineDrive app can share without sharing market-specific trading coefficients.
 
 Use this format when a fix is worth carrying across apps:
 
@@ -17,14 +17,14 @@ Can another app reuse it? YES/NO/PARTIAL
 Notes:
 ```
 
-## Seed fixes from GoldenGate
+## Seed fixes from MarineDrive
 
 ### GG-FIX-001 — Execution must not depend on learning/audit
 
 - Bug class: evidence persistence, journal, telemetry or replay failures can leak into execution.
 - Why it mattered: a non-trading side effect could block or confuse order handling.
 - Safe fix pattern: wrap learning/audit side effects behind a small execution boundary that records failure in a bounded diagnostic buffer and never throws into order placement or exits.
-- GoldenGate owner: `src/utils/executionBoundary.ts`.
+- MarineDrive owner: `src/utils/executionBoundary.ts`.
 - Reuse: YES. Any trading app should keep execution independent from observability and learning.
 
 ### GG-FIX-002 — Verified-versus-total Shadow counts must be visible
@@ -32,7 +32,7 @@ Notes:
 - Bug class: users saw "few learned trades" without knowing why records were excluded.
 - Why it mattered: invisible exclusions make the AutoTrader look broken or better than it is.
 - Safe fix pattern: show total recorded, trusted eligible and exclusion reasons separately.
-- GoldenGate owner: `src/utils/shadowSampleProgress.ts`.
+- MarineDrive owner: `src/utils/shadowSampleProgress.ts`.
 - Reuse: YES. Keep manual, unverified, off-hours and incomplete evidence distinct.
 
 ### GG-FIX-003 — Provenance/version stamps prevent mixed learning
@@ -40,7 +40,7 @@ Notes:
 - Bug class: outcomes from different strategy or evidence versions can be compared as if identical.
 - Why it mattered: learning can become false if old and new logic are mixed silently.
 - Safe fix pattern: stamp records at creation time; use `UNKNOWN`/`LEGACY` when uncertain; never backfill confidence.
-- GoldenGate owner: `src/utils/outcomeProvenance.ts`.
+- MarineDrive owner: `src/utils/outcomeProvenance.ts`.
 - Reuse: YES, but each app needs its own market-profile and broker-adapter versions.
 
 ### GG-FIX-004 — Learning cannot override safety
@@ -48,7 +48,7 @@ Notes:
 - Bug class: research outputs may eventually affect ranking or allocation.
 - Why it mattered: learning must never loosen kill switches, daily loss, quote freshness, leverage or Live risk.
 - Safe fix pattern: make forbidden automatic actions explicit in code and tests.
-- GoldenGate owners: `src/config/tradingPhilosophy.ts`, `test/tradingPhilosophyGovernance.ts`.
+- MarineDrive owners: `src/config/tradingPhilosophy.ts`, `test/tradingPhilosophyGovernance.ts`.
 - Reuse: YES.
 
 ### GG-FIX-005 — Quote/depth coverage must be measured, not guessed
@@ -56,7 +56,7 @@ Notes:
 - Bug class: missing LTP/depth/OI can look like no strategy is working.
 - Why it mattered: removing blocks would create fake learning; the correct fix is data coverage.
 - Safe fix pattern: diagnostics show which instrument classes have fresh LTP, bid/ask, depth, OI and volume.
-- GoldenGate owners: `src/utils/autoTraderDiagnostics.ts`, `test/quoteCoverage.ts`.
+- MarineDrive owners: `src/utils/autoTraderDiagnostics.ts`, `test/quoteCoverage.ts`.
 - Reuse: YES, with app-specific broker and symbol rules.
 
 ### GG-FIX-006 — Shadow lifecycle must close honestly
@@ -64,7 +64,7 @@ Notes:
 - Bug class: open Shadow positions can remain stale/expired and never become usable learning evidence.
 - Why it mattered: the app needs completed verified outcomes, not just entries.
 - Safe fix pattern: classify stale, expired, previous-session and needs-review positions without fabricating exits.
-- GoldenGate owner: `src/utils/shadowLifecycleTracker.ts`.
+- MarineDrive owner: `src/utils/shadowLifecycleTracker.ts`.
 - Reuse: YES.
 
 ### GG-FIX-007 — CI must use deterministic install/runtime
@@ -118,7 +118,7 @@ These extend the shared fix log with bug classes that matter specifically for th
 - Bug class: browser-owned trading logic reads/caches broker API secrets.
 - Why it mattered: secrets in the browser are exfiltratable and make order routing untrusted.
 - Safe fix pattern: secrets in Cloud Run/env only; browser reaches broker through terminal-authenticated server routes; fail closed when secrets absent.
-- Reuse: YES — same model as GoldenGate's terminal-auth broker routes; swap Kite for Alpaca.
+- Reuse: YES — same model as MarineDrive's terminal-auth broker routes; swap Kite for Alpaca.
 
 ### GG-FIX-014 — Account eligibility must gate on the full account state, not just cash
 
@@ -132,11 +132,11 @@ These extend the shared fix log with bug classes that matter specifically for th
 - Bug class: retry-on-timeout without a stable client order id duplicates orders; restart rebuilds state from stale local memory instead of broker truth.
 - Why it mattered: duplicate fills and phantom positions corrupt both capital and evidence.
 - Safe fix pattern: idempotent `client_order_id` on every order; reconcile against broker truth on restart; broker wins over local state.
-- Reuse: YES — maps GoldenGate's `brokerOrderTimeoutRecovery.ts`/`brokerRestartRecovery.ts` invariants to Alpaca.
+- Reuse: YES — maps MarineDrive's `brokerOrderTimeoutRecovery.ts`/`brokerRestartRecovery.ts` invariants to Alpaca.
 
 ### GG-FIX-016 — Historical data must carry market/broker/feed/generation provenance before it can train
 
-- Bug class: imported GoldenGate rows hydrate into the US DB without a generation marker.
+- Bug class: imported MarineDrive rows hydrate into the US DB without a generation marker.
 - Why it mattered: the US trusted-sample counter silently counts India evidence (GG-005 freeze violation).
 - Safe fix pattern: every evidence row carries `marketProfile` + `broker` + `feed` + `calibrationGeneration`; a migration test asserts no India/legacy row can enter the US trusted counter.
 - Reuse: YES — this is the MarineDrive-specific version of the GG-FIX-003 provenance discipline, applied to the fork boundary.

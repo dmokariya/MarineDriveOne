@@ -248,7 +248,7 @@ export interface StrategyAttribution {
   liquidity: number; // max 15 pts
   structure: number; // max 10 pts
   riskReward: number; // max 10 pts
-  totalScore: number; // max 100 pts (GoldenGate Confluence Score)
+  totalScore: number; // max 100 pts (MarineDrive Confluence Score)
 }
 
 export type RejectionCode =
@@ -807,7 +807,7 @@ export interface ActivePosition {
 }
 
 // -------------------------------------------------------------------------------------------------
-// GOLDENGATE PROFITABILITY & EDGE ENGINE TYPES
+// MARINEDRIVE PROFITABILITY & EDGE ENGINE TYPES
 // -------------------------------------------------------------------------------------------------
 
 export type MtfAlignmentStatus =

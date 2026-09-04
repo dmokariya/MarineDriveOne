@@ -321,7 +321,7 @@ export function usePositionManager({
     const nowFillMs = Date.now();
     setLastTradeTimestampMs(nowFillMs);
     try {
-      localStorage.setItem('goldengate_last_trade_time_ms', nowFillMs.toString());
+      localStorage.setItem('marinedrive_last_trade_time_ms', nowFillMs.toString());
     } catch {}
     // Phase 2 validation: only proceed if the freshly created position has
     // complete ENTRY evidence. Exit evidence is validated at closure (via
@@ -547,7 +547,7 @@ export function usePositionManager({
               setPositions((prev) => [newPos, ...prev.filter((p) => p.symbol !== signal.symbol)]);
               const nowFillMs = Date.now();
               setLastTradeTimestampMs(nowFillMs);
-              localStorage.setItem('goldengate_last_trade_time_ms', nowFillMs.toString());
+              localStorage.setItem('marinedrive_last_trade_time_ms', nowFillMs.toString());
 
               addLog('API_ACK', `ZERODHA ORDER FILLED! Order ID: ${orderId}. ${signal.symbol} (${filledQty} Qty @ ₹${executedAvgPrice})`, signal.symbol);
               triggerUserFeedback(`✓ Order Executed: ${signal.symbol} (${filledQty} Qty @ ₹${executedAvgPrice}). Order ID: ${orderId}`);

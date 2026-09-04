@@ -65,16 +65,16 @@ async function runTests() {
     // Test 2: Populating storage calculates accurate size
     mockStorage.setItem('zerodha_api_key', 'test_key_12345');
     mockStorage.setItem('zerodha_api_secret', 'test_secret_67890');
-    mockStorage.setItem('goldengate_master_password', 'secret_pin_9999');
+    mockStorage.setItem('marinedrive_master_password', 'secret_pin_9999');
     
     const credsKB = getLocalStorageUsageKB();
     assert.ok(credsKB > 0, 'Storage with keys should report > 0 KB');
     console.log(`✓ Test 2 Passed: Storage with credentials reports ${credsKB} KB`);
 
     // Test 3: Pruning preserves credentials and deletes disposable logs
-    mockStorage.setItem('goldengate_opportunity_replays_2026', JSON.stringify([{ id: 1, text: 'disposable replay data '.repeat(50) }]));
-    mockStorage.setItem('goldengate_execution_logs_2026', JSON.stringify([{ id: 2, text: 'execution trace data '.repeat(50) }]));
-    mockStorage.setItem('goldengate_candles_cache', 'cache_data_xyz');
+    mockStorage.setItem('marinedrive_opportunity_replays_2026', JSON.stringify([{ id: 1, text: 'disposable replay data '.repeat(50) }]));
+    mockStorage.setItem('marinedrive_execution_logs_2026', JSON.stringify([{ id: 2, text: 'execution trace data '.repeat(50) }]));
+    mockStorage.setItem('marinedrive_candles_cache', 'cache_data_xyz');
 
     const beforePruneKB = getLocalStorageUsageKB();
     assert.ok(beforePruneKB > credsKB, 'Storage before prune should be larger');
@@ -84,9 +84,9 @@ async function runTests() {
     assert.ok(pruneResult.freedKB > 0, 'Should have freed storage');
     assert.strictEqual(mockStorage.getItem('zerodha_api_key'), 'test_key_12345', 'zerodha_api_key must be preserved');
     assert.strictEqual(mockStorage.getItem('zerodha_api_secret'), 'test_secret_67890', 'zerodha_api_secret must be preserved');
-    assert.strictEqual(mockStorage.getItem('goldengate_master_password'), 'secret_pin_9999', 'master password must be preserved');
-    assert.strictEqual(mockStorage.getItem('goldengate_opportunity_replays_2026'), null, 'disposable replays must be deleted');
-    assert.strictEqual(mockStorage.getItem('goldengate_execution_logs_2026'), null, 'disposable logs must be deleted');
+    assert.strictEqual(mockStorage.getItem('marinedrive_master_password'), 'secret_pin_9999', 'master password must be preserved');
+    assert.strictEqual(mockStorage.getItem('marinedrive_opportunity_replays_2026'), null, 'disposable replays must be deleted');
+    assert.strictEqual(mockStorage.getItem('marinedrive_execution_logs_2026'), null, 'disposable logs must be deleted');
     console.log(`✓ Test 3 Passed: Pruning freed ${pruneResult.freedKB} KB and preserved all credentials`);
 
     // Test 4: Detailed storage report

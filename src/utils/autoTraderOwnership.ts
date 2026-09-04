@@ -9,7 +9,7 @@ export function acquireAutoTraderOwnership(
   const attempt = () => {
     if (stopped || pending) return;
     pending = true;
-    void locks.request('goldengate-auto-trader', { ifAvailable: true }, async lock => {
+    void locks.request('marinedrive-auto-trader', { ifAvailable: true }, async lock => {
       if (!lock || stopped) return;
       onChange(true);
       await new Promise<void>(resolve => { release = resolve; });

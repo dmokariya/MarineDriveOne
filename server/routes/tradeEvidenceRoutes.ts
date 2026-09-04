@@ -8,7 +8,7 @@ import {
   recordOutcomeToDb
 } from '../tradeEvidenceStore.js';
 import { saveEodLearningDigest } from '../eodLearningDigest.js';
-import { recordGoldenGateMetric, withTelemetrySpan } from '../telemetry.js';
+import { recordMarineDriveMetric, withTelemetrySpan } from '../telemetry.js';
 
 function getReqUserId(req: any): string {
   const headerUser = req.headers['x-user-id'] || req.headers['x-client-uid'];
@@ -67,7 +67,7 @@ function getEvidenceOutcomes(req: any, res: any): void {
 }
 
 async function recordEvidenceOutcome(req: any, res: any): Promise<void> {
-  await withTelemetrySpan('goldengate.evidence.persistence', {
+  await withTelemetrySpan('marinedrive.evidence.persistence', {
     mode: req.body?.tradingMode || req.body?.mode,
     strategyVersion: req.body?.strategyVersion,
     underlying: req.body?.underlying,
@@ -96,7 +96,7 @@ async function recordEvidenceOutcome(req: any, res: any): Promise<void> {
       res.status(400).json({ success: false, message: saved.error || 'Failed to persist outcome.' });
       return;
     }
-    recordGoldenGateMetric('closed_trades', 1, {
+    recordMarineDriveMetric('closed_trades', 1, {
       mode: outcomeWithUser.tradingMode || outcomeWithUser.mode,
       strategyVersion: outcomeWithUser.strategyVersion,
       underlying: outcomeWithUser.underlying,
@@ -137,7 +137,7 @@ export function registerTradeEvidenceRoutes(app: Express, requireTerminalAuth: R
   });
 
   app.post('/api/trade-evidence/eod-snapshot', requireTerminalAuth, async (req, res) => {
-    await withTelemetrySpan('goldengate.eod.processing', { stage: 'eod_processing' }, () => {
+    await withTelemetrySpan('marinedrive.eod.processing', { stage: 'eod_processing' }, () => {
     try {
       const result = generateEodArchiveSnapshot(req.body?.customDate);
       if (!result.success) return res.status(500).json({ success: false, message: result.error || 'Failed to generate EOD snapshot.' });

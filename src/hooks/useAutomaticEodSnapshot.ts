@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { getTerminalAuthHeaders } from '../utils/authSession';
 
-export const EOD_COMPLETION_KEY = 'goldengate_eod_snapshot_completed';
+export const EOD_COMPLETION_KEY = 'marinedrive_eod_snapshot_completed';
 
 export function getIstSessionClock(date = new Date()): { sessionDate: string; weekday: string; minutes: number } {
   const parts = new Intl.DateTimeFormat('en-GB', {

@@ -9,7 +9,7 @@ import {
   DbEmpiricalOutcome
 } from '../server/tradeEvidenceStore.js';
 
-console.log('--- GoldenGate Integration Test: Daily Trade Report Export (GG-018) ---');
+console.log('--- MarineDrive Integration Test: Daily Trade Report Export (GG-018) ---');
 
 async function runDailyTradeReportExportTests() {
   await initTradeEvidenceStore();

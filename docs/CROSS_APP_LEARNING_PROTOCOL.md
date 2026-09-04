@@ -1,10 +1,10 @@
 # Cross-App Learning Protocol
 
-Purpose: this file explains how GoldenGate can later share hard-earned lessons with a future US-focused app such as MarineDrive without corrupting either app's learning.
+Purpose: this file explains how MarineDrive can later share hard-earned lessons with a future US-focused app such as MarineDrive without corrupting either app's learning.
 
 ## Core rule
 
-GoldenGate and MarineDrive may share the learning framework, evidence rules, safety playbook and bug-fix history. They must not share live calibration coefficients, win rates, slippage assumptions, position-sizing conclusions or market-specific profitability claims as trusted trading input.
+MarineDrive and MarineDrive may share the learning framework, evidence rules, safety playbook and bug-fix history. They must not share live calibration coefficients, win rates, slippage assumptions, position-sizing conclusions or market-specific profitability claims as trusted trading input.
 
 In plain English: share the map, not the treasure marks. India and US markets behave differently.
 
@@ -20,8 +20,8 @@ In plain English: share the map, not the treasure marks. India and US markets be
 
 ## What must not be trusted across apps
 
-- GoldenGate strategy win rates.
-- GoldenGate empirical ranking adjustments.
+- MarineDrive strategy win rates.
+- MarineDrive empirical ranking adjustments.
 - India option liquidity/slippage coefficients.
 - India tax, brokerage, margin or lot assumptions.
 - NIFTY/BANKNIFTY regime conclusions as direct US conclusions.
@@ -60,9 +60,9 @@ Missing provenance should restrict learning. It should never be invented after t
 
 ## Cross-app import rule
 
-If MarineDrive imports a GoldenGate idea, it starts as `RESEARCH_IMPORTED`. It must run through MarineDrive's own Shadow evidence, out-of-sample checks and promotion gates before influencing ranking or allocation.
+If MarineDrive imports a MarineDrive idea, it starts as `RESEARCH_IMPORTED`. It must run through MarineDrive's own Shadow evidence, out-of-sample checks and promotion gates before influencing ranking or allocation.
 
-If GoldenGate imports a MarineDrive idea, the same rule applies in reverse.
+If MarineDrive imports a MarineDrive idea, the same rule applies in reverse.
 
 ## Promotion rule
 

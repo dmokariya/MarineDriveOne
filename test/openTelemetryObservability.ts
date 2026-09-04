@@ -5,7 +5,7 @@ import {
   initializeTelemetry,
   isTelemetryExporterConfigured,
   markTelemetryExporterFailureForTest,
-  recordGoldenGateMetric,
+  recordMarineDriveMetric,
   recordTelemetryEvent,
   resetTelemetryForTest,
   sanitizeTelemetryAttributes,
@@ -14,7 +14,7 @@ import {
 
 resetTelemetryForTest();
 initializeTelemetry({ OTEL_SDK_DISABLED: 'true' } as NodeJS.ProcessEnv);
-assert.equal(getTelemetryHealth().telemetryEnabled, false, 'GoldenGate must run with telemetry disabled.');
+assert.equal(getTelemetryHealth().telemetryEnabled, false, 'MarineDrive must run with telemetry disabled.');
 assert.equal(getTelemetryHealth().tradingEngineStatus, 'UNAFFECTED', 'Telemetry status must never mark trading as blocked.');
 
 resetTelemetryForTest();
@@ -49,14 +49,14 @@ const labels = boundedMetricAttributes({
 });
 assert.deepEqual(Object.keys(labels).sort(), ['instrumentClass', 'mode', 'reason', 'strategyVersion', 'underlying'].sort(), 'Metric labels must remain bounded and exclude unique IDs.');
 
-recordTelemetryEvent('goldengate.test.trace', { tradeId: 'T-123', accessToken: 'token_never_emit' });
-recordGoldenGateMetric('trades_rejected', 1, { mode: 'SHADOW', reason: 'STALE_DATA', orderId: 'O-unique' });
+recordTelemetryEvent('marinedrive.test.trace', { tradeId: 'T-123', accessToken: 'token_never_emit' });
+recordMarineDriveMetric('trades_rejected', 1, { mode: 'SHADOW', reason: 'STALE_DATA', orderId: 'O-unique' });
 markTelemetryExporterFailureForTest(new Error('exporter failed with token=secret'));
 assert.equal(getTelemetryHealth().status, 'DEGRADED');
 assert.equal(getTelemetryHealth().tradingEngineStatus, 'UNAFFECTED');
 assert.match(getTelemetryHealth().failureMode, /TRADING ENGINE UNAFFECTED/);
 
-const result = await withTelemetrySpan('goldengate.test.work', { mode: 'LIVE' }, () => 'business-result');
+const result = await withTelemetrySpan('marinedrive.test.work', { mode: 'LIVE' }, () => 'business-result');
 assert.equal(result, 'business-result', 'Telemetry wrapper must return business result unchanged.');
 
 console.log('OpenTelemetry observability safety: 11 tests passed, 0 failed, 0 skipped.');

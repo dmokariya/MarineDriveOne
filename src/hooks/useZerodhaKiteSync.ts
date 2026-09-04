@@ -589,7 +589,7 @@ export function useZerodhaKiteSync({
         setPositions((prev) => {
           const shadowPositions = prev.filter((p) => p.mode === 'SHADOW' || p.isPaper || (p.orderId && p.orderId.startsWith('SHADOW-')));
           const merged = [...liveKitePositions, ...shadowPositions];
-          localStorage.setItem('goldengate_positions', JSON.stringify(merged));
+          localStorage.setItem('marinedrive_positions', JSON.stringify(merged));
           return merged;
         });
 
@@ -610,7 +610,7 @@ export function useZerodhaKiteSync({
           setOrderHistory((prev) => {
             const shadowOrders = prev.filter((o) => (o.id && String(o.id).startsWith('SHADOW-')) || (o as any).mode === 'SHADOW');
             const merged = [...liveOrders, ...shadowOrders];
-            localStorage.setItem('goldengate_order_history', JSON.stringify(merged));
+            localStorage.setItem('marinedrive_order_history', JSON.stringify(merged));
             return merged;
           });
         }

@@ -1,6 +1,6 @@
 import { getTerminalAuthHeaders, isSessionAuthenticated } from './authSession';
 
-const PENDING_KEY = 'goldengate_pending_regression_errors';
+const PENDING_KEY = 'marinedrive_pending_regression_errors';
 let installed = false;
 
 interface ClientRegressionError {

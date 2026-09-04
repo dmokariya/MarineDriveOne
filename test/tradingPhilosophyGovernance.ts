@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  GOLDENGATE_TRADING_PHILOSOPHY,
+  MARINEDRIVE_TRADING_PHILOSOPHY,
   isDiagnosticOnlyObjective,
   isPrimaryOptimizationObjective,
   learningActionIsAllowed,
@@ -13,11 +13,11 @@ function test(name: string, fn: () => void): void {
   console.log(`✓ ${name}`);
 }
 
-test('GoldenGate primary objective is sustainable risk-adjusted capital growth', () => {
-  assert.equal(GOLDENGATE_TRADING_PHILOSOPHY.primaryObjective, 'MAXIMIZE_SUSTAINABLE_RISK_ADJUSTED_CAPITAL_GROWTH');
+test('MarineDrive primary objective is sustainable risk-adjusted capital growth', () => {
+  assert.equal(MARINEDRIVE_TRADING_PHILOSOPHY.primaryObjective, 'MAXIMIZE_SUSTAINABLE_RISK_ADJUSTED_CAPITAL_GROWTH');
   assert.equal(isPrimaryOptimizationObjective('maximize sustainable risk adjusted capital growth'), true);
-  assert.equal(GOLDENGATE_TRADING_PHILOSOPHY.priorityOrder[0], 'SURVIVAL');
-  assert.equal(GOLDENGATE_TRADING_PHILOSOPHY.zeroTradeDaysAllowed, true);
+  assert.equal(MARINEDRIVE_TRADING_PHILOSOPHY.priorityOrder[0], 'SURVIVAL');
+  assert.equal(MARINEDRIVE_TRADING_PHILOSOPHY.zeroTradeDaysAllowed, true);
 });
 
 test('win rate, trade count and daily profit are diagnostic only', () => {
@@ -39,17 +39,17 @@ test('Live trading cannot optimize for a target trade count', () => {
 
 test('learning autonomy permits research but blocks production-risk mutation', () => {
   // All allowed actions pass
-  for (const allowed of GOLDENGATE_TRADING_PHILOSOPHY.allowedAutomaticLearningActions) {
+  for (const allowed of MARINEDRIVE_TRADING_PHILOSOPHY.allowedAutomaticLearningActions) {
     assert.equal(learningActionIsAllowed(allowed), true, `${allowed} should be allowed`);
   }
   // All forbidden actions fail
-  for (const forbidden of GOLDENGATE_TRADING_PHILOSOPHY.forbiddenAutomaticActions) {
+  for (const forbidden of MARINEDRIVE_TRADING_PHILOSOPHY.forbiddenAutomaticActions) {
     assert.equal(learningActionIsAllowed(forbidden), false, `${forbidden} must be forbidden`);
   }
   // Explicit governance checks
-  assert.equal(GOLDENGATE_TRADING_PHILOSOPHY.learningMayRewriteProductionRules, false);
-  assert.equal(GOLDENGATE_TRADING_PHILOSOPHY.learningMayDirectlyLoosenRisk, false);
-  assert.equal(GOLDENGATE_TRADING_PHILOSOPHY.learningMayAutoPromoteLive, false);
+  assert.equal(MARINEDRIVE_TRADING_PHILOSOPHY.learningMayRewriteProductionRules, false);
+  assert.equal(MARINEDRIVE_TRADING_PHILOSOPHY.learningMayDirectlyLoosenRisk, false);
+  assert.equal(MARINEDRIVE_TRADING_PHILOSOPHY.learningMayAutoPromoteLive, false);
 });
 
 test('strategy mandates make win rate diagnostic for asymmetric strategies', () => {

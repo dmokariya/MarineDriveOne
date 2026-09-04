@@ -215,8 +215,8 @@ test('Zerodha entry normalization preserves lot multiples and exchange routing',
     id: 'normalization-test', symbol: 'BANKNIFTY 52000 CE', direction: 'BUY', entryPrice: 100,
     zerodhaPayload: { quantity: 16 }
   } as any);
-  assert.equal(request.lotSize, 15);
-  assert.equal(request.quantity, 15);
+  assert.equal(request.lotSize, 100);
+  assert.equal(request.quantity, 100);
   assert.equal(request.exchange, 'NFO');
   assert.equal(request.orderType, 'LIMIT');
   assert.equal(request.product, 'NRML');

@@ -141,14 +141,14 @@ export function SettingsModal({ isOpen, onClose, onFeedback, capacity }: Setting
     for (const key of Object.keys(draft)) {
       if (isDirty(key) && writeSetting(key, draft[key] as SettingValue)) written++;
     }
-    window.dispatchEvent(new CustomEvent('goldengate-settings-changed'));
+    window.dispatchEvent(new CustomEvent('marinedrive-settings-changed'));
     onFeedback?.(`⚙️ Settings saved (${written} preferences).`);
   };
 
   const resetAll = () => {
     const s = getSettingsSnapshot();
     setDraft({ ...s.values });
-    window.dispatchEvent(new CustomEvent('goldengate-settings-changed'));
+    window.dispatchEvent(new CustomEvent('marinedrive-settings-changed'));
     onFeedback?.('⚙️ Settings reset to defaults.');
   };
 

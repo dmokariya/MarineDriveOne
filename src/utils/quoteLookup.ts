@@ -39,7 +39,7 @@ export function normalizeSymbolKey(sym: string): string {
 
 /**
  * Extracts underlying, expiry token, strike, and option type (CE/PE) from an option tradingsymbol.
- * Examples: 'NIFTY24AUG24300CE', 'BANKNIFTY2482851000PE', 'NFO:NIFTY2482824300CE'
+ * Examples: 'SPY240816C00580000', 'QQQ240816P00510000', 'OPRA:SPY240816C00580000'
  */
 export function parseOptionContract(sym: string): {
   isOption: boolean;
@@ -71,9 +71,9 @@ export function parseOptionContract(sym: string): {
 
   let underlying = 'SPY';
   if (norm.startsWith('QQQ')) underlying = 'QQQ';
-  else if (norm.startsWith('FINNIFTY')) underlying = 'FINNIFTY';
-  else if (norm.startsWith('MIDCPNIFTY')) underlying = 'MIDCPNIFTY';
-  else if (norm.startsWith('SENSEX')) underlying = 'SENSEX';
+  else if (norm.startsWith('DIA')) underlying = 'DIA';
+  else if (norm.startsWith('IWM')) underlying = 'IWM';
+  else if (norm.startsWith('XLK')) underlying = 'XLK';
   else if (norm.startsWith('SPY')) underlying = 'SPY';
   else {
     const m = norm.match(/^[A-Z&]+/);

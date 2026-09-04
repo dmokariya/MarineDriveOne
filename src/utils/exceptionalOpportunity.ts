@@ -59,7 +59,7 @@ export function classifyOpportunity(input: OpportunityClassificationInput): Oppo
   const executionRisk = eventState === 'EVENT_ACTIVE' ? 'ELEVATED' : 'NORMAL';
 
   if (Number(input.rvol) >= 2) reasons.push('RVOL_GE_2');
-  if (Number(input.goldenGateScore) >= 80) reasons.push('HIGH_GOLDENGATE_SCORE');
+  if (Number(input.goldenGateScore) >= 80) reasons.push('HIGH_MARINEDRIVE_SCORE');
   if (Number(input.persistenceScore) >= 75 || regimeText.includes('TREND_EXPANSION')) reasons.push('PERSISTENT_TREND');
   if (Number(input.breakoutStrengthPct) >= 1) reasons.push('BREAKOUT_STRUCTURE');
   if (Number(input.relativeStrengthRatio) >= 1.05) reasons.push('RELATIVE_STRENGTH');
@@ -71,7 +71,7 @@ export function classifyOpportunity(input: OpportunityClassificationInput): Oppo
   const hasVerifiedExecution = input.isExecutionVerified === true && input.liquidityVerified === true;
   const hasExceptionalBreadth =
     reasons.includes('LIQUIDITY_SPREAD_OK') &&
-    reasons.includes('HIGH_GOLDENGATE_SCORE') &&
+    reasons.includes('HIGH_MARINEDRIVE_SCORE') &&
     (reasons.includes('RVOL_GE_2') || reasons.includes('PERSISTENT_TREND')) &&
     (reasons.includes('BREAKOUT_STRUCTURE') || reasons.includes('EVENT_REACTION_EVENT_ACTIVE') || reasons.includes('EVENT_REACTION_POST_EVENT'));
 

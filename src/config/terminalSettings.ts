@@ -1,5 +1,5 @@
 /**
- * GoldenGate Terminal Settings schema.
+ * MarineDrive Terminal Settings schema.
  *
  * This module is a declarative registry of every setting surfaced by the
  * Settings panel. It is pure data: it never changes trading behavior by

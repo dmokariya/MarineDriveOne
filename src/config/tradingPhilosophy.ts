@@ -1,4 +1,4 @@
-export type GoldenGateObjective =
+export type MarineDriveObjective =
   | 'SURVIVAL'
   | 'POSITIVE_EXPECTANCY'
   | 'CAPITAL_EFFICIENCY'
@@ -25,7 +25,7 @@ export type ForbiddenAutonomy =
 
 export const TRADING_PHILOSOPHY_VERSION = 'PHILOSOPHY_V1_2026_08_31';
 
-export const GOLDENGATE_TRADING_PHILOSOPHY = Object.freeze({
+export const MARINEDRIVE_TRADING_PHILOSOPHY = Object.freeze({
   version: TRADING_PHILOSOPHY_VERSION,
   primaryObjective: 'MAXIMIZE_SUSTAINABLE_RISK_ADJUSTED_CAPITAL_GROWTH',
   nonPrimaryObjectives: ['WIN_RATE', 'TRADE_COUNT', 'DAILY_PROFIT'] as const,
@@ -36,7 +36,7 @@ export const GOLDENGATE_TRADING_PHILOSOPHY = Object.freeze({
     'CAPITAL_EFFICIENCY',
     'OPPORTUNITY_CAPTURE',
     'WIN_RATE_DIAGNOSTIC'
-  ] as GoldenGateObjective[],
+  ] as MarineDriveObjective[],
   zeroTradeDaysAllowed: true,
   liveTradeCountObjectiveAllowed: false,
   learningMayRewriteProductionRules: false,
@@ -69,12 +69,12 @@ export interface TradeCountObjectiveCheck {
 
 export function isPrimaryOptimizationObjective(metric: string): boolean {
   const normalized = metric.trim().toUpperCase().replace(/[\s-]+/g, '_');
-  return normalized === GOLDENGATE_TRADING_PHILOSOPHY.primaryObjective;
+  return normalized === MARINEDRIVE_TRADING_PHILOSOPHY.primaryObjective;
 }
 
 export function isDiagnosticOnlyObjective(metric: string): boolean {
   const normalized = metric.trim().toUpperCase().replace(/[\s-]+/g, '_');
-  return GOLDENGATE_TRADING_PHILOSOPHY.nonPrimaryObjectives.includes(normalized as any);
+  return MARINEDRIVE_TRADING_PHILOSOPHY.nonPrimaryObjectives.includes(normalized as any);
 }
 
 export function validateTradeCountObjective(mode: 'SHADOW' | 'LIVE', targetSessionTrades: number | null | undefined): TradeCountObjectiveCheck {
@@ -93,5 +93,5 @@ export function validateTradeCountObjective(mode: 'SHADOW' | 'LIVE', targetSessi
 }
 
 export function learningActionIsAllowed(action: LearningPermission | ForbiddenAutonomy): boolean {
-  return GOLDENGATE_TRADING_PHILOSOPHY.allowedAutomaticLearningActions.includes(action as LearningPermission);
+  return MARINEDRIVE_TRADING_PHILOSOPHY.allowedAutomaticLearningActions.includes(action as LearningPermission);
 }

@@ -53,7 +53,7 @@ export interface ShadowExplorationBucketsReport {
   evidenceSummary: EvidenceSummaryReport;
 }
 
-const CORE_MIN_GOLDENGATE_SCORE = 60;
+const CORE_MIN_MARINEDRIVE_SCORE = 60;
 const CORE_MIN_NET_EV_INR = 0;
 
 const HIGH_CONFIDENCE = new Set(['HIGH', 'VERY_HIGH']);
@@ -72,7 +72,7 @@ function bucketForSignal(
 
   const isCore =
     signalNetEv(s) >= CORE_MIN_NET_EV_INR &&
-    (s.goldenGateScore ?? 0) >= CORE_MIN_GOLDENGATE_SCORE &&
+    (s.goldenGateScore ?? 0) >= CORE_MIN_MARINEDRIVE_SCORE &&
     HIGH_CONFIDENCE.has(s.confidenceLevel);
 
   return isCore ? 'CORE' : 'EXPLORATION';
@@ -81,7 +81,7 @@ function bucketForSignal(
 function bucketForOutcome(o: EmpiricalTradeOutcome): ShadowBucket {
   // CORE = positive, verified, high-confluence trusted outcome maintaining breadth.
   const score = (o as unknown as Record<string, unknown>).goldenGateScore as number | undefined;
-  const isCoreOutcome = o.result === 'WIN' && (score ?? 0) >= CORE_MIN_GOLDENGATE_SCORE;
+  const isCoreOutcome = o.result === 'WIN' && (score ?? 0) >= CORE_MIN_MARINEDRIVE_SCORE;
   return isCoreOutcome ? 'CORE' : 'EXPLORATION';
 }
 

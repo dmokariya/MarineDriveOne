@@ -115,7 +115,7 @@ export const StrategyResearchLab: React.FC<StrategyResearchLabProps> = ({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `goldengate_research_evidence_ledger_${new Date().toISOString().split('T')[0]}.json`;
+      a.download = `marinedrive_research_evidence_ledger_${new Date().toISOString().split('T')[0]}.json`;
       a.click();
       URL.revokeObjectURL(url);
       if (onTriggerFeedback) onTriggerFeedback('✓ Downloaded complete empirical signal ledger JSON.');

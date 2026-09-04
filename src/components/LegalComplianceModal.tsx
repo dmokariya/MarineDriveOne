@@ -22,7 +22,7 @@ export function LegalComplianceModal({ isOpen, onClose }: LegalModalProps) {
             </div>
             <div>
               <h3 className="text-lg font-bold text-slate-100 flex items-center gap-2">
-                GoldenGate Terminal — Legal & Regulatory Compliance
+                MarineDrive Terminal — Legal & Regulatory Compliance
               </h3>
               <p className="text-xs text-slate-400">
                 Proprietary Software Architecture & Risk Disclosures
@@ -84,7 +84,7 @@ export function LegalComplianceModal({ isOpen, onClose }: LegalModalProps) {
 
               <h4 className="text-sm font-bold text-slate-100">1. No Investment Advice / Technology Tool</h4>
               <p>
-                GoldenGate Terminal is a proprietary quantitative analytical platform and execution interface designed strictly for algorithmic research, backtesting, and automated order routing. GoldenGate Terminal and its developers are NOT SEBI-registered Investment Advisers or Research Analysts. No output, probability metric, Bayesian prior, or signal constitutes financial or investment advice.
+                MarineDrive Terminal is a proprietary quantitative analytical platform and execution interface designed strictly for algorithmic research, backtesting, and automated order routing. MarineDrive Terminal and its developers are NOT SEBI-registered Investment Advisers or Research Analysts. No output, probability metric, Bayesian prior, or signal constitutes financial or investment advice.
               </p>
 
               <h4 className="text-sm font-bold text-slate-100">2. Algorithmic Risk & Latency Disclaimer</h4>
@@ -123,7 +123,7 @@ export function LegalComplianceModal({ isOpen, onClose }: LegalModalProps) {
 
               <h4 className="text-sm font-bold text-slate-100">3. Limitation of Liability</h4>
               <p>
-                Under no circumstances shall Swarnim Capital, GoldenGate Terminal, or its contributors be held liable for any direct, indirect, incidental, or consequential damages, loss of profits, or trading losses arising from software usage, execution failures, or market anomalies.
+                Under no circumstances shall Swarnim Capital, MarineDrive Terminal, or its contributors be held liable for any direct, indirect, incidental, or consequential damages, loss of profits, or trading losses arising from software usage, execution failures, or market anomalies.
               </p>
 
               <h4 className="text-sm font-bold text-slate-100">4. Live Activation Responsibility</h4>
@@ -137,7 +137,7 @@ export function LegalComplianceModal({ isOpen, onClose }: LegalModalProps) {
             <div className="space-y-4">
               <h4 className="text-sm font-bold text-slate-100">1. Zero Third-Party Tracking</h4>
               <p>
-                GoldenGate Terminal is intended not to sell or monetize trade telemetry. Depending on configuration, journals and calibration data may be stored in the browser, application server, SQLite files or a user-scoped Firebase Firestore collection. Access depends on the deployed authentication and Firestore rules.
+                MarineDrive Terminal is intended not to sell or monetize trade telemetry. Depending on configuration, journals and calibration data may be stored in the browser, application server, SQLite files or a user-scoped Firebase Firestore collection. Access depends on the deployed authentication and Firestore rules.
               </p>
 
               <h4 className="text-sm font-bold text-slate-100">2. Broker Token Security</h4>

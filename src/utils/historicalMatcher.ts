@@ -1,5 +1,5 @@
 // src/utils/historicalMatcher.ts
-// GoldenGate Quantitative Historical Setup Matcher
+// MarineDrive Quantitative Historical Setup Matcher
 // Finds genuinely similar past market conditions using K-Nearest Neighbors (KNN),
 // reports sample size (N), historical win rate, average winner/loser in R,
 // mathematical expectancy in R, profit factor, and confidence.
@@ -13,8 +13,8 @@ import {
   TimeOfDayBucket
 } from '../types';
 
-const HISTORICAL_SETUPS_KEY = 'goldengate_historical_setup_database';
-const REALIZED_EVIDENCE_LOGS_KEY = 'goldengate_evidence_realized_records';
+const HISTORICAL_SETUPS_KEY = 'marinedrive_historical_setup_database';
+const REALIZED_EVIDENCE_LOGS_KEY = 'marinedrive_evidence_realized_records';
 
 export function getRealizedEvidenceLogs(): import('../types').RealizedEvidenceLog[] {
   try {

@@ -1,6 +1,6 @@
-# GoldenGate Founder Journey
+# MarineDrive Founder Journey
 
-This file is the plain-English memory of why GoldenGate exists, what Dinesh was thinking at each stage, what decisions were made, and what changed after those questions.
+This file is the plain-English memory of why MarineDrive exists, what Dinesh was thinking at each stage, what decisions were made, and what changed after those questions.
 
 It is not a technical ledger and it is not proof that the app is profitable. The project ledger tracks engineering status; this file tracks the human journey behind the product.
 
@@ -10,11 +10,11 @@ It is not a technical ledger and it is not proof that the app is profitable. The
 - Write in simple language, as if explaining the day to future Dinesh after a long gap.
 - Include: what question started the change, what we believed at the time, what we changed or decided, and what remains uncertain.
 - Do not store secrets, broker tokens, passwords, account IDs, private trade records, or exact sensitive portfolio data.
-- Do not claim GoldenGate is profitable, safe for live trading, or verified unless the specific test/runtime evidence exists elsewhere.
+- Do not claim MarineDrive is profitable, safe for live trading, or verified unless the specific test/runtime evidence exists elsewhere.
 
 ## 2026-08-23 to 2026-08-31 — From App Idea To Shadow-First Trading System
 
-Dinesh started with a simple but serious question: can GoldenGate become a profitable trading app that he can rely on, instead of just another over-engineered dashboard?
+Dinesh started with a simple but serious question: can MarineDrive become a profitable trading app that he can rely on, instead of just another over-engineered dashboard?
 
 The first big realization was that the app should not jump straight into live automatic trading. It needed to prove itself first. So the direction became Shadow trading first: let the app observe many trades, execute paper/shadow trades using real market quotes, learn from those outcomes, and only later decide what deserves real capital.
 
@@ -27,7 +27,7 @@ Several risks became clear along the way:
 
 The working philosophy became:
 
-GoldenGate should explore broadly in Shadow mode, but record evidence honestly. Shadow can be curious. Live must be conservative.
+MarineDrive should explore broadly in Shadow mode, but record evidence honestly. Shadow can be curious. Live must be conservative.
 
 ## 2026-08-28 to 2026-08-29 — Reliability, UI, And Evidence Honesty
 
@@ -57,7 +57,7 @@ The project also adopted a rule: do not make another monolith while trying to sp
 
 Dinesh asked a deeper question: not just which trades win, but which trades make the best use of limited capital?
 
-That changed the learning roadmap. GoldenGate should measure:
+That changed the learning roadmap. MarineDrive should measure:
 
 - how much capital each trade used,
 - how much was at risk,
@@ -75,15 +75,15 @@ Another key concern appeared: 100 trades from one unusual day should not teach t
 
 The principle became:
 
-GoldenGate should learn conditional market behavior over time, not memorize today's market.
+MarineDrive should learn conditional market behavior over time, not memorize today's market.
 
 ## Current Direction
 
-GoldenGate remains India-focused, Zerodha-connected, and Shadow-first.
+MarineDrive remains India-focused, Zerodha-connected, and Shadow-first.
 
 The next real milestone is not more features. It is collecting a representative verified Shadow sample across multiple sessions, regimes, instruments, and expiry contexts.
 
-Only after that should GoldenGate start answering:
+Only after that should MarineDrive start answering:
 
 - Which setups make the most rupees?
 - Which setups use capital most efficiently?
@@ -96,9 +96,9 @@ Live auto-trading remains a later step, not the current objective.
 
 ## 2026-08-31 — Watching The Machine Without Depending On The Watcher
 
-Dinesh wanted GoldenGate to become easier to debug like a serious trading system, but without adding paid infrastructure or making the app heavier.
+Dinesh wanted MarineDrive to become easier to debug like a serious trading system, but without adding paid infrastructure or making the app heavier.
 
-The decision was to add free OpenTelemetry observability that can later connect to Grafana Cloud Free, while keeping GoldenGate's actual trading, evidence, and learning independent from monitoring.
+The decision was to add free OpenTelemetry observability that can later connect to Grafana Cloud Free, while keeping MarineDrive's actual trading, evidence, and learning independent from monitoring.
 
 The practical rule became:
 
@@ -106,7 +106,7 @@ If observability breaks, trading must not break; it should only say the watcher 
 
 ## 2026-08-31 — Writing The Constitution Before Teaching The Machine
 
-Dinesh clarified that GoldenGate should not simply chase more trades, a higher win rate, or today's profit number.
+Dinesh clarified that MarineDrive should not simply chase more trades, a higher win rate, or today's profit number.
 
 The product direction became more mature: first define what the app is trying to protect and optimize, then let learning improve slowly through Shadow evidence, hypotheses, challengers, and out-of-sample validation.
 
@@ -114,13 +114,13 @@ The decision was to implement this in phases. The first sitting should create th
 
 ## 2026-08-31 — Judging Each Strategy By Its Job
 
-Dinesh pushed the idea that GoldenGate should not judge every setup by the same simple win-rate lens.
+Dinesh pushed the idea that MarineDrive should not judge every setup by the same simple win-rate lens.
 
 The decision became: a compounding strategy should be judged by consistency, expectancy and contained losses, while an asymmetric strategy can be useful even with a low win rate if winners are meaningfully bigger than losers. Research and legacy ideas should stay clearly restricted until their evidence is good enough.
 
 ## 2026-08-31 — Events Are For Reaction, Not Prediction
 
-Dinesh wanted GoldenGate to recognize the rare moments where a trade may deserve runner-style management, but without turning the app into a news-prediction machine.
+Dinesh wanted MarineDrive to recognize the rare moments where a trade may deserve runner-style management, but without turning the app into a news-prediction machine.
 
 The decision was to start safely: label opportunities as Normal, Strong or Exceptional Candidate using evidence already available in the trading stack, and tag whether the market is Normal, Event Watch, Event Active or Post Event.
 
@@ -130,7 +130,7 @@ Normal entries, stops, targets and time stops remain unchanged for now. Active r
 
 ## 2026-09-01 — Saying No To More Features
 
-Dinesh looked at the backlog and realised GoldenGate had become complex enough. It did not need more features, dashboards, or new learning subsystems. Adding them would only make the system heavier and harder to trust.
+Dinesh looked at the backlog and realised MarineDrive had become complex enough. It did not need more features, dashboards, or new learning subsystems. Adding them would only make the system heavier and harder to trust.
 
 The question that started this: which remaining tasks actually move the product forward, and which are just scope creep?
 
@@ -159,9 +159,9 @@ How safety stays intact: settings carry three levels — GREEN (editable, browse
 
 What remains uncertain: how many of the staged (STAGED) preferences should eventually wire to real runtime behaviour, and whether that wiring can happen without crossing any execution/risk boundary.
 
-## 2026-09-01 — "Can I turn GoldenGate into a US app? And what must I do once, not twice?"
+## 2026-09-01 — "Can I turn MarineDrive into a US app? And what must I do once, not twice?"
 
-Dinesh asked a bundle of forward-looking questions after a big audit-and-fix session. The questions were: (1) are there still code/logic improvements, (2) is he ready for live autotrading, (3) can GoldenGate be remixed into a US (Alpaca) app called "MarineDrive", (4) what should he do now so he isn't making the same change in many places later, and (5)/(6) whether and how two apps (India + US) can share learning and "what was fixed when" without wasting build effort.
+Dinesh asked a bundle of forward-looking questions after a big audit-and-fix session. The questions were: (1) are there still code/logic improvements, (2) is he ready for live autotrading, (3) can MarineDrive be remixed into a US (Alpaca) app called "MarineDrive", (4) what should he do now so he isn't making the same change in many places later, and (5)/(6) whether and how two apps (India + US) can share learning and "what was fixed when" without wasting build effort.
 
 What the audit already fixed this session (the mechanics): unhandled promise rejections, null-unsafe string access in the journal, a NaN risk-gate bug, an ATR off-by-one and an empty-candle NaN, per-tick localStorage re-parsing, an unbounded spot cache, an O(n²) tick merge, a duplicate server calendar file, duplicated IST time helpers, dead files, and long unreadable lines. All committed (7e89341) and pushed.
 
@@ -169,11 +169,11 @@ What he learned about the code from looking: the app is much more India/Zerodha-
 
 What he decided about live trading: not ready, and the repo already says so. The shadow/safety code is locally tested (18/18), but nothing is verified in a deployed Cloud Run + Firestore + real market-hours environment, and the outstanding engineering items (server-side enforcement of every risk limit, ambiguous-order-timeout, restart recovery, kill-switch drill, full-lifecycle evidence test) are still open. Live stays off until that evidence exists.
 
-What he decided about MarineDrive (US/Alpaca): not to build a second app blindly, and not to force US support into GoldenGate now. The right move is to draw one clear seam — a "market profile" (timezone, session, holidays, tick, lot, product types, cost model, index list, VIX proxy) plus making the BrokerAdapter actually authoritative — so a future fork only swaps an adapter and a profile while the strategy/evidence/learning/risk core is copied untouched.
+What he decided about MarineDrive (US/Alpaca): not to build a second app blindly, and not to force US support into MarineDrive now. The right move is to draw one clear seam — a "market profile" (timezone, session, holidays, tick, lot, product types, cost model, index list, VIX proxy) plus making the BrokerAdapter actually authoritative — so a future fork only swaps an adapter and a profile while the strategy/evidence/learning/risk core is copied untouched.
 
 What he decided about sharing between the two apps: markets are genuinely different, so pooled win rates and coefficients would corrupt both. Share the learning FRAMEWORK and the FIX KNOWLEDGE, not the data. Concretely: share a typed adapter+profile contract (zero-run-time-dependency package), a versioned fix/playbook, a `[shared]` vs `[india]` vs `[us]` commit/tag convention, and a decision log so he never re-pays build effort to re-discover a bug or re-decide architecture.
 
- What remains uncertain: whether he will fork MarineDrive before or after making the seam refactor inside GoldenGate, and how much of the 81-file Zerodha coupling is worth de-coupling now versus at fork time.
+ What remains uncertain: whether he will fork MarineDrive before or after making the seam refactor inside MarineDrive, and how much of the 81-file Zerodha coupling is worth de-coupling now versus at fork time.
 
 ## 2026-09-02 — Protecting Learning During the Fork (The Hardest Bug to Detect)
 
@@ -192,12 +192,12 @@ What remains uncertain: how cleanly Alpaca's WebSocket quote stream will map to 
 ## 2026-09-01 — Operating As A Remixed App: Primary Bug-Fixing vs Alpaca-Focused Implementation
 
 Dinesh clarified the workflow relationship between the two applications:
-- The primary app (GoldenGate) is used first to debug, harden, and solve core trading/architectural issues.
+- The primary app (MarineDrive) is used first to debug, harden, and solve core trading/architectural issues.
 - Prompts and ideas from that work are then ported into this remixed app (MarineDrive).
 
 The crucial product decision and principle:
 - MarineDrive is an independent, Alpaca-powered US trading terminal.
-- When prompts, issue descriptions, or bug fixes are brought over from GoldenGate, the implementation must NOT blindly implement them if they are specific to India or Zerodha/Kite (e.g. Zerodha login quirks, NSE/BSE holidays, STT/SEBI tax rules, NIFTY lot sizes, or Kite WebSocket reconnects).
+- When prompts, issue descriptions, or bug fixes are brought over from MarineDrive, the implementation must NOT blindly implement them if they are specific to India or Zerodha/Kite (e.g. Zerodha login quirks, NSE/BSE holidays, STT/SEBI tax rules, NIFTY lot sizes, or Kite WebSocket reconnects).
 - Instead, the implementation must explicitly identify what is irrelevant to MarineDrive, filter it out, and focus purely on US Equities/Options, Alpaca integrations, USD accounting, and US market structure.
 - Universal structural fixes (such as ErrorBoundaries, storage quota management, safe async boundaries, rate limiters, and clean state separation) should be adopted, while broker/market-specific details must be adapted for Alpaca.
 

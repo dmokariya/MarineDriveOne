@@ -2,7 +2,7 @@
 
 ## Required environment proof
 
-1. Open the deployed GoldenGate app.
+1. Open the deployed MarineDrive app.
 2. Confirm the deployed Git commit SHA matches the commit that passed CI, if a version label/endpoint is available.
 3. Confirm Cloud Run is using Node 22+ in the build/deploy settings.
 4. Sign in with Google.

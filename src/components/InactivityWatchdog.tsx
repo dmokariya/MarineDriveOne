@@ -71,7 +71,7 @@ export const InactivityWatchdog: React.FC<InactivityWatchdogProps> = ({
       return lastTradeTimestampMs;
     }
     try {
-      const stored = localStorage.getItem('goldengate_last_trade_time_ms');
+      const stored = localStorage.getItem('marinedrive_last_trade_time_ms');
       if (stored) {
         const parsed = parseInt(stored, 10);
         if (!isNaN(parsed) && parsed > 0) return parsed;

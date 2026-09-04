@@ -5,7 +5,7 @@ import {
   TickerHealthState
 } from '../src/utils/kiteTickerManager.js';
 
-console.log('--- GoldenGate Unit Test: Kite WebSocket Sync & Status Transitions (GG-016 / GG-017) ---');
+console.log('--- MarineDrive Unit Test: Kite WebSocket Sync & Status Transitions (GG-016 / GG-017) ---');
 
 function runKiteWebSocketSyncTests() {
   console.log('[Test 1] Initial heartbeat guard state is HEALTHY/CONNECTED when newly created');

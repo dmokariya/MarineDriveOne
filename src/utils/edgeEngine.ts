@@ -1,5 +1,5 @@
 // src/utils/edgeEngine.ts
-// GoldenGate Profitability & Edge Engine
+// MarineDrive Profitability & Edge Engine
 // Multi-Timeframe Trend (5m/15m/1h), VWAP Slope/Location, ADX Trend Strength,
 // Relative Volume (RVOL), Market Breadth, S/R Breakout-Retest, ATR Volatility,
 // Momentum Acceleration, and Option Chain Confirmation.

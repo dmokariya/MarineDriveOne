@@ -49,7 +49,7 @@ export class ErrorBoundary extends Component<Props, State> {
   private handleResetCacheAndReload = () => {
     try {
       // Clear non-critical keys while preserving broker keys
-      const keysToKeep = ['zerodha_api_key', 'zerodha_api_secret', 'alpaca_api_key', 'alpaca_api_secret', 'goldengate_master_password'];
+      const keysToKeep = ['zerodha_api_key', 'zerodha_api_secret', 'alpaca_api_key', 'alpaca_api_secret', 'marinedrive_master_password'];
       const preserved: Record<string, string> = {};
       for (const k of keysToKeep) {
         const val = localStorage.getItem(k);

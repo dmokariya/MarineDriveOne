@@ -123,8 +123,8 @@ export interface ShadowLifecycleSummary {
   funnel: LearningHealthFunnel;
 }
 
-const LIFECYCLE_STORAGE_KEY = 'goldengate_shadow_lifecycle_v1';
-const PROCESSED_OUTCOMES_KEY = 'goldengate_shadow_processed_outcomes_v1';
+const LIFECYCLE_STORAGE_KEY = 'marinedrive_shadow_lifecycle_v1';
+const PROCESSED_OUTCOMES_KEY = 'marinedrive_shadow_processed_outcomes_v1';
 const MAX_STORED_RECORDS = 500;
 
 class ShadowLifecycleTracker {

@@ -1,20 +1,21 @@
 // src/utils/casStrategy.ts
 // CAS_CLOSE_FLOW_V1 — Closing Auction / Closing Action Strategy (SHADOW RESEARCH ONLY).
-// Detects India market-close (equivalent 15:00–15:25 IST detection window, forced
-// time-stop by 15:28 IST) closing-flow setups on the four variants:
+// Detects US market-close (15:00–15:55 ET detection window, forced
+// time-stop by 16:00 ET) closing-flow setups on the four variants:
 //   CLOSE_BREAKOUT_CONTINUATION, CLOSE_TRAP_REVERSAL, VWAP_CLOSE_MAGNET, EXPIRY_PIN_UNPIN.
 //
 // Hard safety invariants:
 //  - RESEARCH mandate only: these signals can never be upgraded to Live here.
 //  - Fail-closed: candidate detection requires broker-backed candles and verified
 //    key market levels. Missing / synthetic / not-broker-backed input yields NO candidate.
-//  - Time window: no candidate may be produced after the 15:25 IST last-entry cutoff,
-//    and a leaving setup must carry an explicit 15:28 IST planned-exit time-stop.
+//  - Time window: no candidate may be produced after the 15:55 ET last-entry cutoff,
+//    and a leaving setup must carry an explicit 16:00 ET planned-exit time-stop.
 //  - This module never re-rates, re-ranks, or alters any other strategy, and it does
 //    NOT touch Live ranking, risk gates, or learning eligibility. Downstream execution
 //    still flows through executionEligibility, candidatePolicy, and capacity/quotas.
 
 import { CandleData, LiveTradeSignal } from '../types.js';
+import { etMinutesOfDay } from './etClock.js';
 import { calculateEMA, calculateRSI } from './quant/technicalIndicators.js';
 import { calculateTrueVWAP } from './technicalIndicators.js';
 import { calculateDepthImbalance } from './quant/orderFlowDepth.js';
@@ -54,7 +55,7 @@ export interface CasInput {
   daysToExpiry?: number;
   /** Whether this is an option contract. */
   isOption?: boolean;
-  /** Current epoch milliseconds used to compute the IST clock. */
+  /** Current epoch milliseconds used to compute the ET clock. */
   nowMs?: number;
   /** Instrument token forwarded to the signal (needed for EXECUTE eligibility). */
   instrumentToken?: string | number;
@@ -75,15 +76,14 @@ export interface CasClosingFlowAssessment {
   rationale: string;
 }
 
-// IST = UTC + 5:30. Convert a UTC timestamp into minutes-past-midnight in IST.
-function istMinutesOfDay(nowMs: number): number {
-  const ist = new Date(nowMs + 330 * 60_000);
-  return ist.getUTCHours() * 60 + ist.getUTCMinutes();
-}
-
-const CLOSE_DETECT_START_IST = 15 * 60; // 15:00
-const CLOSE_LAST_ENTRY_IST = 15 * 60 + 25; // 15:25
-const CLOSE_TIME_STOP_IST = 15 * 60 + 28; // 15:28
+// ET = America/New_York. Convert a UTC timestamp into minutes-past-midnight in ET.
+const CLOSE_DETECT_START_ET = 15 * 60; // 15:00 ET
+const CLOSE_LAST_ENTRY_ET = 15 * 60 + 55; // 15:55 ET
+const CLOSE_TIME_STOP_ET = 16 * 60; // 16:00 ET
+// compat aliases
+const CLOSE_DETECT_START_IST = CLOSE_DETECT_START_ET;
+const CLOSE_LAST_ENTRY_IST = CLOSE_LAST_ENTRY_ET;
+const CLOSE_TIME_STOP_IST = CLOSE_TIME_STOP_ET;
 
 const isVerifiedCandle = (candle: CandleData) =>
   !candle.isDemoOnly &&
@@ -160,7 +160,7 @@ function evaluateIndicatorSet(candles: CandleData[]) {
  */
 export function evaluateCasClosingFlow(input: CasInput): CasClosingFlowAssessment {
   const nowMs = typeof input.nowMs === 'number' && input.nowMs > 0 ? input.nowMs : Date.now();
-  const minute = istMinutesOfDay(nowMs);
+  const minute = etMinutesOfDay(nowMs);
 
   const levelStatus = input.levels?.status;
   const levelsVerified = levelStatus === 'VERIFIED';
@@ -175,18 +175,18 @@ export function evaluateCasClosingFlow(input: CasInput): CasClosingFlowAssessmen
   if (!lastPrice) missing.push('DIRECTION_INPUT_MISSING');
   if (!hasDepth) missing.push('DEPTH_INPUT_MISSING');
 
-  if (minute > CLOSE_LAST_ENTRY_IST) {
+  if (minute > CLOSE_LAST_ENTRY_ET) {
     return {
       signals: [],
       observedVariant: null,
       direction: null,
       modelScore: 0,
       stoppedReason: 'TIME_WINDOW_CLOSED',
-      rationale: `CAUT outer last-entry cutoff ${CLOSE_LAST_ENTRY_IST / 60}:${String(CLOSE_LAST_ENTRY_IST % 60).padStart(2, '0')} IST passed.`
+      rationale: `CAUT outer last-entry cutoff ${CLOSE_LAST_ENTRY_ET / 60}:${String(CLOSE_LAST_ENTRY_ET % 60).padStart(2, '0')} ET passed.`
     };
   }
 
-  if (minute < CLOSE_DETECT_START_IST) {
+  if (minute < CLOSE_DETECT_START_ET) {
     return { signals: [], observedVariant: null, direction: null, modelScore: 0, stoppedReason: null, rationale: 'Not yet in close detection window.' };
   }
 
@@ -207,7 +207,7 @@ export function evaluateCasClosingFlow(input: CasInput): CasClosingFlowAssessmen
     assetName: input.tradingsymbol || input.underlyingSymbol || 'UNKNOWN',
     category: (input.isOption ? 'STOCK_FNO' : 'EQUITY_INTRADAY') as LiveTradeSignal['category'],
     timeframe: '5m' as const,
-    expectedTimeHorizon: 'Close-flow scalp (time-stopped by 15:28 IST)',
+    expectedTimeHorizon: 'Close-flow scalp (time-stopped by 16:00 ET)',
     source: 'ALPACA_LIVE' as const,
     dataTimestampMs: nowMs,
     spotPriceUsed: lastPrice,
@@ -272,7 +272,7 @@ export function evaluateCasClosingFlow(input: CasInput): CasClosingFlowAssessmen
           netExpectedValueINR: 0,
           goldenGateScore: 60,
           instrumentToken: input.instrumentToken,
-          expiresAtMs: nowMs + (CLOSE_LAST_ENTRY_IST - minute) * 60000
+          expiresAtMs: nowMs + (CLOSE_LAST_ENTRY_ET - minute) * 60000
         }],
         observedVariant: variant,
         direction: pinUp ? 'BUY' : 'SELL',
@@ -307,7 +307,7 @@ export function evaluateCasClosingFlow(input: CasInput): CasClosingFlowAssessmen
         netExpectedValueINR: 0,
         goldenGateScore: gated.score,
         instrumentToken: input.instrumentToken,
-        expiresAtMs: nowMs + (CLOSE_LAST_ENTRY_IST - minute) * 60000
+        expiresAtMs: nowMs + (CLOSE_LAST_ENTRY_ET - minute) * 60000
       }],
       observedVariant: variant,
       direction,

@@ -6,7 +6,7 @@ import fs from 'fs';
 import path from 'path';
 import { SignalPerformanceRecord } from '../src/types.js';
 
-const DATA_DIR = (process.env.GOLDENGATE_DATA_DIR || path.join(process.cwd(), 'data'));
+const DATA_DIR = (process.env.MARINEDRIVE_DATA_DIR || path.join(process.cwd(), 'data'));
 const TELEMETRY_FILE_PATH = path.join(DATA_DIR, 'signal_performance_telemetry.json');
 
 // In-memory telemetry cache

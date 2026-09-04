@@ -27,7 +27,7 @@ export interface PersistentRiskState {
   updatedAt: string;
 }
 
-const DATA_DIR = (process.env.GOLDENGATE_DATA_DIR || path.join(process.cwd(), 'data'));
+const DATA_DIR = (process.env.MARINEDRIVE_DATA_DIR || path.join(process.cwd(), 'data'));
 const STATE_FILE_PATH = path.join(DATA_DIR, 'server_risk_state.json');
 const BACKUP_FILE_PATH = path.join(DATA_DIR, 'server_risk_state.backup.json');
 

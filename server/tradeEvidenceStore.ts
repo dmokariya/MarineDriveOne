@@ -72,7 +72,7 @@ export function isLegacySyntheticSeedOutcome(outcome: Pick<DbEmpiricalOutcome, '
     String(outcome.brokerOrderId || '').startsWith('HIST_');
 }
 
-const DATA_DIR = process.env.GOLDENGATE_DATA_DIR || path.join(process.cwd(), 'data');
+const DATA_DIR = process.env.MARINEDRIVE_DATA_DIR || path.join(process.cwd(), 'data');
 const DB_FILE_PATH = path.join(DATA_DIR, 'trade_evidence.sqlite');
 
 let dbInstance: Database | null = null;

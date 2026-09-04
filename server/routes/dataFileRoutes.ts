@@ -314,7 +314,7 @@ export function registerDataFileRoutes(
   // Download All Logs as a Comprehensive Bundle
   app.get("/api/data-files/download-all-bundle", requireTerminalAuth, (req, res) => {
     try {
-      const dataDir = (process.env.GOLDENGATE_DATA_DIR || path.join(process.cwd(), 'data'));
+      const dataDir = (process.env.MARINEDRIVE_DATA_DIR || path.join(process.cwd(), 'data'));
       const bundle: Record<string, any> = {};
       
       if (fs.existsSync(dataDir)) {
@@ -339,7 +339,7 @@ export function registerDataFileRoutes(
       const asDownload = req.query.download === 'true';
       if (asDownload) {
         res.setHeader('Content-Type', 'application/json');
-        res.setHeader('Content-Disposition', `attachment; filename="goldengate_complete_logs_bundle_${Date.now()}.json"`);
+        res.setHeader('Content-Disposition', `attachment; filename="marinedrive_complete_logs_bundle_${Date.now()}.json"`);
         return res.send(JSON.stringify(bundle, null, 2));
       }
 

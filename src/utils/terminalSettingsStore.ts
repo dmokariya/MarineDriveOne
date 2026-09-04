@@ -1,5 +1,5 @@
 /**
- * GoldenGate terminal settings store.
+ * MarineDrive terminal settings store.
  *
  * A small, bounded localStorage-backed store for *client-side UI/diagnostic
  * display preferences only*. It never stores secrets, tokens, account
@@ -8,14 +8,14 @@
  * that represent guarded constitutional rules are surfaced as read-only.
  *
  * Storage rules:
- *  - Single bounded key namespace `goldengate_settings_v1`.
+ *  - Single bounded key namespace `marinedrive_settings_v1`.
  *  - Only keys whose schema marks `editable:true` are ever written.
  *  - Reads parse defensively and fall back to schema defaults.
  */
 
 import { TERMINAL_SETTINGS } from '../config/terminalSettings.js';
 
-const STORAGE_KEY = 'goldengate_settings_v1';
+const STORAGE_KEY = 'marinedrive_settings_v1';
 const MAX_BYTES = 16 * 1024;
 
 export type SettingValue = boolean | number | string | string[];

@@ -186,7 +186,7 @@ function evaluateInstrumentCandidate(
     'Spread: ' + spreadPct.toFixed(2) + '%',
     'Win prob: ' + winProbabilityPct + '%',
     'Net EV: ₹' + expectedValueINR + ' (after ₹' + totalCostINR + ' costs)',
-    'GoldenGate Score: ' + totalScore + '/100'
+    'MarineDrive Score: ' + totalScore + '/100'
   ].join(' | ');
 
   return {
@@ -260,7 +260,7 @@ export function selectBestInstrumentExpression(
   const underling = thesis.underlying;
   const defaultInsts = availableInstruments || [];
 
-  // Build candidate instrument list based on what GoldenGate already safely supports:
+  // Build candidate instrument list based on what MarineDrive already safely supports:
   // - cash/equity where applicable
   // - futures (represented as spot-equivalent)
   // - weekly options

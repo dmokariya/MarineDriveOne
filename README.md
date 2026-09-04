@@ -1,4 +1,4 @@
-# GoldenGate Terminal - Quant & Zerodha Algo Trading Terminal
+# MarineDrive Terminal - Quant & Zerodha Algo Trading Terminal
 
 An institutional-grade algorithmic trading terminal and quant engine tailored for the Indian Equity and F&O markets (NSE / NFO / BSE / BFO). Built with real-time Zerodha Kite Connect integration, Black-Scholes Delta options pricing, statistical Moneyness & Theta decay filtering, and an automated profit-mandate execution engine.
 

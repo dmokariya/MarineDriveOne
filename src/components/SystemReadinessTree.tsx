@@ -150,8 +150,8 @@ export const SystemReadinessTree: React.FC<SystemReadinessTreeProps> = ({
     shadowOrderCount,
     rejectedTradeCount,
     exportFileCount,
-    firestoreDurability: localStorage.getItem('goldengate_firestore_durability_status') || 'UNKNOWN',
-    firestoreContinuity: localStorage.getItem('goldengate_firestore_continuity_status') || 'UNKNOWN',
+    firestoreDurability: localStorage.getItem('marinedrive_firestore_durability_status') || 'UNKNOWN',
+    firestoreContinuity: localStorage.getItem('marinedrive_firestore_continuity_status') || 'UNKNOWN',
     reconciliationReport,
     empiricalOutcomes: getStoredEmpiricalOutcomes()
   }), [remote, isZerodhaConnected, quoteSource, lastQuoteSyncTime, liveQuotes, priceErrorCount, quotaErrorCount, shadowOrderCount, rejectedTradeCount, exportFileCount, reconciliationReport]);
@@ -181,7 +181,7 @@ export const SystemReadinessTree: React.FC<SystemReadinessTreeProps> = ({
       <div className="rounded-xl border border-cyan-500/30 bg-gradient-to-r from-cyan-950/30 via-slate-950 to-violet-950/30 p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 className="text-sm font-black text-cyan-200">GoldenGate System Readiness Decision Tree</h3>
+            <h3 className="text-sm font-black text-cyan-200">MarineDrive System Readiness Decision Tree</h3>
             <p className="mt-1 max-w-3xl text-[11px] text-slate-400">Green requires evidence. Grey means nobody has verified it yet. This view diagnoses known and detectable conditions; it does not promise that unknown bugs do not exist.</p>
           </div>
           <button type="button" onClick={() => void refreshRemoteEvidence()} disabled={loading} className="flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-950/50 px-2.5 py-1.5 text-[10px] font-black text-cyan-200 disabled:opacity-50">

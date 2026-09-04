@@ -2,7 +2,7 @@ import { MicrostructureExecutionLog, SmartContractSelectionVerdict, MarketRegime
 import { calculateIndianFnoTransactionCosts } from './riskGate';
 import { calculateBlackScholes } from './quantEngine';
 
-const MICROSTRUCTURE_LOGS_KEY = 'goldengate_microstructure_logs';
+const MICROSTRUCTURE_LOGS_KEY = 'marinedrive_microstructure_logs';
 
 /**
  * Microstructure Execution Logger:

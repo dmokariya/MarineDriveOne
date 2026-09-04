@@ -82,7 +82,7 @@ export function calculateIndianFnoTransactionCosts(
   exitPrice: number,
   quantity: number,
   segment: 'OPTION' | 'FUTURE' | 'EQUITY_INTRADAY' = 'OPTION',
-  exchange: 'NSE' | 'BSE' = 'NSE'
+  exchange: string = 'NSE'
 ): {
   brokerageINR: number;
   sttINR: number;
@@ -103,7 +103,26 @@ export function calculateIndianFnoTransactionCosts(
     ? 40
     : +(brokerageForSide(buyTurnover) + brokerageForSide(sellTurnover)).toFixed(2);
 
-  // Rates effective from 1 April 2026.
+  // US market: no STT/GST/stamp; SEC/FINRA/TAF/OCC instead (Alpaca $0 commission)
+  const isUS = ['NASDAQ','NYSE','NYSE_ARCA','CBOE','AMEX','OPRA'].includes(exchange);
+  if (isUS) {
+    const secRate = 0.0000278;
+    const tafPerShare = 0.000166;
+    const occPerContract = 0.20;
+    const secFee = +(sellTurnover * secRate).toFixed(2);
+    const tafFee = +((quantity || 0) * tafPerShare).toFixed(2);
+    const occFee = segment === 'OPTION' ? +(Math.ceil((quantity || 0) / 100) * occPerContract).toFixed(2) : 0;
+    const exchangeFeeINR = occFee;
+    const sttINR = secFee + tafFee;
+    const sebiFeeINR = 0;
+    const gstINR = 0;
+    const stampDutyINR = 0;
+    const brokerageINR = 0; // Alpaca $0
+    const totalCostINR = +(brokerageINR + sttINR + exchangeFeeINR + gstINR + sebiFeeINR + stampDutyINR).toFixed(2);
+    return { brokerageINR, sttINR, exchangeFeeINR, gstINR, sebiFeeINR, stampDutyINR, totalCostINR };
+  }
+
+  // Rates effective from 1 April 2026 (India).
   const sttRate = segment === 'OPTION' ? 0.0015 : segment === 'FUTURE' ? 0.0005 : 0.00025;
   const sttINR = +(sellTurnover * sttRate).toFixed(2);
 

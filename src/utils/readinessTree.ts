@@ -126,7 +126,7 @@ export function buildReadinessTree(input: ReadinessRuntimeEvidence): ReadinessNo
     leaf(
       'latest-ci', 'Latest pushed commit quality run', 'UNCHECKED', 'PREVIEW',
       'The browser runtime cannot read private GitHub Actions status.',
-      'Confirm the latest main-branch workflow is green.', 'Open GitHub Actions → GoldenGate Quality'
+      'Confirm the latest main-branch workflow is green.', 'Open GitHub Actions → MarineDrive Quality'
     )
   ]);
 

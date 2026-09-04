@@ -1,6 +1,6 @@
 // src/adapters/brokerAdapter.ts
 // Canonical Broker Adapter Interfaces and Generic Domain Models
-// GoldenGate: Decoupled Broker Boundary
+// MarineDrive: Decoupled Broker Boundary
 
 export interface CanonicalQuote {
   symbol: string;

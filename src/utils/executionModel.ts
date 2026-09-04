@@ -59,7 +59,7 @@ export interface ExecutionQualityRecord {
 }
 
 /** Storage key for execution quality records in localStorage */
-const EXECUTION_QUALITY_KEY = 'goldengate_execution_quality_store';
+const EXECUTION_QUALITY_KEY = 'marinedrive_execution_quality_store';
 
 /** Maximum number of quality records to retain */
 const MAX_EXECUTION_QUALITY_RECORDS = 200;
@@ -236,7 +236,7 @@ export interface RealizedExecutionRecord {
   timestampMs: number;
 }
 
-const STORAGE_KEY_SLIPPAGE_RECORDS = 'goldengate_slippage_audit_v1';
+const STORAGE_KEY_SLIPPAGE_RECORDS = 'marinedrive_slippage_audit_v1';
 
 export function getStoredSlippageRecords(): RealizedExecutionRecord[] {
   try {

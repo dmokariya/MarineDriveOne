@@ -1,4 +1,4 @@
-# GoldenGate Quant & Algo Trading Terminal — Technical Blueprint Specification
+# MarineDrive Quant & Algo Trading Terminal — Technical Blueprint Specification
 
 > **Version:** 3.0.0 Institutional Production Blueprint  
 > **Target Markets:** Indian Equity & Equity Derivatives (NSE Cash, NFO NIFTY/BANKNIFTY/FINNIFTY/MIDCPNIFTY Options, BSE BFO SENSEX Options)  
@@ -8,7 +8,7 @@
 
 ## 1. Architectural Philosophy & Non-Predictive Edge Concept
 
-The GoldenGate platform operates under the core mathematical axiom:
+The MarineDrive platform operates under the core mathematical axiom:
 $$\text{Expected Value (EV)} = (P_{\text{win}} \times W_{\text{avg}}) - ((1 - P_{\text{win}}) \times L_{\text{avg}}) - \text{Friction}$$
 
 Where:

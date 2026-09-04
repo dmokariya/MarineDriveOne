@@ -4,12 +4,12 @@
 
 import { getCurrentFirebaseUser } from '../services/firebase';
 
-export const TERMINAL_AUTH_STORAGE_KEY = 'goldengate_terminal_auth_token';
-export const TERMINAL_AUTH_EXPIRY_KEY = 'goldengate_terminal_auth_expiry';
+export const TERMINAL_AUTH_STORAGE_KEY = 'marinedrive_terminal_auth_token';
+export const TERMINAL_AUTH_EXPIRY_KEY = 'marinedrive_terminal_auth_expiry';
 
 // Legacy fallback keys to ensure smooth migration if user previously logged in
 const LEGACY_STORAGE_KEYS = [
-  'goldengate_auth_session_token',
+  'marinedrive_auth_session_token',
   'terminal_auth_token'
 ];
 
@@ -49,7 +49,7 @@ export function setTerminalAuthToken(token: string, expiresAt: number): void {
     localStorage.removeItem(k);
     sessionStorage.removeItem(k);
   });
-  window.dispatchEvent(new CustomEvent('goldengate:authenticated'));
+  window.dispatchEvent(new CustomEvent('marinedrive:authenticated'));
 }
 
 /**
@@ -96,7 +96,7 @@ export function getClientUserId(): string {
     if (fbUser?.uid) return fbUser.uid.trim();
   } catch {}
 
-  const storedEmail = localStorage.getItem('goldengate_user_email') || sessionStorage.getItem('goldengate_user_email');
+  const storedEmail = localStorage.getItem('marinedrive_user_email') || sessionStorage.getItem('marinedrive_user_email');
   if (storedEmail && storedEmail.trim().length > 0) {
     return storedEmail.toLowerCase().trim();
   }

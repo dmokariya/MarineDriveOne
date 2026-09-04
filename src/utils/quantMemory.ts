@@ -146,7 +146,7 @@ export interface QuantLearningSummary {
   capitalAllocationResearchReport?: CapitalAllocationResearchReport;
 }
 
-const STORAGE_KEY = 'goldengate_quant_trade_journal';
+const STORAGE_KEY = 'marinedrive_quant_trade_journal';
 export const MAX_JOURNAL_RECORDS = 500;
 
 /**
