@@ -97,9 +97,9 @@ export function useZerodhaKiteSync({
     setSpotIndices((previous) => {
       const next = { ...previous };
       const spotAliases: Record<string, string[]> = {
-        NIFTY: ['SPY', 'NIFTY'],
-        BANKNIFTY: ['QQQ', 'BANKNIFTY'],
-        FINNIFTY: ['FINNIFTY', 'DIA'],
+        SPY: ['SPY'],
+        QQQ: ['QQQ'],
+        DIA: ['DIA'],
         SENSEX: ['SENSEX'],
         'VIX': ['VIX', 'INDIAVIX']
       };

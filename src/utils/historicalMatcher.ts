@@ -74,8 +74,8 @@ function generateSeedHistoricalDatabase(): HistoricalSetupRecord[] {
   const records: HistoricalSetupRecord[] = [];
 
   const setupsConfig = [
-    // 1. Morning Institutional Trend Expansion (NIFTY/BANKNIFTY CE)
-    { count: 42, winRate: 0.81, underlying: 'NIFTY', symbol: 'NIFTY CE', dir: 'BUY' as const, mtf: 90, vwapSlope: 6.2, adx: 32, rvol: 2.1, breadth: 65, pcr: 1.32, tod: 'MORNING_TREND' as TimeOfDayBucket, avgWinR: 2.6, avgLossR: 1.0, reason: 'MORNING_ORB_TREND_EXPANSION' },
+    // 1. Morning Institutional Trend Expansion (SPY/QQQ CE)
+    { count: 42, winRate: 0.81, underlying: 'SPY', symbol: 'SPY CE', dir: 'BUY' as const, mtf: 90, vwapSlope: 6.2, adx: 32, rvol: 2.1, breadth: 65, pcr: 1.32, tod: 'MORNING_TREND' as TimeOfDayBucket, avgWinR: 2.6, avgLossR: 1.0, reason: 'MORNING_ORB_TREND_EXPANSION' },
     // 2. High ADX + Retest of Breakout Level (BANKNIFTY CE)
     { count: 35, winRate: 0.77, underlying: 'BANKNIFTY', symbol: 'BANKNIFTY CE', dir: 'BUY' as const, mtf: 85, vwapSlope: 4.8, adx: 29, rvol: 1.8, breadth: 55, pcr: 1.25, tod: 'MORNING_TREND' as TimeOfDayBucket, avgWinR: 2.4, avgLossR: 1.0, reason: 'SUCCESSFUL_SR_RETEST_BOUNCE' },
     // 3. Afternoon European Open Momentum Breakout

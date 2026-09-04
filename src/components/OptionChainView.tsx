@@ -17,9 +17,9 @@ import { getTerminalAuthHeaders } from '../utils/authSession';
 
 interface OptionChainViewProps {
   currentSpotPrices: {
-    NIFTY?: number;
-    BANKNIFTY?: number;
-    FINNIFTY?: number;
+    SPY?: number;
+    QQQ?: number;
+    DIA?: number;
     MIDCPNIFTY?: number;
     SENSEX?: number;
   };

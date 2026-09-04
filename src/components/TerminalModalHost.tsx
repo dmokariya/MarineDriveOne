@@ -319,11 +319,11 @@ export function TerminalModalHost({
             reconciliationReport={reconciliationReport}
             showLearningHealth={showLearningHealth}
             onExecuteShadowTrade={(trade) => {
-              const testCategory: 'NIFTY_FNO' | 'BANKNIFTY_FNO' | 'FINNIFTY_FNO' | 'SENSEX_FNO' | 'EQUITY_INTRADAY' =
-                trade.symbol.includes('BANKNIFTY') ? 'BANKNIFTY_FNO' :
-                trade.symbol.includes('FINNIFTY') ? 'FINNIFTY_FNO' :
-                trade.symbol.includes('SENSEX') ? 'SENSEX_FNO' :
-                trade.symbol.includes('NIFTY') ? 'NIFTY_FNO' :
+              const testCategory: 'SPY_FNO' | 'QQQ_FNO' | 'DIA_FNO' | 'IWM_FNO' | 'EQUITY_INTRADAY' =
+                trade.symbol.includes('QQQ') ? 'QQQ_FNO' :
+                trade.symbol.includes('DIA') ? 'DIA_FNO' :
+                trade.symbol.includes('IWM') ? 'IWM_FNO' :
+                trade.symbol.includes('SPY') ? 'SPY_FNO' :
                 'EQUITY_INTRADAY';
 
               const lotSize = trade.symbol.includes('BANKNIFTY') ? 15 : trade.symbol.includes('FINNIFTY') ? 25 : trade.symbol.includes('SENSEX') ? 10 : trade.symbol.includes('NIFTY') ? 25 : 1;

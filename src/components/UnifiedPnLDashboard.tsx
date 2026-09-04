@@ -33,7 +33,7 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
 }) => {
   const [activeBook, setActiveBook] = useState<'LIVE_REAL' | 'SHADOW_SANDBOX'>('LIVE_REAL');
   const [timeframeFilter, setTimeframeFilter] = useState<'TODAY' | 'ALL_TIME'>('TODAY');
-  const [segmentFilter, setSegmentFilter] = useState<'ALL' | 'NIFTY' | 'BANKNIFTY' | 'EQUITY_STOCKS'>('ALL');
+  const [segmentFilter, setSegmentFilter] = useState<'ALL' | 'SPY' | 'QQQ' | 'EQUITY_STOCKS'>('ALL');
   const [outcomeFilter, setOutcomeFilter] = useState<'ALL' | 'PROFIT' | 'LOSS' | 'BREAKEVEN'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -86,8 +86,8 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
       }
 
       // Segment filter
-      if (segmentFilter === 'NIFTY' && !t.symbol.includes('NIFTY')) return false;
-      if (segmentFilter === 'BANKNIFTY' && !t.symbol.includes('BANKNIFTY')) return false;
+      if (segmentFilter === 'SPY' && !t.symbol.includes('SPY')) return false;
+      if (segmentFilter === 'QQQ' && !t.symbol.includes('QQQ')) return false;
       if (segmentFilter === 'EQUITY_STOCKS' && (t.symbol.includes('NIFTY') || t.symbol.includes('SENSEX'))) return false;
 
       // Outcome filter
