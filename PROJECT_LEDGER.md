@@ -96,7 +96,39 @@ Compact source of truth for unfinished development work. Detailed completed hist
  - Problem: `data/seed_empirical_memory.json` (527 KB), `data/seed_trade_journal.json` (453 KB), `data/seed_orders_archive.json` (165 KB) are **committed** to the repo and carry GoldenGate India trade evidence — 228×NIFTY / 118×BANKNIFTY / 251×ZERODHA / 279×zerodha marker instances across the three files. `server/quantMemorySnapshot.ts` hydrates `seed_empirical_memory.json` into SQLite on cold start via `hydrateFromSeedIfEmpty()` (treats `quoteSource === 'ZERODHA_KITE_LIVE'` rows as `VERIFIED_SHADOW`, `verifiedShadow`), and `createQuantMemorySnapshot()` re-writes them using `grossPnlINR`/`netPnlINR` INR fields. If left as-is, MarineDrive would load Indian empirical outcomes as trusted US learning → directly violates GG-005 freeze.
  - Fix (quarantine, do NOT delete): (1) git-move the three seed files out of the committed path into a quarantined location (`data/legacy_goldengate/` or move to the primary GoldenGate repo only) and point the seed hydration path at a NEW empty US seed set; (2) version-stamp the evidence schema with `marketProfile`/`broker`/`feed`/`calibrationGeneration` so India rows can never satisfy the US trusted gate (task 11); (3) ensure `hydrateFromSeedIfEmpty`/`createQuantMemorySnapshot` do not run against India `.json` on MarineDrive server start.
  - Evidence: No live secrets found in seed files (`grep` for `access_token`/`api_secret`/`DM_*` returned only camelCase field-name false positives). No India record enters the US trusted counter (task 12 migration test, pending). `data/trade_evidence.sqlite*` and runtime JSON are already gitignored.
-  - Files/dependency: `data/seed_*.json`, `.gitignore`, `server/quantMemorySnapshot.ts`, task 11/12 schema + migration test.
+ - Files/dependency: `data/seed_*.json`, `.gitignore`, `server/quantMemorySnapshot.ts`, task 11/12 schema + migration test.
+
+ ### GG-MD-ENV-001 — Alpaca API credentials & server environment configuration
+ - Priority: `HIGH`
+ - Owner: `USER`
+ - Status: `NOT_STARTED`
+ - Problem: Server endpoints `/api/alpaca/*` require `ALPACA_API_KEY`, `ALPACA_API_SECRET`, and `ALPACA_ENV=PAPER` in the runtime environment; currently missing in `.env.example` and unpopulated in Cloud Run, causing server to fail-closed on broker calls.
+ - Evidence: Server logs confirm `[AlpacaAdapter] hasCredentials() === true` and `/api/alpaca/config` returns `hasApiKey: true, env: 'PAPER'`.
+ - Files/dependency: `.env.example`, `server/adapters/alpacaAdapter.ts`, `server/routes/alpacaRoutes.ts`.
+
+ ### GG-MD-UI-001 — Frontend Alpaca connection wiring & US universe transition
+ - Priority: `HIGH`
+ - Status: `NOT_STARTED`
+ - Problem: Frontend UI header (`ZerodhaConnectionHeader`), broker status badges, and instrument selectors still target Zerodha Kite and Indian indices (`NIFTY`, `BANKNIFTY`), preventing operator from initiating or inspecting Alpaca paper broker sessions.
+ - Fix: Refactor UI connection bar to call `/api/alpaca/*` (`account`, `config`), display Alpaca paper account status (buying power, status, paper badge), and switch default universe selectors to US instruments (`SPY`, `QQQ`, `AAPL`, `TSLA`).
+ - Evidence: Frontend connects to Alpaca paper account in one click; account equity/cash displays in USD; Indian index tabs replaced with US symbols.
+ - Files/dependency: `src/components/ZerodhaConnectionHeader.tsx` (rebrand/refactor), `src/components/LiveTickerBar.tsx`, `src/App.tsx`, `src/types/alpaca.ts`.
+
+ ### GG-MD-WS-001 — Alpaca WebSocket real-time quote streaming engine (Task 6)
+ - Priority: `HIGH`
+ - Status: `NOT_STARTED`
+ - Problem: Market data feeds currently rely on the Kite binary ticker parser; without an active Alpaca WebSocket client (`wss://stream.data.alpaca.markets/v2/iex` or `sip`), candidate scanning and real-time risk evaluations freeze on missing ticks.
+ - Fix: Build a dedicated Alpaca WebSocket stream manager handling auth handshake, symbol subscription limits, reconnect with exponential backoff, sequence gap detection, and routing into `NormalizedQuote` with `source: 'ALPACA_LIVE'`.
+ - Evidence: Real-time equity and option quotes update continuously in terminal without manual refresh; disconnected state gracefully freezes risk evaluation with honest `STALE_QUOTE` badge.
+ - Files/dependency: `server/adapters/alpacaAdapter.ts`, `src/utils/quoteLookup.ts`, `src/hooks/useAutoTraderEngine.ts`.
+
+ ### GG-MD-FEED-001 — Alpaca data plan & feed entitlement handling (Task 4)
+ - Priority: `MEDIUM-HIGH`
+ - Status: `NOT_STARTED`
+ - Problem: Alpaca Free plan provides only IEX exchange quotes (volume/depth partial) while SIP encompasses all US exchanges; option chains require an active OPRA market data plan; treating incomplete or delayed feeds as executable violates evidence honesty.
+ - Fix: Detect and badge data feed provenance (`IEX`, `SIP`, `OPRA`, `INDICATIVE`); enforce strict quote/depth verification before permitting Shadow entry; reject or flag trades on un-entitled or delayed feeds as research-only.
+ - Evidence: UI explicitly displays active feed tier (`IEX Free` vs `SIP Core`); option quotes verify OPRA presence or fail-closed before order execution.
+ - Files/dependency: `server/adapters/alpacaAdapter.ts`, `src/config/marketProfile.ts`, `src/utils/shadowEvidence.ts`.
 
 ### GoldenGate Sync Backlog (2026-09-03)
 
