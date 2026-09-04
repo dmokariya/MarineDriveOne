@@ -78,7 +78,11 @@ const suites = [
   "test/learningRuntimeSeparation.ts",
   "test/casClosingFlow.ts",
   "test/pushQualityHardening.ts",
-  "test/safeStorageAndErrorBoundary.ts"
+  "test/safeStorageAndErrorBoundary.ts",
+  "test/alpacaQuoteFreshness.ts",
+  "test/alpacaEvidenceMarkerMigration.ts",
+  "test/alpacaOrderIdempotency.ts",
+  "test/alpacaApiContract.ts"
 ];
 const root = mkdtempSync(path.join(tmpdir(), 'goldengate-tests-'));
 const tsxBin = path.join(process.cwd(), 'node_modules', '.bin', process.platform === 'win32' ? 'tsx.cmd' : 'tsx');

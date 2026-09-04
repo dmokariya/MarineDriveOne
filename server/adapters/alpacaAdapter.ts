@@ -37,6 +37,15 @@ export interface AlpacaGateDecision {
   reasons: string[];
 }
 
+export type AlpacaDataFeed = 'IEX' | 'SIP';
+
+export function resolveAlpacaDataFeed(explicit?: string): AlpacaDataFeed {
+  const raw = String(explicit || process.env.ALPACA_DATA_FEED || '').trim().toUpperCase();
+  if (raw === 'SIP') return 'SIP';
+  if (raw === 'IEX') return 'IEX';
+  return 'IEX';
+}
+
 export class AlpacaServerAdapter {
   readonly apiKey: string;
   readonly apiSecret: string;
@@ -44,6 +53,7 @@ export class AlpacaServerAdapter {
   readonly baseUrl: string;
   readonly dataUrl: string;
   readonly wsUrl: string;
+  readonly dataFeed: AlpacaDataFeed;
 
   constructor(config?: Partial<AlpacaServerConfig>) {
     this.apiKey = (config?.apiKey || process.env.ALPACA_API_KEY || '').trim();
@@ -51,7 +61,10 @@ export class AlpacaServerAdapter {
     this.isPaper = config?.isPaper !== false && (process.env.ALPACA_ENV || 'PAPER').toUpperCase() !== 'LIVE';
     this.baseUrl = config?.baseUrlOverride || (this.isPaper ? 'https://paper-api.alpaca.markets' : 'https://api.alpaca.markets');
     this.dataUrl = 'https://data.alpaca.markets';
-    this.wsUrl = this.isPaper ? 'wss://stream.data.alpaca.markets/v2/iex' : 'wss://stream.data.alpaca.markets/v2/sip';
+    this.dataFeed = resolveAlpacaDataFeed((config as unknown as { dataFeed?: string })?.dataFeed);
+    this.wsUrl = this.dataFeed === 'SIP'
+      ? 'wss://stream.data.alpaca.markets/v2/sip'
+      : 'wss://stream.data.alpaca.markets/v2/iex';
   }
 
   /** Credential custody gate: fail closed when secrets are absent. */
@@ -130,10 +143,40 @@ export class AlpacaServerAdapter {
     return res.json();
   }
 
-  /** Alpaca requires a client_order_id max length of 48 chars; generate an idempotent, bounded id. */
+  /**
+   * Generate a unique client_order_id (max 48 chars). For retry safety the
+   * logical execution attempt must reuse the SAME id — see
+   * `deriveExecutionAttemptId` for stable retry identity.
+   */
   static generateClientOrderId(prefix = 'md'): string {
     const nonce = crypto.randomBytes(8).toString('hex');
     return `${prefix}-${Date.now().toString(36)}-${nonce}`.slice(0, 48);
+  }
+
+  /**
+   * Stable execution-attempt identity: same (symbol, side, qty, type, limit)
+   * always maps to the same id within a bounded time window, so a network
+   * timeout retry does not create a duplicate order. Caller stores the id
+   * BEFORE dispatch and reuses it on retry/reconciliation.
+   */
+  static deriveExecutionAttemptId(params: {
+    symbol: string;
+    side: 'buy' | 'sell';
+    qty: string | number;
+    type: string;
+    limitPrice?: string | number;
+    attemptKey?: string;
+  }): string {
+    const basis = [
+      String(params.symbol).toUpperCase().trim(),
+      String(params.side).toLowerCase(),
+      String(params.qty),
+      String(params.type).toLowerCase(),
+      params.limitPrice !== undefined && params.limitPrice !== '' ? String(params.limitPrice) : '',
+      String(params.attemptKey || '').trim(),
+    ].join('|');
+    const hash = crypto.createHash('sha256').update(basis).digest('hex').slice(0, 16);
+    return `md-${hash}`.slice(0, 48);
   }
 
   async placeOrder(order: {

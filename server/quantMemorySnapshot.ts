@@ -127,6 +127,10 @@ export async function hydrateFromSeedIfEmpty(): Promise<{ hydrated: boolean; cou
       };
     }
 
+    // MarineDrive quarantine (Issue 11): legacy GoldenGate India seeds carry
+    // `ZERODHA_KITE_LIVE` and India-specific categories. They must never hydrate
+    // the US learning state; MarineDrive starts from a fresh US evidence population.
+    // Any record whose quoteSource is not ALPACA_LIVE is rejected below.
     // Check if seed file exists
     if (!fs.existsSync(SEED_MEMORY_PATH)) {
       console.log('[QuantMemorySnapshot] No seed_empirical_memory.json found. Initializing fresh quant memory.');
@@ -146,6 +150,11 @@ export async function hydrateFromSeedIfEmpty(): Promise<{ hydrated: boolean; cou
       let rejectedIncomplete = 0;
 
       for (const outcome of seedData.outcomes) {
+        // Quarantine: reject any legacy India evidence that would pollute US learning.
+        if (outcome.quoteSource === 'ZERODHA_KITE_LIVE' || outcome.quoteSource === 'ZERODHA_KITE' || outcome.quoteSource === 'ESTIMATED_TICK') {
+          rejectedIncomplete++;
+          continue;
+        }
         // Strict Validation: Reject incomplete seed rows. Never fabricate prices, quantities, timestamps or outcomes.
         if (
           !outcome ||

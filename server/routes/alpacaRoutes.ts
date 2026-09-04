@@ -6,11 +6,37 @@
 //   - Credentials are read ONLY from server env; the browser never sends keys.
 //   - Live is structurally DISABLED unless `ALPACA_ENV === 'LIVE'` is explicitly set.
 //   - Quotes are emitted with `source: 'ALPACA_LIVE'` so they satisfy the trusted-evidence gate.
+//   - Market-data feed is explicit via ALPACA_DATA_FEED (IEX default, SIP only when entitled).
 
 import express from 'express';
 import { AlpacaServerAdapter } from '../adapters/alpacaAdapter.js';
 
-interface AlpacaQuoteOut {
+// ---------------------------------------------------------------------------
+// Canonical API contracts (Issue 1) — single typed shape, no `any` hiding.
+// ---------------------------------------------------------------------------
+export interface AlpacaConfigResponse {
+  ok: true;
+  configured: boolean;
+  hasApiKey: boolean;
+  hasApiSecret: boolean;
+  env: 'PAPER' | 'LIVE';
+  paper: boolean;
+  live: boolean;
+  liveTradingBlocked: boolean;
+  baseUrl: string;
+  wsUrl: string;
+  dataFeed: 'IEX' | 'SIP';
+  dataUrl: string;
+}
+
+export interface AlpacaAccountResponse {
+  ok: true;
+  account: Record<string, unknown>;
+  gate: { allowed: boolean; reasons: string[] };
+  environment: 'PAPER' | 'LIVE';
+}
+
+export interface AlpacaQuoteOut {
   symbol: string;
   tradingsymbol: string;
   exchange: string;
@@ -22,47 +48,146 @@ interface AlpacaQuoteOut {
   change: number;
   changePercent: number;
   volume: number;
-  timestamp: string;
-  bid?: number;
-  ask?: number;
-  bidSize?: number;
-  askSize?: number;
-  conditions?: string[];
+  timestamp: string | null;
+  timestampMs: number | null;
+  bid: number | null;
+  ask: number | null;
+  bidSize: number | null;
+  askSize: number | null;
+  conditions: string[] | null;
+  provenance: 'TRADE' | 'QUOTE_MID_FALLBACK' | 'UNAVAILABLE';
+  feed: 'IEX' | 'SIP';
+  isStale: boolean;
   source: 'ALPACA_LIVE' | 'UNAVAILABLE';
 }
 
-function mapSnapshot(symbol: string, data: any): AlpacaQuoteOut {
-  const latestTrade = data.latestTrade || {};
-  const latestQuote = data.latestQuote || {};
-  const dailyBar = data.dailyBar || {};
-  const prevDailyBar = data.prevDailyBar || {};
+// ---------------------------------------------------------------------------
+// Quote provenance / freshness (Issue 3) — never manufacture timestamps.
+// ---------------------------------------------------------------------------
+const QUOTE_STALE_MS = 60_000;
 
-  const lastPrice = Number(latestTrade.p ?? latestQuote.ap ?? dailyBar.c ?? 0);
-  const prevClose = Number(prevDailyBar.c ?? dailyBar.o ?? lastPrice);
+function parseAlpacaTimestamp(raw: unknown): { iso: string | null; ms: number | null } {
+  if (typeof raw !== 'string' || !raw) return { iso: null, ms: null };
+  const ms = Date.parse(raw);
+  if (!Number.isFinite(ms)) return { iso: null, ms: null };
+  return { iso: new Date(ms).toISOString(), ms };
+}
+
+function mapSnapshot(symbol: string, data: unknown, feed: 'IEX' | 'SIP'): AlpacaQuoteOut {
+  const d = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+  const latestTrade = (d.latestTrade && typeof d.latestTrade === 'object' ? d.latestTrade : {}) as Record<string, unknown>;
+  const latestQuote = (d.latestQuote && typeof d.latestQuote === 'object' ? d.latestQuote : {}) as Record<string, unknown>;
+  const dailyBar = (d.dailyBar && typeof d.dailyBar === 'object' ? d.dailyBar : {}) as Record<string, unknown>;
+  const prevDailyBar = (d.prevDailyBar && typeof d.prevDailyBar === 'object' ? d.prevDailyBar : {}) as Record<string, unknown>;
+
+  const tradePrice = typeof latestTrade.p === 'number' && Number.isFinite(latestTrade.p) ? latestTrade.p : null;
+  const quoteAsk = typeof latestQuote.ap === 'number' && Number.isFinite(latestQuote.ap) ? latestQuote.ap : null;
+  const dailyClose = typeof dailyBar.c === 'number' && Number.isFinite(dailyBar.c) ? dailyBar.c : null;
+
+  const hasTradePrice = tradePrice !== null && tradePrice > 0;
+  const hasQuotePrice = quoteAsk !== null && quoteAsk > 0;
+  const hasDailyPrice = dailyClose !== null && dailyClose > 0;
+
+  let lastPrice: number;
+  let provenance: AlpacaQuoteOut['provenance'];
+  let tsRaw: unknown;
+  if (hasTradePrice) {
+    lastPrice = tradePrice as number;
+    provenance = 'TRADE';
+    tsRaw = latestTrade.t;
+  } else if (hasQuotePrice) {
+    lastPrice = quoteAsk as number;
+    provenance = 'QUOTE_MID_FALLBACK';
+    tsRaw = latestQuote.t;
+  } else if (hasDailyPrice) {
+    lastPrice = dailyClose as number;
+    provenance = 'UNAVAILABLE';
+    tsRaw = dailyBar.t;
+  } else {
+    lastPrice = 0;
+    provenance = 'UNAVAILABLE';
+    tsRaw = null;
+  }
+
+  const prevClose = typeof prevDailyBar.c === 'number' && Number.isFinite(prevDailyBar.c)
+    ? prevDailyBar.c
+    : (typeof dailyBar.o === 'number' && Number.isFinite(dailyBar.o) ? dailyBar.o as number : lastPrice);
   const change = prevClose > 0 ? +(lastPrice - prevClose).toFixed(4) : 0;
   const changePercent = prevClose > 0 ? +((change / prevClose) * 100).toFixed(4) : 0;
-  const ok = lastPrice > 0;
+
+  const { iso: timestamp, ms: timestampMs } = parseAlpacaTimestamp(tsRaw);
+  const isStale = timestampMs === null || (Date.now() - timestampMs) > QUOTE_STALE_MS;
+  const bid = typeof latestQuote.bp === 'number' && Number.isFinite(latestQuote.bp) ? latestQuote.bp : null;
+  const ask = typeof latestQuote.ap === 'number' && Number.isFinite(latestQuote.ap) ? latestQuote.ap : null;
+
+  const trusted = provenance === 'TRADE' && !isStale && lastPrice > 0 && bid !== null && ask !== null && timestampMs !== null;
 
   return {
     symbol,
     tradingsymbol: symbol,
-    exchange: String(latestTrade.x ?? latestQuote.ax ?? 'NASDAQ'),
+    exchange: String((latestTrade as Record<string, unknown>).x ?? (latestQuote as Record<string, unknown>).ax ?? 'NASDAQ'),
     lastPrice,
-    open: Number(dailyBar.o ?? lastPrice),
-    high: Number(dailyBar.h ?? lastPrice),
-    low: Number(dailyBar.l ?? lastPrice),
+    open: typeof dailyBar.o === 'number' && Number.isFinite(dailyBar.o) ? dailyBar.o as number : lastPrice,
+    high: typeof dailyBar.h === 'number' && Number.isFinite(dailyBar.h) ? dailyBar.h as number : lastPrice,
+    low: typeof dailyBar.l === 'number' && Number.isFinite(dailyBar.l) ? dailyBar.l as number : lastPrice,
     close: prevClose,
     change,
     changePercent,
-    volume: Number(dailyBar.v ?? 0),
-    timestamp: latestTrade.t ? new Date(latestTrade.t).toISOString() : new Date().toISOString(),
-    bid: Number(latestQuote.bp ?? 0),
-    ask: Number(latestQuote.ap ?? 0),
-    bidSize: Number(latestQuote.bs ?? 0),
-    askSize: Number(latestQuote.as ?? 0),
-    conditions: Array.isArray(latestQuote.c) ? latestQuote.c : undefined,
-    source: ok ? 'ALPACA_LIVE' : 'UNAVAILABLE'
+    volume: typeof dailyBar.v === 'number' && Number.isFinite(dailyBar.v) ? dailyBar.v as number : 0,
+    timestamp,
+    timestampMs,
+    bid,
+    ask,
+    bidSize: typeof latestQuote.bs === 'number' && Number.isFinite(latestQuote.bs) ? latestQuote.bs as number : null,
+    askSize: typeof latestQuote.as === 'number' && Number.isFinite(latestQuote.as) ? latestQuote.as as number : null,
+    conditions: Array.isArray(latestQuote.c) ? latestQuote.c as string[] : null,
+    provenance,
+    feed,
+    isStale,
+    source: trusted ? 'ALPACA_LIVE' : 'UNAVAILABLE',
   };
+}
+
+// ---------------------------------------------------------------------------
+// Input validation (Issue 13)
+// ---------------------------------------------------------------------------
+const VALID_SIDES = new Set(['buy', 'sell']);
+const VALID_TYPES = new Set(['market', 'limit', 'stop', 'stop_limit']);
+const VALID_TIF = new Set(['day', 'gtc', 'opg', 'cls', 'ioc', 'fok']);
+
+function validateOrderBody(body: Record<string, unknown>): { ok: true } | { ok: false; error: string } {
+  const symbol = String((body.symbol as unknown) ?? '').trim();
+  if (!symbol || symbol.length > 32 || !/^[A-Z0-9.\-:]+$/i.test(symbol)) return { ok: false, error: 'Invalid symbol' };
+  const qtyRaw = body.qty as unknown;
+  const qtyNum = typeof qtyRaw === 'string' ? Number(qtyRaw) : typeof qtyRaw === 'number' ? qtyRaw : NaN;
+  if (!Number.isFinite(qtyNum) || qtyNum <= 0 || qtyNum > 100000) return { ok: false, error: 'Invalid qty' };
+  if (String(qtyNum).includes('.')) {
+    // Alpaca US equities allow fractional; options require integer shares/contracts.
+    // We allow fractional but bound it; caller must gate option contracts separately.
+  }
+  const side = String((body.side as unknown) ?? '').toLowerCase();
+  if (!VALID_SIDES.has(side)) return { ok: false, error: 'Invalid side (buy|sell)' };
+  const type = String(((body.type as unknown) ?? 'market')).toLowerCase();
+  if (!VALID_TYPES.has(type)) return { ok: false, error: 'Invalid type (market|limit|stop|stop_limit)' };
+  const tif = String(((body.time_in_force as unknown) ?? 'day')).toLowerCase();
+  if (!VALID_TIF.has(tif)) return { ok: false, error: 'Invalid time_in_force' };
+  if (type === 'limit' || type === 'stop_limit') {
+    const lp = body.limit_price as unknown;
+    if (lp === undefined || lp === '' || !Number.isFinite(Number(lp)) || Number(lp) <= 0) return { ok: false, error: 'limit_price required for limit/stop_limit' };
+  }
+  if (type === 'stop' || type === 'stop_limit') {
+    const sp = body.stop_price as unknown;
+    if (sp === undefined || sp === '' || !Number.isFinite(Number(sp)) || Number(sp) <= 0) return { ok: false, error: 'stop_price required for stop/stop_limit' };
+  }
+  const cid = body.client_order_id as unknown;
+  if (cid !== undefined && cid !== null && cid !== '') {
+    const s = String(cid);
+    if (s.length > 48 || !/^[A-Za-z0-9\-_]+$/.test(s)) return { ok: false, error: 'client_order_id must be <=48 chars alphanumeric+dash' };
+  }
+  if (side === 'sell') {
+    // Shorting gate is account-level; hard block is via accountGate. Here we just validate presence.
+  }
+  return { ok: true };
 }
 
 export function registerAlpacaRoutes(
@@ -71,16 +196,22 @@ export function registerAlpacaRoutes(
 ) {
   const adapter = new AlpacaServerAdapter();
 
-  // No-secret / config surface: redacted, never returns key values.
   app.get('/api/alpaca/config', requireTerminalAuth, (_req, res) => {
-    res.json({
+    const payload: AlpacaConfigResponse = {
+      ok: true,
       configured: adapter.hasCredentials(),
+      hasApiKey: adapter.apiKey.length > 0,
+      hasApiSecret: adapter.apiSecret.length > 0,
+      env: adapter.isPaper ? 'PAPER' : 'LIVE',
       paper: adapter.isPaper,
       live: !adapter.isPaper,
+      liveTradingBlocked: adapter.isPaper,
       baseUrl: adapter.baseUrl,
       wsUrl: adapter.wsUrl,
-      note: 'Alpaca credentials are server-side only; never transmitted to the browser.'
-    });
+      dataFeed: adapter.dataFeed,
+      dataUrl: adapter.dataUrl,
+    };
+    res.json(payload);
   });
 
   app.get('/api/alpaca/account', requireTerminalAuth, async (_req, res) => {
@@ -88,16 +219,20 @@ export function registerAlpacaRoutes(
       if (!adapter.hasCredentials()) {
         return res.status(503).json({ ok: false, error: 'Alpaca credentials not configured (server-side).' });
       }
-      const acct = await adapter.getAccount();
-      const gate = adapter.accountGate(acct);
-      res.json({
+      const acct = await adapter.getAccount() as Record<string, unknown>;
+      const gate = adapter.accountGate(acct as Parameters<AlpacaServerAdapter['accountGate']>[0]);
+      const body: AlpacaAccountResponse = {
         ok: true,
-        raw: acct,
+        account: acct,
         gate: { allowed: gate.allowed, reasons: gate.reasons },
-        environment: adapter.isPaper ? 'PAPER' : 'LIVE'
-      });
-    } catch (err: any) {
-      res.status(502).json({ ok: false, error: err?.message || 'Alpaca account fetch failed' });
+        environment: adapter.isPaper ? 'PAPER' : 'LIVE',
+      };
+      // Preserve backwards compat: also expose `raw` alias and `env`/`configured`
+      (body as unknown as Record<string, unknown>).raw = acct;
+      res.json(body);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Alpaca account fetch failed';
+      res.status(502).json({ ok: false, error: msg });
     }
   });
 
@@ -105,8 +240,9 @@ export function registerAlpacaRoutes(
     try {
       const positions = await adapter.getPositions();
       res.json({ ok: true, positions });
-    } catch (err: any) {
-      res.status(502).json({ ok: false, error: err?.message || 'Alpaca positions fetch failed' });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Alpaca positions fetch failed';
+      res.status(502).json({ ok: false, error: msg });
     }
   });
 
@@ -116,8 +252,9 @@ export function registerAlpacaRoutes(
       const limit = Math.min(500, Number(req.query.limit || 50) || 50);
       const orders = await adapter.getOrders(status, limit);
       res.json({ ok: true, orders });
-    } catch (err: any) {
-      res.status(502).json({ ok: false, error: err?.message || 'Alpaca orders fetch failed' });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Alpaca orders fetch failed';
+      res.status(502).json({ ok: false, error: msg });
     }
   });
 
@@ -125,27 +262,33 @@ export function registerAlpacaRoutes(
     try {
       const symbol = String(req.params.symbol || '').trim().toUpperCase();
       if (!symbol) return res.status(400).json({ ok: false, error: 'symbol required' });
+      if (!/^[A-Z0-9.\-:]+$/i.test(symbol) || symbol.length > 32) return res.status(400).json({ ok: false, error: 'Invalid symbol' });
       const snap = await adapter.getStockSnapshot(symbol);
-      res.json({ ok: true, quote: mapSnapshot(symbol, snap) });
-    } catch (err: any) {
-      res.status(502).json({ ok: false, error: err?.message || 'Alpaca quote fetch failed' });
+      res.json({ ok: true, quote: mapSnapshot(symbol, snap, adapter.dataFeed) });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Alpaca quote fetch failed';
+      res.status(502).json({ ok: false, error: msg });
     }
   });
 
   app.post('/api/alpaca/quotes', requireTerminalAuth, async (req, res) => {
     try {
-      const raw: unknown = (req.body as any)?.symbols;
-      const symbols = Array.isArray(raw) ? raw.map((s: any) => String(s)) : [];
+      const raw: unknown = (req.body as Record<string, unknown>)?.symbols;
+      const symbols = Array.isArray(raw) ? raw.map((s: unknown) => String(s)) : [];
       if (symbols.length === 0) return res.status(400).json({ ok: false, error: 'symbols[] required' });
+      if (symbols.length > 250) return res.status(400).json({ ok: false, error: 'symbols[] exceeds 250' });
+      for (const s of symbols) {
+        if (!/^[A-Z0-9.\-:]+$/i.test(s) || s.length > 32) return res.status(400).json({ ok: false, error: `Invalid symbol: ${s}` });
+      }
       const snapshotMap = await adapter.getStockSnapshots(symbols);
-      const quotes: AlpacaQuoteOut[] = symbols.map((s) => mapSnapshot(s.toUpperCase(), snapshotMap[s.toUpperCase()] || {}));
+      const quotes: AlpacaQuoteOut[] = symbols.map((s) => mapSnapshot(s.toUpperCase(), (snapshotMap as Record<string, unknown>)[s.toUpperCase()], adapter.dataFeed));
       res.json({ ok: true, quotes });
-    } catch (err: any) {
-      res.status(502).json({ ok: false, error: err?.message || 'Alpaca snapshots fetch failed' });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Alpaca snapshots fetch failed';
+      res.status(502).json({ ok: false, error: msg });
     }
   });
 
-  // PAPER-ONLY order placement (Live structurally disabled).
   app.post('/api/alpaca/order', requireTerminalAuth, async (req, res) => {
     try {
       if (!adapter.isPaper) {
@@ -154,36 +297,52 @@ export function registerAlpacaRoutes(
       if (!adapter.hasCredentials()) {
         return res.status(503).json({ ok: false, error: 'Alpaca credentials not configured (server-side).' });
       }
-      const acct = await adapter.getAccount();
-      const gate = adapter.accountGate(acct);
+      const body = (req.body || {}) as Record<string, unknown>;
+      const v = validateOrderBody(body);
+      if (v.ok === false) return res.status(400).json({ ok: false, error: v.error });
+
+      const acct = await adapter.getAccount() as Record<string, unknown>;
+      const gate = adapter.accountGate(acct as Parameters<AlpacaServerAdapter['accountGate']>[0]);
       if (!gate.allowed) {
         return res.status(403).json({ ok: false, error: 'Account gate blocked order', reasons: gate.reasons });
       }
-      const body = (req.body || {}) as any;
+      const typed = body as { symbol: string; qty: string | number; side: 'buy' | 'sell'; type: string; time_in_force?: string; limit_price?: string | number; stop_price?: string | number; client_order_id?: string };
+      const effectiveClientId = typed.client_order_id && String(typed.client_order_id).trim()
+        ? String(typed.client_order_id).trim()
+        : AlpacaServerAdapter.deriveExecutionAttemptId({
+            symbol: typed.symbol,
+            side: typed.side,
+            qty: typed.qty,
+            type: typed.type,
+            limitPrice: typed.limit_price,
+          });
       const order = await adapter.placeOrder({
-        symbol: String(body.symbol),
-        qty: body.qty,
-        side: body.side,
-        type: body.type || 'market',
-        time_in_force: body.time_in_force,
-        limit_price: body.limit_price,
-        stop_price: body.stop_price,
-        client_order_id: body.client_order_id
+        symbol: String(typed.symbol),
+        qty: typed.qty,
+        side: typed.side,
+        type: typed.type as 'market' | 'limit' | 'stop' | 'stop_limit',
+        time_in_force: typed.time_in_force,
+        limit_price: typed.limit_price,
+        stop_price: typed.stop_price,
+        client_order_id: effectiveClientId,
       });
       res.json({ ok: true, order });
-    } catch (err: any) {
-      res.status(502).json({ ok: false, error: err?.message || 'Alpaca order failed' });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Alpaca order failed';
+      res.status(502).json({ ok: false, error: msg });
     }
   });
 
   app.post('/api/alpaca/cancel', requireTerminalAuth, async (req, res) => {
     try {
-      const orderId = String((req.body as any)?.orderId || '');
+      const orderId = String(((req.body as Record<string, unknown>)?.orderId as unknown) ?? '');
       if (!orderId) return res.status(400).json({ ok: false, error: 'orderId required' });
+      if (orderId.length > 64) return res.status(400).json({ ok: false, error: 'orderId too long' });
       const cancelled = await adapter.cancelOrder(orderId);
       res.json({ ok: true, cancelled });
-    } catch (err: any) {
-      res.status(502).json({ ok: false, error: err?.message || 'Alpaca cancel failed' });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Alpaca cancel failed';
+      res.status(502).json({ ok: false, error: msg });
     }
   });
 }

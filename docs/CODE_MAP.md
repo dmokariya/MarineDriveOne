@@ -44,8 +44,9 @@ Cross-app sharing documents: `/docs/CROSS_APP_LEARNING_PROTOCOL.md` defines what
 ## 2. Navigation & Headers
 - `src/components/TerminalHeader.tsx`: Main terminal identity and utility header; owns compact/mobile live-mode protection.
 - `src/components/GoogleAuthButton.tsx`: Home screen Google authentication status indicator & cloud session manager.
-- `src/components/AlpacaConnectionHeader.tsx`: Alpaca US broker connection header displaying Paper account status, USD Buying Power, Portfolio Equity, Cash, and real-time synchronization.
+- `src/components/AlpacaConnectionHeader.tsx`: Alpaca US broker connection header — Paper ACTIVE, equity/buying-power/cash (with `getTerminalAuthHeaders()` on every fetch, `AlpacaConfigResponse`/`AlpacaAccountResponse` canonical contract, gate display).
 - `src/components/ZerodhaConnectionHeader.tsx`: Legacy Zerodha Kite login modal (quarantined/inactive in US profile).
+- `src/utils/marketDataTransport.ts`: Broker-neutral `MarketDataTransportStatus` (`WS_CONNECTED`/`WS_DEGRADED`/`HTTP_FALLBACK`/`DISCONNECTED`), re-exported by `kiteTickerManager.ts` for compat.
 - `src/components/WorkspaceNavBar.tsx`:
   - **Row 1 (Tabs)**: `🎯 LIVE SNIPER HUB`, `💼 POSITIONS & ORDERS`, `📊 VERIFIED P&L`, `🔬 RESEARCH & QUANT LABS`, `📜 AUDIT & JOURNAL LOGS`
   - **Row 2 (Middle Utilities in order)**: `🚨 EMERGENCY STOP`, `🤖 START AUTO-TRADE`, `📊 PE/CE BREAKDOWN`, `🧠 QUANT JOURNAL`, `📁 DATA LOGBOOK`, `🧺 BASKET / HEDGE`

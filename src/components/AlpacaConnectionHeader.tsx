@@ -9,6 +9,7 @@ import {
   Activity,
   Layers
 } from 'lucide-react';
+import { getTerminalAuthHeaders } from '../utils/authSession';
 import { AlpacaAccount, AlpacaConnectionStatus } from '../types/alpaca';
 import { formatCurrency } from '../config/marketProfile';
 
@@ -29,6 +30,7 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [gate, setGate] = useState<{ allowed: boolean; reasons: string[] } | null>(null);
 
   const fetchStatus = useCallback(async (isManual = false) => {
     if (isManual) {
@@ -40,27 +42,30 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
     setError(null);
 
     try {
-      // 1. Fetch config/credentials status
-      const configRes = await fetch('/api/alpaca/config');
+      // 1. Fetch config/credentials status (terminal-authenticated, Issue 2)
+      const configRes = await fetch('/api/alpaca/config', { headers: { ...getTerminalAuthHeaders() } });
       if (configRes.ok) {
         const configData = await configRes.json();
         setConfig(configData);
       }
 
-      // 2. Fetch account info
-      const accountRes = await fetch('/api/alpaca/account');
+      // 2. Fetch account info (terminal-authenticated, Issue 2) — unwrap canonical { account, gate }
+      const accountRes = await fetch('/api/alpaca/account', { headers: { ...getTerminalAuthHeaders() } });
       if (accountRes.ok) {
-        const accountData = await accountRes.json();
-        setAccount(accountData);
+        const raw = await accountRes.json();
+        // Canonical contract is { ok, account, gate, environment }; handle legacy flat shape too
+        const acct = (raw.account ?? raw.raw ?? raw) as AlpacaAccount;
+        setAccount(acct);
+        if (raw.gate) setGate(raw.gate);
         if (isManual) {
-          onTriggerFeedback?.(`Alpaca synced: Status ${accountData.status}, Cash $${Number(accountData.cash).toLocaleString()}`);
+          onTriggerFeedback?.(`Alpaca synced: Status ${acct.status}, Cash $${Number(acct.cash).toLocaleString()}`);
         }
       } else {
         const errJson = await accountRes.json().catch(() => ({}));
         setError(errJson.error || `HTTP ${accountRes.status}: Unable to fetch account`);
       }
-    } catch (err: any) {
-      setError(err?.message || 'Network error fetching Alpaca status');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Network error fetching Alpaca status');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -152,6 +157,11 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
             {account.pattern_day_trader && (
               <span className="hidden xl:inline-flex rounded bg-blue-900/30 px-1.5 py-0.5 text-[9px] text-blue-300 border border-blue-700/50 font-bold">
                 PDT
+              </span>
+            )}
+            {gate && !gate.allowed && (
+              <span className="hidden xl:inline-flex rounded bg-rose-900/30 px-1.5 py-0.5 text-[9px] text-rose-300 border border-rose-700/50 font-bold">
+                BLOCKED: {gate.reasons.join(', ')}
               </span>
             )}
           </div>

@@ -12,7 +12,7 @@ function runKiteWebSocketSyncTests() {
   const heartbeat = new KiteTickerHeartbeatGuard();
   const initialHealth = heartbeat.getHealthState(5);
   assert.strictEqual(initialHealth.status, 'HEALTHY');
-  assert.strictEqual(initialHealth.connectionStatus, 'CONNECTED');
+  assert.strictEqual(initialHealth.connectionStatus, 'WS_CONNECTED');
   assert.strictEqual(initialHealth.activeSubscriptionsCount, 5);
 
   console.log('[Test 2] State transition: high latency (>400ms) produces DEGRADED status');
@@ -28,7 +28,7 @@ function runKiteWebSocketSyncTests() {
 
   const degradedHealth = heartbeat.getHealthState(5);
   assert.strictEqual(degradedHealth.status, 'DEGRADED');
-  assert.strictEqual(degradedHealth.connectionStatus, 'DEGRADED');
+  assert.strictEqual(degradedHealth.connectionStatus, 'WS_DEGRADED');
   assert.ok(degradedHealth.latencyMs >= 400, 'Latency is recorded >= 400ms');
 
   console.log('[Test 3] State transition: prolonged silence (>12s) produces DISCONNECTED status');
@@ -47,22 +47,22 @@ function runKiteWebSocketSyncTests() {
   // When socket is closed but subscriptions are active and user did not stop client, status is HTTP FALLBACK
   const computeStatus = (connected: boolean, stopped: boolean, tokensCount: number, baseHealth: TickerHealthState): WebSocketConnectionStatus => {
     if (connected) {
-      return baseHealth.status === 'HEALTHY' ? 'CONNECTED' : 'DEGRADED';
+      return baseHealth.status === 'HEALTHY' ? 'WS_CONNECTED' : 'WS_DEGRADED';
     }
     if (tokensCount > 0 && !stopped) {
-      return 'HTTP FALLBACK';
+      return 'HTTP_FALLBACK';
     }
     return 'DISCONNECTED';
   };
 
   const status1 = computeStatus(true, false, 10, { status: 'HEALTHY' } as any);
-  assert.strictEqual(status1, 'CONNECTED');
+  assert.strictEqual(status1, 'WS_CONNECTED');
 
   const status2 = computeStatus(true, false, 10, { status: 'DEGRADED' } as any);
-  assert.strictEqual(status2, 'DEGRADED');
+  assert.strictEqual(status2, 'WS_DEGRADED');
 
   const status3 = computeStatus(false, false, 10, { status: 'DISCONNECTED' } as any);
-  assert.strictEqual(status3, 'HTTP FALLBACK');
+  assert.strictEqual(status3, 'HTTP_FALLBACK');
 
   const status4 = computeStatus(false, true, 10, { status: 'DISCONNECTED' } as any);
   assert.strictEqual(status4, 'DISCONNECTED');

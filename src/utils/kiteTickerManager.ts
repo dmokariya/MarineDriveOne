@@ -3,17 +3,13 @@
 // Subscribes dynamically to ATM ± 2 strikes to minimize websocket bandwidth & latency.
 
 import { calculateDynamicAtmStrike, buildOptionTradingSymbol, getNearestWeeklyExpiry } from './optionEngine';
+import type { MarketDataTransportStatus, MarketDataHealth } from './marketDataTransport';
+import { transportLabel as _transportLabel } from './marketDataTransport';
 
-export type WebSocketConnectionStatus = 'CONNECTED' | 'DEGRADED' | 'HTTP FALLBACK' | 'DISCONNECTED';
-
-export interface TickerHealthState {
-  status: 'HEALTHY' | 'DEGRADED' | 'DISCONNECTED';
-  connectionStatus: WebSocketConnectionStatus;
-  latencyMs: number;
-  lastHeartbeatMs: number;
-  missedBeats: number;
-  activeSubscriptionsCount: number;
-}
+export type WebSocketConnectionStatus = MarketDataTransportStatus;
+export type TickerHealthState = MarketDataHealth;
+// Re-export for backwards compat; new code should import from marketDataTransport.
+export type { MarketDataTransportStatus, MarketDataHealth } from './marketDataTransport';
 
 export interface KiteStreamTick {
   instrumentToken: number;
@@ -192,9 +188,9 @@ export class KiteWebSocketClient {
     const finalStatus = connected ? base.status : 'DISCONNECTED';
     let connectionStatus: WebSocketConnectionStatus = 'DISCONNECTED';
     if (connected) {
-      connectionStatus = base.status === 'HEALTHY' ? 'CONNECTED' : 'DEGRADED';
+      connectionStatus = base.status === 'HEALTHY' ? 'WS_CONNECTED' : 'WS_DEGRADED';
     } else if (this.tokens.size > 0 && !this.stopped) {
-      connectionStatus = 'HTTP FALLBACK';
+      connectionStatus = 'HTTP_FALLBACK';
     }
     this.options.onHealth({
       ...base,
@@ -280,7 +276,8 @@ export class KiteTickerHeartbeatGuard {
 
     return {
       status,
-      connectionStatus: status === 'HEALTHY' ? 'CONNECTED' : status === 'DEGRADED' ? 'DEGRADED' : 'DISCONNECTED',
+      transport: status === 'HEALTHY' ? 'WS_CONNECTED' : status === 'DEGRADED' ? 'WS_DEGRADED' : 'DISCONNECTED',
+      connectionStatus: status === 'HEALTHY' ? 'WS_CONNECTED' : status === 'DEGRADED' ? 'WS_DEGRADED' : 'DISCONNECTED',
       latencyMs: this.latencyMs,
       lastHeartbeatMs: this.lastPongReceivedMs,
       missedBeats: this.missedBeats,

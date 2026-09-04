@@ -1,6 +1,6 @@
 import React from 'react';
 import { RefreshCw } from 'lucide-react';
-import { WebSocketConnectionStatus } from '../utils/kiteTickerManager';
+import type { MarketDataTransportStatus } from '../utils/marketDataTransport';
 import { canonicalMarketSymbol, liveIndexQuote, freshMarketQuote } from '../utils/liveMarketPresentation';
 import { CURRENT_MARKET_PROFILE } from '../config/marketProfile';
 
@@ -15,7 +15,8 @@ interface LiveTickerBarProps {
   spotIndices: Record<string, number>;
   lastQuoteSyncTime: string;
   quoteSource: string;
-  wsStatus?: WebSocketConnectionStatus;
+  wsStatus?: MarketDataTransportStatus;
+  transportStatus?: MarketDataTransportStatus;
   onRefreshQuotes: () => void;
   isFetchingQuotes: boolean;
   onTriggerFeedback?: (message: string) => void;
@@ -33,8 +34,9 @@ export const LiveTickerBar: React.FC<LiveTickerBarProps> = ({
   quotes,
   spotIndices,
   lastQuoteSyncTime,
-  quoteSource,
+  quoteSource: _quoteSource,
   wsStatus,
+  transportStatus,
   onRefreshQuotes,
   isFetchingQuotes,
   onTriggerFeedback
@@ -58,21 +60,34 @@ export const LiveTickerBar: React.FC<LiveTickerBarProps> = ({
 
   const tickerItems = [...indexItems, ...quoteItems];
   
-  // Explicit 4-state WebSocket Connection Indicator: CONNECTED | DEGRADED | HTTP FALLBACK | DISCONNECTED
-  let displayStatus: WebSocketConnectionStatus = wsStatus || 'DISCONNECTED';
-  if (!wsStatus) {
-    if (quoteSource === 'ALPACA_LIVE') {
-      displayStatus = 'CONNECTED';
-    } else if (quoteSource === 'DEGRADED') {
-      displayStatus = 'DEGRADED';
-    } else if (quoteSource === 'HTTP FALLBACK' || quoteSource === 'HTTP_REST') {
-      displayStatus = 'HTTP FALLBACK';
-    } else {
-      displayStatus = 'DISCONNECTED';
-    }
-  }
+  // Transport status MUST come from the actual WebSocket/HTTP layer, never from quoteSource.
+  // quoteSource === 'ALPACA_LIVE' means a REST snapshot produced trusted evidence; it does
+  // NOT imply WebSocket is connected. When wsStatus/transportStatus is absent we show the
+  // transport explicitly as given (fallback to DISCONNECTED) and never infer CONNECTED from data.
+  const displayStatus: MarketDataTransportStatus = wsStatus ?? transportStatus ?? 'DISCONNECTED';
 
   const statusConfig = {
+    WS_CONNECTED: {
+      label: 'WS: CONNECTED',
+      color: 'text-emerald-400 border-emerald-500/30',
+      dot: 'bg-emerald-400 animate-pulse'
+    },
+    WS_DEGRADED: {
+      label: 'WS: DEGRADED',
+      color: 'text-amber-300 border-amber-500/40',
+      dot: 'bg-amber-300 animate-ping'
+    },
+    HTTP_FALLBACK: {
+      label: 'HTTP FALLBACK',
+      color: 'text-blue-300 border-blue-500/40',
+      dot: 'bg-blue-400'
+    },
+    DISCONNECTED: {
+      label: 'DISCONNECTED',
+      color: 'text-rose-400 border-rose-500/40',
+      dot: 'bg-rose-400'
+    },
+    // Back-compat aliases for legacy kiteTickerManager strings that may still flow.
     CONNECTED: {
       label: 'WS: CONNECTED',
       color: 'text-emerald-400 border-emerald-500/30',
@@ -83,17 +98,11 @@ export const LiveTickerBar: React.FC<LiveTickerBarProps> = ({
       color: 'text-amber-300 border-amber-500/40',
       dot: 'bg-amber-300 animate-ping'
     },
-    'HTTP FALLBACK': {
-      label: 'HTTP FALLBACK',
-      color: 'text-blue-300 border-blue-500/40',
-      dot: 'bg-blue-400'
-    },
-    DISCONNECTED: {
-      label: 'DISCONNECTED',
-      color: 'text-rose-400 border-rose-500/40',
-      dot: 'bg-rose-400'
-    }
-  }[displayStatus];
+  }[displayStatus as string] ?? {
+    label: String(displayStatus),
+    color: 'text-slate-400 border-slate-500/30',
+    dot: 'bg-slate-400'
+  };
 
   return (
     <div className="flex items-center gap-2 border-b border-[#1E293B] bg-[#070D18] px-2 py-1.5 font-mono shadow-md sm:px-4">
