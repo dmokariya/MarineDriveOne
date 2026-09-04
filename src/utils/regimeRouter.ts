@@ -509,7 +509,7 @@ export function calculateDynamicExitPlan(
 // -------------------------------------------------------------------------------------------------
 
 /**
- * Measures relative strength (RS) vs NIFTY 50 and evaluates heavyweights constituent breadth.
+ * Measures relative strength (RS) vs SPY and evaluates heavyweights constituent breadth.
  */
 export function calculateRelativeStrength(
   symbol: string,
@@ -518,7 +518,7 @@ export function calculateRelativeStrength(
   spotIndices: Record<string, number> = {},
   liveQuotes: Record<string, any> = {}
 ): RelativeStrengthProfile {
-  const niftySpot = spotIndices['NIFTY 50'] || spotIndices['NIFTY'] || 24500;
+  const niftySpot = spotIndices['SPY'] || spotIndices['NIFTY'] || 24500;
 
   // Compute 10-bar return of asset vs NIFTY benchmark
   const lookback = Math.min(10, candles.length - 1);
@@ -534,7 +534,7 @@ export function calculateRelativeStrength(
   else if (rsRatioVsNifty >= 1.01) rsTrend = 'MILD_OUTPERFORMER';
   else if (rsRatioVsNifty <= 0.98) rsTrend = 'UNDERPERFORMER';
 
-  // NIFTY 50 Heavyweights Breadth (HDFCBANK, RELIANCE, ICICIBANK, INFY, TCS)
+  // SPY Heavyweights Breadth (AAPL, MSFT, NVDA, AMZN, META)
   const heavyweights = ['HDFCBANK', 'RELIANCE', 'ICICIBANK', 'INFY', 'TCS'];
   let aboveVwapCount = 0;
 

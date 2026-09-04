@@ -70,9 +70,9 @@ export const SniperHubScreen: React.FC<SniperHubScreenProps> = ({
     if (scannerFilter === 'ALPHA_PICK') return sig.funnelRank === 1;
     if (scannerFilter === 'TOP_3') return sig.funnelRank && sig.funnelRank <= 3;
     if (scannerFilter === 'TOP_12') return sig.funnelRank && sig.funnelRank <= 12;
-    if (scannerFilter === 'NIFTY') return sig.symbol.includes('NIFTY') && !sig.symbol.includes('BANKNIFTY') && !sig.symbol.includes('FINNIFTY') && !sig.symbol.includes('MIDCPNIFTY');
-    if (scannerFilter === 'BANKNIFTY') return sig.symbol.includes('BANKNIFTY');
-    if (scannerFilter === 'STOCKS') return sig.category === 'EQUITY_INTRADAY' || (!sig.symbol.includes('NIFTY') && !sig.symbol.includes('SENSEX'));
+    if (scannerFilter === 'SPY') return sig.symbol.includes('SPY') && !sig.symbol.includes('QQQ') && !sig.symbol.includes('FINNIFTY') && !sig.symbol.includes('MIDCPNIFTY');
+    if (scannerFilter === 'QQQ') return sig.symbol.includes('QQQ');
+    if (scannerFilter === 'STOCKS') return sig.category === 'EQUITY_INTRADAY' || (!sig.symbol.includes('SPY') && !sig.symbol.includes('SENSEX'));
     return true;
   });
 
@@ -165,9 +165,9 @@ export const SniperHubScreen: React.FC<SniperHubScreenProps> = ({
           </button>
 
           <button
-            onClick={() => setScannerFilter('NIFTY')}
+            onClick={() => setScannerFilter('SPY')}
             className={`px-2.5 py-1 rounded-md transition-all text-[11px] uppercase ${
-              scannerFilter === 'NIFTY'
+              scannerFilter === 'SPY'
                 ? 'bg-amber-600 text-white font-black shadow'
                 : 'bg-gray-800 text-gray-300 hover:bg-gray-700'
             }`}
@@ -176,9 +176,9 @@ export const SniperHubScreen: React.FC<SniperHubScreenProps> = ({
           </button>
 
           <button
-            onClick={() => setScannerFilter('BANKNIFTY')}
+            onClick={() => setScannerFilter('QQQ')}
             className={`px-2.5 py-1 rounded-md transition-all text-[11px] uppercase ${
-              scannerFilter === 'BANKNIFTY'
+              scannerFilter === 'QQQ'
                 ? 'bg-amber-600 text-white font-black shadow'
                 : 'bg-gray-800 text-gray-300 hover:bg-gray-700'
             }`}

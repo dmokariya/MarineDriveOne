@@ -5,7 +5,7 @@ import {
   StrategyAttribution
 } from '../../types';
 import { UNDERLYING_CONFIGS, getNearestWeeklyExpiry } from '../optionEngine';
-import { parseContractSymbol } from './symbolParser';
+import { parseContractSymbol, type ParsedContractSymbol } from './symbolParser';
 import { calculateBlackScholes, solveImpliedVolatility } from './blackScholes';
 import { calculateUnderlyingTechnicals, deriveMarketRegime } from './technicalIndicators';
 import { calculateIndianFnoTransactionCosts } from '../riskGate';
@@ -31,7 +31,7 @@ export function evaluateContractQuantMetrics(
   candles?: CandleData[]
 ): Partial<LiveTradeSignal> & { lotSize?: number } {
   const parsed = parseContractSymbol(symbol);
-  const { cleanSym, underlying, strike, optionType, isOption, isNifty, isBankNifty, isFinNifty, isSensex } = parsed;
+  const { cleanSym, underlying, strike, optionType, isOption, isSpy, isQqq, isDia, isIwm } = parsed as ParsedContractSymbol & { isSpy: boolean; isQqq: boolean; isDia: boolean; isIwm: boolean };
   const isCE = optionType === 'CE';
   const isPE = optionType === 'PE';
 
@@ -39,10 +39,10 @@ export function evaluateContractQuantMetrics(
   const lotSize = config.lotSize;
 
   let category: AssetCategory = 'EQUITY_INTRADAY';
-  if (isNifty) category = 'NIFTY_FNO';
-  else if (isBankNifty) category = 'BANKNIFTY_FNO';
-  else if (isFinNifty) category = 'FINNIFTY_FNO';
-  else if (isSensex) category = 'SENSEX_FNO';
+  if (isSpy) category = 'SPY_FNO' as AssetCategory;
+  else if (isQqq) category = 'QQQ_FNO' as AssetCategory;
+  else if (isDia) category = 'DIA_FNO' as AssetCategory;
+  else if (isIwm) category = 'IWM_FNO' as AssetCategory;
   else if (isOption) category = 'STOCK_FNO';
 
   const changePct = liveQuote?.changePct ?? 0;
@@ -264,7 +264,7 @@ export function evaluateContractQuantMetrics(
           rationale: cal.hasValidatedSample
             ? `Calibrated Empirical Win Rate: ${cal.empiricalWinRatePct}% (N=${cal.sampleSize}, 95% CI: [${cal.wilsonConfidenceInterval.lowerPct}%, ${cal.wilsonConfidenceInterval.upperPct}%]). Net EV: ₹${netExpectedValueINR}.`
             : `Model Confluence Score: ${totalScore}/100 [Uncalibrated Projection: Empirical N=${cal.sampleSize} < 100]. Cash Delta 1.0 (Zero Theta Decay). Net EV: ₹${netExpectedValueINR}.`,
-          timeStopRule: `Exit Rule: Intraday square-off at 15:15 IST. Trailing stop-loss based on 9 EMA.`,
+          timeStopRule: `Exit Rule: Intraday square-off at 15:55 ET. Trailing stop-loss based on 9 EMA.`,
           technicalIndicatorsBreakdown: {
             rsi: tech.rsi14,
             emaStatus: isShort ? 'EMA 9/21 Bearish Breakdown' : 'EMA 9/21 Bullish Expansion',
@@ -282,12 +282,12 @@ export function evaluateContractQuantMetrics(
   }
 
   // 2. F&O OPTIONS QUANTITATIVE EVALUATION (FAIL-CLOSED: NO ARBITRARY FALLBACK OPTION PRICES OR SPOTS)
-  const spotPrice = underlying === 'NIFTY'
-    ? (spotIndices?.NIFTY || spotIndices?.['NIFTY 50'] || 0)
-    : underlying === 'BANKNIFTY'
-      ? (spotIndices?.BANKNIFTY || spotIndices?.['NIFTY BANK'] || 0)
-      : underlying === 'FINNIFTY'
-        ? (spotIndices?.FINNIFTY || spotIndices?.['NIFTY FIN SERVICE'] || 0)
+  const spotPrice = underlying === 'SPY'
+    ? (spotIndices?.SPY || spotIndices?.['SPY'] || 0)
+    : underlying === 'QQQ'
+      ? (spotIndices?.QQQ || spotIndices?.['QQQ'] || 0)
+      : underlying === 'DIA'
+        ? (spotIndices?.DIA || spotIndices?.['DIA'] || 0)
         : (spotIndices?.[underlying] || 0);
   const isUnquotedOption = (!hasLiveQuote && price <= 0) || spotPrice <= 0;
 
@@ -488,7 +488,7 @@ export function evaluateContractQuantMetrics(
   const potentialRisk = executableEntryPrice - stopLossPrice;
   const expectedValueINR = Math.round(lotSize * ((winProbRatio * potentialReward) - ((1 - winProbRatio) * potentialRisk)));
 
-  const txCost = calculateIndianFnoTransactionCosts(executableEntryPrice, targetPrice, lotSize, 'OPTION', underlying === 'SENSEX' || underlying === 'BANKEX' ? 'BSE' : 'NSE');
+  const txCost = calculateIndianFnoTransactionCosts(executableEntryPrice, targetPrice, lotSize, 'OPTION', underlying === 'IWM' || underlying === 'XLF' ? 'BSE' : 'NSE');
   const netExpectedValueINR = Math.round(expectedValueINR - txCost.totalCostINR);
 
   let thetaStatus: 'SAFE_LOW_DECAY' | 'MODERATE' | 'HIGH_DECAY_RISK' | 'SEVERE_HIGH_DECAY' = 'MODERATE';

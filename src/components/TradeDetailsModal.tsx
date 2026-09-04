@@ -34,9 +34,9 @@ export const TradeDetailsModal: React.FC<TradeDetailsModalProps> = ({
 
   // Determine Lot Size: NIFTY = 65 (Official Updated), BANKNIFTY = 15, FINNIFTY = 40, Equity = 1
   let lotSize = 1;
-  if (signal.symbol.includes('BANKNIFTY')) lotSize = 15;
+  if (signal.symbol.includes('QQQ')) lotSize = 15;
   else if (signal.symbol.includes('FINNIFTY')) lotSize = 40;
-  else if (signal.symbol.includes('NIFTY')) lotSize = 65;
+  else if (signal.symbol.includes('SPY')) lotSize = 65;
 
   // Initial Order Configuration state
   const defaultQty = signal.zerodhaPayload?.quantity ?? (isEquity ? 10 : lotSize);

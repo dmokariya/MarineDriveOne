@@ -69,12 +69,12 @@ export function parseOptionContract(sym: string): {
   const strikeMatch = norm.match(/(\d{3,6})(?:CE|PE)$/i);
   const strike = strikeMatch ? parseInt(strikeMatch[1], 10) : 0;
 
-  let underlying = 'NIFTY';
-  if (norm.startsWith('BANKNIFTY')) underlying = 'BANKNIFTY';
+  let underlying = 'SPY';
+  if (norm.startsWith('QQQ')) underlying = 'QQQ';
   else if (norm.startsWith('FINNIFTY')) underlying = 'FINNIFTY';
   else if (norm.startsWith('MIDCPNIFTY')) underlying = 'MIDCPNIFTY';
   else if (norm.startsWith('SENSEX')) underlying = 'SENSEX';
-  else if (norm.startsWith('NIFTY')) underlying = 'NIFTY';
+  else if (norm.startsWith('SPY')) underlying = 'SPY';
   else {
     const m = norm.match(/^[A-Z&]+/);
     if (m) underlying = m[0].replace(/\d.*$/, '');
@@ -584,7 +584,7 @@ export function evaluateCombinedStranglePortfolio(
     if (!groups[gId]) {
       groups[gId] = {
         comboGroupId: gId,
-        underlying: pos.symbol.includes('BANKNIFTY') ? 'BANKNIFTY' : pos.symbol.includes('SENSEX') ? 'SENSEX' : 'NIFTY',
+        underlying: pos.symbol.includes('QQQ') ? 'QQQ' : pos.symbol.includes('SENSEX') ? 'SENSEX' : 'SPY',
         combinedEntryPremium: 0,
         combinedCurrentPremium: 0,
         combinedGrossPnL: 0,

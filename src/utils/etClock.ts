@@ -1,0 +1,29 @@
+// src/utils/etClock.ts
+// Canonical US Eastern Time (ET = America/New_York) helpers.
+// Leaf module: imports nothing project-specific so any client or server module can use
+// it without creating a circular import. Single source of truth for ET
+// convention (offset derived via Intl, ET date key + minutes-of-day).
+
+export const ET_TIMEZONE = 'America/New_York';
+
+/** ET calendar-date key (YYYY-MM-DD) for a UTC epoch-millis timestamp. */
+export function etDateKey(ms: number = Date.now()): string {
+  return new Date(ms).toLocaleDateString('en-CA', { timeZone: ET_TIMEZONE });
+}
+
+/** Minutes since midnight in ET for a UTC epoch-millis timestamp (0..1439). */
+export function etMinutesOfDay(ms: number = Date.now()): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: ET_TIMEZONE, hour12: false, hour: '2-digit', minute: '2-digit',
+  }).formatToParts(new Date(ms));
+  const h = parseInt(parts.find(p => p.type === 'hour')?.value || '0', 10);
+  const m = parseInt(parts.find(p => p.type === 'minute')?.value || '0', 10);
+  return h * 60 + m;
+}
+
+// Back-compat aliases — prefer etDateKey/etMinutesOfDay in new code.
+export const IST_TIMEZONE = ET_TIMEZONE;
+export const istDateKey = etDateKey;
+export const istMinutesOfDay = etMinutesOfDay;
+export const ET_OFFSET_MS = 0; // not constant (DST); use Intl conversion above instead
+export const IST_OFFSET_MS = ET_OFFSET_MS;

@@ -30,7 +30,7 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
   currentSpotPrices,
   onSelectStrike
 }) => {
-  const [selectedUnderlying, setSelectedUnderlying] = useState<'NIFTY' | 'BANKNIFTY' | 'FINNIFTY' | 'SENSEX'>('NIFTY');
+  const [selectedUnderlying, setSelectedUnderlying] = useState<'SPY' | 'QQQ' | 'FINNIFTY' | 'SENSEX'>('SPY');
   const [strikesRange, setStrikesRange] = useState<number>(7);
   const [chainData, setChainData] = useState<OptionChainMatrixResult | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -38,7 +38,7 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
   const [viewMode, setViewMode] = useState<'ALL' | 'GREEKS' | 'OI'>('ALL');
 
   const spot = currentSpotPrices[selectedUnderlying] || 
-    (selectedUnderlying === 'SENSEX' ? 80500 : (selectedUnderlying === 'BANKNIFTY' ? 52000 : 24500));
+    (selectedUnderlying === 'SENSEX' ? 80500 : (selectedUnderlying === 'QQQ' ? 52000 : 24500));
 
   const fetchOptionChain = async () => {
     setIsLoading(true);
@@ -126,7 +126,7 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           {/* Underlying Selector */}
           <div className="flex rounded-lg bg-slate-950 p-1 border border-slate-800">
-            {(['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'SENSEX'] as const).map((und) => (
+            {(['SPY', 'QQQ', 'FINNIFTY', 'SENSEX'] as const).map((und) => (
               <button
                 key={und}
                 id={`btn-select-chain-${und}`}

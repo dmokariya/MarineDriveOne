@@ -173,7 +173,7 @@ export default function App() {
   const [hubSubTab, setHubSubTab] = useState<'CONTRACTS' | 'SIGNALS'>('SIGNALS');
 
   // Scanner Universe Filter
-  const [scannerFilter, setScannerFilter] = useState<'ALL' | 'ALPHA_PICK' | 'TOP_3' | 'TOP_12' | 'NIFTY' | 'BANKNIFTY' | 'STOCKS'>('ALL');
+  const [scannerFilter, setScannerFilter] = useState<'ALL' | 'ALPHA_PICK' | 'TOP_3' | 'TOP_12' | 'SPY' | 'QQQ' | 'STOCKS'>('ALL');
 
   // Auto-Trading Concurrent Positions Limit
   const [maxConcurrentTrades, setMaxConcurrentTrades] = useState<number>(10);
@@ -244,9 +244,9 @@ export default function App() {
     const matchedCandles = candlesCacheRef.current[symbol] ||
       candlesCacheRef.current[parsedContract.cleanSym] ||
       candlesCacheRef.current[parsedContract.underlying] ||
-      (parsedContract.isNifty ? candlesCacheRef.current['NIFTY 50'] : undefined) ||
-      (parsedContract.isBankNifty ? candlesCacheRef.current['NIFTY BANK'] : undefined) ||
-      (parsedContract.isFinNifty ? candlesCacheRef.current['FINNIFTY'] : undefined);
+      (parsedContract.isNifty ? candlesCacheRef.current['SPY'] : undefined) ||
+      (parsedContract.isBankNifty ? candlesCacheRef.current['QQQ'] : undefined) ||
+      (parsedContract.isFinNifty ? candlesCacheRef.current['DIA'] : undefined);
 
     const freshSignal = generateFreshRecalibratedSignal(symbol, quotes, spotIndices, matchedCandles);
 
@@ -566,9 +566,9 @@ export default function App() {
               const matchedCandles = candlesCacheRef.current[sig.symbol] ||
                 candlesCacheRef.current[parsedContract.cleanSym] ||
                 candlesCacheRef.current[parsedContract.underlying] ||
-                (parsedContract.isNifty ? candlesCacheRef.current['NIFTY 50'] : undefined) ||
-                (parsedContract.isBankNifty ? candlesCacheRef.current['NIFTY BANK'] : undefined) ||
-                (parsedContract.isFinNifty ? candlesCacheRef.current['FINNIFTY'] : undefined);
+                (parsedContract.isNifty ? candlesCacheRef.current['SPY'] : undefined) ||
+                (parsedContract.isBankNifty ? candlesCacheRef.current['QQQ'] : undefined) ||
+                (parsedContract.isFinNifty ? candlesCacheRef.current['DIA'] : undefined);
 
               return generateFreshRecalibratedSignal(sig.symbol, quotes, spotIndices, matchedCandles);
             } catch {

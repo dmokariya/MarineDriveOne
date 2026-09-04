@@ -17,7 +17,7 @@ import { ABSOLUTE_MAX_BID_ASK_SPREAD_PCT, LIVE_DAILY_LOSS_LIMIT_PCT } from '../c
 /**
  * Dynamic Liquidity Calibration:
  * Adjusts volume, OI, and spread limits dynamically based on:
- * - Underlying (NIFTY/BANKNIFTY have deep liquidity; stock options require calibrated floors)
+ * - Underlying (SPY/QQQ have deep liquidity; stock options require calibrated floors)
  * - Expiry Day / DTE (Expiry day has massive volume surge; far DTE has lower OI)
  * - Premium Range (Ultra-cheap OTM < ₹30 has wider % spread; high premium > ₹300 has tighter % spread)
  * - Time of Day (Opening 09:15-09:30 has wider spreads; peak 10:00-14:30 is tighter)
@@ -39,7 +39,7 @@ export function getCalibratedLiquidityThresholds(params: {
   }
 
   const normUnderlying = (underlying || '').toUpperCase();
-  const isMajorIndex = normUnderlying.includes('NIFTY') || normUnderlying.includes('SENSEX') || normUnderlying.includes('BANKEX');
+  const isMajorIndex = normUnderlying.includes('SPY') || normUnderlying.includes('QQQ') || normUnderlying.includes('IWM');
 
   // Baseline thresholds
   let minVolume = isMajorIndex ? 5000 : 1500;
@@ -342,7 +342,7 @@ export function evaluatePreTradeRiskGate(params: RiskGateValidationParams): PreT
     return {
       approved: false,
       rejectionCode: 'EOD_ENTRY_CUTOFF',
-      reason: 'EOD Entry Cutoff Active (14:45 - 15:15 IST): No new intraday MIS positions allowed to avoid overnight carry risks.',
+      reason: 'EOD Entry Cutoff Active (14:45 - 15:55 ET): No new intraday MIS positions allowed to avoid overnight carry risks.',
       goldenGateScore: signal.goldenGateScore,
       attribution: signal.strategyAttribution,
       timestampMs: nowMs

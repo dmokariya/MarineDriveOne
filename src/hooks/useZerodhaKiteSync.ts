@@ -97,11 +97,11 @@ export function useZerodhaKiteSync({
     setSpotIndices((previous) => {
       const next = { ...previous };
       const spotAliases: Record<string, string[]> = {
-        NIFTY: ['NIFTY 50', 'NIFTY'],
-        BANKNIFTY: ['NIFTY BANK', 'BANKNIFTY'],
-        FINNIFTY: ['FINNIFTY', 'NIFTY FIN SERVICE'],
+        NIFTY: ['SPY', 'NIFTY'],
+        BANKNIFTY: ['QQQ', 'BANKNIFTY'],
+        FINNIFTY: ['FINNIFTY', 'DIA'],
         SENSEX: ['SENSEX'],
-        'INDIA VIX': ['INDIA VIX', 'INDIAVIX']
+        'VIX': ['VIX', 'INDIAVIX']
       };
       for (const [canonical, aliases] of Object.entries(spotAliases)) {
         const quote = aliases.map(alias => nextQuotes[alias]).find(item => Number(item?.lastPrice) > 0);
@@ -174,7 +174,7 @@ export function useZerodhaKiteSync({
       const current = marketStateRef.current;
       const dynamicUniverse = getDynamicTradeableContracts(current.spotIndices);
       const dualContracts = ['NIFTY', 'BANKNIFTY'].flatMap((underlying) => {
-        const pair = generateDualStranglePair(underlying, current.spotIndices[underlying] || current.spotIndices[underlying === 'NIFTY' ? 'NIFTY 50' : 'NIFTY BANK']);
+        const pair = generateDualStranglePair(underlying, current.spotIndices[underlying] || current.spotIndices[underlying === 'NIFTY' ? 'SPY' : 'QQQ']);
         return [pair.callContract.symbol, pair.putContract.symbol];
       });
       const observationSymbols = [
@@ -183,10 +183,10 @@ export function useZerodhaKiteSync({
       ];
       const coreSpots = [
         'NSE:NIFTY 50',
-        'NIFTY 50',
+        'SPY',
         'NIFTY',
         'NSE:NIFTY BANK',
-        'NIFTY BANK',
+        'QQQ',
         'BANKNIFTY',
         'NSE:FINNIFTY',
         'FINNIFTY',
@@ -197,7 +197,7 @@ export function useZerodhaKiteSync({
         'MIDCPNIFTY',
         'BSE:BANKEX',
         'BANKEX',
-        'NSE:INDIA VIX'
+        'NSE:VIX'
       ];
       const instruments = Array.from(new Set([
         ...coreSpots,
@@ -333,9 +333,9 @@ export function useZerodhaKiteSync({
               const matchedCandles = candlesCache[sig.symbol] ||
                 candlesCache[parsedContract.cleanSym] ||
                 candlesCache[parsedContract.underlying] ||
-                (parsedContract.isNifty ? (candlesCache['NIFTY 50'] || candlesCache['NIFTY']) : undefined) ||
-                (parsedContract.isBankNifty ? (candlesCache['NIFTY BANK'] || candlesCache['BANKNIFTY']) : undefined) ||
-                (parsedContract.isFinNifty ? (candlesCache['FINNIFTY'] || candlesCache['NIFTY FIN SERVICE']) : undefined) ||
+                (parsedContract.isNifty ? (candlesCache['SPY'] || candlesCache['NIFTY']) : undefined) ||
+                (parsedContract.isBankNifty ? (candlesCache['QQQ'] || candlesCache['BANKNIFTY']) : undefined) ||
+                (parsedContract.isFinNifty ? (candlesCache['FINNIFTY'] || candlesCache['DIA']) : undefined) ||
                 (parsedContract.isMidcpNifty ? candlesCache['MIDCPNIFTY'] : undefined) ||
                 (parsedContract.isSensex ? candlesCache['SENSEX'] : undefined);
 

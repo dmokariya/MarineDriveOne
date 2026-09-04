@@ -546,7 +546,7 @@ export function evaluateMarketBreadth(
   liveQuotes?: Record<string, any>
 ): MarketBreadthProfile {
   // Derive real breadth from Nifty heavyweights & indices if available
-  const bankNiftyChg = spotIndices?.['NIFTY BANK'] ? ((spotIndices['NIFTY BANK'] - 51500) / 51500) * 100 : 0.45;
+  const bankNiftyChg = spotIndices?.['QQQ'] ? ((spotIndices['QQQ'] - 51500) / 51500) * 100 : 0.45;
   const relianceChg = liveQuotes?.['RELIANCE']?.changePct || 0.65;
   const hdfcChg = liveQuotes?.['HDFCBANK']?.changePct || 0.35;
   const infyChg = liveQuotes?.['INFY']?.changePct || 0.80;

@@ -66,7 +66,7 @@ const MAX_GREEKS_EXPOSURE_TO_EQUITY = 0.5;
 
 function normalizeUnderlying(symbol: string, fallback?: string): string {
   const raw = String(fallback || symbol || '').toUpperCase().replace(/^(NFO:|NSE:|BSE:|BFO:)/, '');
-  const known = ['BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY', 'SENSEX', 'BANKEX', 'NIFTY'];
+  const known = ['QQQ', 'FINNIFTY', 'MIDCPNIFTY', 'SENSEX', 'BANKEX', 'SPY'];
   return known.find((u) => raw.includes(u)) || raw.replace(/\d.*$/, '').replace(/(?:CE|PE)$/i, '') || 'UNKNOWN';
 }
 

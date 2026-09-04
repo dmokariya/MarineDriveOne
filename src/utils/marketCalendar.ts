@@ -175,7 +175,7 @@ export function evaluateMarketCalendar(overrideDate?: Date): MarketCalendarStatu
       isEodCutoffActive: true,
       istTimeFormatted: `${istString} IST`,
       currentDateIST: dateStr,
-      reason: 'EOD Entry Cutoff (14:45 - 15:15 IST). New intraday entries blocked.'
+      reason: 'EOD Entry Cutoff (14:45 - 15:55 ET). New intraday entries blocked.'
     };
   }
 
@@ -189,7 +189,7 @@ export function evaluateMarketCalendar(overrideDate?: Date): MarketCalendarStatu
       isEodCutoffActive: true,
       istTimeFormatted: `${istString} IST`,
       currentDateIST: dateStr,
-      reason: 'Closing & Broker MIS Auto-Squareoff (15:15 - 15:30 IST)'
+      reason: 'Closing & Broker MIS Auto-Squareoff (15:15 - 16:00 ET)'
     };
   }
 

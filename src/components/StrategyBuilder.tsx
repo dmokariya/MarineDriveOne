@@ -36,7 +36,7 @@ export const StrategyBuilder: React.FC<StrategyBuilderProps> = ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          symbol: 'NIFTY 50',
+          symbol: 'SPY',
           timeframe: '5m',
           marketTrend: 'BULLISH_ORDERFLOW'
         })

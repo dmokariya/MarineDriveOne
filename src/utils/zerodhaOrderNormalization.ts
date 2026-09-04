@@ -13,17 +13,17 @@ export interface ZerodhaEntryRequest {
 export function resolveZerodhaEntryRequest(signal: LiveTradeSignal): ZerodhaEntryRequest {
   const cleanSymbol = signal.symbol.toUpperCase();
   let lotSize = 1;
-  if (cleanSymbol.includes('BANKNIFTY')) lotSize = 15;
-  else if (cleanSymbol.includes('FINNIFTY')) lotSize = 40;
-  else if (cleanSymbol.includes('MIDCPNIFTY')) lotSize = 50;
-  else if (cleanSymbol.includes('SENSEX') || cleanSymbol.includes('BANKEX')) lotSize = 10;
-  else if (cleanSymbol.includes('NIFTY')) lotSize = 65;
+  if (cleanSymbol.includes('BANKNIFTY')) lotSize = 100;
+  else if (cleanSymbol.includes('FINNIFTY')) lotSize = 100;
+  else if (cleanSymbol.includes('XLK')) lotSize = 100;
+  else if (cleanSymbol.includes('IWM') || cleanSymbol.includes('XLF')) lotSize = 100;
+  else if (cleanSymbol.includes('SPY')) lotSize = 100;
 
   let quantity = signal.zerodhaPayload?.quantity ?? lotSize;
   if (lotSize > 1) quantity = Math.max(1, Math.round(quantity / lotSize)) * lotSize;
 
   const isOption = cleanSymbol.includes('CE') || cleanSymbol.includes('PE');
-  const isBse = cleanSymbol.includes('SENSEX') || cleanSymbol.includes('BANKEX');
+  const isBse = false; // US: no BSE/NSE split
   return {
     lotSize,
     quantity,

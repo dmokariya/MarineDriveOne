@@ -17,12 +17,12 @@ export interface StrikeStepConfig {
 }
 
 export const UNDERLYING_CONFIGS: Record<string, StrikeStepConfig> = {
-  NIFTY: { underlying: 'NIFTY', stepSize: 50, exchange: 'NFO', lotSize: 65 },
-  BANKNIFTY: { underlying: 'BANKNIFTY', stepSize: 100, exchange: 'NFO', lotSize: 15 },
-  FINNIFTY: { underlying: 'FINNIFTY', stepSize: 50, exchange: 'NFO', lotSize: 40 },
-  MIDCPNIFTY: { underlying: 'MIDCPNIFTY', stepSize: 25, exchange: 'NFO', lotSize: 50 },
-  SENSEX: { underlying: 'SENSEX', stepSize: 100, exchange: 'BFO', lotSize: 10 },
-  BANKEX: { underlying: 'BANKEX', stepSize: 100, exchange: 'BFO', lotSize: 15 }
+  SPY: { underlying: 'SPY', stepSize: 1, exchange: 'NFO', lotSize: 100 },
+  QQQ: { underlying: 'QQQ', stepSize: 1, exchange: 'NFO', lotSize: 100 },
+  DIA: { underlying: 'DIA', stepSize: 1, exchange: 'NFO', lotSize: 100 },
+  IWM: { underlying: 'IWM', stepSize: 1, exchange: 'NFO', lotSize: 100 },
+  XLK: { underlying: 'XLK', stepSize: 1, exchange: 'NFO', lotSize: 100 },
+  XLF: { underlying: 'XLF', stepSize: 1, exchange: 'NFO', lotSize: 100 }
 };
 
 export interface ExpiryDetails {
@@ -34,28 +34,27 @@ export interface ExpiryDetails {
   dte: number;
 }
 
-export function getNearestWeeklyExpiry(underlying: string = 'NIFTY', referenceDate?: Date): ExpiryDetails {
+export function getNearestWeeklyExpiry(underlying: string = 'SPY', referenceDate?: Date): ExpiryDetails {
   const now = referenceDate || new Date();
   // Get time in IST
-  const istDate = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+  const istDate = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
   
   const norm = underlying.toUpperCase().trim();
-  // SENSEX/BANKEX expire on Friday (5), NIFTY/BANKNIFTY/FINNIFTY on Thursday (4)
-  const targetDay = (norm === 'SENSEX' || norm === 'BANKEX') ? 5 : 4;
+  const targetDay = 5; // US equity/ETF options expire Friday
   
   const currentDay = istDate.getDay();
   let daysToAdd = (targetDay - currentDay + 7) % 7;
 
-  // If today is expiry day but after 15:30 IST, roll to next week's expiry
+  // If today is expiry day but after 16:00 ET, roll to next week's expiry
   const currentHours = istDate.getHours();
   const currentMinutes = istDate.getMinutes();
   const timeNum = currentHours * 100 + currentMinutes;
-  if (daysToAdd === 0 && timeNum >= 1530) {
+  if (daysToAdd === 0 && timeNum >= 1600) {
     daysToAdd = 7;
   }
 
   const expiryDate = new Date(istDate.getTime() + daysToAdd * 86400000);
-  expiryDate.setHours(15, 30, 0, 0);
+  expiryDate.setHours(16, 0, 0, 0);
 
   const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
   const dd = String(expiryDate.getDate()).padStart(2, '0');
@@ -80,9 +79,9 @@ export function getNearestWeeklyExpiry(underlying: string = 'NIFTY', referenceDa
   };
 }
 
-export function getNearestMonthlyExpiry(underlying: string = 'NIFTY', referenceDate?: Date): ExpiryDetails {
+export function getNearestMonthlyExpiry(underlying: string = 'SPY', referenceDate?: Date): ExpiryDetails {
   const now = referenceDate || new Date();
-  const istDate = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+  const istDate = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
   const norm = underlying.toUpperCase().trim();
   const targetDay = (norm === 'SENSEX' || norm === 'BANKEX') ? 5 : 4;
 
@@ -165,14 +164,14 @@ export function evaluateDteRegime(
     const currentDay = now.getDay();
     const daysUntilThursday = (4 - currentDay + 7) % 7;
     targetExpiryDate = new Date(now.getTime() + daysUntilThursday * 86400000);
-    targetExpiryDate.setHours(15, 30, 0, 0);
+    targetExpiryDate.setHours(16, 0, 0, 0);
   }
 
   const diffMs = targetExpiryDate.getTime() - now.getTime();
   const dte = Math.max(0, diffMs / (1000 * 60 * 60 * 24));
 
   const istString = now.toLocaleTimeString('en-US', {
-    timeZone: 'Asia/Kolkata',
+    timeZone: 'America/New_York',
     hour12: false,
     hour: '2-digit',
     minute: '2-digit'
@@ -321,7 +320,7 @@ export function calculateOptionSellingParameters(
   lotSizeOrTheta: number = 65,
   dailyTheta: number = 14.5
 ): OptionSellingDetails {
-  let symbol = 'NIFTY';
+  let symbol = 'SPY';
   let entryPremium = 100;
   let quantity = 65;
   let lotSize = 65;
@@ -341,15 +340,15 @@ export function calculateOptionSellingParameters(
     theta = typeof lotSizeOrTheta === 'number' ? lotSizeOrTheta : 14.5;
   }
 
-  const isNifty = symbol.includes('NIFTY') && !symbol.includes('BANK') && !symbol.includes('FIN');
-  const isBankNifty = symbol.includes('BANKNIFTY');
-  const isSensex = symbol.includes('SENSEX');
+  const isSpy = symbol.includes('SPY');
+  const isQqq = symbol.includes('QQQ');
+  const isIwm = symbol.includes('IWM');
   
   // Approximate Zerodha SPAN + Exposure Margin per lot for naked short option
   let nakedMarginPerLot = 125000;
-  if (isNifty) nakedMarginPerLot = 135000;
-  else if (isBankNifty) nakedMarginPerLot = 145000;
-  else if (isSensex) nakedMarginPerLot = 110000;
+  if (isSpy) nakedMarginPerLot = 135000;
+  else if (isQqq) nakedMarginPerLot = 145000;
+  else if (isIwm) nakedMarginPerLot = 110000;
 
   const lots = Math.max(1, Math.round(quantity / (lotSize || 65)));
   const requiredMarginINR = nakedMarginPerLot * lots;
@@ -382,8 +381,8 @@ export function calculateOptionSellingParameters(
     targetProfitINR,
     dailyThetaGainINR,
     thetaDecayGainPerDayINR: dailyThetaGainINR,
-    recommendedHoldingTime: 'Intraday (Exit by 15:15 IST)',
-    marginUtilizationWarning: `Option selling requires approx ₹${(requiredMarginINR / 100000).toFixed(1)}L margin in Zerodha (₹${(hedgedMarginINR / 1000).toFixed(0)}k with hedge). Paper trading has no margin limit.`
+    recommendedHoldingTime: 'Intraday (Exit by 15:55 ET)',
+    marginUtilizationWarning: `Option selling requires approx ₹${(requiredMarginINR / 100000).toFixed(1)}L margin (Reg T) (₹${(hedgedMarginINR / 1000).toFixed(0)}k with hedge). Paper trading has no margin limit.`
   };
 }
 
@@ -418,7 +417,7 @@ export interface DualStranglePair {
  * Designed to capture rapid 2% to 5%+ returns when the underlying index breaks out explosively in either direction!
  */
 export function generateDualStranglePair(
-  underlying: string = 'NIFTY',
+  underlying: string = 'SPY',
   spotPrice: number = 24800,
   quotes: Record<string, any> = {}
 ): DualStranglePair {
@@ -484,7 +483,7 @@ export function selectVixAdaptiveDeltaStrike(
       targetDelta: 0.70,
       strikeOffsetSteps: direction === 'BUY' ? -2 : 2,
       strikeSelectionMode: 'DEEP_ITM',
-      rationale: `Low India VIX (${vix.toFixed(1)}): Selected ITM options (Delta ~0.70) to maximize intrinsic spot translation and reduce theta decay drag.`
+      rationale: `Low VIX (${vix.toFixed(1)}): Selected ITM options (Delta ~0.70) to maximize intrinsic spot translation and reduce theta decay drag.`
     };
   } else if (vix <= 17.5) {
     // Normal Volatility: ATM (Delta 0.50) is optimal
@@ -492,7 +491,7 @@ export function selectVixAdaptiveDeltaStrike(
       targetDelta: 0.50,
       strikeOffsetSteps: 0,
       strikeSelectionMode: 'ATM',
-      rationale: `Normal India VIX (${vix.toFixed(1)}): Selected ATM strike (Delta ~0.50) for balanced gamma acceleration and tight bid-ask spreads.`
+      rationale: `Normal VIX (${vix.toFixed(1)}): Selected ATM strike (Delta ~0.50) for balanced gamma acceleration and tight bid-ask spreads.`
     };
   } else {
     // High Volatility: Slight OTM/ATM (Delta 0.40) to limit high premium cost
@@ -500,7 +499,7 @@ export function selectVixAdaptiveDeltaStrike(
       targetDelta: 0.40,
       strikeOffsetSteps: direction === 'BUY' ? 1 : -1,
       strikeSelectionMode: 'SLIGHT_OTM',
-      rationale: `High India VIX (${vix.toFixed(1)}): Selected slight OTM strike (Delta ~0.40) to protect against severe IV crush after momentum moves.`
+      rationale: `High VIX (${vix.toFixed(1)}): Selected slight OTM strike (Delta ~0.40) to protect against severe IV crush after momentum moves.`
     };
   }
 }

@@ -92,11 +92,11 @@ export type {
 
 // Tradable assets list for backwards compatibility with legacy chart/backtest views
 export const TRADABLE_ASSETS: { symbol: string; category: AssetCategory; lotSize: number }[] = [
-  { symbol: 'NIFTY 24650 CE', category: 'NIFTY_FNO', lotSize: 65 },
-  { symbol: 'NIFTY 24600 CE', category: 'NIFTY_FNO', lotSize: 65 },
-  { symbol: 'NIFTY 24500 CE', category: 'NIFTY_FNO', lotSize: 65 },
-  { symbol: 'NIFTY 24500 PE', category: 'NIFTY_FNO', lotSize: 65 },
-  { symbol: 'BANKNIFTY 52000 CE', category: 'BANKNIFTY_FNO', lotSize: 15 },
+  { symbol: 'SPY 580 CE', category: 'SPY_FNO', lotSize: 100 },
+  { symbol: 'SPY 575 CE', category: 'SPY_FNO', lotSize: 100 },
+  { symbol: 'SPY 570 CE', category: 'SPY_FNO', lotSize: 100 },
+  { symbol: 'SPY 570 PE', category: 'SPY_FNO', lotSize: 100 },
+  { symbol: 'QQQ 510 CE', category: 'QQQ_FNO', lotSize: 100 },
   { symbol: 'RELIANCE', category: 'EQUITY_INTRADAY', lotSize: 1 },
   { symbol: 'TATAMOTORS', category: 'EQUITY_INTRADAY', lotSize: 1 },
   { symbol: 'BAJFINANCE', category: 'EQUITY_INTRADAY', lotSize: 1 },

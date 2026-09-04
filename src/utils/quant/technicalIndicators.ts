@@ -66,7 +66,7 @@ export function calculateUnderlyingTechnicals(
   vix: number;
   candleStatus: 'VALID' | 'MISSING_DATA' | 'DERIVED';
 } {
-  const vix = spotIndices?.['INDIA VIX'] || 14.2;
+  const vix = spotIndices?.['VIX'] || 14.2;
 
   // If genuine candle array is provided, compute authoritative indicators directly
   // STRICT CONTAINMENT: Synthetic demo candles (isDemoOnly) must never qualify as VALID live signals

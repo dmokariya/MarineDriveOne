@@ -38,7 +38,7 @@ export const QuickSelectRibbon: React.FC<QuickSelectRibbonProps> = ({
   onRefreshQuotes,
   isFetchingQuotes = false
 }) => {
-  const [activeTab, setActiveTab] = useState<'NIFTY' | 'BANKNIFTY' | 'EQUITIES'>('NIFTY');
+  const [activeTab, setActiveTab] = useState<'SPY' | 'QQQ' | 'EQUITIES'>('SPY');
   const [expiryFilter, setExpiryFilter] = useState<RibbonExpiryFilter>('NEAR_WEEK');
 
   const effectiveQuotes = useMemo(() => {
@@ -49,8 +49,8 @@ export const QuickSelectRibbon: React.FC<QuickSelectRibbonProps> = ({
     return { ...(currentSpotPrices || {}), ...(spotIndices || {}) };
   }, [currentSpotPrices, spotIndices]);
 
-  const liveNiftyQuote = liveIndexQuote(effectiveQuotes, 'NIFTY');
-  const liveBankNiftyQuote = liveIndexQuote(effectiveQuotes, 'BANKNIFTY');
+  const liveNiftyQuote = liveIndexQuote(effectiveQuotes, 'SPY');
+  const liveBankNiftyQuote = liveIndexQuote(effectiveQuotes, 'QQQ');
 
   const niftySpot = liveNiftyQuote?.lastPrice || 0;
   const bankNiftySpot = liveBankNiftyQuote?.lastPrice || 0;
@@ -69,7 +69,7 @@ export const QuickSelectRibbon: React.FC<QuickSelectRibbonProps> = ({
       const movePct = Math.abs(niftySpot - lastCenteredNiftySpot) / lastCenteredNiftySpot;
       if (movePct >= 0.003) {
         setLastCenteredNiftySpot(niftySpot);
-        const atm = calculateDynamicAtmStrike('NIFTY', niftySpot).atmStrike;
+        const atm = calculateDynamicAtmStrike('SPY', niftySpot).atmStrike;
         setRecenteredBanner(`NIFTY moved ${(movePct * 100).toFixed(2)}% → ATM Auto-Centered to ${atm}`);
         setTimeout(() => setRecenteredBanner(null), 4000);
       }
@@ -81,14 +81,14 @@ export const QuickSelectRibbon: React.FC<QuickSelectRibbonProps> = ({
       const movePct = Math.abs(bankNiftySpot - lastCenteredBankNiftySpot) / lastCenteredBankNiftySpot;
       if (movePct >= 0.003) {
         setLastCenteredBankNiftySpot(bankNiftySpot);
-        const atm = calculateDynamicAtmStrike('BANKNIFTY', bankNiftySpot).atmStrike;
+        const atm = calculateDynamicAtmStrike('QQQ', bankNiftySpot).atmStrike;
         setRecenteredBanner(`BANKNIFTY moved ${(movePct * 100).toFixed(2)}% → ATM Auto-Centered to ${atm}`);
         setTimeout(() => setRecenteredBanner(null), 4000);
       }
     }
   }, [bankNiftySpot, lastCenteredBankNiftySpot]);
-  const niftyItems = buildLiveRibbonItems('NIFTY', niftySpot, effectiveQuotes, liveSignals, expiryFilter);
-  const bankNiftyItems = buildLiveRibbonItems('BANKNIFTY', bankNiftySpot, effectiveQuotes, liveSignals, expiryFilter);
+  const niftyItems = buildLiveRibbonItems('SPY', niftySpot, effectiveQuotes, liveSignals, expiryFilter);
+  const bankNiftyItems = buildLiveRibbonItems('QQQ', bankNiftySpot, effectiveQuotes, liveSignals, expiryFilter);
 
   // Equities list
   const equityItems = useMemo(() => {
@@ -122,7 +122,7 @@ export const QuickSelectRibbon: React.FC<QuickSelectRibbonProps> = ({
     });
   }, [effectiveQuotes, liveSignals]);
 
-  const displayedItems = activeTab === 'NIFTY' ? niftyItems : activeTab === 'BANKNIFTY' ? bankNiftyItems : equityItems;
+  const displayedItems = activeTab === 'SPY' ? niftyItems : activeTab === 'QQQ' ? bankNiftyItems : equityItems;
 
   return (
     <div className="bg-[#0D1117] border border-amber-500/40 p-2.5 rounded-lg shadow-xl font-mono text-xs space-y-2">
@@ -177,17 +177,17 @@ export const QuickSelectRibbon: React.FC<QuickSelectRibbonProps> = ({
 
           <div className="flex bg-[#161B22] p-0.5 rounded border border-gray-700 text-[10px]">
             <button
-              onClick={() => setActiveTab('NIFTY')}
+              onClick={() => setActiveTab('SPY')}
               className={`px-2 py-1 rounded font-bold transition-all ${
-                activeTab === 'NIFTY' ? 'bg-amber-500 text-black shadow' : 'text-gray-400 hover:text-white'
+                activeTab === 'SPY' ? 'bg-amber-500 text-black shadow' : 'text-gray-400 hover:text-white'
               }`}
             >
               NIFTY {hasLiveNiftySpot ? `₹${niftySpot.toFixed(0)} · LIVE` : '· quote unavailable/stale'}
             </button>
             <button
-              onClick={() => setActiveTab('BANKNIFTY')}
+              onClick={() => setActiveTab('QQQ')}
               className={`px-2 py-1 rounded font-bold transition-all ${
-                activeTab === 'BANKNIFTY' ? 'bg-amber-500 text-black shadow' : 'text-gray-400 hover:text-white'
+                activeTab === 'QQQ' ? 'bg-amber-500 text-black shadow' : 'text-gray-400 hover:text-white'
               }`}
             >
               BANKNIFTY {hasLiveBankNiftySpot ? `₹${bankNiftySpot.toFixed(0)} · LIVE` : '· quote unavailable/stale'}

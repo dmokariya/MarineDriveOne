@@ -30,7 +30,7 @@ export interface IvContextResult {
 }
 
 /**
- * Evaluates Put-Call Ratio (PCR) for Indian Index Options (NIFTY/BANKNIFTY/FINNIFTY).
+ * Evaluates Put-Call Ratio (PCR) for US ETF Options (SPY/QQQ/DIA).
  * PCR = Total Put OI / Total Call OI.
  * - PCR > 1.30: Heavy Put writing (Bullish floor / Institutional support).
  * - PCR 1.00 - 1.30: Mildly Bullish.

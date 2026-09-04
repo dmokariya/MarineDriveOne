@@ -111,7 +111,7 @@ export const TERMINAL_SETTINGS: TerminalSettingMeta[] = [
   { key: 'quote.prioritizeOpenPositions', label: 'Prioritize open positions', description: 'Prioritize open-position symbols in quote updates.', level: 'GREEN', appliesTo: 'QUOTE', editable: true, group: 'quote' },
   { key: 'quote.prioritizeAutoTraderCandidates', label: 'Prioritize AutoTrader candidates', description: 'Prioritize AutoTrader candidate symbols in quote updates.', level: 'GREEN', appliesTo: 'QUOTE', editable: true, group: 'quote' },
   { key: 'quote.prioritizeReplaySymbols', label: 'Prioritize replay/counterfactual symbols', description: 'Prioritize replay and counterfactual symbols when bounded cap allows.', level: 'GREEN', appliesTo: 'QUOTE', editable: true, group: 'quote' },
-  { key: 'quote.universe', label: 'Instrument universes', description: 'Selected categories for quote coverage: NIFTY, BANKNIFTY, FINNIFTY, SENSEX, MIDCPNIFTY, BANKEX, index futures, stock options, stock futures, equities.', level: 'GREEN', appliesTo: 'QUOTE', editable: true, group: 'quote' },
+  { key: 'quote.universe', label: 'Instrument universes', description: 'Selected categories for quote coverage: SPY, QQQ, DIA, IWM, XLK, XLF, index futures, stock options, stock futures, equities.', level: 'GREEN', appliesTo: 'QUOTE', editable: true, group: 'quote' },
 
   // Locked Quote constitutional rules (red)
   { key: 'quote.lock.noFabricateLtp', label: 'Do not fabricate LTP', description: 'Never invent last-traded price.', level: 'RED', appliesTo: 'QUOTE', editable: false, group: 'quote' },

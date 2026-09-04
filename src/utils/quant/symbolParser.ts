@@ -8,11 +8,17 @@ export interface ParsedContractSymbol {
   strike: number;
   optionType: 'CE' | 'PE' | 'EQ';
   isOption: boolean;
-  isNifty: boolean;
-  isBankNifty: boolean;
-  isFinNifty: boolean;
-  isMidcpNifty: boolean;
-  isSensex: boolean;
+  isSpy: boolean;
+  isQqq: boolean;
+  isDia: boolean;
+  isIwm: boolean;
+  isXlk: boolean;
+  // compat aliases
+  isNifty?: boolean;
+  isBankNifty?: boolean;
+  isFinNifty?: boolean;
+  isMidcpNifty?: boolean;
+  isSensex?: boolean;
 }
 
 /**
@@ -27,27 +33,27 @@ export function parseContractSymbol(symbol: string): ParsedContractSymbol {
   const isOption = isCE || isPE;
 
   let underlying = 'EQUITY';
-  let isNifty = false;
-  let isBankNifty = false;
-  let isFinNifty = false;
-  let isMidcpNifty = false;
-  let isSensex = false;
+  let isSpy = false;
+  let isQqq = false;
+  let isDia = false;
+  let isIwm = false;
+  let isXlk = false;
 
-  if (cleanSym.includes('BANKNIFTY')) {
-    underlying = 'BANKNIFTY';
-    isBankNifty = true;
-  } else if (cleanSym.includes('FINNIFTY')) {
-    underlying = 'FINNIFTY';
-    isFinNifty = true;
-  } else if (cleanSym.includes('MIDCPNIFTY')) {
-    underlying = 'MIDCPNIFTY';
-    isMidcpNifty = true;
-  } else if (cleanSym.includes('SENSEX')) {
-    underlying = 'SENSEX';
-    isSensex = true;
-  } else if (cleanSym.includes('NIFTY')) {
-    underlying = 'NIFTY';
-    isNifty = true;
+  if (cleanSym.includes('QQQ')) {
+    underlying = 'QQQ';
+    isQqq = true;
+  } else if (cleanSym.includes('DIA')) {
+    underlying = 'DIA';
+    isDia = true;
+  } else if (cleanSym.includes('IWM')) {
+    underlying = 'IWM';
+    isIwm = true;
+  } else if (cleanSym.includes('XLK')) {
+    underlying = 'XLK';
+    isXlk = true;
+  } else if (cleanSym.includes('SPY')) {
+    underlying = 'SPY';
+    isSpy = true;
   } else {
     // If it's a stock option like "RELIANCE 3000 CE" or "RELIANCE3000PE"
     if (isOption) {
@@ -73,7 +79,7 @@ export function parseContractSymbol(symbol: string): ParsedContractSymbol {
     if (match && match[1]) {
       strike = parseFloat(match[1]);
     } else {
-      strike = isBankNifty ? 52000 : isSensex ? 80800 : isFinNifty ? 23500 : 24600;
+      strike = isQqq ? 580 : isIwm ? 220 : isDia ? 440 : 580;
     }
   }
 
@@ -83,10 +89,16 @@ export function parseContractSymbol(symbol: string): ParsedContractSymbol {
     strike,
     optionType: isCE ? 'CE' : isPE ? 'PE' : 'EQ',
     isOption,
-    isNifty,
-    isBankNifty,
-    isFinNifty,
-    isMidcpNifty,
-    isSensex
+    isSpy,
+    isQqq,
+    isDia,
+    isIwm,
+    isXlk,
+    // compat: old Indian names map to US equivalents
+    isNifty: isSpy,
+    isBankNifty: isQqq,
+    isFinNifty: isDia,
+    isMidcpNifty: isXlk,
+    isSensex: isIwm
   };
 }

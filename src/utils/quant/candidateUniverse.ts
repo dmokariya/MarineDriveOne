@@ -15,13 +15,13 @@
  */
 
 export type CanonicalInstrumentCategory =
-  | 'NIFTY_OPTIONS'
-  | 'BANKNIFTY_OPTIONS'
-  | 'FINNIFTY_OPTIONS'
-  | 'SENSEX_OPTIONS'
-  | 'MIDCPNIFTY_OPTIONS'
-  | 'BANKEX_OPTIONS'
-  | 'INDEX_FUTURES'
+  | 'SPY_OPTIONS'
+  | 'QQQ_OPTIONS'
+  | 'DIA_OPTIONS'
+  | 'IWM_OPTIONS'
+  | 'XLK_OPTIONS'
+  | 'XLF_OPTIONS'
+  | 'ETF_FUTURES'
   | 'STOCK_CALL_OPTIONS'
   | 'STOCK_PUT_OPTIONS'
   | 'STOCK_FUTURES'
@@ -82,13 +82,13 @@ export interface UniverseCoverageReport {
 }
 
 export const ALL_CANONICAL_CATEGORIES: CanonicalInstrumentCategory[] = [
-  'NIFTY_OPTIONS',
-  'BANKNIFTY_OPTIONS',
-  'FINNIFTY_OPTIONS',
-  'SENSEX_OPTIONS',
-  'MIDCPNIFTY_OPTIONS',
-  'BANKEX_OPTIONS',
-  'INDEX_FUTURES',
+  'SPY_OPTIONS',
+  'QQQ_OPTIONS',
+  'DIA_OPTIONS',
+  'IWM_OPTIONS',
+  'XLK_OPTIONS',
+  'XLF_OPTIONS',
+  'ETF_FUTURES',
   'STOCK_CALL_OPTIONS',
   'STOCK_PUT_OPTIONS',
   'STOCK_FUTURES',
@@ -96,20 +96,20 @@ export const ALL_CANONICAL_CATEGORIES: CanonicalInstrumentCategory[] = [
 ];
 
 export const UNIVERSE_CATEGORY_LIMITS: Record<CanonicalInstrumentCategory, number> = {
-  NIFTY_OPTIONS: 12,
-  BANKNIFTY_OPTIONS: 10,
-  FINNIFTY_OPTIONS: 8,
-  SENSEX_OPTIONS: 8,
-  MIDCPNIFTY_OPTIONS: 8,
-  BANKEX_OPTIONS: 6,
-  INDEX_FUTURES: 6,
+  SPY_OPTIONS: 12,
+  QQQ_OPTIONS: 10,
+  DIA_OPTIONS: 8,
+  IWM_OPTIONS: 8,
+  XLK_OPTIONS: 8,
+  XLF_OPTIONS: 6,
+  ETF_FUTURES: 6,
   STOCK_CALL_OPTIONS: 10,
   STOCK_PUT_OPTIONS: 10,
   STOCK_FUTURES: 10,
   CASH_EQUITIES: 24
 };
 
-const INDEX_NAMES = new Set(['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY', 'SENSEX', 'BANKEX']);
+const INDEX_NAMES = new Set(['SPY', 'QQQ', 'DIA', 'IWM', 'XLK', 'XLF']);
 
 /**
  * Classifies an instrument into its canonical category using instrument master fields.
@@ -131,30 +131,30 @@ export function classifyCanonicalCategory(
 
   // 2. Futures
   if (type === 'FUT' || inst.tradingsymbol.endsWith('FUT')) {
-    if (INDEX_NAMES.has(normName) || /^(NIFTY|BANKNIFTY|FINNIFTY|MIDCPNIFTY|SENSEX|BANKEX)/.test(inst.tradingsymbol)) {
-      return 'INDEX_FUTURES';
+    if (INDEX_NAMES.has(normName) || /^(SPY|QQQ|DIA|IWM|XLK|XLF)/.test(inst.tradingsymbol)) {
+      return 'ETF_FUTURES';
     }
     return 'STOCK_FUTURES';
   }
 
-  // 3. Index Options
-  if (normName === 'NIFTY' || (/^NIFTY\d/.test(inst.tradingsymbol) && !inst.tradingsymbol.includes('BANK') && !inst.tradingsymbol.includes('FIN') && !inst.tradingsymbol.includes('MID'))) {
-    return 'NIFTY_OPTIONS';
+  // 3. ETF Options (US)
+  if (normName === 'SPY' || /^SPY/.test(inst.tradingsymbol)) {
+    return 'SPY_OPTIONS';
   }
-  if (normName === 'BANKNIFTY' || /^BANKNIFTY\d/.test(inst.tradingsymbol)) {
-    return 'BANKNIFTY_OPTIONS';
+  if (normName === 'QQQ' || /^QQQ/.test(inst.tradingsymbol)) {
+    return 'QQQ_OPTIONS';
   }
-  if (normName === 'FINNIFTY' || /^FINNIFTY\d/.test(inst.tradingsymbol)) {
-    return 'FINNIFTY_OPTIONS';
+  if (normName === 'DIA' || /^DIA/.test(inst.tradingsymbol)) {
+    return 'DIA_OPTIONS';
   }
-  if (normName === 'SENSEX' || /^SENSEX\d/.test(inst.tradingsymbol)) {
-    return 'SENSEX_OPTIONS';
+  if (normName === 'IWM' || /^IWM/.test(inst.tradingsymbol)) {
+    return 'IWM_OPTIONS';
   }
-  if (normName === 'MIDCPNIFTY' || /^MIDCPNIFTY\d/.test(inst.tradingsymbol)) {
-    return 'MIDCPNIFTY_OPTIONS';
+  if (normName === 'XLK' || /^XLK/.test(inst.tradingsymbol)) {
+    return 'XLK_OPTIONS';
   }
-  if (normName === 'BANKEX' || /^BANKEX\d/.test(inst.tradingsymbol)) {
-    return 'BANKEX_OPTIONS';
+  if (normName === 'XLF' || /^XLF/.test(inst.tradingsymbol)) {
+    return 'XLF_OPTIONS';
   }
 
   // 4. Stock Options
@@ -259,7 +259,7 @@ export function buildCanonicalCandidateUniverse(
       instrumentToken: inst.token,
       category: cat,
       underlying,
-      exchange: inst.exchange || 'NSE',
+      exchange: inst.exchange || 'NASDAQ',
       lotSize: inst.lot_size || 1,
       tickSize: inst.tick_size || 0.05,
       instrumentType: inst.instrument_type,

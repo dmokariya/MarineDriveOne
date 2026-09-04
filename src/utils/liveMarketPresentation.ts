@@ -3,7 +3,7 @@ import { parseOptionContract } from './quoteLookup.js';
 
 export function canonicalMarketSymbol(value: string) {
   const symbol = value.toUpperCase().replace(/^(?:(?:NSE|BSE|NFO|BFO):)+/, '').replace(/\s+/g,'');
-  return ({ NIFTY50:'NIFTY', NIFTYBANK:'BANKNIFTY', NIFTYFINSERVICE:'FINNIFTY', INDIAVIX:'INDIA VIX' } as Record<string,string>)[symbol] || symbol;
+  return ({ NIFTY50:'NIFTY', NIFTYBANK:'BANKNIFTY', NIFTYFINSERVICE:'FINNIFTY', INDIAVIX:'VIX' } as Record<string,string>)[symbol] || symbol;
 }
 
 export function freshMarketQuote(quote: any, now = Date.now()) {

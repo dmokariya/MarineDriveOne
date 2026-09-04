@@ -67,7 +67,7 @@ export const LiveSignalsView: React.FC<LiveSignalsViewProps> = ({
   
   // Dual Opposite Strangle / Straddle Station State
   const [showDualStrangleStation, setShowDualStrangleStation] = useState<boolean>(true);
-  const [dualStrangleIndex, setDualStrangleIndex] = useState<'NIFTY' | 'BANKNIFTY'>('NIFTY');
+  const [dualStrangleIndex, setDualStrangleIndex] = useState<'SPY' | 'QQQ'>('SPY');
 
   // Current time counter state to update countdowns smoothly every 1 second
   const [currentTimeMs, setCurrentTimeMs] = useState<number>(Date.now());
@@ -144,9 +144,9 @@ export const LiveSignalsView: React.FC<LiveSignalsViewProps> = ({
   });
 
   const getLotSize = (symbol: string) => {
-    if (symbol.includes('BANKNIFTY')) return 15;
+    if (symbol.includes('QQQ')) return 15;
     if (symbol.includes('FINNIFTY')) return 40;
-    if (symbol.includes('NIFTY')) return 65; // Updated official NIFTY lot size: 65
+    if (symbol.includes('SPY')) return 65; // Updated official NIFTY lot size: 65
     return 1;
   };
 
@@ -228,9 +228,9 @@ export const LiveSignalsView: React.FC<LiveSignalsViewProps> = ({
                 {cat === 'ALL'
                   ? 'ALL'
                   : cat === 'NIFTY_FNO'
-                  ? 'NIFTY'
+                  ? 'SPY'
                   : cat === 'BANKNIFTY_FNO'
-                  ? 'BANKNIFTY'
+                  ? 'QQQ'
                   : cat === 'FINNIFTY_FNO'
                   ? 'FINNIFTY'
                   : cat === 'STOCK_FNO'
@@ -379,9 +379,9 @@ export const LiveSignalsView: React.FC<LiveSignalsViewProps> = ({
           dualStrangleIndex={dualStrangleIndex}
           setDualStrangleIndex={setDualStrangleIndex}
           quotes={quotes}
-          spotPrice={dualStrangleIndex === 'NIFTY'
-            ? (spotIndices['NIFTY 50'] || spotIndices['NIFTY'])
-            : (spotIndices['NIFTY BANK'] || spotIndices['BANKNIFTY'])}
+          spotPrice={dualStrangleIndex === 'SPY'
+            ? (spotIndices['SPY'] || spotIndices['SPY'])
+            : (spotIndices['QQQ'] || spotIndices['QQQ'])}
           onExecuteSignalZerodha={onExecuteSignalZerodha}
           onExecuteSignalShadow={onExecuteSignalShadow}
           handleTriggerFeedback={handleTriggerFeedback}

@@ -179,7 +179,7 @@ export interface TradingStrategy {
   totalPnL: number;
 }
 
-export type AssetCategory = 'NIFTY_FNO' | 'BANKNIFTY_FNO' | 'FINNIFTY_FNO' | 'SENSEX_FNO' | 'STOCK_FNO' | 'EQUITY_INTRADAY';
+export type AssetCategory = 'NIFTY_FNO' | 'BANKNIFTY_FNO' | 'FINNIFTY_FNO' | 'SENSEX_FNO' | 'SPY_FNO' | 'QQQ_FNO' | 'DIA_FNO' | 'IWM_FNO' | 'XLK_FNO' | 'XLF_FNO' | 'STOCK_FNO' | 'EQUITY_INTRADAY';
 
 export interface RealizedEvidenceLog {
   id: string;
@@ -279,7 +279,7 @@ export type TimeOfDayBucket =
   | 'MORNING_TREND' // 09:25 - 10:45 IST
   | 'MIDDAY_CHOP' // 10:45 - 13:30 IST
   | 'AFTERNOON_MOMENTUM' // 13:30 - 14:45 IST
-  | 'CLOSING_EOD' // 14:45 - 15:30 IST
+  | 'CLOSING_EOD' // 14:45 - 16:00 ET
   | 'MARKET_CLOSED';
 
 export type DteRegime =

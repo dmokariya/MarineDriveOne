@@ -57,7 +57,7 @@ export function scanGoldenFunnelUniverse(
 
   // 1. Add Index Options and Equities from dynamic contracts
   for (const c of dynamicContracts) {
-    const underlyingSym = c.symbol.split(' ')[0] || 'NIFTY';
+    const underlyingSym = c.symbol.split(' ')[0] || 'SPY';
     candidatePool.push({
       symbol: c.symbol,
       underlying: underlyingSym,
@@ -126,11 +126,11 @@ export function scanGoldenFunnelUniverse(
       candlesCache[c.symbol] ||
       candlesCache[parsedContract.cleanSym] ||
       candlesCache[parsedContract.underlying] ||
-      (parsedContract.isNifty ? (candlesCache['NIFTY 50'] || candlesCache['NIFTY']) : undefined) ||
-      (parsedContract.isBankNifty ? (candlesCache['NIFTY BANK'] || candlesCache['BANKNIFTY']) : undefined) ||
-      (parsedContract.isFinNifty ? (candlesCache['FINNIFTY'] || candlesCache['NIFTY FIN SERVICE']) : undefined) ||
-      (parsedContract.isMidcpNifty ? candlesCache['MIDCPNIFTY'] : undefined) ||
-      (parsedContract.isSensex ? candlesCache['SENSEX'] : undefined)
+      (parsedContract.isNifty ? candlesCache['SPY'] : undefined) ||
+      (parsedContract.isBankNifty ? candlesCache['QQQ'] : undefined) ||
+      (parsedContract.isDia ? (candlesCache['DIA'] || candlesCache['DIA']) : undefined) ||
+      (parsedContract.isXlk ? candlesCache['XLK'] : undefined) ||
+      (parsedContract.isIwm ? candlesCache['IWM'] : undefined)
     ) : undefined;
 
     const evaluated = evaluateContractQuantMetrics(c.symbol, ltp, q, spotIndices, matchedCandles);

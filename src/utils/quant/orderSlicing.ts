@@ -3,10 +3,10 @@
  */
 export function getFreezeLimitForSymbol(symbol: string): number {
   const clean = symbol.toUpperCase();
-  if (clean.includes('BANKNIFTY')) return 900;
-  if (clean.includes('FINNIFTY')) return 1800;
-  if (clean.includes('NIFTY')) return 1800;
-  if (clean.includes('SENSEX')) return 1000;
+  if (clean.includes('QQQ')) return 900;
+  if (clean.includes('DIA')) return 1800;
+  if (clean.includes('SPY')) return 1800;
+  if (clean.includes('IWM')) return 1000;
   return 5000; // Default equity freeze limit
 }
 
