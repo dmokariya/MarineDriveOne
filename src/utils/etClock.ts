@@ -11,11 +11,13 @@ export function etDateKey(ms: number = Date.now()): string {
   return new Date(ms).toLocaleDateString('en-CA', { timeZone: ET_TIMEZONE });
 }
 
+const etFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: ET_TIMEZONE, hour12: false, hour: '2-digit', minute: '2-digit',
+});
+
 /** Minutes since midnight in ET for a UTC epoch-millis timestamp (0..1439). */
 export function etMinutesOfDay(ms: number = Date.now()): number {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: ET_TIMEZONE, hour12: false, hour: '2-digit', minute: '2-digit',
-  }).formatToParts(new Date(ms));
+  const parts = etFormatter.formatToParts(new Date(ms));
   const h = parseInt(parts.find(p => p.type === 'hour')?.value || '0', 10);
   const m = parseInt(parts.find(p => p.type === 'minute')?.value || '0', 10);
   return h * 60 + m;

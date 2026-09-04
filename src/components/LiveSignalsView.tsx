@@ -143,12 +143,8 @@ export const LiveSignalsView: React.FC<LiveSignalsViewProps> = ({
     return 0;
   });
 
-  const getLotSize = (symbol: string) => {
-    if (symbol.includes('QQQ')) return 15;
-    if (symbol.includes('FINNIFTY')) return 40;
-    if (symbol.includes('SPY')) return 65; // Updated official NIFTY lot size: 65
-    return 1;
-  };
+  // US OCC standard: 100 shares per option contract; 1 contract = 100 shares.
+  const getLotSize = (_symbol: string) => 100;
 
   const handleTriggerFeedback = (msg: string) => {
     if (onUserActionFeedback) {

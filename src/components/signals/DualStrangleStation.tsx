@@ -7,8 +7,8 @@ import { evaluateExecutionQuoteEligibility } from '../../utils/executionEligibil
 import { evaluateDualShadowExecution, evaluateDualLiveExecution } from '../../utils/dualOrderHandler';
 
 interface DualStrangleStationProps {
-  dualStrangleIndex: 'NIFTY' | 'BANKNIFTY';
-  setDualStrangleIndex: (idx: 'NIFTY' | 'BANKNIFTY') => void;
+  dualStrangleIndex: 'SPY' | 'QQQ';
+  setDualStrangleIndex: (idx: 'SPY' | 'QQQ') => void;
   quotes: Record<string, any>;
   spotPrice?: number;
   onExecuteSignalZerodha: (signal: LiveTradeSignal) => Promise<any> | any;
@@ -26,10 +26,10 @@ export const DualStrangleStation: React.FC<DualStrangleStationProps> = ({
   handleTriggerFeedback
 }) => {
   const [isExecutingDual, setIsExecutingDual] = useState(false);
-  const isNifty = dualStrangleIndex === 'NIFTY';
+  const isSpy = dualStrangleIndex === 'SPY';
   const hasLiveSpot = Number(spotPrice) > 0;
-  const spotRef = hasLiveSpot ? Number(spotPrice) : (isNifty ? 24800 : 51200);
-  const lotSize = isNifty ? 65 : 15;
+  const spotRef = hasLiveSpot ? Number(spotPrice) : (isSpy ? 580 : 510);
+  const lotSize = 100;
   const dualPair = generateDualStranglePair(dualStrangleIndex, spotRef, quotes);
 
   const callQuote = lookupLiveQuote(dualPair.callContract.symbol, dualPair.callContract.symbol, quotes);
@@ -66,7 +66,7 @@ export const DualStrangleStation: React.FC<DualStrangleStationProps> = ({
       return;
     }
     const hedgeId = `HEDGE_${Date.now()}`;
-    const targetCategory = dualStrangleIndex === 'NIFTY' ? 'NIFTY_FNO' : 'BANKNIFTY_FNO';
+    const targetCategory = dualStrangleIndex === 'SPY' ? 'SPY_FNO' as const : 'QQQ_FNO' as const;
     const defaultAttribution: StrategyAttribution = {
       regimeTrend: 18,
       momentum: 14,
@@ -253,24 +253,24 @@ export const DualStrangleStation: React.FC<DualStrangleStationProps> = ({
         {/* Index Selector */}
         <div className="flex items-center space-x-1.5 bg-[#080D14] p-1 rounded border border-gray-700 text-xs">
           <button
-            onClick={() => setDualStrangleIndex('NIFTY')}
+            onClick={() => setDualStrangleIndex('SPY')}
             className={`px-2.5 py-1 rounded font-extrabold text-[11px] transition-all ${
-              dualStrangleIndex === 'NIFTY'
+              dualStrangleIndex === 'SPY'
                 ? 'bg-blue-600 text-white shadow'
                 : 'text-gray-400 hover:text-white'
             }`}
           >
-            NIFTY (65 Qty)
+            SPY (100 sh)
           </button>
           <button
-            onClick={() => setDualStrangleIndex('BANKNIFTY')}
+            onClick={() => setDualStrangleIndex('QQQ')}
             className={`px-2.5 py-1 rounded font-extrabold text-[11px] transition-all ${
-              dualStrangleIndex === 'BANKNIFTY'
+              dualStrangleIndex === 'QQQ'
                 ? 'bg-blue-600 text-white shadow'
                 : 'text-gray-400 hover:text-white'
             }`}
           >
-            BANKNIFTY (15 Qty)
+            QQQ (100 sh)
           </button>
         </div>
       </div>

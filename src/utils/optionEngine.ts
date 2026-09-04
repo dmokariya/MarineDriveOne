@@ -344,15 +344,16 @@ export function calculateOptionSellingParameters(
   const isQqq = symbol.includes('QQQ');
   const isIwm = symbol.includes('IWM');
   
-  // Approximate Zerodha SPAN + Exposure Margin per lot for naked short option
-  let nakedMarginPerLot = 125000;
-  if (isSpy) nakedMarginPerLot = 135000;
-  else if (isQqq) nakedMarginPerLot = 145000;
-  else if (isIwm) nakedMarginPerLot = 110000;
+  // Reg T approx per short contract: $2,000 + 20% * underlying notional minus OTM.
+  // Simplified flat estimate per underlying (underlying price * 100 * 0.20 + buffer).
+  let nakedMarginPerLot = 4000;
+  if (isSpy) nakedMarginPerLot = 4200; // ~$580*100*0.20 + $2k buffer
+  else if (isQqq) nakedMarginPerLot = 3800; // ~$510*100*0.20 + $2k
+  else if (isIwm) nakedMarginPerLot = 2600; // ~$220*100*0.20 + $2k
 
-  const lots = Math.max(1, Math.round(quantity / (lotSize || 65)));
-  const requiredMarginINR = nakedMarginPerLot * lots;
-  const hedgedMarginINR = Math.round(requiredMarginINR * 0.28); // ~₹35k-₹40k if hedged with OTM long
+  const lots = Math.max(1, Math.round(quantity / (lotSize || 100)));
+  const requiredMarginINR = Math.round(nakedMarginPerLot * lots);
+  const hedgedMarginINR = Math.round(requiredMarginINR * 0.30);
 
   const premiumReceivedINR = +(entryPremium * quantity).toFixed(2);
   const stopLossPrice = +(entryPremium * 1.25).toFixed(2); // 25% stop on premium
@@ -382,7 +383,7 @@ export function calculateOptionSellingParameters(
     dailyThetaGainINR,
     thetaDecayGainPerDayINR: dailyThetaGainINR,
     recommendedHoldingTime: 'Intraday (Exit by 15:55 ET)',
-    marginUtilizationWarning: `Option selling requires approx ₹${(requiredMarginINR / 100000).toFixed(1)}L margin (Reg T) (₹${(hedgedMarginINR / 1000).toFixed(0)}k with hedge). Paper trading has no margin limit.`
+    marginUtilizationWarning: `Option selling requires approx $${(requiredMarginINR).toLocaleString()} Reg T margin ($${hedgedMarginINR.toLocaleString()} with hedge). Paper trading has no margin limit.`
   };
 }
 
