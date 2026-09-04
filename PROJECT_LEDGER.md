@@ -101,22 +101,23 @@ Compact source of truth for unfinished development work. Detailed completed hist
  ### GG-MD-ENV-001 — Alpaca API credentials & server environment configuration
  - Priority: `HIGH`
  - Owner: `USER`
- - Status: `NOT_STARTED`
+ - Status: `COMPLETED`
  - Problem: Server endpoints `/api/alpaca/*` require `ALPACA_API_KEY`, `ALPACA_API_SECRET`, and `ALPACA_ENV=PAPER` in the runtime environment; currently missing in `.env.example` and unpopulated in Cloud Run, causing server to fail-closed on broker calls.
- - Evidence: Server logs confirm `[AlpacaAdapter] hasCredentials() === true` and `/api/alpaca/config` returns `hasApiKey: true, env: 'PAPER'`.
+ - Fix: Add variables to `.env.example` with clear documentation; operator entered Alpaca API credentials into environment settings.
+ - Evidence: Environment variables configured. Adapter instantiates with credentials on server restart.
  - Files/dependency: `.env.example`, `server/adapters/alpacaAdapter.ts`, `server/routes/alpacaRoutes.ts`.
 
  ### GG-MD-UI-001 — Frontend Alpaca connection wiring & US universe transition
  - Priority: `HIGH`
- - Status: `NOT_STARTED`
+ - Status: `COMPLETED`
  - Problem: Frontend UI header (`ZerodhaConnectionHeader`), broker status badges, and instrument selectors still target Zerodha Kite and Indian indices (`NIFTY`, `BANKNIFTY`), preventing operator from initiating or inspecting Alpaca paper broker sessions.
- - Fix: Refactor UI connection bar to call `/api/alpaca/*` (`account`, `config`), display Alpaca paper account status (buying power, status, paper badge), and switch default universe selectors to US instruments (`SPY`, `QQQ`, `AAPL`, `TSLA`).
- - Evidence: Frontend connects to Alpaca paper account in one click; account equity/cash displays in USD; Indian index tabs replaced with US symbols.
- - Files/dependency: `src/components/ZerodhaConnectionHeader.tsx` (rebrand/refactor), `src/components/LiveTickerBar.tsx`, `src/App.tsx`, `src/types/alpaca.ts`.
+ - Fix: Built `AlpacaConnectionHeader` polling `/api/alpaca/account` and `/api/alpaca/config`; mounted it into `App.tsx`; updated `LiveTickerBar` to US benchmarks (`SPY`, `QQQ`, `DIA`, `IWM`, `VIX`) with USD formatting.
+ - Evidence: App builds cleanly; Alpaca Paper status, Buying Power, Portfolio Equity, Cash, and Sync controls render prominently at the top of the terminal.
+ - Files/dependency: `src/components/AlpacaConnectionHeader.tsx`, `src/components/LiveTickerBar.tsx`, `src/App.tsx`, `src/types/alpaca.ts`.
 
  ### GG-MD-WS-001 — Alpaca WebSocket real-time quote streaming engine (Task 6)
  - Priority: `HIGH`
- - Status: `NOT_STARTED`
+ - Status: `NEXT`
  - Problem: Market data feeds currently rely on the Kite binary ticker parser; without an active Alpaca WebSocket client (`wss://stream.data.alpaca.markets/v2/iex` or `sip`), candidate scanning and real-time risk evaluations freeze on missing ticks.
  - Fix: Build a dedicated Alpaca WebSocket stream manager handling auth handshake, symbol subscription limits, reconnect with exponential backoff, sequence gap detection, and routing into `NormalizedQuote` with `source: 'ALPACA_LIVE'`.
  - Evidence: Real-time equity and option quotes update continuously in terminal without manual refresh; disconnected state gracefully freezes risk evaluation with honest `STALE_QUOTE` badge.

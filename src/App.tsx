@@ -12,7 +12,7 @@ import { hydrateTradeJournalFromDurableSource } from './utils/quantMemory';
 import { syncEmpiricalOutcomesFromServer, hydrateEmpiricalOutcomesFromDurableSource } from './utils/probabilityCalibrator';
 import { getTerminalAuthHeaders } from './utils/authSession';
 import { sanitizeTerminalLogMessage } from './utils/securitySanitizer';
-import { ZerodhaConnectionHeader } from './components/ZerodhaConnectionHeader';
+import { AlpacaConnectionHeader } from './components/AlpacaConnectionHeader';
 import { SniperHubScreen } from './screens/SniperHubScreen';
 import { PositionsDeskScreen } from './screens/PositionsDeskScreen';
 import { QuantResearchScreen } from './screens/QuantResearchScreen';
@@ -621,12 +621,9 @@ export default function App() {
         onSwitchToShadow={() => handleToggleTradingMode('SHADOW')}
       />
 
-      {/* Zerodha Kite API Gateway Authentication Bar */}
-      <ZerodhaConnectionHeader
-        creds={zerodhaCreds}
-        onUpdateCreds={setZerodhaCreds}
-        onDisconnect={handleDisconnectZerodha}
-        onUserActionFeedback={triggerUserFeedback}
+      {/* Alpaca US Broker Connection Bar */}
+      <AlpacaConnectionHeader
+        onTriggerFeedback={triggerUserFeedback}
       />
 
       {/* Dynamic Real-Time Ticker Bar */}

@@ -27,7 +27,7 @@ interface TickerItem {
   changePct?: number;
 }
 
-const INDEX_ORDER = ['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'SENSEX', 'INDIA VIX'];
+const INDEX_ORDER = ['SPY', 'QQQ', 'DIA', 'IWM', 'VIX'];
 
 export const LiveTickerBar: React.FC<LiveTickerBarProps> = ({
   quotes,
@@ -133,13 +133,13 @@ export const LiveTickerBar: React.FC<LiveTickerBarProps> = ({
       <button
         type="button"
         onClick={() => {
-          onTriggerFeedback?.('Requested an immediate Zerodha quote refresh.');
+          onTriggerFeedback?.('Requested an immediate market quote refresh.');
           onRefreshQuotes();
         }}
         disabled={isFetchingQuotes}
         className="shrink-0 rounded border border-slate-600 bg-slate-800 p-1.5 text-emerald-300 shadow transition hover:border-emerald-500 hover:bg-slate-700 disabled:cursor-wait disabled:opacity-50"
-        title="Refresh Zerodha quotes now"
-        aria-label="Refresh Zerodha quotes now"
+        title="Refresh market quotes now"
+        aria-label="Refresh market quotes now"
       >
         <RefreshCw className={`h-3.5 w-3.5 ${isFetchingQuotes ? 'animate-spin' : ''}`} />
       </button>

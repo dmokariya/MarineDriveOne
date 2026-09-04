@@ -44,11 +44,12 @@ Cross-app sharing documents: `/docs/CROSS_APP_LEARNING_PROTOCOL.md` defines what
 ## 2. Navigation & Headers
 - `src/components/TerminalHeader.tsx`: Main terminal identity and utility header; owns compact/mobile live-mode protection.
 - `src/components/GoogleAuthButton.tsx`: Home screen Google authentication status indicator & cloud session manager.
-- `src/components/ZerodhaConnectionHeader.tsx`: Zerodha Kite login modal, API key inputs, TOTP & token validation.
+- `src/components/AlpacaConnectionHeader.tsx`: Alpaca US broker connection header displaying Paper account status, USD Buying Power, Portfolio Equity, Cash, and real-time synchronization.
+- `src/components/ZerodhaConnectionHeader.tsx`: Legacy Zerodha Kite login modal (quarantined/inactive in US profile).
 - `src/components/WorkspaceNavBar.tsx`:
   - **Row 1 (Tabs)**: `🎯 LIVE SNIPER HUB`, `💼 POSITIONS & ORDERS`, `📊 VERIFIED P&L`, `🔬 RESEARCH & QUANT LABS`, `📜 AUDIT & JOURNAL LOGS`
   - **Row 2 (Middle Utilities in order)**: `🚨 EMERGENCY STOP`, `🤖 START AUTO-TRADE`, `📊 PE/CE BREAKDOWN`, `🧠 QUANT JOURNAL`, `📁 DATA LOGBOOK`, `🧺 BASKET / HEDGE`
-- `src/components/LiveTickerBar.tsx`: Real-time index ticker strip (NIFTY, BANKNIFTY, FINNIFTY, SENSEX, INDIA VIX).
+- `src/components/LiveTickerBar.tsx`: Real-time US benchmark ticker strip (SPY, QQQ, DIA, IWM, VIX) with USD formatting.
 - `src/components/LiveTradingCautionBanner.tsx`: High-contrast warning banner when Real Live Mode is engaged.
 
 ## 3. Dedicated Screen Views (`src/screens/`)

@@ -1,0 +1,188 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  ShieldCheck,
+  AlertTriangle,
+  RefreshCw,
+  ExternalLink,
+  DollarSign,
+  TrendingUp,
+  Activity,
+  Layers
+} from 'lucide-react';
+import { AlpacaAccount, AlpacaConnectionStatus } from '../types/alpaca';
+import { formatCurrency } from '../config/marketProfile';
+
+interface AlpacaConnectionHeaderProps {
+  onTriggerFeedback?: (message: string) => void;
+}
+
+export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
+  onTriggerFeedback
+}) => {
+  const [account, setAccount] = useState<AlpacaAccount | null>(null);
+  const [config, setConfig] = useState<{
+    env: string;
+    hasApiKey: boolean;
+    hasApiSecret: boolean;
+    liveTradingBlocked: boolean;
+  } | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchStatus = useCallback(async (isManual = false) => {
+    if (isManual) {
+      setRefreshing(true);
+      onTriggerFeedback?.('Syncing Alpaca paper account state...');
+    } else {
+      setLoading(true);
+    }
+    setError(null);
+
+    try {
+      // 1. Fetch config/credentials status
+      const configRes = await fetch('/api/alpaca/config');
+      if (configRes.ok) {
+        const configData = await configRes.json();
+        setConfig(configData);
+      }
+
+      // 2. Fetch account info
+      const accountRes = await fetch('/api/alpaca/account');
+      if (accountRes.ok) {
+        const accountData = await accountRes.json();
+        setAccount(accountData);
+        if (isManual) {
+          onTriggerFeedback?.(`Alpaca synced: Status ${accountData.status}, Cash $${Number(accountData.cash).toLocaleString()}`);
+        }
+      } else {
+        const errJson = await accountRes.json().catch(() => ({}));
+        setError(errJson.error || `HTTP ${accountRes.status}: Unable to fetch account`);
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Network error fetching Alpaca status');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [onTriggerFeedback]);
+
+  useEffect(() => {
+    fetchStatus();
+    // Poll account status every 30 seconds
+    const timer = setInterval(() => fetchStatus(false), 30000);
+    return () => clearInterval(timer);
+  }, [fetchStatus]);
+
+  const isConnected = account && account.status === 'ACTIVE';
+  const buyingPower = account ? parseFloat(account.buying_power || '0') : 0;
+  const portfolioValue = account ? parseFloat(account.portfolio_value || '0') : 0;
+  const cash = account ? parseFloat(account.cash || '0') : 0;
+
+  return (
+    <header className="border-b border-[#1E293B] bg-[#0A101D] px-3 py-2 text-xs font-mono text-slate-300 shadow-sm sm:px-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-4">
+        {/* Left: App Identity & Broker Pill */}
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
+            <span className="flex h-6 w-6 items-center justify-center rounded bg-emerald-600/20 text-emerald-400 font-black text-xs ring-1 ring-emerald-500/40">
+              MD
+            </span>
+            <div className="flex flex-col">
+              <span className="font-bold tracking-tight text-white flex items-center gap-1.5">
+                MarineDrive
+                <span className="rounded bg-indigo-500/20 px-1.5 py-0.2 text-[9px] font-bold text-indigo-300 border border-indigo-500/30">
+                  US ALPACA
+                </span>
+              </span>
+              <span className="text-[10px] text-slate-400">Autonomous US Equity & Options Terminal</span>
+            </div>
+          </div>
+
+          <div className="hidden h-5 w-[1px] bg-slate-800 md:block" />
+
+          {/* Broker Connection Status Badge */}
+          <div className="flex items-center gap-1.5">
+            {loading ? (
+              <span className="inline-flex items-center gap-1 rounded bg-slate-800/80 px-2 py-0.5 text-[10px] text-slate-400 border border-slate-700">
+                <RefreshCw className="h-2.5 w-2.5 animate-spin" />
+                Connecting Alpaca...
+              </span>
+            ) : isConnected ? (
+              <span className="inline-flex items-center gap-1 rounded bg-emerald-950/60 px-2 py-0.5 text-[10px] font-semibold text-emerald-400 border border-emerald-500/40">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                ALPACA: PAPER ACTIVE
+              </span>
+            ) : config?.hasApiKey ? (
+              <span className="inline-flex items-center gap-1 rounded bg-amber-950/60 px-2 py-0.5 text-[10px] font-semibold text-amber-400 border border-amber-500/40">
+                <AlertTriangle className="h-2.5 w-2.5" />
+                ALPACA: {error || 'NOT CONNECTED'}
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded bg-rose-950/60 px-2 py-0.5 text-[10px] font-semibold text-rose-300 border border-rose-500/40">
+                <AlertTriangle className="h-2.5 w-2.5" />
+                KEYS MISSING
+              </span>
+            )}
+
+            <span className="hidden lg:inline-flex rounded bg-slate-800/60 px-1.5 py-0.5 text-[10px] text-slate-400 border border-slate-700/50">
+              ENV: {config?.env || 'PAPER'}
+            </span>
+          </div>
+        </div>
+
+        {/* Center/Right: Account Metrics (Portfolio Value, Buying Power, Cash) */}
+        {isConnected && account && (
+          <div className="flex items-center gap-3 sm:gap-4">
+            <div className="flex items-center gap-1.5 rounded border border-slate-800 bg-[#070D18] px-2.5 py-1">
+              <span className="text-[10px] text-slate-400">Equity:</span>
+              <span className="font-bold text-white">{formatCurrency(portfolioValue)}</span>
+            </div>
+
+            <div className="flex items-center gap-1.5 rounded border border-slate-800 bg-[#070D18] px-2.5 py-1">
+              <span className="text-[10px] text-slate-400">Buying Power:</span>
+              <span className="font-bold text-emerald-400">{formatCurrency(buyingPower)}</span>
+            </div>
+
+            <div className="hidden sm:flex items-center gap-1.5 rounded border border-slate-800 bg-[#070D18] px-2.5 py-1">
+              <span className="text-[10px] text-slate-400">Cash:</span>
+              <span className="font-medium text-slate-200">{formatCurrency(cash)}</span>
+            </div>
+
+            {account.pattern_day_trader && (
+              <span className="hidden xl:inline-flex rounded bg-blue-900/30 px-1.5 py-0.5 text-[9px] text-blue-300 border border-blue-700/50 font-bold">
+                PDT
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Rightmost Controls: Refresh & Alpaca Dashboard Link */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => fetchStatus(true)}
+            disabled={refreshing || loading}
+            className="flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[10px] text-slate-200 shadow-sm transition hover:border-slate-500 hover:bg-slate-700 disabled:opacity-50"
+            title="Refresh Alpaca account data"
+            aria-label="Refresh Alpaca account data"
+          >
+            <RefreshCw className={`h-3 w-3 ${refreshing ? 'animate-spin text-emerald-400' : ''}`} />
+            <span className="hidden sm:inline">Sync</span>
+          </button>
+
+          <a
+            href="https://app.alpaca.markets/paper/dashboard/overview"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-1 rounded border border-slate-700/80 bg-slate-800/60 px-2 py-1 text-[10px] text-slate-300 transition hover:border-slate-500 hover:text-white"
+            title="Open Alpaca Paper Dashboard"
+          >
+            <span className="hidden sm:inline">Dashboard</span>
+            <ExternalLink className="h-3 w-3" />
+          </a>
+        </div>
+      </div>
+    </header>
+  );
+};
