@@ -7,8 +7,8 @@ import { buildLiveRibbonItems } from '../src/utils/liveMarketPresentation';
 import { scanGoldenFunnelUniverse } from '../src/utils/quant/signalScanner';
 
 test('Stock F&O: generates symmetric CE and PE option ladders for liquid equities with STOCK_FNO classification', () => {
-  const relianceLadder = generateDynamicOptionLadder('RELIANCE', 3000);
-  assert.ok(relianceLadder.length >= 6, 'Should generate at least 6 strikes for RELIANCE ladder');
+  const relianceLadder = generateDynamicOptionLadder('AAPL', 220);
+  assert.ok(relianceLadder.length >= 6, 'Should generate at least 6 strikes for AAPL ladder');
 
   const peContracts = relianceLadder.filter(c => c.symbol.endsWith('PE'));
   const ceContracts = relianceLadder.filter(c => c.symbol.endsWith('CE'));
@@ -19,15 +19,15 @@ test('Stock F&O: generates symmetric CE and PE option ladders for liquid equitie
   // Verify STOCK_FNO category and lot sizes
   for (const c of relianceLadder) {
     assert.equal(c.category, 'STOCK_FNO', `Contract ${c.symbol} should have STOCK_FNO category`);
-    assert.equal(c.lotSize, 250, 'RELIANCE contract lot size should be 250');
-    assert.equal(c.exchange, 'NFO', 'Stock option contracts should trade on NFO');
+    assert.equal(c.lotSize, 100, 'AAPL contract lot size should be 100 (OCC)');
+    assert.equal(c.exchange, 'CBOE', 'Stock option contracts should trade on CBOE');
   }
 });
 
 test('Symbol Parser: extracts underlying, strike, and option type from Stock F&O contracts', () => {
-  const parsedRelPE = parseContractSymbol('RELIANCE 2980 PE');
-  assert.equal(parsedRelPE.underlying, 'RELIANCE');
-  assert.equal(parsedRelPE.strike, 2980);
+  const parsedRelPE = parseContractSymbol('AAPL 220 PE');
+  assert.equal(parsedRelPE.underlying, 'AAPL');
+  assert.equal(parsedRelPE.strike, 220);
   assert.equal(parsedRelPE.optionType, 'PE');
   assert.equal(parsedRelPE.isOption, true);
 
@@ -56,12 +56,12 @@ test('Contract Evaluator: classifies stock options as STOCK_FNO and applies opti
         sell: [{ price: 45.1, quantity: 500, orders: 2 }]
       }
     },
-    { RELIANCE: 2980 },
+    { AAPL: 220 },
     []
   );
 
   assert.equal(evaluated.category, 'STOCK_FNO');
-  assert.equal(evaluated.underlyingSymbol, 'RELIANCE');
+  assert.equal(evaluated.underlyingSymbol, 'AAPL');
   assert.equal(evaluated.optionStyle, 'PUT');
   assert.ok(typeof evaluated.executableEntryPrice === 'number' && evaluated.executableEntryPrice > 0);
   assert.ok(evaluated.greeks && typeof evaluated.greeks.delta === 'number');
@@ -137,7 +137,7 @@ test('Signal Scanner: candidate pool includes both CE and PE options for liquid 
       BANKNIFTY: 52000,
       FINNIFTY: 23500,
       SENSEX: 81000,
-      RELIANCE: 2980,
+      AAPL: 220,
       HDFCBANK: 1660
     },
     {}
@@ -159,11 +159,11 @@ test('Master Catalog: includes generated stock option contracts alongside index 
     BANKNIFTY: 52000,
     FINNIFTY: 23500,
     SENSEX: 81000,
-    RELIANCE: 2980,
+    AAPL: 220,
     HDFCBANK: 1660,
     ICICIBANK: 1210,
     INFY: 1870,
-    TCS: 4250,
+    TSLA: 250,
     SBIN: 815,
     TATAMOTORS: 1020,
     BAJFINANCE: 6950
@@ -172,8 +172,8 @@ test('Master Catalog: includes generated stock option contracts alongside index 
   const stockFnoContracts = allContracts.filter(c => c.category === 'STOCK_FNO');
   assert.ok(stockFnoContracts.length >= 40, `Expected at least 40 stock F&O contracts, found ${stockFnoContracts.length}`);
 
-  const hasReliancePE = stockFnoContracts.some(c => c.symbol.startsWith('RELIANCE') && c.symbol.endsWith('PE'));
-  const hasRelianceCE = stockFnoContracts.some(c => c.symbol.startsWith('RELIANCE') && c.symbol.endsWith('CE'));
+  const hasReliancePE = stockFnoContracts.some(c => c.symbol.startsWith('AAPL') && c.symbol.endsWith('PE'));
+  const hasRelianceCE = stockFnoContracts.some(c => c.symbol.startsWith('AAPL') && c.symbol.endsWith('CE'));
   assert.ok(hasReliancePE, 'Catalog should contain RELIANCE PE contract');
   assert.ok(hasRelianceCE, 'Catalog should contain RELIANCE CE contract');
 });

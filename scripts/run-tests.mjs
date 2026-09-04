@@ -84,7 +84,7 @@ const suites = [
   "test/alpacaOrderIdempotency.ts",
   "test/alpacaApiContract.ts"
 ];
-const root = mkdtempSync(path.join(tmpdir(), 'goldengate-tests-'));
+const root = mkdtempSync(path.join(tmpdir(), 'marinedrive-tests-'));
 const tsxBin = path.join(process.cwd(), 'node_modules', '.bin', process.platform === 'win32' ? 'tsx.cmd' : 'tsx');
 let passed = 0;
 try {
@@ -93,7 +93,7 @@ try {
     mkdirSync(dataDir, { recursive: true });
     const result = spawnSync(tsxBin, [suite], {
       stdio: 'inherit',
-      env: { ...process.env, GOLDENGATE_DATA_DIR: dataDir }
+      env: { ...process.env, GOLDENGATE_DATA_DIR: dataDir, MARINEDRIVE_DATA_DIR: dataDir }
     });
     if (result.status !== 0) {
       console.error(`FAILED: ${suite}`, result.error?.message || '');

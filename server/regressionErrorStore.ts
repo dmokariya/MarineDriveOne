@@ -15,7 +15,7 @@ export interface RegressionErrorRecord {
   userAgent?: string;
 }
 
-const DATA_DIR = (process.env.MARINEDRIVE_DATA_DIR || path.join(process.cwd(), 'data'));
+const DATA_DIR = (process.env.MARINEDRIVE_DATA_DIR || process.env.GOLDENGATE_DATA_DIR || path.join(process.cwd(), 'data'));
 const REGRESSION_FILE = path.join(DATA_DIR, 'regression_errors.jsonl');
 const MAX_FIELD_LENGTH = 2000;
 const MAX_RECORDS_RETURNED = 500;

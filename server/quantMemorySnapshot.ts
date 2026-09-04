@@ -8,7 +8,7 @@ import path from 'path';
 import { getStoredOrders, getStoredJournal, getStoredRejectedTrades, getStoredAuditLogs } from './dataFileLogger.js';
 import { getOutcomesFromDb, recordOutcomeToDb, DbEmpiricalOutcome } from './tradeEvidenceStore.js';
 
-const DATA_DIR = (process.env.MARINEDRIVE_DATA_DIR || path.join(process.cwd(), 'data'));
+const DATA_DIR = (process.env.MARINEDRIVE_DATA_DIR || process.env.GOLDENGATE_DATA_DIR || path.join(process.cwd(), 'data'));
 const SEED_MEMORY_PATH = path.join(DATA_DIR, 'seed_empirical_memory.json');
 const SEED_JOURNAL_PATH = path.join(DATA_DIR, 'seed_trade_journal.json');
 const SEED_ORDERS_PATH = path.join(DATA_DIR, 'seed_orders_archive.json');
