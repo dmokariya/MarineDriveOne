@@ -270,7 +270,7 @@ export function runWalkForwardValidation(
 
   let promotionVerdict = '';
   if (isPromotionApproved) {
-    promotionVerdict = `✅ PROMOTION APPROVED: Verified positive Out-of-Sample edge (Net EV: ₹${outOfSample.metrics.netProfitINR}, E(R): +${outOfSample.metrics.expectancyInR}R, WFE: ${walkForwardEfficiencyPct}%) after ₹${totalCost} Indian taxes/brokerage and ₹${totalSlippage} slippage.`;
+    promotionVerdict = `✅ PROMOTION APPROVED: Verified positive Out-of-Sample edge (Net EV: $${outOfSample.metrics.netProfitINR}, E(R): +${outOfSample.metrics.expectancyInR}R, WFE: ${walkForwardEfficiencyPct}%) after $${totalCost} Indian taxes/brokerage and $${totalSlippage} slippage.`;
   } else {
     promotionVerdict = `⛔ PROMOTION REJECTED: Strategy fails Out-of-Sample validation requirements. In-sample optimization cannot be promoted without confirmed OOS net edge (WFE: ${walkForwardEfficiencyPct}% < 60% threshold, or OOS Expectancy < +0.20R).`;
   }

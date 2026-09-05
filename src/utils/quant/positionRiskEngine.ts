@@ -97,7 +97,7 @@ export function calculateTrailingStopLoss(params: TrailingStopParams): TrailingS
       isTarget1Hit: true,
       currentRMultiple,
       stopType: 'PROFIT_TRAILED_80',
-      rationale: `Locked 75% of peak gains (+${peakRMultiple}R reached). Trailing SL: ₹${trailed}`
+      rationale: `Locked 75% of peak gains (+${peakRMultiple}R reached). Trailing SL: $${trailed}`
     };
   }
 
@@ -114,7 +114,7 @@ export function calculateTrailingStopLoss(params: TrailingStopParams): TrailingS
       isTarget1Hit: true,
       currentRMultiple,
       stopType: 'PROFIT_TRAILED_50',
-      rationale: `Locked 50% of peak gains (+${peakRMultiple}R reached). Trailing SL: ₹${trailed}`
+      rationale: `Locked 50% of peak gains (+${peakRMultiple}R reached). Trailing SL: $${trailed}`
     };
   }
 
@@ -126,7 +126,7 @@ export function calculateTrailingStopLoss(params: TrailingStopParams): TrailingS
       isTarget1Hit: true,
       currentRMultiple,
       stopType: 'BREAKEVEN_COST_LOCKED',
-      rationale: `Target 1 (+1.0R) reached. Stop-Loss auto-trailed to cost breakeven ₹${breakevenLevel} (risk-free).`
+      rationale: `Target 1 (+1.0R) reached. Stop-Loss auto-trailed to cost breakeven $${breakevenLevel} (risk-free).`
     };
   }
 
@@ -137,7 +137,7 @@ export function calculateTrailingStopLoss(params: TrailingStopParams): TrailingS
     isTarget1Hit: false,
     currentRMultiple,
     stopType: 'INITIAL_SL',
-    rationale: `Standard stop loss ₹${initialStopLoss} active (${currentRMultiple}R current).`
+    rationale: `Standard stop loss $${initialStopLoss} active (${currentRMultiple}R current).`
   };
 }
 
@@ -191,6 +191,6 @@ export function calculateCapitalRiskSizing(params: SizingParams): SizingResult {
     isCappedByLotLimit,
     isCappedByCapital,
     riskPerShareINR: +riskPerShare.toFixed(2),
-    explanation: `${calculatedLots} Lot${calculatedLots > 1 ? 's' : ''} (${recommendedQuantity} qty) risks ₹${capitalAtRiskINR} (${((capitalAtRiskINR / validCapital) * 100).toFixed(1)}% of capital) for ₹${totalPremiumRequiredINR} margin.`
+    explanation: `${calculatedLots} Lot${calculatedLots > 1 ? 's' : ''} (${recommendedQuantity} qty) risks $${capitalAtRiskINR} (${((capitalAtRiskINR / validCapital) * 100).toFixed(1)}% of capital) for $${totalPremiumRequiredINR} margin.`
   };
 }

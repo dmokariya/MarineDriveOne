@@ -251,6 +251,6 @@ export function evaluateCandleIndicators(candles?: CandleData[]): CalculatedIndi
     upperBollinger: vwapRes ? +(vwapRes.vwap + 2.0 * vwapRes.stdDev).toFixed(2) : undefined,
     lowerBollinger: vwapRes ? +(vwapRes.vwap - 2.0 * vwapRes.stdDev).toFixed(2) : undefined,
     trend15m,
-    rationale: `Candle stack verified across ${candles.length} bars. EMA 9/21: ${ema9}/${ema21}, True VWAP: ₹${vwapRes?.vwap}, RSI: ${rsi14}, ADX: ${adxRes?.adx || 'N/A'}.`
+    rationale: `Candle stack verified across ${candles.length} bars. EMA 9/21: ${ema9}/${ema21}, True VWAP: $${vwapRes?.vwap}, RSI: ${rsi14}, ADX: ${adxRes?.adx || 'N/A'}.`
   };
 }

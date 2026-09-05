@@ -25,7 +25,7 @@ export const INDIAN_TAX_STRUCTURE = {
   sttOptionSellPct: 0.00125, // 0.125% on option turnover
   sttEquityIntradaySellPct: 0.00025, // 0.025% on intraday equity
   exchangeTurnoverPct: 0.000505, // NSE F&O 0.0505%
-  sebiTurnoverPct: 0.000001, // ₹10 per crore
+  sebiTurnoverPct: 0.000001, // $10 per crore
   gstPct: 0.18, // 18% on (Brokerage + Exchange + SEBI)
   stampDutyBuyPct: 0.00003, // 0.003% on buyer
   defaultSlippagePct: 0.0015 // 0.15% average fill slippage on liquid strikes
@@ -299,7 +299,7 @@ export function computeCounterfactualAnalysis(logs: ResearchSignalLog[]): Counte
     const missedProfitR = +missedWinners.reduce((acc, m) => acc + m.maeMfe.hypotheticalR, 0).toFixed(2);
     const netFilterValueR = +(savedLossesR - missedProfitR).toFixed(2);
 
-    const netSavedLossesINR = +(netFilterValueR * 4200).toFixed(2); // Avg ₹4,200 risk/unit
+    const netSavedLossesINR = +(netFilterValueR * 4200).toFixed(2); // Avg $4,200 risk/unit
     const efficiencyRatio = count > 0 ? +((savedLosses.length / count) * 100).toFixed(1) : 0;
 
     let verdict: 'ESSENTIAL' | 'NEUTRAL_REDUNDANT' | 'HARMFUL_OVERRESTRICTIVE' = 'ESSENTIAL';

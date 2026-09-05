@@ -310,14 +310,14 @@ export function estimateExecutionPrice(
   const circuitBreakerTripped = slippagePct > maxSlippageTolerancePct || !isLiquiditySufficient;
 
   let verdict: ExecutionEstimate['verdict'] = 'EXECUTE_ORDER';
-  let rationale = `Execution modeled at Best ${direction === 'BUY' ? 'Ask' : 'Bid'} (₹${expectedFillPrice}). Slippage: ${slippagePct}%. Top Depth: ${topQuantity} units.`;
+  let rationale = `Execution modeled at Best ${direction === 'BUY' ? 'Ask' : 'Bid'} ($${expectedFillPrice}). Slippage: ${slippagePct}%. Top Depth: ${topQuantity} units.`;
 
   if (!isLiquiditySufficient) {
     verdict = 'REJECT_EXCESSIVE_SLIPPAGE';
     rationale = `Order rejected (INSUFFICIENT DEPTH): Top book depth (${topQuantity} units) cannot absorb required quantity (${quantity} units).`;
   } else if (spreadPct > ABSOLUTE_MAX_BID_ASK_SPREAD_PCT) {
     verdict = 'REJECT_WIDE_SPREAD';
-    rationale = `Order rejected: Wide Bid/Ask spread (₹${spreadINR}, ${spreadPct}%). Exceeds ${ABSOLUTE_MAX_BID_ASK_SPREAD_PCT}% absolute spread limit.`;
+    rationale = `Order rejected: Wide Bid/Ask spread ($${spreadINR}, ${spreadPct}%). Exceeds ${ABSOLUTE_MAX_BID_ASK_SPREAD_PCT}% absolute spread limit.`;
   } else if (circuitBreakerTripped) {
     verdict = 'REJECT_EXCESSIVE_SLIPPAGE';
     rationale = `Order rejected: Estimated slippage (${slippagePct}%) exceeds ${maxSlippageTolerancePct}% tolerance limit.`;
