@@ -82,7 +82,8 @@ const suites = [
   "test/alpacaQuoteFreshness.ts",
   "test/alpacaEvidenceMarkerMigration.ts",
   "test/alpacaOrderIdempotency.ts",
-  "test/alpacaApiContract.ts"
+  "test/alpacaApiContract.ts",
+  "test/alpacaStream.ts"
 ];
 const root = mkdtempSync(path.join(tmpdir(), 'marinedrive-tests-'));
 const tsxBin = path.join(process.cwd(), 'node_modules', '.bin', process.platform === 'win32' ? 'tsx.cmd' : 'tsx');

@@ -23,6 +23,8 @@ import { useKiteTickerSync } from './useKiteTickerSync.js';
 import { failedReconciliation, readReconciliationResponse } from '../utils/reconciliationHealth.js';
 import { getTerminalAuthHeaders } from '../utils/authSession.js';
 import { reportWorker } from '../utils/automationHealth.js';
+import { useAlpacaStreamSync } from './useAlpacaStreamSync.js';
+import { toNormalizedQuote, AlpacaStreamQuote } from '../utils/alpacaStreamManager.js';
 
 export interface UseZerodhaKiteSyncProps {
   tradingMode: 'SHADOW' | 'LIVE';
@@ -157,10 +159,71 @@ export function useZerodhaKiteSync({
     });
   }, [setPositions, setOrderHistory]);
 
+  // Alpaca stream quotes merge (GG-MD-WS-001): overlays live stream prices/bid-ask
+  // onto the HTTP snapshot quote store. Only trusted (fresh trade) quotes carry the
+  // ALPACA_LIVE source; stale/unavailable entries never relabel the stored quote.
+  const applyAlpacaStreamQuotes = useCallback((streamQuotes: AlpacaStreamQuote[]) => {
+    if (!streamQuotes || streamQuotes.length === 0) return;
+    const nextQuotes = { ...quotesRef.current };
+    let changed = false;
+    const spotAliases: Record<string, string[]> = {
+      SPY: ['SPY'],
+      QQQ: ['QQQ'],
+      DIA: ['DIA'],
+      IWM: ['IWM'],
+      'VIX': ['VIX', 'INDIAVIX']
+    };
+    for (const q of streamQuotes) {
+      if (!q || !q.symbol || Number(q.lastPrice) <= 0) continue;
+      const key = q.tradingsymbol || q.symbol;
+      const existing = nextQuotes[key] as Record<string, unknown> | undefined;
+      nextQuotes[key] = {
+        ...(existing || {}),
+        ...toNormalizedQuote(q, existing),
+        timestampMs: q.timestampMs ?? (existing?.timestampMs as number | undefined) ?? undefined,
+        isLtpAvailable: !q.isStale
+      };
+      changed = true;
+    }
+    if (!changed) return;
+    quotesRef.current = nextQuotes;
+    setQuotes(nextQuotes);
+    setSpotIndices((previous) => {
+      const next = { ...previous };
+      for (const [canonical, aliases] of Object.entries(spotAliases)) {
+        const quote = aliases.map((alias) => nextQuotes[alias]).find((item) => Number((item as any)?.lastPrice) > 0);
+        if (quote) next[canonical] = Number((quote as any).lastPrice);
+      }
+      return next;
+    });
+    setLastQuoteSyncTime(new Date().toLocaleTimeString());
+    updateReplayAndCounterfactualTicks(nextQuotes, {
+      source: 'ALPACA_LIVE',
+      receivedAtMs: Date.now()
+    });
+  }, [setPositions, setOrderHistory]);
+
   const { wsStatus, updateSubscriptions, isWsHealthy } = useKiteTickerSync({
     apiKey: zerodhaCreds.apiKey || (typeof localStorage !== 'undefined' ? localStorage.getItem('zerodha_api_key') || '' : ''),
     accessToken: zerodhaCreds.accessToken || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('zerodha_access_token') || '' : ''),
     onTicksReceived: mergeStreamTicks
+  });
+
+  // Alpaca WebSocket stream subscriptions = core spots + open positions + live
+  // signal symbols + order history (bounded to 250, matching the server cap).
+  const streamProbeSymbols = [
+    'SPY', 'QQQ', 'DIA', 'IWM', 'XLK', 'XLF', 'VIX'
+  ].concat(
+    positions.filter((p) => p.status === 'OPEN').flatMap((p) => [p.tradingsymbol, p.symbol]),
+    liveSignals.flatMap((s) => [s.symbol, s.zerodhaPayload?.tradingsymbol]),
+    orderHistory.flatMap((o) => [o.tradingsymbol, o.symbol])
+  ).filter(Boolean).slice(0, 250);
+
+  const { streamStatus } = useAlpacaStreamSync({
+    enabled: autoSyncQuotes,
+    symbols: streamProbeSymbols,
+    getAuthHeaders: getTerminalAuthHeaders,
+    onQuotes: applyAlpacaStreamQuotes
   });
 
   // Fetch Live Quotes with rate limit protection
@@ -630,7 +693,7 @@ export function useZerodhaKiteSync({
     isFetchingQuotes,
     isSyncingZerodha,
     reconciliationReport,
-    wsStatus,
+    wsStatus: streamStatus,
     handleFetchLiveQuotes,
     handleSyncZerodhaPositionsAndOrders
   };

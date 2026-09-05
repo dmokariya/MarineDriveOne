@@ -119,15 +119,15 @@ Compact source of truth for unfinished development work. Detailed completed hist
 
  ### GG-MD-WS-001 — Alpaca WebSocket real-time quote streaming engine (Task 6)
  - Priority: `HIGH`
- - Status: `NEXT`
+ - Status: `FIXED_UNVERIFIED`
  - Problem: Market data feeds currently rely on the Kite binary ticker parser; without an active Alpaca WebSocket client (`wss://stream.data.alpaca.markets/v2/iex` or `sip`), candidate scanning and real-time risk evaluations freeze on missing ticks.
- - Fix: Build a dedicated Alpaca WebSocket stream manager handling auth handshake, symbol subscription limits, reconnect with exponential backoff, sequence gap detection, and routing into `NormalizedQuote` with `source: 'ALPACA_LIVE'`.
- - Evidence: Real-time equity and option quotes update continuously in terminal without manual refresh; disconnected state gracefully freezes risk evaluation with honest `STALE_QUOTE` badge.
- - Files/dependency: `server/adapters/alpacaAdapter.ts`, `src/utils/quoteLookup.ts`, `src/hooks/useAutoTraderEngine.ts`.
+ - Fix: Delivered in 3 phases. (1) `server/utils/alpacaStream.ts` — Alpaca WS hub: server-env key auth, bounded symbol subscriptions (IEX 30 / SIP 250), reconnect with capped exponential backoff, sequence-gap degradation to `WS_DEGRADED`, combined trade+quote cache mapped via `mapStreamQuote` (trusted `ALPACA_LIVE` source ONLY when fresh trade + bid + ask; stale/mid/unavailable stays `UNAVAILABLE` — no manufactured timestamps), batch broadcast (250ms) to ≤8 SSE clients; auto-connect/stop on first/last client (free-tier). (2) SSE bridge route `GET /api/alpaca/stream?symbols=…` (terminal-auth) in `alpacaRoutes.ts`. (3) Browser `src/utils/alpacaStreamManager.ts` (`parseSseFrame`, `toNormalizedQuote` overlay preserving existing OHLC/change, bounded retries/backoff) + `src/hooks/useAlpacaStreamSync.ts` (connect on enable, restart only on symbol-set change) wired into `useZerodhaKiteSync` which merges stream quotes into the shared quote store and reports transport `wsStatus`; HTTP 3s poll remains the honest fallback.
+ - Evidence: `test/alpacaStream.ts` (15 assertions: feed symbol caps, backoff cap, auth/subscribe payloads, message parse, trusted-vs-untrusted mapping, stale window, SSE parse, OHLC survival). Full suite 79/79 pass with the single pre-existing IST-midnight flake excluded (this sitting is inside its 00:00–02:00 IST window; documented in ledger line 39, not caused by this batch). `tsc --noEmit` flat at baseline 86 (touched files contribute 0), `npm run build` passes. Runtime live-market proof PENDING: requires a connected Alpaca session with credentials + market open to observe continuous quote updates and honest `WS_DEGRADED`/`DISCONNECTED` badges.
+ - Files/dependency: `server/utils/alpacaStream.ts`(new), `server/routes/alpacaRoutes.ts`(+SSE route), `src/utils/alpacaStreamManager.ts`(new), `src/hooks/useAlpacaStreamSync.ts`(new), `src/hooks/useZerodhaKiteSync.ts`(+stream merge + wsStatus), `test/alpacaStream.ts`(new), `scripts/run-tests.mjs`(+1 suite), `docs/CODE_MAP.md`(+ownership lines).
 
  ### GG-MD-FEED-001 — Alpaca data plan & feed entitlement handling (Task 4)
  - Priority: `MEDIUM-HIGH`
- - Status: `NOT_STARTED`
+ - Status: `NEXT`
  - Problem: Alpaca Free plan provides only IEX exchange quotes (volume/depth partial) while SIP encompasses all US exchanges; option chains require an active OPRA market data plan; treating incomplete or delayed feeds as executable violates evidence honesty.
  - Fix: Detect and badge data feed provenance (`IEX`, `SIP`, `OPRA`, `INDICATIVE`); enforce strict quote/depth verification before permitting Shadow entry; reject or flag trades on un-entitled or delayed feeds as research-only.
  - Evidence: UI explicitly displays active feed tier (`IEX Free` vs `SIP Core`); option quotes verify OPRA presence or fail-closed before order execution.

@@ -32,8 +32,11 @@ Cross-app sharing documents: `/docs/CROSS_APP_LEARNING_PROTOCOL.md` defines what
 - `src/utils/signalActionLevels.ts`: Direction-aware action risk/reward distances and entry-level geometry validation.
 - `src/hooks/usePositionManager.ts`: Position manager, live/shadow order routing, Risk Guardian (SL/TSL/Breakeven) & square-off (~680 lines; modularized with sub-utilities).
 - `src/hooks/useAutomaticEodSnapshot.ts`: Idempotent weekday 15:30 IST EOD archive trigger and summary-open orchestration.
-- `src/hooks/useZerodhaKiteSync.ts`: Zerodha HTTP quote polling (3s), request-overlap guards & broker reconciliation; consumes `useKiteTickerSync`.
-- `src/hooks/useKiteTickerSync.ts`: Dedicated Kite WebSocket client lifecycle, dynamic subscription batching, heartbeat guard & 4 explicit connection statuses.
+- `src/hooks/useZerodhaKiteSync.ts`: HTTP quote polling (3s), request-overlap guards & broker reconciliation; merges `useAlpacaStreamSync` stream quotes into the quote store and exposes transport `wsStatus` from the Alpaca stream (Kite `useKiteTickerSync` retained as dead compat shim).
+- `src/hooks/useKiteTickerSync.ts`: Dedicated Kite WebSocket client lifecycle, dynamic subscription batching, heartbeat guard & 4 explicit connection statuses (dead Kite surface retained as compat shim).
+- `src/hooks/useAlpacaStreamSync.ts`: Hosts the browser Alpaca stream client (GG-MD-WS-001); auto-connects/restarts only on symbol-set change, exposes honest transport status.
+- `src/utils/alpacaStreamManager.ts`: Browser-side Alpaca stream client consuming the terminal-authenticated SSE bridge; SSE parse + `NormalizedQuote` overlay (`source: ALPACA_LIVE` only for fresh trade+bid+ask), bounded retry/backoff. Keys never reach the browser.
+- `server/utils/alpacaStream.ts`: Server-side Alpaca WebSocket hub (GG-MD-WS-001) — server-env auth, bounded symbol subscriptions (IEX 30/SIP 250), reconnect backoff, sequence-gap degradations, batch broadcast to up to 8 SSE clients; pure mapping helpers `mapStreamQuote`/`computeSymbolLimit`/`buildSubscribePayload`/`backoffDelayMs` are unit-tested.
 - `src/main.tsx`: React DOM mount point.
 - `server.ts`: Express API server, Zerodha Kite proxy & WebSocket bridge.
 - `server/telemetry.ts`: OpenTelemetry OTLP traces/metrics wrapper; observability must fail gracefully without affecting trading.

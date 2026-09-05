@@ -10,6 +10,7 @@
 
 import express from 'express';
 import { AlpacaServerAdapter } from '../adapters/alpacaAdapter.js';
+import { AlpacaStreamHub, computeSymbolLimit } from '../utils/alpacaStream.js';
 
 // ---------------------------------------------------------------------------
 // Canonical API contracts (Issue 1) — single typed shape, no `any` hiding.
@@ -195,6 +196,25 @@ export function registerAlpacaRoutes(
   requireTerminalAuth: (req: express.Request, res: express.Response, next: express.NextFunction) => void
 ) {
   const adapter = new AlpacaServerAdapter();
+  const streamHub = new AlpacaStreamHub(adapter);
+
+  // Terminal-authenticated SSE bridge for live Alpaca stream quotes (GG-MD-WS-001).
+  // Browser clients subscribe via /api/alpaca/stream?symbols=A,B,... and receive
+  // `quotes` + `status` events. Buffer-bound: symbols capped to the feed limit.
+  app.get('/api/alpaca/stream', requireTerminalAuth, (req, res) => {
+    const raw = String(req.query.symbols || '');
+    const symbols = raw
+      .split(',')
+      .map((s) => s.trim().toUpperCase())
+      .filter((s) => s && s.length <= 32 && /^[A-Z0-9.\-:]+$/.test(s))
+      .slice(0, computeSymbolLimit(adapter.dataFeed));
+    if (symbols.length === 0) {
+      return res.status(400).json({ ok: false, error: 'symbols required' });
+    }
+    streamHub.setSymbols(symbols);
+    streamHub.attach(res);
+    req.on('close', () => streamHub.detach(res));
+  });
 
   app.get('/api/alpaca/config', requireTerminalAuth, (_req, res) => {
     const payload: AlpacaConfigResponse = {
