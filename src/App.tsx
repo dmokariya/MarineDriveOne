@@ -254,7 +254,7 @@ export default function App() {
       prev.map((s) => (s.id === signalId || s.symbol.toUpperCase() === symbol.toUpperCase() ? freshSignal : s))
     );
 
-    addLog('SYSTEM', `🔄 RE-CALIBRATED TRADE: Discarded stale setup for ${symbol} and generated fresh trade signal with updated prices (Entry: ₹${freshSignal.entryPrice}, Target: ₹${freshSignal.targetPrice}, SL: ₹${freshSignal.stopLossPrice}, LTP: ₹${freshSignal.currentLtp}) & new 15-min window.`, symbol);
+    addLog('SYSTEM', `🔄 RE-CALIBRATED TRADE: Discarded stale setup for ${symbol} and generated fresh trade signal with updated prices (Entry: $${freshSignal.entryPrice}, Target: $${freshSignal.targetPrice}, SL: $${freshSignal.stopLossPrice}, LTP: $${freshSignal.currentLtp}) & new 15-min window.`, symbol);
   };
 
   // 1. Phase 3 Hook: Zerodha Kite WebSocket / Quotes & Broker Sync Engine

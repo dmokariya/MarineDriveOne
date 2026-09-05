@@ -274,7 +274,7 @@ export function TerminalModalHost({
                     price: activeOrderResult.price,
                     message:
                       activeOrderResult.errorMsg ||
-                      `Order executed successfully on Zerodha Kite API! (${activeOrderResult.quantity} Qty @ ₹${activeOrderResult.price})`,
+                      `Order executed successfully on the Alpaca API! (${activeOrderResult.quantity} Qty @ $${activeOrderResult.price})`,
                     success: !activeOrderResult.errorMsg
                   }
                 : null
