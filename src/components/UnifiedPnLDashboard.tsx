@@ -197,7 +197,7 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
             </h2>
           </div>
           <p className="text-[11px] text-gray-400 mt-0.5">
-            Strictly segregated accounting for Real Zerodha Kite broker fills vs Sandboxed Quant paper trades.
+            Strictly segregated accounting for Real Alpaca broker fills vs Sandboxed Quant paper trades.
           </p>
         </div>
 
@@ -206,7 +206,7 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
           <button
             onClick={() => {
               setActiveBook('LIVE_REAL');
-              if (onTriggerFeedback) onTriggerFeedback('Switched to 🔴 Real Zerodha Kite P&L Book');
+              if (onTriggerFeedback) onTriggerFeedback('Switched to 🔴 Real Alpaca P&L Book');
             }}
             className={`flex items-center space-x-2 px-3.5 py-2 rounded-md font-black text-xs uppercase tracking-wider transition-all cursor-pointer ${
               activeBook === 'LIVE_REAL'
@@ -215,7 +215,7 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
             }`}
           >
             <span className="w-2.5 h-2.5 rounded-full bg-rose-200 animate-pulse shrink-0" />
-            <span>🔴 Real Kite P&L ({realKiteTrades.length})</span>
+            <span>🔴 Real Alpaca P&L ({realKiteTrades.length})</span>
           </button>
 
           <button
@@ -243,7 +243,7 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
           <div className="flex items-center space-x-2">
             <span className="w-3 h-3 rounded-full bg-rose-500 shrink-0" />
             <div>
-              <span className="text-[10px] text-gray-400 font-bold uppercase block">🔴 Real Zerodha Kite Book</span>
+              <span className="text-[10px] text-gray-400 font-bold uppercase block">🔴 Real Alpaca Book</span>
               <span className="text-[11px] text-gray-300">{realKiteTrades.length} Total Fills ({realTodayTrades.length} Today)</span>
             </div>
           </div>

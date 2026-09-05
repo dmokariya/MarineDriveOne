@@ -42,10 +42,10 @@ export const AutoTraderConfirmModal: React.FC<AutoTraderConfirmModalProps> = ({
   const [selectedStrategy, setSelectedStrategy] = useState<string>(initialStrategyFilter);
   const [isChecking, setIsChecking] = useState<boolean>(false);
   const [checks, setChecks] = useState<PreLiveCheckResult>({
-    kiteAuth: { status: 'CHECKING', details: 'Verifying Zerodha Kite API access token...' },
+    kiteAuth: { status: 'CHECKING', details: 'Verifying Alpaca API access token...' },
     liveFeeds: { status: 'CHECKING', details: 'Checking streaming WebSocket tick quotes...' },
     candlesData: { status: 'CHECKING', details: 'Validating multi-timeframe candles...' },
-    instrumentMaster: { status: 'CHECKING', details: 'Checking Zerodha master contract index...' },
+    instrumentMaster: { status: 'CHECKING', details: 'Checking Alpaca master contract index...' },
     expiryValidation: { status: 'CHECKING', details: 'Verifying weekly expiry schedule...' },
     riskSettings: { status: 'CHECKING', details: 'Verifying Kill Switch & loss limits...' },
     brokerReconciliation: { status: 'CHECKING', details: 'Reconciling open positions & orders...' }
@@ -128,12 +128,12 @@ export const AutoTraderConfirmModal: React.FC<AutoTraderConfirmModalProps> = ({
     const newChecks: PreLiveCheckResult = {
       kiteAuth: hasKiteCreds && reconcilePassed
         ? { status: 'PASSED', details: `✓ Authenticated as ${zerodhaCreds?.userLoginId || 'Broker Client'}` }
-        : { status: 'FAILED', details: hasKiteCreds ? '⚠️ Access token invalid or expired. Please re-authenticate.' : '❌ No Zerodha API Key & Access Token set.' },
+        : { status: 'FAILED', details: hasKiteCreds ? '⚠️ Access token invalid or expired. Please re-authenticate.' : '❌ No Alpaca API Key & Access Token set.' },
       liveFeeds: hasActiveFeeds
         ? { status: 'PASSED', details: `✓ Streaming live tick prices across ${quotesCount} market contracts.` }
-        : { status: 'FAILED', details: '❌ No active streaming quotes received from Zerodha.' },
+        : { status: 'FAILED', details: '❌ No active streaming quotes received from Alpaca.' },
       candlesData: hasActiveFeeds
-        ? { status: 'PASSED', details: '✓ Real 5m/15m/1h candle bars synchronized from Zerodha feeds.' }
+        ? { status: 'PASSED', details: '✓ Real 5m/15m/1h candle bars synchronized from Alpaca feeds.' }
         : { status: 'FAILED', details: '❌ Missing live candle stream. Trading without live candles is blocked.' },
       instrumentMaster: instMasterPassed
         ? { status: 'PASSED', details: instDetails }
@@ -371,7 +371,7 @@ export const AutoTraderConfirmModal: React.FC<AutoTraderConfirmModalProps> = ({
                   </span>
                 </div>
                 <p className="text-[10.5px] text-gray-300 leading-normal mt-1">
-                  Routes verified trades directly to Zerodha Kite API with -2% daily loss protection (Hard max 3 concurrent positions).
+                  Routes verified trades directly to Alpaca API with -2% daily loss protection (Hard max 3 concurrent positions).
                 </p>
               </div>
             </div>

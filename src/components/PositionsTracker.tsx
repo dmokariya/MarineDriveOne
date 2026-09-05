@@ -157,7 +157,7 @@ export const PositionsTracker: React.FC<PositionsTrackerProps> = ({
               </span>
             </h2>
             <p className="text-[10px] text-gray-400">
-              Live Zerodha tick feeds • Dynamic Unrealized P&L (₹, %, R) • MFE & MAE • Continuous SL/Target tracking
+              Live Alpaca tick feeds • Dynamic Unrealized P&L ($, %, R) • MFE & MAE • Continuous SL/Target tracking
             </p>
           </div>
         </div>
@@ -168,7 +168,7 @@ export const PositionsTracker: React.FC<PositionsTrackerProps> = ({
               onClick={onSyncZerodhaPositions}
               disabled={isSyncingZerodha}
               className="px-2.5 py-1.5 bg-emerald-950/40 hover:bg-emerald-900/60 border border-emerald-500/40 rounded text-[11px] text-emerald-300 flex items-center space-x-1.5 transition-colors font-bold"
-              title="Query Zerodha Kite API for live open positions and orders"
+              title="Query Alpaca API for live open positions and orders"
             >
               <Zap className={`w-3.5 h-3.5 text-emerald-400 ${isSyncingZerodha ? 'animate-spin' : ''}`} />
               <span className="hidden sm:inline">{isSyncingZerodha ? 'SYNCING...' : 'SYNC WITH ZERODHA'}</span>

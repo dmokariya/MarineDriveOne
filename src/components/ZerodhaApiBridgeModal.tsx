@@ -23,7 +23,7 @@ export const ZerodhaApiBridge: React.FC<ZerodhaApiBridgeProps> = ({ creds, onUpd
     const key = creds.apiKey?.trim();
     if (!key) {
       setStatusMessage({
-        text: 'Please enter your Zerodha API Key from developers.kite.trade first.',
+        text: 'Please enter your Alpaca API Key from Alpaca (app.alpaca.markets) first.',
         isError: true
       });
       return;
@@ -76,9 +76,9 @@ export const ZerodhaApiBridge: React.FC<ZerodhaApiBridgeProps> = ({ creds, onUpd
         sessionStorage.setItem('zerodha_user_id', data.userLoginId || '');
 
         onUpdateCreds(newCreds);
-        setStatusMessage({ text: 'Successfully authenticated with Zerodha Kite (Secured in Server Session)!', isError: false });
+        setStatusMessage({ text: 'Successfully authenticated with Alpaca (Secured in Server Session)!', isError: false });
       } else {
-        setStatusMessage({ text: data.message || 'Zerodha session token exchange failed.', isError: true });
+        setStatusMessage({ text: data.message || 'Alpaca session token exchange failed.', isError: true });
       }
     } catch (err: any) {
       setStatusMessage({ text: `Connection error: ${err.message || 'Failed to reach backend'}`, isError: true });
@@ -98,7 +98,7 @@ export const ZerodhaApiBridge: React.FC<ZerodhaApiBridgeProps> = ({ creds, onUpd
           <div>
             <div className="flex items-center space-x-2">
               <h2 className="text-base font-bold text-white uppercase tracking-wider">
-                {creds.isConnected ? 'Zerodha Kite Session Active' : 'Zerodha Disconnected'}
+                {creds.isConnected ? 'Alpaca Session Active' : 'Alpaca Disconnected'}
               </h2>
               <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${creds.isConnected ? 'bg-[#10B981]/20 text-[#10B981] border border-[#10B981]/40' : 'bg-red-500/20 text-red-400 border border-red-500/40'}`}>
                 {creds.isConnected ? 'CONNECTED' : 'DISCONNECTED'}

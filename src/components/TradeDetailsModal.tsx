@@ -123,7 +123,7 @@ export const TradeDetailsModal: React.FC<TradeDetailsModalProps> = ({
                 ⚠️ CAUTION: LIVE REAL MONEY ORDER
               </span>
               <span className="text-[11px] text-rose-100 hidden sm:inline">
-                • Executing this will place a REAL order on your Zerodha account with REAL FUNDS.
+                • Executing this will place a REAL order on your Alpaca account with REAL FUNDS.
               </span>
             </div>
             <span className="text-[10px] font-mono bg-rose-950 px-2 py-0.5 rounded border border-rose-500/60 font-black text-white uppercase">
@@ -380,7 +380,7 @@ export const TradeDetailsModal: React.FC<TradeDetailsModalProps> = ({
             <div className="flex items-center justify-between border-b border-gray-800 pb-2">
               <span className="font-extrabold text-white uppercase text-xs flex items-center space-x-1.5">
                 <Cpu className="w-4 h-4 text-blue-400" />
-                <span>Zerodha Kite Order Parameter Builder</span>
+                <span>Alpaca Order Parameter Builder</span>
               </span>
               <span className="text-[10px] bg-blue-950 text-blue-300 border border-blue-500/40 px-2 py-0.5 rounded font-bold">
                 KITE API READY
