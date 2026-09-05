@@ -46,14 +46,14 @@ test('Symbol Parser: extracts underlying, strike, and option type from Stock F&O
 
 test('Contract Evaluator: classifies stock options as STOCK_FNO and applies option pricing dynamics', () => {
   const evaluated = evaluateContractQuantMetrics(
-    'RELIANCE 3000 PE',
-    45.0,
+    'AAPL 220 PE',
+    6.5,
     {
-      lastPrice: 45.0,
+      lastPrice: 6.5,
       changePct: -1.2,
       depth: {
-        buy: [{ price: 44.9, quantity: 500, orders: 2 }],
-        sell: [{ price: 45.1, quantity: 500, orders: 2 }]
+        buy: [{ price: 6.4, quantity: 500, orders: 2 }],
+        sell: [{ price: 6.6, quantity: 500, orders: 2 }]
       }
     },
     { AAPL: 220 },
@@ -68,64 +68,64 @@ test('Contract Evaluator: classifies stock options as STOCK_FNO and applies opti
 });
 
 test('Multi-Expiry Ribbon: filters near-week vs monthly vs all option strikes accurately', () => {
-  const spot = 24600;
+  const spot = 580;
   const now = Date.now();
   const mockQuotes = {
-    'NIFTY 24600 CE': {
-      tradingsymbol: 'NIFTY 24600 CE',
+    'SPY 580 CE': {
+      tradingsymbol: 'SPY 580 CE',
       lastPrice: 120,
-      strike: 24600,
+      strike: 580,
       instrumentType: 'CE',
-      underlying: 'NIFTY',
-      expiry: '2026-09-04',
+      underlying: 'SPY',
+      expiry: '2026-09-18',
       source: 'ALPACA_LIVE',
       timestampMs: now - 100,
       depth: { buy: [{ price: 119.9, quantity: 150 }], sell: [{ price: 120.1, quantity: 150 }] }
     },
-    'NIFTY 24600 PE': {
-      tradingsymbol: 'NIFTY 24600 PE',
+    'SPY 580 PE': {
+      tradingsymbol: 'SPY 580 PE',
       lastPrice: 115,
-      strike: 24600,
+      strike: 580,
       instrumentType: 'PE',
-      underlying: 'NIFTY',
-      expiry: '2026-09-04',
+      underlying: 'SPY',
+      expiry: '2026-09-18',
       source: 'ALPACA_LIVE',
       timestampMs: now - 100,
       depth: { buy: [{ price: 114.9, quantity: 150 }], sell: [{ price: 115.1, quantity: 150 }] }
     },
-    'NIFTY 24600 CE MONTHLY': {
-      tradingsymbol: 'NIFTY 24600 CE MONTHLY',
+    'SPY 580 CE MONTHLY': {
+      tradingsymbol: 'SPY 580 CE MONTHLY',
       lastPrice: 280,
-      strike: 24600,
+      strike: 580,
       instrumentType: 'CE',
-      underlying: 'NIFTY',
-      expiry: '2026-09-25',
+      underlying: 'SPY',
+      expiry: '2026-10-16',
       source: 'ALPACA_LIVE',
       timestampMs: now - 100,
       depth: { buy: [{ price: 279.5, quantity: 150 }], sell: [{ price: 280.5, quantity: 150 }] }
     },
-    'NIFTY 24600 PE MONTHLY': {
-      tradingsymbol: 'NIFTY 24600 PE MONTHLY',
+    'SPY 580 PE MONTHLY': {
+      tradingsymbol: 'SPY 580 PE MONTHLY',
       lastPrice: 260,
-      strike: 24600,
+      strike: 580,
       instrumentType: 'PE',
-      underlying: 'NIFTY',
-      expiry: '2026-09-25',
+      underlying: 'SPY',
+      expiry: '2026-10-16',
       source: 'ALPACA_LIVE',
       timestampMs: now - 100,
       depth: { buy: [{ price: 259.5, quantity: 150 }], sell: [{ price: 260.5, quantity: 150 }] }
     }
   };
 
-  const nearWeekItems = buildLiveRibbonItems('NIFTY', spot, mockQuotes, [], 'NEAR_WEEK', now);
+  const nearWeekItems = buildLiveRibbonItems('SPY', spot, mockQuotes, [], 'NEAR_WEEK', now);
   assert.equal(nearWeekItems.length, 2);
   assert.ok(nearWeekItems.every(item => !item.sym.includes('MONTHLY')));
 
-  const monthlyItems = buildLiveRibbonItems('NIFTY', spot, mockQuotes, [], 'MONTHLY', now);
+  const monthlyItems = buildLiveRibbonItems('SPY', spot, mockQuotes, [], 'MONTHLY', now);
   assert.equal(monthlyItems.length, 2);
   assert.ok(monthlyItems.every(item => item.sym.includes('MONTHLY')));
 
-  const allItems = buildLiveRibbonItems('NIFTY', spot, mockQuotes, [], 'ALL', now);
+  const allItems = buildLiveRibbonItems('SPY', spot, mockQuotes, [], 'ALL', now);
   assert.equal(allItems.length, 4);
 });
 
@@ -133,12 +133,12 @@ test('Signal Scanner: candidate pool includes both CE and PE options for liquid 
   const result = scanGoldenFunnelUniverse(
     {},
     {
-      NIFTY: 24600,
-      BANKNIFTY: 52000,
-      FINNIFTY: 23500,
-      SENSEX: 81000,
+      SPY: 580,
+      QQQ: 520,
+      DIA: 410,
+      IWM: 210,
       AAPL: 220,
-      HDFCBANK: 1660
+      TSLA: 250
     },
     {}
   );
@@ -155,18 +155,18 @@ test('Signal Scanner: candidate pool includes both CE and PE options for liquid 
 
 test('Master Catalog: includes generated stock option contracts alongside index and equity contracts', () => {
   const allContracts = getDynamicTradeableContracts({
-    NIFTY: 24600,
-    BANKNIFTY: 52000,
-    FINNIFTY: 23500,
-    SENSEX: 81000,
+    SPY: 580,
+    QQQ: 520,
+    DIA: 410,
+    IWM: 210,
     AAPL: 220,
-    HDFCBANK: 1660,
-    ICICIBANK: 1210,
-    INFY: 1870,
     TSLA: 250,
-    SBIN: 815,
-    TATAMOTORS: 1020,
-    BAJFINANCE: 6950
+    NVDA: 130,
+    MSFT: 430,
+    AMZN: 190,
+    META: 520,
+    GOOGL: 175,
+    NFLX: 690
   });
 
   const stockFnoContracts = allContracts.filter(c => c.category === 'STOCK_FNO');
@@ -174,6 +174,6 @@ test('Master Catalog: includes generated stock option contracts alongside index 
 
   const hasReliancePE = stockFnoContracts.some(c => c.symbol.startsWith('AAPL') && c.symbol.endsWith('PE'));
   const hasRelianceCE = stockFnoContracts.some(c => c.symbol.startsWith('AAPL') && c.symbol.endsWith('CE'));
-  assert.ok(hasReliancePE, 'Catalog should contain RELIANCE PE contract');
-  assert.ok(hasRelianceCE, 'Catalog should contain RELIANCE CE contract');
+  assert.ok(hasReliancePE, 'Catalog should contain AAPL PE contract');
+  assert.ok(hasRelianceCE, 'Catalog should contain AAPL CE contract');
 });

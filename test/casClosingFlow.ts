@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { evaluateCasClosingFlow, type CasInput } from '../src/utils/casStrategy.js';
 import type { CandleData } from '../src/types.js';
 
-// IST = UTC + 5:30. 09:40 UTC == 15:10 IST (inside the close detection window).
-const IN_WINDOW_MS = Date.UTC(2026, 8, 1, 9, 40, 0); // 15:10 IST
-const BEFORE_WINDOW_MS = Date.UTC(2026, 8, 1, 9, 0, 0); // 14:30 IST
-const AFTER_CUTOFF_MS = Date.UTC(2026, 8, 1, 10, 0, 0); // 15:30 IST
+// ET = America/New_York (EDT, UTC-4 in Sep). 19:10 UTC == 15:10 ET (inside close detection window).
+const IN_WINDOW_MS = Date.UTC(2026, 8, 1, 19, 10, 0); // 15:10 ET
+const BEFORE_WINDOW_MS = Date.UTC(2026, 8, 1, 18, 30, 0); // 14:30 ET
+const AFTER_CUTOFF_MS = Date.UTC(2026, 8, 1, 20, 0, 0); // 16:00 ET (after 15:55 ET cutoff)
 
 function candle(ts: number, o: number, h: number, l: number, c: number, vol = 1000): CandleData {
   return {
@@ -65,8 +65,8 @@ function baseInput(over: Partial<CasInput> = {}): CasInput {
     lastPrice: 102.5,
     depth: buyPressureDepth(),
     isOption: false,
-    tradingsymbol: 'NIFTY 24600 CE',
-    underlyingSymbol: 'NIFTY',
+    tradingsymbol: 'SPY 580 CE',
+    underlyingSymbol: 'SPY',
     quantity: 50,
     instrumentToken: 12345,
     nowMs: IN_WINDOW_MS,
@@ -74,17 +74,17 @@ function baseInput(over: Partial<CasInput> = {}): CasInput {
   };
 }
 
-// ---- 1. After the 15:25 IST last-entry cutoff, no candidate is produced. ----
+// ---- 1. After the 15:55 ET last-entry cutoff, no candidate is produced. ----
 {
   const res = evaluateCasClosingFlow(baseInput({ nowMs: AFTER_CUTOFF_MS }));
-  assert.equal(res.signals.length, 0, 'no CAS candidate after last-entry cutoff');
+  assert.equal(res.signals.length, 0, 'no CAS candidate after 15:55 ET cutoff');
   assert.equal(res.stoppedReason, 'TIME_WINDOW_CLOSED', 'reasoned time-window close');
 }
 
-// ---- 2. Before 15:00 IST, no candidate is produced. ----
+// ---- 2. Before 15:00 ET, no candidate is produced. ----
 {
   const res = evaluateCasClosingFlow(baseInput({ nowMs: BEFORE_WINDOW_MS }));
-  assert.equal(res.signals.length, 0, 'no CAS candidate before close detection window');
+  assert.equal(res.signals.length, 0, 'no CAS candidate before 15:00 ET detection window');
 }
 
 // ---- 3. Fail closed when key market levels are not verified. ----
@@ -124,11 +124,11 @@ function baseInput(over: Partial<CasInput> = {}): CasInput {
   assert.equal(sig.strategyVersion, 'CAS_CLOSE_FLOW_V1', 'strategy identity');
   assert.equal(sig.strategyMandate, 'RESEARCH', 'explicit RESEARCH mandate');
   assert.equal(sig.timeWindow, 'CLOSE', 'close time window stamped');
-  assert.equal(sig.plannedExitTimeIST, '15:28', 'forced time-stop exit stamped');
+  assert.equal(sig.plannedExitTimeIST, '16:00', 'forced 16:00 ET time-stop exit stamped');
   assert.equal(sig.casVariant, 'CLOSE_BREAKOUT_CONTINUATION', 'breakout-continuation variant');
   assert.equal(sig.direction, 'BUY', 'breakout above ORB high is a BUY');
   assert.equal(sig.entryPrice, 103, 'entry price = live LTP');
-  assert.ok(sig.entryTimeIST, 'entry time IST stamped');
+  assert.ok(sig.entryTimeIST, 'entry time (ET) stamped');
 }
 
 // ---- 8. Trap-reversal fades an overbought extension against sell pressure. ----

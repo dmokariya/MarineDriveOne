@@ -107,10 +107,10 @@ function gatedDirectionalVariant(
     const resistanceLevel = levels && levels.orb15mHigh > 0 ? levels.orb15mHigh : levels?.pivotPoint;
     if (!referenceLevel) return null;
     const buyBreakout = lastPrice > referenceLevel && lastPrice > (ind.ema9 || 0) && flow.flowBias.includes('BUY');
-    if (buyBreakout) return { direction: 'BUY', score: 78, reasons: [`Close-flow continuation above ₹${referenceLevel}`] };
+    if (buyBreakout) return { direction: 'BUY', score: 78, reasons: [`Close-flow continuation above $${referenceLevel}`] };
     const lowLevel = levels && levels.orb15mLow > 0 ? levels.orb15mLow : levels?.pdc;
     if (resistanceLevel && lowLevel && lastPrice < lowLevel && lastPrice < (ind.ema9 || 0) && flow.flowBias.includes('SELL')) {
-      return { direction: 'SELL', score: 78, reasons: [`Close-flow breakdown below ₹${lowLevel}`] };
+      return { direction: 'SELL', score: 78, reasons: [`Close-flow breakdown below $${lowLevel}`] };
     }
     return null;
   }
@@ -120,8 +120,8 @@ function gatedDirectionalVariant(
     const lower = ind.vwap && ind.vwapStdDev ? ind.vwap - 2.0 * ind.vwapStdDev : 0;
     const overbought = upper > 0 && lastPrice >= upper && ((ind.rsi14 ?? 50) >= 68);
     const oversold = lower > 0 && lastPrice <= lower && ((ind.rsi14 ?? 50) <= 32);
-    if (overbought && flow.flowBias.includes('SELL')) return { direction: 'SELL', score: 74, reasons: [`Close-flow exhaustion rally fading toward ₹${ind.vwap}`] };
-    if (oversold && flow.flowBias.includes('BUY')) return { direction: 'BUY', score: 74, reasons: [`Close-flow exhaustion dip fading toward ₹${ind.vwap}`] };
+    if (overbought && flow.flowBias.includes('SELL')) return { direction: 'SELL', score: 74, reasons: [`Close-flow exhaustion rally fading toward $${ind.vwap}`] };
+    if (oversold && flow.flowBias.includes('BUY')) return { direction: 'BUY', score: 74, reasons: [`Close-flow exhaustion dip fading toward $${ind.vwap}`] };
     return null;
   }
 
@@ -131,8 +131,8 @@ function gatedDirectionalVariant(
   if (distPct > 0.004) return null;
   const buyMagnet = lastPrice <= ind.vwap && (ind.ema9 || 0) > (ind.ema21 || 0);
   const sellMagnet = lastPrice >= ind.vwap && (ind.ema9 || 0) < (ind.ema21 || 0);
-  if (buyMagnet) return { direction: 'BUY', score: 72, reasons: [`Close-flow mean move toward VWAP ₹${ind.vwap}`] };
-  if (sellMagnet) return { direction: 'SELL', score: 72, reasons: [`Close-flow mean move toward VWAP ₹${ind.vwap}`] };
+  if (buyMagnet) return { direction: 'BUY', score: 72, reasons: [`Close-flow mean move toward VWAP $${ind.vwap}`] };
+  if (sellMagnet) return { direction: 'SELL', score: 72, reasons: [`Close-flow mean move toward VWAP $${ind.vwap}`] };
   return null;
 }
 
@@ -216,7 +216,7 @@ export function evaluateCasClosingFlow(input: CasInput): CasClosingFlowAssessmen
     strategyMandate: 'RESEARCH',
     timeWindow: 'CLOSE',
     marketRegime: 'HIGH_VOLATILITY',
-    plannedExitTimeIST: '15:28',
+    plannedExitTimeIST: '16:00',
     entryTimeIST: `${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, '0')}`,
     timestamp: new Date(nowMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
     likelihoodCalculation: {
@@ -265,8 +265,8 @@ export function evaluateCasClosingFlow(input: CasInput): CasClosingFlowAssessmen
           winProbabilityPct: 55,
           riskRewardRatio: 1.5,
           confidenceLevel: 'LOW',
-          indicatorConfluence: [`PCR ${pcrEval.bias}`, `Pivot magnet ₹${ref}`],
-          closingFlowReasons: [`Near-expiry pin toward pivot ₹${ref}`],
+          indicatorConfluence: [`PCR ${pcrEval.bias}`, `Pivot magnet $${ref}`],
+          closingFlowReasons: [`Near-expiry pin toward pivot $${ref}`],
           identificationMarker: '[OPTION: EXPIRY_PIN_UNPIN]',
           optionStyle: input.optionStyle,
           netExpectedValueINR: 0,
