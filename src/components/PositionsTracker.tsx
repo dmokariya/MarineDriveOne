@@ -332,7 +332,7 @@ export const PositionsTracker: React.FC<PositionsTrackerProps> = ({
         </div>
         <div>
           <span className="text-[9.5px] text-gray-500 uppercase block">CAPITAL ENGAGED</span>
-          <span className="text-sm font-bold text-gray-200">₹{totalInvestedVal.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
+          <span className="text-sm font-bold text-gray-200">${totalInvestedVal.toLocaleString('en-US', { maximumFractionDigits: 2 })}</span>
           <span className="text-[9px] text-gray-400 block mt-0.5">
             Active Exposure
           </span>
@@ -345,7 +345,7 @@ export const PositionsTracker: React.FC<PositionsTrackerProps> = ({
             }`}
           >
             {totalUnrealizedPnL >= 0 ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
-            <span>{totalUnrealizedPnL >= 0 ? '+' : ''}₹{totalUnrealizedPnL.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+            <span>{totalUnrealizedPnL >= 0 ? '+' : ''}${totalUnrealizedPnL.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
           </span>
           <span className="text-[9px] text-gray-400 block mt-0.5">
             Mark-to-Market
@@ -358,7 +358,7 @@ export const PositionsTracker: React.FC<PositionsTrackerProps> = ({
               totalRealizedPnL >= 0 ? 'text-emerald-400' : 'text-red-400'
             }`}
           >
-            {totalRealizedPnL >= 0 ? '+' : ''}₹{totalRealizedPnL.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            {totalRealizedPnL >= 0 ? '+' : ''}${totalRealizedPnL.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </span>
           <span className="text-[9px] text-gray-400 block mt-0.5">
             {todayTradesForBook.length} closed trade{todayTradesForBook.length !== 1 ? 's' : ''} today
@@ -395,13 +395,13 @@ export const PositionsTracker: React.FC<PositionsTrackerProps> = ({
                         <div className="flex items-center space-x-3 text-[11px] font-mono">
                           <div>
                             <span className="text-gray-400 text-[9.5px]">COMBINED PREMIUM: </span>
-                            <span className="text-white font-bold">₹{g.combinedCurrentPremium.toFixed(2)}</span>
-                            <span className="text-gray-500 text-[9px]"> (Entry: ₹{g.combinedEntryPremium.toFixed(2)})</span>
+                            <span className="text-white font-bold">${g.combinedCurrentPremium.toFixed(2)}</span>
+                            <span className="text-gray-500 text-[9px]"> (Entry: ${g.combinedEntryPremium.toFixed(2)})</span>
                           </div>
                           <div>
                             <span className="text-gray-400 text-[9.5px]">COMBINED NET P&L: </span>
                             <span className={`font-black ${g.combinedNetPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                              {g.combinedNetPnL >= 0 ? '+' : ''}₹{g.combinedNetPnL.toFixed(2)} ({g.combinedPnLPct >= 0 ? '+' : ''}{g.combinedPnLPct.toFixed(1)}%)
+                              {g.combinedNetPnL >= 0 ? '+' : ''}${g.combinedNetPnL.toFixed(2)} ({g.combinedPnLPct >= 0 ? '+' : ''}{g.combinedPnLPct.toFixed(1)}%)
                             </span>
                           </div>
                         </div>
@@ -410,16 +410,16 @@ export const PositionsTracker: React.FC<PositionsTrackerProps> = ({
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-[10px]">
                         <div className="bg-black/30 p-2 rounded border border-gray-800 flex justify-between items-center">
                           <span className="text-gray-400">CALL LEG:</span>
-                          <span className="text-white font-bold">{g.callLeg ? `${g.callLeg.symbol} (₹${g.callLeg.currentPrice.toFixed(2)})` : 'Missing'}</span>
+                          <span className="text-white font-bold">{g.callLeg ? `${g.callLeg.symbol} ($${g.callLeg.currentPrice.toFixed(2)})` : 'Missing'}</span>
                           <span className={g.callLeg && g.callLeg.pnl >= 0 ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
-                            {g.callLeg ? `${g.callLeg.pnl >= 0 ? '+' : ''}₹${g.callLeg.pnl.toFixed(1)}` : '0'}
+                            {g.callLeg ? `${g.callLeg.pnl >= 0 ? '+' : ''}$${g.callLeg.pnl.toFixed(1)}` : '0'}
                           </span>
                         </div>
                         <div className="bg-black/30 p-2 rounded border border-gray-800 flex justify-between items-center">
                           <span className="text-gray-400">PUT LEG:</span>
-                          <span className="text-white font-bold">{g.putLeg ? `${g.putLeg.symbol} (₹${g.putLeg.currentPrice.toFixed(2)})` : 'Missing'}</span>
+                          <span className="text-white font-bold">{g.putLeg ? `${g.putLeg.symbol} ($${g.putLeg.currentPrice.toFixed(2)})` : 'Missing'}</span>
                           <span className={g.putLeg && g.putLeg.pnl >= 0 ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
-                            {g.putLeg ? `${g.putLeg.pnl >= 0 ? '+' : ''}₹${g.putLeg.pnl.toFixed(1)}` : '0'}
+                            {g.putLeg ? `${g.putLeg.pnl >= 0 ? '+' : ''}$${g.putLeg.pnl.toFixed(1)}` : '0'}
                           </span>
                         </div>
                         <div className="bg-black/30 p-2 rounded border border-gray-800 flex justify-between items-center">

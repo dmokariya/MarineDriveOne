@@ -281,35 +281,35 @@ export const DualStrangleStation: React.FC<DualStrangleStationProps> = ({
         <div className="bg-[#0F172A] p-2 rounded border border-emerald-500/40 space-y-1">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-black text-emerald-400 uppercase">🟢 LEG 1: CALL (CE)</span>
-            <span className="text-[10.5px] font-bold text-white font-mono">{callPrice > 0 ? `₹${callPrice.toFixed(2)}` : 'LTP UNAVAILABLE'}</span>
+            <span className="text-[10.5px] font-bold text-white font-mono">{callPrice > 0 ? `$${callPrice.toFixed(2)}` : 'LTP UNAVAILABLE'}</span>
           </div>
           <div className="text-[11px] font-extrabold text-white truncate">{dualPair.callContract.symbol}</div>
-          <div className="text-[9.5px] text-gray-400">Delta +0.50 • Capital: ₹{Math.round(callPrice * lotSize).toLocaleString('en-IN')}</div>
+          <div className="text-[9.5px] text-gray-400">Delta +0.50 • Capital: ${Math.round(callPrice * lotSize).toLocaleString('en-US')}</div>
         </div>
 
         {/* Leg 2: Put */}
         <div className="bg-[#0F172A] p-2 rounded border border-rose-500/40 space-y-1">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-black text-rose-400 uppercase">🔴 LEG 2: PUT (PE)</span>
-            <span className="text-[10.5px] font-bold text-white font-mono">{putPrice > 0 ? `₹${putPrice.toFixed(2)}` : 'LTP UNAVAILABLE'}</span>
+            <span className="text-[10.5px] font-bold text-white font-mono">{putPrice > 0 ? `$${putPrice.toFixed(2)}` : 'LTP UNAVAILABLE'}</span>
           </div>
           <div className="text-[11px] font-extrabold text-white truncate">{dualPair.putContract.symbol}</div>
-          <div className="text-[9.5px] text-gray-400">Delta -0.50 • Capital: ₹{Math.round(putPrice * lotSize).toLocaleString('en-IN')}</div>
+          <div className="text-[9.5px] text-gray-400">Delta -0.50 • Capital: ${Math.round(putPrice * lotSize).toLocaleString('en-US')}</div>
         </div>
 
         {/* Strategy Parameters */}
         <div className="bg-[#0F172A] p-2 rounded border border-blue-500/30 space-y-1 text-[10.5px]">
           <div className="flex justify-between text-gray-300">
             <span>Total Capital:</span>
-            <span className="font-extrabold text-white">₹{Math.round(totalCapital).toLocaleString('en-IN')}</span>
+            <span className="font-extrabold text-white">${Math.round(totalCapital).toLocaleString('en-US')}</span>
           </div>
           <div className="flex justify-between text-emerald-300">
             <span>Target (+3.5% Net):</span>
-            <span className="font-extrabold">+₹{Math.round(target2PctProfit).toLocaleString('en-IN')}</span>
+            <span className="font-extrabold">+${Math.round(target2PctProfit).toLocaleString('en-US')}</span>
           </div>
           <div className="flex justify-between text-rose-300">
             <span>Stop Loss (-1.5%):</span>
-            <span className="font-extrabold">-₹{Math.round(maxRisk15Pct).toLocaleString('en-IN')}</span>
+            <span className="font-extrabold">-${Math.round(maxRisk15Pct).toLocaleString('en-US')}</span>
           </div>
         </div>
 

@@ -232,7 +232,7 @@ export const BacktestView: React.FC = () => {
             {/* In-Sample */}
             <div className="bg-[#0D1826] p-3 rounded border border-gray-700">
               <div className="text-[10px] text-gray-400 uppercase font-bold">In-Sample Training (60%)</div>
-              <div className="text-sm font-black text-white mt-1">₹{wfReport.inSample.netProfitINR.toLocaleString('en-IN')} Net</div>
+              <div className="text-sm font-black text-white mt-1">${wfReport.inSample.netProfitINR.toLocaleString('en-US')} Net</div>
               <div className="text-[11px] text-gray-300 mt-1 flex justify-between">
                 <span>Win Rate: <strong>{wfReport.inSample.winRatePct}%</strong></span>
                 <span>PF: <strong>{wfReport.inSample.profitFactor}</strong></span>
@@ -247,7 +247,7 @@ export const BacktestView: React.FC = () => {
             <div className="bg-[#0E202B] p-3 rounded border border-teal-500/40">
               <div className="text-[10px] text-teal-300 uppercase font-bold">Out-of-Sample Testing (20%)</div>
               <div className={`text-sm font-black mt-1 ${wfReport.outOfSample.netProfitINR >= 0 ? 'text-teal-300' : 'text-rose-400'}`}>
-                ₹{wfReport.outOfSample.netProfitINR.toLocaleString('en-IN')} Net
+                ${wfReport.outOfSample.netProfitINR.toLocaleString('en-US')} Net
               </div>
               <div className="text-[11px] text-gray-300 mt-1 flex justify-between">
                 <span>Win Rate: <strong>{wfReport.outOfSample.winRatePct}%</strong></span>
@@ -263,7 +263,7 @@ export const BacktestView: React.FC = () => {
             <div className="bg-[#0A241F] p-3 rounded border border-emerald-500/40">
               <div className="text-[10px] text-emerald-300 uppercase font-bold">Live Walk-Forward (20%)</div>
               <div className={`text-sm font-black mt-1 ${wfReport.walkForward.netProfitINR >= 0 ? 'text-emerald-300' : 'text-rose-400'}`}>
-                ₹{wfReport.walkForward.netProfitINR.toLocaleString('en-IN')} Net
+                ${wfReport.walkForward.netProfitINR.toLocaleString('en-US')} Net
               </div>
               <div className="text-[11px] text-gray-300 mt-1 flex justify-between">
                 <span>Win Rate: <strong>{wfReport.walkForward.winRatePct}%</strong></span>
@@ -302,7 +302,7 @@ export const BacktestView: React.FC = () => {
                   report.netProfitINR >= 0 ? 'text-[#10B981]' : 'text-[#EF4444]'
                 }`}
               >
-                ₹{report.netProfitINR.toLocaleString('en-IN')}
+                ${report.netProfitINR.toLocaleString('en-US')}
               </span>
               <span className="text-[9px] text-gray-500 block">
                 Return: {report.netReturnPct}%
@@ -367,15 +367,15 @@ export const BacktestView: React.FC = () => {
                             {trade.type}
                           </span>
                         </td>
-                        <td className="p-2 font-mono">₹{trade.entryPrice}</td>
-                        <td className="p-2 font-mono">₹{trade.exitPrice}</td>
+                        <td className="p-2 font-mono">${trade.entryPrice}</td>
+                        <td className="p-2 font-mono">${trade.exitPrice}</td>
                         <td className="p-2 text-[10px] text-gray-400">{trade.reason}</td>
                         <td
                           className={`p-2 text-right font-bold ${
                             isWin ? 'text-[#10B981]' : 'text-[#EF4444]'
                           }`}
                         >
-                          {isWin ? '+' : ''}₹{trade.pnlINR.toLocaleString('en-IN')}
+                          {isWin ? '+' : ''}${trade.pnlINR.toLocaleString('en-US')}
                         </td>
                         <td
                           className={`p-2 text-right font-bold ${

@@ -189,11 +189,11 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
         <div className="p-3 bg-slate-900/60 border border-slate-800/80 rounded-lg">
           <span className="text-[11px] font-medium text-slate-400 block uppercase tracking-wider">Spot Price</span>
-          <span className="text-base font-bold text-white font-mono">₹{spot.toLocaleString('en-IN')}</span>
+          <span className="text-base font-bold text-white font-mono">${spot.toLocaleString('en-US')}</span>
         </div>
         <div className="p-3 bg-slate-900/60 border border-slate-800/80 rounded-lg">
           <span className="text-[11px] font-medium text-slate-400 block uppercase tracking-wider">ATM Strike</span>
-          <span className="text-base font-bold text-amber-400 font-mono">₹{chainData?.atmStrike.toLocaleString('en-IN') || '—'}</span>
+          <span className="text-base font-bold text-amber-400 font-mono">${chainData?.atmStrike.toLocaleString('en-US') || '—'}</span>
         </div>
         <div className="p-3 bg-slate-900/60 border border-slate-800/80 rounded-lg">
           <span className="text-[11px] font-medium text-slate-400 block uppercase tracking-wider">Put-Call Ratio (PCR)</span>
@@ -204,19 +204,19 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
         <div className="p-3 bg-slate-900/60 border border-slate-800/80 rounded-lg">
           <span className="text-[11px] font-medium text-slate-400 block uppercase tracking-wider">Max Pain Strike</span>
           <span className="text-base font-bold text-purple-400 font-mono">
-            {isLive && (chainData?.totalCeOi || 0) > 0 ? `₹${chainData?.maxPainStrike.toLocaleString('en-IN')}` : 'UNAVAILABLE'}
+            {isLive && (chainData?.totalCeOi || 0) > 0 ? `$${chainData?.maxPainStrike.toLocaleString('en-US')}` : 'UNAVAILABLE'}
           </span>
         </div>
         <div className="p-3 bg-slate-900/60 border border-slate-800/80 rounded-lg">
           <span className="text-[11px] font-medium text-slate-400 block uppercase tracking-wider">Total Call OI</span>
           <span className="text-base font-bold text-rose-300 font-mono">
-            {isLive && (chainData?.totalCeOi || 0) > 0 ? (chainData?.totalCeOi || 0).toLocaleString('en-IN') : 'UNAVAILABLE'}
+            {isLive && (chainData?.totalCeOi || 0) > 0 ? (chainData?.totalCeOi || 0).toLocaleString('en-US') : 'UNAVAILABLE'}
           </span>
         </div>
         <div className="p-3 bg-slate-900/60 border border-slate-800/80 rounded-lg">
           <span className="text-[11px] font-medium text-slate-400 block uppercase tracking-wider">Total Put OI</span>
           <span className="text-base font-bold text-emerald-300 font-mono">
-            {isLive && (chainData?.totalPeOi || 0) > 0 ? (chainData?.totalPeOi || 0).toLocaleString('en-IN') : 'UNAVAILABLE'}
+            {isLive && (chainData?.totalPeOi || 0) > 0 ? (chainData?.totalPeOi || 0).toLocaleString('en-US') : 'UNAVAILABLE'}
           </span>
         </div>
       </div>
@@ -245,7 +245,7 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
               {viewMode === 'GREEKS' && <th className="py-2 px-2 text-right">Delta (Δ)</th>}
               {viewMode === 'GREEKS' && <th className="py-2 px-2 text-right">Theta (Θ)</th>}
               <th className="py-2 px-2 text-right">IV%</th>
-              <th className="py-2 px-2 text-right font-bold text-rose-300 border-r border-slate-800">LTP (₹)</th>
+              <th className="py-2 px-2 text-right font-bold text-rose-300 border-r border-slate-800">LTP ($)</th>
 
               {/* Center Strike Column */}
               <th className="py-2 px-4 text-center font-bold text-amber-300 bg-slate-900 border-r border-slate-800">
@@ -253,7 +253,7 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
               </th>
 
               {/* PE Columns */}
-              <th className="py-2 px-2 text-left font-bold text-emerald-300">LTP (₹)</th>
+              <th className="py-2 px-2 text-left font-bold text-emerald-300">LTP ($)</th>
               <th className="py-2 px-2 text-left">IV%</th>
               {viewMode === 'GREEKS' && <th className="py-2 px-2 text-left">Delta (Δ)</th>}
               {viewMode === 'GREEKS' && <th className="py-2 px-2 text-left">Theta (Θ)</th>}
@@ -281,7 +281,7 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
                     <td className={`py-2 px-2 text-right ${isCeItm ? 'bg-rose-950/10' : ''}`}>
                       {ceLive ? (
                         <>
-                          <span className="text-slate-300">{row.ce.openInterest.toLocaleString('en-IN')}</span>
+                          <span className="text-slate-300">{row.ce.openInterest.toLocaleString('en-US')}</span>
                           <span className={`block text-[10px] ${row.ce.changeOi >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                             {row.ce.changeOi >= 0 ? `+${row.ce.changeOi}` : row.ce.changeOi}
                           </span>
@@ -293,7 +293,7 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
                   )}
                   {viewMode !== 'GREEKS' && (
                     <td className={`py-2 px-2 text-right text-slate-400 ${isCeItm ? 'bg-rose-950/10' : ''}`}>
-                      {ceLive ? row.ce.volume.toLocaleString('en-IN') : '—'}
+                      {ceLive ? row.ce.volume.toLocaleString('en-US') : '—'}
                     </td>
                   )}
                   {viewMode === 'GREEKS' && (
@@ -303,7 +303,7 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
                   )}
                   {viewMode === 'GREEKS' && (
                     <td className={`py-2 px-2 text-right text-rose-400/80 ${isCeItm ? 'bg-rose-950/10' : ''}`}>
-                      {ceLive ? `₹${row.ce.theta.toFixed(1)}` : '—'}
+                      {ceLive ? `$${row.ce.theta.toFixed(1)}` : '—'}
                     </td>
                   )}
                   <td className={`py-2 px-2 text-right text-slate-400 ${isCeItm ? 'bg-rose-950/10' : ''}`}>
@@ -318,7 +318,7 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
                     } ${isCeItm ? 'bg-rose-950/20' : ''}`}
                     title={ceLive ? `Select ${row.ce.tradingsymbol || row.ce.symbol}` : 'Live quote unavailable from broker'}
                   >
-                    {ceLive ? `₹${row.ce.ltp.toFixed(2)}` : <span className="text-[10px] text-slate-600">UNAVAIL</span>}
+                    {ceLive ? `$${row.ce.ltp.toFixed(2)}` : <span className="text-[10px] text-slate-600">UNAVAIL</span>}
                   </td>
 
                   {/* Strike Column */}
@@ -327,7 +327,7 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
                   }`}>
                     <div className="flex items-center justify-center gap-1">
                       {isAtm && <span className="px-1 py-0.2 text-[9px] bg-amber-500 text-slate-950 rounded font-black">ATM</span>}
-                      <span>{row.strike.toLocaleString('en-IN')}</span>
+                      <span>{row.strike.toLocaleString('en-US')}</span>
                     </div>
                   </td>
 
@@ -341,7 +341,7 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
                     } ${isPeItm ? 'bg-emerald-950/20' : ''}`}
                     title={peLive ? `Select ${row.pe.tradingsymbol || row.pe.symbol}` : 'Live quote unavailable from broker'}
                   >
-                    {peLive ? `₹${row.pe.ltp.toFixed(2)}` : <span className="text-[10px] text-slate-600">UNAVAIL</span>}
+                    {peLive ? `$${row.pe.ltp.toFixed(2)}` : <span className="text-[10px] text-slate-600">UNAVAIL</span>}
                   </td>
                   <td className={`py-2 px-2 text-left text-slate-400 ${isPeItm ? 'bg-emerald-950/10' : ''}`}>
                     {peLive ? `${row.pe.ivPct}%` : '—'}
@@ -353,19 +353,19 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
                   )}
                   {viewMode === 'GREEKS' && (
                     <td className={`py-2 px-2 text-left text-rose-400/80 ${isPeItm ? 'bg-emerald-950/10' : ''}`}>
-                      {peLive ? `₹${row.pe.theta.toFixed(1)}` : '—'}
+                      {peLive ? `$${row.pe.theta.toFixed(1)}` : '—'}
                     </td>
                   )}
                   {viewMode !== 'GREEKS' && (
                     <td className={`py-2 px-2 text-left text-slate-400 ${isPeItm ? 'bg-emerald-950/10' : ''}`}>
-                      {peLive ? row.pe.volume.toLocaleString('en-IN') : '—'}
+                      {peLive ? row.pe.volume.toLocaleString('en-US') : '—'}
                     </td>
                   )}
                   {viewMode !== 'GREEKS' && (
                     <td className={`py-2 px-2 text-left ${isPeItm ? 'bg-emerald-950/10' : ''}`}>
                       {peLive ? (
                         <>
-                          <span className="text-slate-300">{row.pe.openInterest.toLocaleString('en-IN')}</span>
+                          <span className="text-slate-300">{row.pe.openInterest.toLocaleString('en-US')}</span>
                           <span className={`block text-[10px] ${row.pe.changeOi >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                             {row.pe.changeOi >= 0 ? `+${row.pe.changeOi}` : row.pe.changeOi}
                           </span>

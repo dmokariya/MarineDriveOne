@@ -86,7 +86,7 @@ export const TradeDetailsModal: React.FC<TradeDetailsModalProps> = ({
     technicalIndicatorsBreakdown: {
       rsi: 64.2,
       emaStatus: 'EMA 9/21 Bullish Crossover',
-      vwapStatus: 'Trading above VWAP (₹101.50)',
+      vwapStatus: 'Trading above VWAP ($101.50)',
       supportLevel: +(price * 0.88).toFixed(2),
       resistanceLevel: +(price * 1.30).toFixed(2),
       l2BidAskRatio: 3.2
@@ -234,19 +234,19 @@ export const TradeDetailsModal: React.FC<TradeDetailsModalProps> = ({
           <div className="grid grid-cols-4 gap-2 bg-[#161B22] p-3 rounded border border-gray-800 text-center text-xs">
             <div className="bg-[#0D1117] p-2 rounded border border-blue-500/30">
               <span className="text-[10px] text-blue-300 uppercase block font-bold">Live LTP</span>
-              <span className="text-base font-black text-blue-300 mt-0.5 block">₹{currentLtp.toFixed(2)}</span>
+              <span className="text-base font-black text-blue-300 mt-0.5 block">${currentLtp.toFixed(2)}</span>
             </div>
             <div className="bg-[#0D1117] p-2 rounded border border-gray-700">
               <span className="text-[10px] text-gray-400 uppercase block font-bold">Signal Entry</span>
-              <span className="text-base font-black text-white mt-0.5 block">₹{price.toFixed(2)}</span>
+              <span className="text-base font-black text-white mt-0.5 block">${price.toFixed(2)}</span>
             </div>
             <div className="bg-[#0D1117] p-2 rounded border border-emerald-500/30">
               <span className="text-[10px] text-emerald-400 uppercase block font-bold">Target (+{(((signal.targetPrice - price)/price)*100).toFixed(1)}%)</span>
-              <span className="text-base font-black text-emerald-400 mt-0.5 block">₹{signal.targetPrice.toFixed(2)}</span>
+              <span className="text-base font-black text-emerald-400 mt-0.5 block">${signal.targetPrice.toFixed(2)}</span>
             </div>
             <div className="bg-[#0D1117] p-2 rounded border border-rose-500/30">
               <span className="text-[10px] text-rose-400 uppercase block font-bold">Stop Loss (-{(((price - signal.stopLossPrice)/price)*100).toFixed(1)}%)</span>
-              <span className="text-base font-black text-rose-400 mt-0.5 block">₹{signal.stopLossPrice.toFixed(2)}</span>
+              <span className="text-base font-black text-rose-400 mt-0.5 block">${signal.stopLossPrice.toFixed(2)}</span>
             </div>
           </div>
 
@@ -365,11 +365,11 @@ export const TradeDetailsModal: React.FC<TradeDetailsModalProps> = ({
                 </div>
                 <div className="bg-[#0D1117] p-2 rounded border border-gray-800">
                   <span className="text-[10px] text-gray-400 block">Key Support Level (S1)</span>
-                  <span className="font-bold text-emerald-400 text-xs">₹{lk.technicalIndicatorsBreakdown.supportLevel}</span>
+                  <span className="font-bold text-emerald-400 text-xs">${lk.technicalIndicatorsBreakdown.supportLevel}</span>
                 </div>
                 <div className="bg-[#0D1117] p-2 rounded border border-gray-800">
                   <span className="text-[10px] text-gray-400 block">Key Resistance (R1)</span>
-                  <span className="font-bold text-rose-400 text-xs">₹{lk.technicalIndicatorsBreakdown.resistanceLevel}</span>
+                  <span className="font-bold text-rose-400 text-xs">${lk.technicalIndicatorsBreakdown.resistanceLevel}</span>
                 </div>
               </div>
             </div>
@@ -489,7 +489,7 @@ export const TradeDetailsModal: React.FC<TradeDetailsModalProps> = ({
             {/* Estimated Value Banner */}
             <div className="bg-[#0D1117] p-2.5 rounded border border-gray-800 flex items-center justify-between">
               <span className="text-xs text-gray-400">Estimated Capital Required:</span>
-              <span className="text-sm font-black text-amber-300">₹{estimatedCapital.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
+              <span className="text-sm font-black text-amber-300">${estimatedCapital.toLocaleString('en-US', { maximumFractionDigits: 2 })}</span>
             </div>
           </div>
 
@@ -513,7 +513,7 @@ export const TradeDetailsModal: React.FC<TradeDetailsModalProps> = ({
               </div>
               <div>
                 <span className="text-[10px] text-gray-400 uppercase block font-bold">Theta (Θ)</span>
-                <span className="text-xs font-extrabold text-rose-400 mt-0.5 block">{greeks.theta} ₹/day</span>
+                <span className="text-xs font-extrabold text-rose-400 mt-0.5 block">{greeks.theta} $/day</span>
                 <span className="text-[9.5px] text-rose-300 block mt-0.5">Time Decay</span>
               </div>
               <div>
@@ -552,7 +552,7 @@ export const TradeDetailsModal: React.FC<TradeDetailsModalProps> = ({
           >
             <Zap className="w-4 h-4 text-white shrink-0" />
             <span>
-              {tradingMode === 'LIVE' ? '🔴 EXECUTE REAL LIVE ORDER' : '🟢 EXECUTE SANDBOX ORDER'} ({quantity} QTY @ ₹{price.toFixed(2)})
+              {tradingMode === 'LIVE' ? '🔴 EXECUTE REAL LIVE ORDER' : '🟢 EXECUTE SANDBOX ORDER'} ({quantity} QTY @ ${price.toFixed(2)})
             </span>
             <ChevronRight className="w-4 h-4 text-white shrink-0" />
           </button>
