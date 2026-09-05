@@ -26,6 +26,9 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
     hasApiKey: boolean;
     hasApiSecret: boolean;
     liveTradingBlocked: boolean;
+    dataFeed?: string;
+    feedTier?: string;
+    optionEntitlement?: string;
   } | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -132,6 +135,25 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
 
             <span className="hidden lg:inline-flex rounded bg-slate-800/60 px-1.5 py-0.5 text-[10px] text-slate-400 border border-slate-700/50">
               ENV: {config?.env || 'PAPER'}
+            </span>
+
+            {/* Feed tier badge (GG-MD-FEED-001) — IEX Free vs SIP Core */}
+            <span
+              className={`hidden lg:inline-flex rounded px-1.5 py-0.5 text-[10px] font-semibold border ${
+                config?.feedTier === 'SIP_CORE'
+                  ? 'bg-emerald-950/60 text-emerald-300 border-emerald-600/40'
+                  : 'bg-amber-950/50 text-amber-300 border-amber-600/40'
+              }`}
+              title={`Market data feed: ${config?.feedTier || 'IEX_FREE'} (${
+                config?.optionEntitlement === 'OPRA'
+                  ? 'OPRA options entitled'
+                  : config?.optionEntitlement === 'NONE'
+                    ? 'no OPRA entitlement — option quotes are INDICATIVE only'
+                    : 'option entitlement unknown'
+              })`}
+            >
+              {config?.feedTier === 'SIP_CORE' ? 'FEED: SIP CORE' : 'FEED: IEX FREE'}
+              {config?.optionEntitlement === 'OPRA' && ' · OPRA'}
             </span>
           </div>
         </div>

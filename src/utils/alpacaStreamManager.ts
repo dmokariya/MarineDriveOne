@@ -38,6 +38,7 @@ export interface AlpacaStreamQuote {
   conditions: string[] | null;
   provenance: 'TRADE' | 'QUOTE_MID_FALLBACK' | 'UNAVAILABLE';
   feed: 'IEX' | 'SIP';
+  feedProvenance?: 'IEX' | 'SIP' | 'OPRA' | 'INDICATIVE';
   isStale: boolean;
   source: 'ALPACA_LIVE' | 'UNAVAILABLE';
 }
@@ -46,6 +47,8 @@ export interface AlpacaStreamStatusEvent {
   status: MarketDataTransportStatus;
   latencyMs?: number;
   activeSubscriptionsCount?: number;
+  feedTier?: 'IEX_FREE' | 'SIP_CORE';
+  optionEntitlement?: 'OPRA' | 'NONE';
 }
 
 /**

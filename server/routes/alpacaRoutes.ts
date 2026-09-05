@@ -10,7 +10,7 @@
 
 import express from 'express';
 import { AlpacaServerAdapter } from '../adapters/alpacaAdapter.js';
-import { AlpacaStreamHub, computeSymbolLimit } from '../utils/alpacaStream.js';
+import { AlpacaStreamHub, computeSymbolLimit, classifyFeedProvenance, AlpacaFeedProvenance } from '../utils/alpacaStream.js';
 
 // ---------------------------------------------------------------------------
 // Canonical API contracts (Issue 1) — single typed shape, no `any` hiding.
@@ -27,6 +27,8 @@ export interface AlpacaConfigResponse {
   baseUrl: string;
   wsUrl: string;
   dataFeed: 'IEX' | 'SIP';
+  feedTier: 'IEX_FREE' | 'SIP_CORE';
+  optionEntitlement: 'OPRA' | 'NONE' | 'UNKNOWN';
   dataUrl: string;
 }
 
@@ -58,6 +60,7 @@ export interface AlpacaQuoteOut {
   conditions: string[] | null;
   provenance: 'TRADE' | 'QUOTE_MID_FALLBACK' | 'UNAVAILABLE';
   feed: 'IEX' | 'SIP';
+  feedProvenance: AlpacaFeedProvenance;
   isStale: boolean;
   source: 'ALPACA_LIVE' | 'UNAVAILABLE';
 }
@@ -74,7 +77,7 @@ function parseAlpacaTimestamp(raw: unknown): { iso: string | null; ms: number | 
   return { iso: new Date(ms).toISOString(), ms };
 }
 
-function mapSnapshot(symbol: string, data: unknown, feed: 'IEX' | 'SIP'): AlpacaQuoteOut {
+function mapSnapshot(symbol: string, data: unknown, feed: 'IEX' | 'SIP', optionEntitlement = false): AlpacaQuoteOut {
   const d = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
   const latestTrade = (d.latestTrade && typeof d.latestTrade === 'object' ? d.latestTrade : {}) as Record<string, unknown>;
   const latestQuote = (d.latestQuote && typeof d.latestQuote === 'object' ? d.latestQuote : {}) as Record<string, unknown>;
@@ -144,6 +147,7 @@ function mapSnapshot(symbol: string, data: unknown, feed: 'IEX' | 'SIP'): Alpaca
     conditions: Array.isArray(latestQuote.c) ? latestQuote.c as string[] : null,
     provenance,
     feed,
+    feedProvenance: classifyFeedProvenance(symbol, feed, optionEntitlement),
     isStale,
     source: trusted ? 'ALPACA_LIVE' : 'UNAVAILABLE',
   };
@@ -216,7 +220,8 @@ export function registerAlpacaRoutes(
     req.on('close', () => streamHub.detach(res));
   });
 
-  app.get('/api/alpaca/config', requireTerminalAuth, (_req, res) => {
+  app.get('/api/alpaca/config', requireTerminalAuth, async (_req, res) => {
+    const entitlements = await adapter.getEntitlements();
     const payload: AlpacaConfigResponse = {
       ok: true,
       configured: adapter.hasCredentials(),
@@ -229,6 +234,8 @@ export function registerAlpacaRoutes(
       baseUrl: adapter.baseUrl,
       wsUrl: adapter.wsUrl,
       dataFeed: adapter.dataFeed,
+      feedTier: adapter.feedTier,
+      optionEntitlement: entitlements === null ? 'UNKNOWN' : (entitlements.options ? 'OPRA' : 'NONE'),
       dataUrl: adapter.dataUrl,
     };
     res.json(payload);
@@ -284,7 +291,8 @@ export function registerAlpacaRoutes(
       if (!symbol) return res.status(400).json({ ok: false, error: 'symbol required' });
       if (!/^[A-Z0-9.\-:]+$/i.test(symbol) || symbol.length > 32) return res.status(400).json({ ok: false, error: 'Invalid symbol' });
       const snap = await adapter.getStockSnapshot(symbol);
-      res.json({ ok: true, quote: mapSnapshot(symbol, snap, adapter.dataFeed) });
+      const entitlements = await adapter.getEntitlements();
+      res.json({ ok: true, quote: mapSnapshot(symbol, snap, adapter.dataFeed, entitlements?.options === true) });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Alpaca quote fetch failed';
       res.status(502).json({ ok: false, error: msg });
@@ -301,7 +309,9 @@ export function registerAlpacaRoutes(
         if (!/^[A-Z0-9.\-:]+$/i.test(s) || s.length > 32) return res.status(400).json({ ok: false, error: `Invalid symbol: ${s}` });
       }
       const snapshotMap = await adapter.getStockSnapshots(symbols);
-      const quotes: AlpacaQuoteOut[] = symbols.map((s) => mapSnapshot(s.toUpperCase(), (snapshotMap as Record<string, unknown>)[s.toUpperCase()], adapter.dataFeed));
+      const entitlements = await adapter.getEntitlements();
+      const optionEntitled = entitlements?.options === true;
+      const quotes: AlpacaQuoteOut[] = symbols.map((s) => mapSnapshot(s.toUpperCase(), (snapshotMap as Record<string, unknown>)[s.toUpperCase()], adapter.dataFeed, optionEntitled));
       res.json({ ok: true, quotes });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Alpaca snapshots fetch failed';

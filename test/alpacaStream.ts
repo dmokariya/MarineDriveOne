@@ -6,7 +6,9 @@ import {
   buildAuthMessage,
   buildSubscribePayload,
   parseStreamMessage,
-  mapStreamQuote
+  mapStreamQuote,
+  isOptionSymbol,
+  classifyFeedProvenance
 } from '../server/utils/alpacaStream';
 import {
   parseSseFrame,
@@ -59,6 +61,7 @@ const freshQuote = { bp: 580.2, bs: 1, ax: 'B', ap: 580.3, as: 2, t: new Date(no
 const trusted = mapStreamQuote('SPY', freshTrade, freshQuote, 'SIP', now);
 assert.strictEqual(trusted.provenance, 'TRADE');
 assert.strictEqual(trusted.source, 'ALPACA_LIVE');
+assert.strictEqual(trusted.feedProvenance, 'SIP', 'equity quote provenance = active feed');
 assert.strictEqual(trusted.lastPrice, 580.25);
 assert.strictEqual(trusted.bid, 580.2);
 assert.strictEqual(trusted.ask, 580.3);
@@ -124,3 +127,28 @@ const zero = toNormalizedQuote({ ...empty, symbol: 'AAPL', tradingsymbol: 'AAPL'
 assert.strictEqual(zero.lastPrice, 0);
 assert.strictEqual(zero.isLtpAvailable, false);
 assert.strictEqual(zero.source, 'UNAVAILABLE');
+
+// 16. (GG-MD-FEED-001) Option symbol detection covers OSI + CE/PE suffix forms.
+assert.strictEqual(isOptionSymbol('SPY250919C00580000'), true, 'OSI option detected');
+assert.strictEqual(isOptionSymbol('SPY250919P00520000'), true, 'OSI put detected');
+assert.strictEqual(isOptionSymbol('SPY18SEP580CE'), true, 'compact CE suffix detected');
+assert.strictEqual(isOptionSymbol(' IWM 220  PE '), true, 'spaced CE/PE detected');
+assert.strictEqual(isOptionSymbol('SPY'), false, 'equity is not an option');
+assert.strictEqual(isOptionSymbol('AAPL'), false, 'stock is not an option');
+
+// 17. (GG-MD-FEED-001) Feed provenance classification is evidence-honest.
+assert.strictEqual(classifyFeedProvenance('SPY', 'IEX', false), 'IEX', 'equity on IEX');
+assert.strictEqual(classifyFeedProvenance('AAPL', 'SIP', false), 'SIP', 'equity on SIP');
+assert.strictEqual(classifyFeedProvenance('SPY250919C00580000', 'SIP', true), 'OPRA', 'entitled option = OPRA');
+assert.strictEqual(classifyFeedProvenance('SPY250919C00580000', 'IEX', false), 'INDICATIVE', 'unentitled option = INDICATIVE');
+assert.strictEqual(classifyFeedProvenance('SPY18SEP580CE', 'SIP', false), 'INDICATIVE', 'compact option without entitlement = INDICATIVE');
+
+// 18. (GG-MD-FEED-001) mapStreamQuote stamps the provenance on stream quotes.
+const optTrade = { ...freshTrade, S: 'SPY250919C00580000' };
+const optQuote = { ...freshQuote, S: 'SPY250919C00580000' };
+const entitledOpt = mapStreamQuote('SPY250919C00580000', optTrade, optQuote, 'SIP', now, true);
+assert.strictEqual(entitledOpt.feedProvenance, 'OPRA');
+assert.strictEqual(entitledOpt.source, 'ALPACA_LIVE');
+const unentitledOpt = mapStreamQuote('SPY250919C00580000', optTrade, optQuote, 'SIP', now, false);
+assert.strictEqual(unentitledOpt.feedProvenance, 'INDICATIVE');
+assert.strictEqual(unentitledOpt.source, 'UNAVAILABLE', 'unentitled option price must not be promoted to trusted');

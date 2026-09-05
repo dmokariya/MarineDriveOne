@@ -36,7 +36,9 @@ Cross-app sharing documents: `/docs/CROSS_APP_LEARNING_PROTOCOL.md` defines what
 - `src/hooks/useKiteTickerSync.ts`: Dedicated Kite WebSocket client lifecycle, dynamic subscription batching, heartbeat guard & 4 explicit connection statuses (dead Kite surface retained as compat shim).
 - `src/hooks/useAlpacaStreamSync.ts`: Hosts the browser Alpaca stream client (GG-MD-WS-001); auto-connects/restarts only on symbol-set change, exposes honest transport status.
 - `src/utils/alpacaStreamManager.ts`: Browser-side Alpaca stream client consuming the terminal-authenticated SSE bridge; SSE parse + `NormalizedQuote` overlay (`source: ALPACA_LIVE` only for fresh trade+bid+ask), bounded retry/backoff. Keys never reach the browser.
-- `server/utils/alpacaStream.ts`: Server-side Alpaca WebSocket hub (GG-MD-WS-001) — server-env auth, bounded symbol subscriptions (IEX 30/SIP 250), reconnect backoff, sequence-gap degradations, batch broadcast to up to 8 SSE clients; pure mapping helpers `mapStreamQuote`/`computeSymbolLimit`/`buildSubscribePayload`/`backoffDelayMs` are unit-tested.
+- `server/utils/alpacaStream.ts`: Server-side Alpaca WebSocket hub (GG-MD-WS-001) — server-env auth, bounded symbol subscriptions (IEX 30/SIP 250), reconnect backoff, sequence-gap degradations, batch broadcast to up to 8 SSE clients; pure mapping helpers `mapStreamQuote`/`computeSymbolLimit`/`buildSubscribePayload`/`backoffDelayMs` are unit-tested. Feed-provenance classifier (GG-MD-FEED-001): `isOptionSymbol` (OSI/CE-PE) + `classifyFeedProvenance` → `IEX`/`SIP`/`OPRA`/`INDICATIVE`; `mapStreamQuote` fails closed so an un-entitled option quote (INDICATIVE) can never reach trusted `ALPACA_LIVE` source.
+- `server/routes/alpacaRoutes.ts`: Alpaca config/account/quotes + terminal-auth SSE stream bridge; quotes stamp `feedProvenance`, config reports `feedTier` (`IEX_FREE`/`SIP_CORE`) + `optionEntitlement` (`OPRA`/`NONE`/`UNKNOWN`) (GG-MD-FEED-001).
+- `server/adapters/alpacaAdapter.ts`: `AlpacaServerAdapter` (server-env crypto secrets only), data-feed resolution (`ALPACA_DATA_FEED` IEX default), and FailSoft `getEntitlements()` (`GET /v2/{feed}/entitlements`, 5-min bounded cache, null on error) feeding feed-tier/OPRA classification (GG-MD-FEED-001).
 - `src/main.tsx`: React DOM mount point.
 - `server.ts`: Express API server, Zerodha Kite proxy & WebSocket bridge.
 - `server/telemetry.ts`: OpenTelemetry OTLP traces/metrics wrapper; observability must fail gracefully without affecting trading.
@@ -47,7 +49,7 @@ Cross-app sharing documents: `/docs/CROSS_APP_LEARNING_PROTOCOL.md` defines what
 ## 2. Navigation & Headers
 - `src/components/TerminalHeader.tsx`: Main terminal identity and utility header; owns compact/mobile live-mode protection.
 - `src/components/GoogleAuthButton.tsx`: Home screen Google authentication status indicator & cloud session manager.
-- `src/components/AlpacaConnectionHeader.tsx`: Alpaca US broker connection header — Paper ACTIVE, equity/buying-power/cash (with `getTerminalAuthHeaders()` on every fetch, `AlpacaConfigResponse`/`AlpacaAccountResponse` canonical contract, gate display).
+- `src/components/AlpacaConnectionHeader.tsx`: Alpaca US broker connection header — Paper ACTIVE, equity/buying-power/cash (with `getTerminalAuthHeaders()` on every fetch, `AlpacaConfigResponse`/`AlpacaAccountResponse` canonical contract, gate display). Feed-tier badge `FEED: SIP CORE`/`FEED: IEX FREE` (+ `· OPRA`) from config (GG-MD-FEED-001).
 - `src/components/ZerodhaConnectionHeader.tsx`: Legacy Zerodha Kite login modal (quarantined/inactive in US profile).
 - `src/utils/marketDataTransport.ts`: Broker-neutral `MarketDataTransportStatus` (`WS_CONNECTED`/`WS_DEGRADED`/`HTTP_FALLBACK`/`DISCONNECTED`), re-exported by `kiteTickerManager.ts` for compat.
 - `src/components/WorkspaceNavBar.tsx`:

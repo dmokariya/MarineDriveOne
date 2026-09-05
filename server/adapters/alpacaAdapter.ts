@@ -38,6 +38,16 @@ export interface AlpacaGateDecision {
 }
 
 export type AlpacaDataFeed = 'IEX' | 'SIP';
+export type AlpacaFeedTier = 'IEX_FREE' | 'SIP_CORE';
+
+/** Market-data entitlements for the active feed (options = OPRA). */
+export interface AlpacaEntitlements {
+  feed: AlpacaDataFeed;
+  trades: boolean;
+  quotes: boolean;
+  bars: boolean;
+  options: boolean;
+}
 
 export function resolveAlpacaDataFeed(explicit?: string): AlpacaDataFeed {
   const raw = String(explicit || process.env.ALPACA_DATA_FEED || '').trim().toUpperCase();
@@ -46,14 +56,23 @@ export function resolveAlpacaDataFeed(explicit?: string): AlpacaDataFeed {
   return 'IEX';
 }
 
+export function resolveAlpacaFeedTier(feed: AlpacaDataFeed): AlpacaFeedTier {
+  return feed === 'SIP' ? 'SIP_CORE' : 'IEX_FREE';
+}
+
+const ENTITLEMENTS_TTL_MS = 5 * 60_000;
+
 export class AlpacaServerAdapter {
   readonly apiKey: string;
   readonly apiSecret: string;
   readonly isPaper: boolean;
   readonly baseUrl: string;
   readonly dataUrl: string;
-  readonly wsUrl: string;
+readonly wsUrl: string;
   readonly dataFeed: AlpacaDataFeed;
+  readonly feedTier: AlpacaFeedTier;
+  private entitlementsCache: AlpacaEntitlements | null = null;
+  private entitlementsFetchedAtMs = 0;
 
   constructor(config?: Partial<AlpacaServerConfig>) {
     this.apiKey = (config?.apiKey || process.env.ALPACA_API_KEY || '').trim();
@@ -62,6 +81,7 @@ export class AlpacaServerAdapter {
     this.baseUrl = config?.baseUrlOverride || (this.isPaper ? 'https://paper-api.alpaca.markets' : 'https://api.alpaca.markets');
     this.dataUrl = 'https://data.alpaca.markets';
     this.dataFeed = resolveAlpacaDataFeed((config as unknown as { dataFeed?: string })?.dataFeed);
+    this.feedTier = resolveAlpacaFeedTier(this.dataFeed);
     this.wsUrl = this.dataFeed === 'SIP'
       ? 'wss://stream.data.alpaca.markets/v2/sip'
       : 'wss://stream.data.alpaca.markets/v2/iex';
@@ -243,5 +263,40 @@ export class AlpacaServerAdapter {
     });
     if (!res.ok) throw new Error(`Failed to fetch snapshots: HTTP ${res.status}`);
     return res.json();
+  }
+
+  /**
+   * Market-data entitlements for the active feed (FailSoft: returns NULL on any
+   * error so callers can classify option quotes as INDICATIVE instead of
+   * assuming OPRA access). Cached for a bounded TTL; options entitlement is the
+   * OPRA gate consumed by the feed-provenance classifier.
+   */
+  async getEntitlements(force = false): Promise<AlpacaEntitlements | null> {
+    const now = Date.now();
+    if (!force && this.entitlementsCache !== null && now - this.entitlementsFetchedAtMs < ENTITLEMENTS_TTL_MS) {
+      return this.entitlementsCache;
+    }
+    if (!this.hasCredentials()) { this.entitlementsCache = null; return null; }
+    try {
+      const res = await fetch(`${this.dataUrl}/v2/${this.dataFeed.toLowerCase()}/entitlements`, {
+        headers: this.getHeaders()
+      });
+      if (!res.ok) { this.entitlementsCache = null; return null; }
+      const raw: unknown = await res.json();
+      const d = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+      const bool = (v: unknown): boolean => v === true;
+      this.entitlementsCache = {
+        feed: this.dataFeed,
+        trades: bool(d.trades),
+        quotes: bool(d.quotes),
+        bars: bool(d.bars),
+        options: bool(d.options),
+      };
+      this.entitlementsFetchedAtMs = now;
+      return this.entitlementsCache;
+    } catch {
+      this.entitlementsCache = null;
+      return null;
+    }
   }
 }

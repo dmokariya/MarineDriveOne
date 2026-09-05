@@ -127,11 +127,11 @@ Compact source of truth for unfinished development work. Detailed completed hist
 
  ### GG-MD-FEED-001 — Alpaca data plan & feed entitlement handling (Task 4)
  - Priority: `MEDIUM-HIGH`
- - Status: `NEXT`
+ - Status: `FIXED_UNVERIFIED`
  - Problem: Alpaca Free plan provides only IEX exchange quotes (volume/depth partial) while SIP encompasses all US exchanges; option chains require an active OPRA market data plan; treating incomplete or delayed feeds as executable violates evidence honesty.
- - Fix: Detect and badge data feed provenance (`IEX`, `SIP`, `OPRA`, `INDICATIVE`); enforce strict quote/depth verification before permitting Shadow entry; reject or flag trades on un-entitled or delayed feeds as research-only.
- - Evidence: UI explicitly displays active feed tier (`IEX Free` vs `SIP Core`); option quotes verify OPRA presence or fail-closed before order execution.
- - Files/dependency: `server/adapters/alpacaAdapter.ts`, `src/config/marketProfile.ts`, `src/utils/shadowEvidence.ts`.
+ - Fix: Delivered in 3 phases. (1) Provenance plumbing — `alpacaAdapter.ts`: `getEntitlements()` reads `GET /v2/{feed}/entitlements` (FailSoft: null on error, 5-min bounded cache), `feedTier` resolved to `IEX_FREE`/`SIP_CORE`; `alpacaStream.ts`: pure `isOptionSymbol` (OSI `^[A-Z]{1,5}\d{6}[CP]\d{8}$` or CE/PE suffix), `classifyFeedProvenance` → `IEX`/`SIP`/`OPRA`/`INDICATIVE` (option without OPRA entitlement = INDICATIVE), and `mapStreamQuote` **fail-closed**: an INDICATIVE quote can never reach trusted `ALPACA_LIVE` source even with fresh trade+bid+ask; `AlpacaStreamQuote.feedProvenance`; hub refreshes entitlements on open and stamps `feedTier`/`optionEntitlement` into status frames. `alpacaRoutes.ts`: `AlpacaQuoteOut.feedProvenance`, config gains `feedTier` + `optionEntitlement` (`OPRA`/`NONE`/`UNKNOWN`), `mapSnapshot` derives provenance. (2) UI badge — `AlpacaConnectionHeader` shows `FEED: SIP CORE`/`FEED: IEX FREE` (+ `· OPRA`) with entitlement-aware tooltip. (3) Tests — `test/alpacaStream.ts` extended to 18 assertions (option detection incl. spaced CE/PE, provenance classification, stream-quote fail-closed stamp).
+ - Evidence: `test/alpacaStream.ts` 18/18 pass; full suite 79/79 pass with the documented pre-existing IST-midnight flake `shadowLifecycleClosure` excluded (this sitting is inside its 00:00–02:00 IST window; ledger line 39; not caused by this batch); `tsc --noEmit` flat at baseline (touched files contribute 0); `npm run build` passes. `executionEligibility.ts` gate thresholds untouched. Runtime proof PENDING: live Alpaca session + open market to observe real `OPRA`/`NONE` entitlement and SIP/IEX tier badge over a real account.
+ - Files/dependency: `server/adapters/alpacaAdapter.ts`(+entitlements), `server/utils/alpacaStream.ts`(+classifier + fail-closed source), `server/routes/alpacaRoutes.ts`(+provenance fields), `src/utils/alpacaStreamManager.ts`(+feed types), `src/components/AlpacaConnectionHeader.tsx`(+feed badge), `test/alpacaStream.ts`(+3 tests). Next candidate for `NEXT` when ready: `MD-DATA-01` (USD fee/cost model).
 
 ### MarineDrive Sync Backlog (2026-09-03)
 

@@ -25,6 +25,9 @@ export const MAX_RECONNECT_BACKOFF_MS = 30_000;
 
 export type AlpacaHubStatus = 'DISCONNECTED' | 'WS_CONNECTED' | 'WS_DEGRADED';
 
+/** Evidence-grade feed provenance for a quote (GG-MD-FEED-001). */
+export type AlpacaFeedProvenance = 'IEX' | 'SIP' | 'OPRA' | 'INDICATIVE';
+
 export interface AlpacaStreamQuote {
   symbol: string;
   tradingsymbol: string;
@@ -46,6 +49,7 @@ export interface AlpacaStreamQuote {
   conditions: string[] | null;
   provenance: 'TRADE' | 'QUOTE_MID_FALLBACK' | 'UNAVAILABLE';
   feed: 'IEX' | 'SIP';
+  feedProvenance: AlpacaFeedProvenance;
   isStale: boolean;
   source: 'ALPACA_LIVE' | 'UNAVAILABLE';
 }
@@ -93,6 +97,28 @@ export function parseStreamMessage(raw: string): AlpacaStreamMessage | null {
   }
 }
 
+/** OSI option symbols (SPY250919C00580000) or CE/PE suffix (SPY18SEP580CE). */
+export function isOptionSymbol(symbol: string): boolean {
+  const up = String(symbol || '').toUpperCase().replace(/\s+/g, '');
+  if (up.endsWith('CE') || up.endsWith('PE')) return true;
+  return /^[A-Z]{1,5}\d{6}[CP]\d{8}$/.test(up);
+}
+
+/**
+ * Classify evidence-grade feed provenance (GG-MD-FEED-001):
+ *   - equity/non-option: active feed (IEX or SIP)
+ *   - option: OPRA only when the account reports option entitlement; otherwise
+ *     INDICATIVE (never promotable to trusted evidence).
+ */
+export function classifyFeedProvenance(
+  symbol: string,
+  feed: AlpacaDataFeed,
+  optionEntitlement: boolean
+): AlpacaFeedProvenance {
+  if (!isOptionSymbol(symbol)) return feed;
+  return optionEntitlement ? 'OPRA' : 'INDICATIVE';
+}
+
 function num(v: unknown): number | null {
   return typeof v === 'number' && Number.isFinite(v) ? v : null;
 }
@@ -124,7 +150,8 @@ export function mapStreamQuote(
   trade: Record<string, unknown> | null,
   quote: Record<string, unknown> | null,
   feed: AlpacaDataFeed,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  optionEntitlement = false
 ): AlpacaStreamQuote {
   const tradePrice = num0(trade?.p);
   const quoteAsk = num(quote?.ap);
@@ -151,7 +178,11 @@ export function mapStreamQuote(
 
   const { iso: timestamp, ms: timestampMs } = parseTs(tsRaw);
   const isStale = timestampMs === null || nowMs - timestampMs > STREAM_STALE_MS;
-  const trusted = provenance === 'TRADE' && !isStale && lastPrice > 0 && bid !== null && ask !== null && timestampMs !== null;
+  // Fail-closed: INDICATIVE (option without OPRA entitlement) can never be
+  // treated as verified evidence even when a fresh trade+bid+ask arrives.
+  const feedProvenance = classifyFeedProvenance(symbol, feed, optionEntitlement);
+  const trusted = provenance === 'TRADE' && !isStale && lastPrice > 0 && bid !== null && ask !== null &&
+    timestampMs !== null && feedProvenance !== 'INDICATIVE';
 
   return {
     symbol,
@@ -174,6 +205,7 @@ export function mapStreamQuote(
     conditions: conds(trade?.c) || conds(quote?.c),
     provenance,
     feed,
+    feedProvenance,
     isStale,
     source: trusted ? 'ALPACA_LIVE' : 'UNAVAILABLE',
   };
@@ -197,6 +229,7 @@ export class AlpacaStreamHub {
   private pending: AlpacaStreamQuote[] = [];
   private lastDataAtMs = 0;
   private sawDataSinceConnect = false;
+  private optionEntitled = false;
 
   constructor(adapter: AlpacaServerAdapter) {
     this.adapter = adapter;
@@ -297,6 +330,9 @@ export class AlpacaStreamHub {
     this.setStatus('WS_CONNECTED');
     this.socket?.send(JSON.stringify(buildAuthMessage(this.adapter.apiKey, this.adapter.apiSecret)));
     this.sendSubscribe();
+    void this.adapter.getEntitlements().then((ent) => {
+      this.optionEntitled = ent?.options === true;
+    });
     if (this.statusTimer) clearInterval(this.statusTimer);
     this.statusTimer = setInterval(() => {
       const now = Date.now();
@@ -305,6 +341,8 @@ export class AlpacaStreamHub {
       }
       this.broadcast('status', JSON.stringify({
         status: this.status,
+        feedTier: this.adapter.feedTier,
+        optionEntitlement: this.optionEntitled ? 'OPRA' : 'NONE',
         latencyMs: this.sawDataSinceConnect ? now - this.lastDataAtMs : 0,
         activeSubscriptionsCount: this.desired.size,
       }));
@@ -351,7 +389,7 @@ export class AlpacaStreamHub {
     if (msg.T === 't') cache.trade = row;
     else cache.quote = row;
     this.latestBySymbol.set(symbol, cache);
-    const quote = mapStreamQuote(symbol, cache.trade || null, cache.quote || null, this.adapter.dataFeed);
+    const quote = mapStreamQuote(symbol, cache.trade || null, cache.quote || null, this.adapter.dataFeed, Date.now(), this.optionEntitled);
     this.pending.push(quote);
   }
 
