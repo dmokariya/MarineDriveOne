@@ -144,7 +144,7 @@ export const ContractCatalog: React.FC<ContractCatalogProps> = ({
 
             {/* Category Filter Pills */}
             <div className="flex flex-wrap gap-1 bg-[#0A0B0E] border border-[#1F2937] p-1 rounded font-mono text-[10px]">
-              {(['ALL', 'NIFTY_FNO', 'BANKNIFTY_FNO', 'FINNIFTY_FNO', 'SENSEX_FNO', 'STOCK_FNO', 'EQUITY_INTRADAY'] as const).map((cat) => (
+              {(['ALL', 'SPY_FNO', 'QQQ_FNO', 'DIA_FNO', 'IWM_FNO', 'STOCK_FNO', 'EQUITY_INTRADAY'] as const).map((cat) => (
                 <button
                   key={cat}
                   onClick={() => {
@@ -157,14 +157,14 @@ export const ContractCatalog: React.FC<ContractCatalogProps> = ({
                 >
                   {cat === 'ALL'
                     ? 'ALL'
-                    : cat === 'NIFTY_FNO'
+                    : cat === 'SPY_FNO'
                     ? 'SPY'
-                    : cat === 'BANKNIFTY_FNO'
+                    : cat === 'QQQ_FNO'
                     ? 'QQQ'
-                    : cat === 'FINNIFTY_FNO'
-                    ? 'FINNIFTY'
-                    : cat === 'SENSEX_FNO'
-                    ? 'SENSEX'
+                    : cat === 'DIA_FNO'
+                    ? 'DIA'
+                    : cat === 'IWM_FNO'
+                    ? 'IWM'
                     : cat === 'STOCK_FNO'
                     ? 'STOCK F&O'
                     : 'EQUITIES'}

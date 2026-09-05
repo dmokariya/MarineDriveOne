@@ -88,7 +88,7 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
       // Segment filter
       if (segmentFilter === 'SPY' && !t.symbol.includes('SPY')) return false;
       if (segmentFilter === 'QQQ' && !t.symbol.includes('QQQ')) return false;
-      if (segmentFilter === 'EQUITY_STOCKS' && (t.symbol.includes('NIFTY') || t.symbol.includes('SENSEX'))) return false;
+      if (segmentFilter === 'EQUITY_STOCKS' && ['SPY', 'QQQ', 'DIA', 'IWM', 'XLK', 'XLF'].some(etf => t.symbol.includes(etf))) return false;
 
       // Outcome filter
       if (outcomeFilter === 'PROFIT' && (t.result !== 'WIN' && t.realizedPnL <= 0)) return false;
@@ -393,16 +393,16 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
               All
             </button>
             <button
-              onClick={() => setSegmentFilter('NIFTY')}
-              className={`px-2 py-0.5 text-[10.5px] rounded ${segmentFilter === 'NIFTY' ? 'bg-blue-600 text-white font-black' : 'text-gray-400 hover:text-white'}`}
+              onClick={() => setSegmentFilter('SPY')}
+              className={`px-2 py-0.5 text-[10.5px] rounded ${segmentFilter === 'SPY' ? 'bg-blue-600 text-white font-black' : 'text-gray-400 hover:text-white'}`}
             >
-              Nifty
+              SPY
             </button>
             <button
-              onClick={() => setSegmentFilter('BANKNIFTY')}
-              className={`px-2 py-0.5 text-[10.5px] rounded ${segmentFilter === 'BANKNIFTY' ? 'bg-indigo-600 text-white font-black' : 'text-gray-400 hover:text-white'}`}
+              onClick={() => setSegmentFilter('QQQ')}
+              className={`px-2 py-0.5 text-[10.5px] rounded ${segmentFilter === 'QQQ' ? 'bg-indigo-600 text-white font-black' : 'text-gray-400 hover:text-white'}`}
             >
-              BankNifty
+              QQQ
             </button>
             <button
               onClick={() => setSegmentFilter('EQUITY_STOCKS')}

@@ -76,20 +76,20 @@ function generateSeedHistoricalDatabase(): HistoricalSetupRecord[] {
   const setupsConfig = [
     // 1. Morning Institutional Trend Expansion (SPY/QQQ CE)
     { count: 42, winRate: 0.81, underlying: 'SPY', symbol: 'SPY CE', dir: 'BUY' as const, mtf: 90, vwapSlope: 6.2, adx: 32, rvol: 2.1, breadth: 65, pcr: 1.32, tod: 'MORNING_TREND' as TimeOfDayBucket, avgWinR: 2.6, avgLossR: 1.0, reason: 'MORNING_ORB_TREND_EXPANSION' },
-    // 2. High ADX + Retest of Breakout Level (BANKNIFTY CE)
-    { count: 35, winRate: 0.77, underlying: 'BANKNIFTY', symbol: 'BANKNIFTY CE', dir: 'BUY' as const, mtf: 85, vwapSlope: 4.8, adx: 29, rvol: 1.8, breadth: 55, pcr: 1.25, tod: 'MORNING_TREND' as TimeOfDayBucket, avgWinR: 2.4, avgLossR: 1.0, reason: 'SUCCESSFUL_SR_RETEST_BOUNCE' },
+    // 2. High ADX + Retest of Breakout Level (QQQ CE)
+    { count: 35, winRate: 0.77, underlying: 'QQQ', symbol: 'QQQ CE', dir: 'BUY' as const, mtf: 85, vwapSlope: 4.8, adx: 29, rvol: 1.8, breadth: 55, pcr: 1.25, tod: 'MORNING_TREND' as TimeOfDayBucket, avgWinR: 2.4, avgLossR: 1.0, reason: 'SUCCESSFUL_SR_RETEST_BOUNCE' },
     // 3. Afternoon European Open Momentum Breakout
-    { count: 28, winRate: 0.71, underlying: 'NIFTY', symbol: 'NIFTY CE', dir: 'BUY' as const, mtf: 80, vwapSlope: 3.5, adx: 26, rvol: 1.6, breadth: 45, pcr: 1.18, tod: 'AFTERNOON_MOMENTUM' as TimeOfDayBucket, avgWinR: 2.2, avgLossR: 1.0, reason: 'EUROPEAN_SESSION_BREAKOUT' },
+    { count: 28, winRate: 0.71, underlying: 'SPY', symbol: 'SPY CE', dir: 'BUY' as const, mtf: 80, vwapSlope: 3.5, adx: 26, rvol: 1.6, breadth: 45, pcr: 1.18, tod: 'AFTERNOON_MOMENTUM' as TimeOfDayBucket, avgWinR: 2.2, avgLossR: 1.0, reason: 'EUROPEAN_SESSION_BREAKOUT' },
     // 4. Midday Chop / Fakeout Trap (Low ADX, Low RVOL)
-    { count: 30, winRate: 0.33, underlying: 'NIFTY', symbol: 'NIFTY CE', dir: 'BUY' as const, mtf: 45, vwapSlope: -0.5, adx: 15, rvol: 0.65, breadth: -10, pcr: 0.92, tod: 'MIDDAY_CHOP' as TimeOfDayBucket, avgWinR: 1.4, avgLossR: 1.1, reason: 'MIDDAY_THETA_DECAY_CHOP' },
+    { count: 30, winRate: 0.33, underlying: 'SPY', symbol: 'SPY CE', dir: 'BUY' as const, mtf: 45, vwapSlope: -0.5, adx: 15, rvol: 0.65, breadth: -10, pcr: 0.92, tod: 'MIDDAY_CHOP' as TimeOfDayBucket, avgWinR: 1.4, avgLossR: 1.1, reason: 'MIDDAY_THETA_DECAY_CHOP' },
     // 5. Heavyweight IT & Reliance Alignment Drive (Equities)
     { count: 26, winRate: 0.76, underlying: 'RELIANCE', symbol: 'RELIANCE EQ', dir: 'BUY' as const, mtf: 85, vwapSlope: 4.0, adx: 28, rvol: 1.9, breadth: 60, pcr: 1.20, tod: 'MORNING_TREND' as TimeOfDayBucket, avgWinR: 2.5, avgLossR: 1.0, reason: 'INSTITUTIONAL_VOLUME_EXPANSION' },
     // 6. Conflicting Multi-Timeframe Divergence Setups
-    { count: 22, winRate: 0.36, underlying: 'FINNIFTY', symbol: 'FINNIFTY CE', dir: 'BUY' as const, mtf: 35, vwapSlope: 1.2, adx: 18, rvol: 0.85, breadth: -15, pcr: 0.88, tod: 'MIDDAY_CHOP' as TimeOfDayBucket, avgWinR: 1.5, avgLossR: 1.0, reason: 'MTF_DIVERGENCE_FAILURE' },
+    { count: 22, winRate: 0.36, underlying: 'DIA', symbol: 'DIA CE', dir: 'BUY' as const, mtf: 35, vwapSlope: 1.2, adx: 18, rvol: 0.85, breadth: -15, pcr: 0.88, tod: 'MIDDAY_CHOP' as TimeOfDayBucket, avgWinR: 1.5, avgLossR: 1.0, reason: 'MTF_DIVERGENCE_FAILURE' },
     // 7. High PCR + Heavy Put Writing Support Bounce
-    { count: 25, winRate: 0.80, underlying: 'NIFTY', symbol: 'NIFTY CE', dir: 'BUY' as const, mtf: 75, vwapSlope: 3.8, adx: 27, rvol: 1.7, breadth: 40, pcr: 1.45, tod: 'MORNING_TREND' as TimeOfDayBucket, avgWinR: 2.3, avgLossR: 0.95, reason: 'PUT_WRITING_SUPPORT_REVERSAL' },
+    { count: 25, winRate: 0.80, underlying: 'SPY', symbol: 'SPY CE', dir: 'BUY' as const, mtf: 75, vwapSlope: 3.8, adx: 27, rvol: 1.7, breadth: 40, pcr: 1.45, tod: 'MORNING_TREND' as TimeOfDayBucket, avgWinR: 2.3, avgLossR: 0.95, reason: 'PUT_WRITING_SUPPORT_REVERSAL' },
     // 8. Breakdown with High ADX & Negative Breadth (PE Short Setup)
-    { count: 32, winRate: 0.75, underlying: 'BANKNIFTY', symbol: 'BANKNIFTY PE', dir: 'BUY' as const, mtf: -85, vwapSlope: -5.5, adx: 31, rvol: 2.0, breadth: -70, pcr: 0.62, tod: 'MORNING_TREND' as TimeOfDayBucket, avgWinR: 2.8, avgLossR: 1.0, reason: 'INSTITUTIONAL_BREAKDOWN_EXPANSION' }
+    { count: 32, winRate: 0.75, underlying: 'QQQ', symbol: 'QQQ PE', dir: 'BUY' as const, mtf: -85, vwapSlope: -5.5, adx: 31, rvol: 2.0, breadth: -70, pcr: 0.62, tod: 'MORNING_TREND' as TimeOfDayBucket, avgWinR: 2.8, avgLossR: 1.0, reason: 'INSTITUTIONAL_BREAKDOWN_EXPANSION' }
   ];
 
   let idCounter = 1;
