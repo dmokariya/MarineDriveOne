@@ -72,7 +72,7 @@ export function parseContractSymbol(symbol: string): ParsedContractSymbol {
   // Extract Strike Price
   let strike = 0;
   if (isOption) {
-    // Matches formats like NIFTY25FEB24600CE, NIFTY 24600 CE, RELIANCE 3000 PE, BANKNIFTY52000PE
+    // Matches formats like SPY18SEP580CE, SPY 580 CE, AAPL 220 PE, QQQ520PE
     const match = rawUpper.match(/(\d+(?:\.\d+)?)\s*(?:CE|PE)$/i) ||
                   cleanSym.match(/(?:[A-Z&-]+)?(?:\d{2}[A-Z]{3}|\d{6})?(\d{2,5})(?:CE|PE)/i) ||
                   rawUpper.match(/(\d{2,5})/);

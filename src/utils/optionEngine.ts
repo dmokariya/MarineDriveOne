@@ -83,7 +83,7 @@ export function getNearestMonthlyExpiry(underlying: string = 'SPY', referenceDat
   const now = referenceDate || new Date();
   const istDate = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
   const norm = underlying.toUpperCase().trim();
-  const targetDay = (norm === 'SENSEX' || norm === 'BANKEX') ? 5 : 4;
+  const targetDay = 5; // US weekly/monthly expiry day: Friday
 
   const year = istDate.getFullYear();
   const month = istDate.getMonth();

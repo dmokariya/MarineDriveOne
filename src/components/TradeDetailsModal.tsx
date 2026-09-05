@@ -32,11 +32,9 @@ export const TradeDetailsModal: React.FC<TradeDetailsModalProps> = ({
   const isBuy = signal.direction === 'BUY';
   const isEquity = signal.category === 'EQUITY_INTRADAY' || signal.optionStyle === 'EQUITY';
 
-  // Determine Lot Size: NIFTY = 65 (Official Updated), BANKNIFTY = 15, FINNIFTY = 40, Equity = 1
+  // Determine Lot Size: US options = 100 shares/contract (OCC standard)
   let lotSize = 1;
-  if (signal.symbol.includes('QQQ')) lotSize = 15;
-  else if (signal.symbol.includes('FINNIFTY')) lotSize = 40;
-  else if (signal.symbol.includes('SPY')) lotSize = 65;
+  if (['SPY', 'QQQ', 'DIA', 'IWM'].some(etf => signal.symbol.includes(etf))) lotSize = 100;
 
   // Initial Order Configuration state
   const defaultQty = signal.zerodhaPayload?.quantity ?? (isEquity ? 10 : lotSize);

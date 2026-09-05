@@ -130,7 +130,7 @@ export function defaultSettingValue(key: string): SettingValue {
     case 'live.eodSquareOff':
       return 'auto-square-off';
     case 'quote.universe':
-      return ['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'SENSEX', 'MIDCPNIFTY', 'BANKEX'];
+      return ['SPY', 'QQQ', 'DIA', 'IWM', 'XLK', 'XLF'];
     default:
       return false;
   }
