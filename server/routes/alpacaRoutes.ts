@@ -204,7 +204,8 @@ export function registerAlpacaRoutes(
 
   // Terminal-authenticated SSE bridge for live Alpaca stream quotes (GG-MD-WS-001).
   // Browser clients subscribe via /api/alpaca/stream?symbols=A,B,... and receive
-  // `quotes` + `status` events. Buffer-bound: symbols capped to the feed limit.
+  // `quotes` + `status` events. Buffer-bound: symbols capped to the feed limit and
+  // isolated per client (GG-MD-WS-002).
   app.get('/api/alpaca/stream', requireTerminalAuth, (req, res) => {
     const raw = String(req.query.symbols || '');
     const symbols = raw
@@ -215,8 +216,7 @@ export function registerAlpacaRoutes(
     if (symbols.length === 0) {
       return res.status(400).json({ ok: false, error: 'symbols required' });
     }
-    streamHub.setSymbols(symbols);
-    streamHub.attach(res);
+    streamHub.attach(res, symbols);
     req.on('close', () => streamHub.detach(res));
   });
 

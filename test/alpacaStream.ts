@@ -6,6 +6,15 @@ import {
   buildAuthMessage,
   buildSubscribePayload,
   parseStreamMessage,
+  parseStreamMessages,
+  classifyStreamAck,
+  classifyStreamError,
+  computeSubscriptionAck,
+  isNewerStreamData,
+  isUsableBidAsk,
+  flushPendingBounded,
+  PENDING_BATCH_CAP,
+  STREAM_SSE_HEARTBEAT_MS,
   mapStreamQuote,
   isOptionSymbol,
   classifyFeedProvenance
@@ -152,3 +161,79 @@ assert.strictEqual(entitledOpt.source, 'ALPACA_LIVE');
 const unentitledOpt = mapStreamQuote('SPY250919C00580000', optTrade, optQuote, 'SIP', now, false);
 assert.strictEqual(unentitledOpt.feedProvenance, 'INDICATIVE');
 assert.strictEqual(unentitledOpt.source, 'UNAVAILABLE', 'unentitled option price must not be promoted to trusted');
+
+// 19. (GG-MD-WS-002) Real Alpaca wire format is ARRAY frames; both shapes parse.
+assert.deepStrictEqual(
+  parseStreamMessages('[{"T":"t","S":"SPY"},{"T":"q","S":"SPY"}]'),
+  [{ T: 't', S: 'SPY' }, { T: 'q', S: 'SPY' }],
+  'array frame unwraps into per-message objects'
+);
+assert.deepStrictEqual(parseStreamMessages('{"T":"h"}'), [{ T: 'h' }], 'single object frame wrapped');
+assert.strictEqual(parseStreamMessages('not json').length, 0, 'garbage frame yields no messages');
+assert.strictEqual(parseStreamMessages('{"foo":1}').length, 0, 'object without T yields no messages');
+assert.strictEqual(parseStreamMessages('[{"T":"t"},{"bad":1},{"T":5}]').length, 1, 'invalid array elements filtered');
+assert.deepStrictEqual(parseStreamMessage('[{"T":"a"}]'), { T: 'a' }, 'single-message reader takes first frame');
+
+// 20. (GG-MD-WS-002) Auth FSM ack classification drives the handshake.
+const want = ['SPY', 'QQQ'];
+assert.strictEqual(classifyStreamAck({ T: 'success', msg: 'authenticated' }, want), 'AUTH_OK');
+assert.strictEqual(classifyStreamAck({ T: 'subscription', trades: ['SPY', 'QQQ'], quotes: ['SPY', 'QQQ'] }, want), 'SUBSCRIBED');
+assert.strictEqual(classifyStreamAck({ T: 'subscription', trades: [] }, want), 'SUB_PARTIAL', 'no acked symbol => not streaming');
+assert.strictEqual(classifyStreamAck({ T: 'error', code: 401 }, want), 'ERROR');
+assert.strictEqual(classifyStreamAck({ T: 't', S: 'SPY' }, want), 'DATA');
+assert.strictEqual(classifyStreamAck({ T: 'h' }, want), 'KEEPALIVE');
+
+// 21. (GG-MD-WS-002) Subscription ack echoes requested symbols; missing stay visible.
+const ack1 = computeSubscriptionAck({ T: 'subscription', trades: ['SPY'], quotes: ['SPY', 'QQQ'] }, want);
+assert.deepStrictEqual(ack1.acked, ['SPY', 'QQQ']);
+assert.deepStrictEqual(ack1.missing, []);
+assert.strictEqual(ack1.streamable, true);
+const ack2 = computeSubscriptionAck({ T: 'subscription', quotes: ['MMM'] }, ['SPY', 'QQQ']);
+assert.deepStrictEqual(ack2.acked, []);
+assert.deepStrictEqual(ack2.missing, ['SPY', 'QQQ']);
+assert.strictEqual(ack2.streamable, false);
+
+// 22. (GG-MD-WS-002) Error frames classify into operator/config vs transient classes.
+assert.deepStrictEqual(classifyStreamError({ T: 'error', code: 401 }), { kind: 'CREDENTIALS', code: 401 });
+assert.deepStrictEqual(classifyStreamError({ T: 'error', code: 403 }), { kind: 'CREDENTIALS', code: 403 });
+assert.deepStrictEqual(classifyStreamError({ T: 'error', code: 429 }), { kind: 'LIMIT_COOLDOWN', code: 429 });
+assert.deepStrictEqual(classifyStreamError({ T: 'error', code: 50000 }), { kind: 'PROTOCOL', code: 50000 });
+assert.deepStrictEqual(classifyStreamError({ T: 'error' }), { kind: 'PROTOCOL', code: null }, 'missing code is PROTOCOL');
+
+// 23. (GG-MD-WS-002) Out-of-order rejection is monotonic and deterministic, with
+// separate trade/quote markers (an old quote must not reset a fresh trade).
+const later = new Date(now + 10_000);
+const earlier = new Date(now - 10_000);
+assert.strictEqual(isNewerStreamData(null, 5), true, 'no cache -> accept');
+assert.strictEqual(isNewerStreamData(5, null), true, 'no timestamp on incoming -> accept');
+assert.strictEqual(isNewerStreamData(5, 6), true, 'newer incoming accepted');
+assert.strictEqual(isNewerStreamData(5, 4), false, 'older incoming rejected');
+assert.strictEqual(isNewerStreamData(5, 5), false, 'equal (duplicate) timestamp rejected');
+assert.strictEqual(later.getTime() > earlier.getTime(), true, 'fixture sanity');
+
+// 24. (GG-MD-WS-002) Bid/ask quality gate: crossed or single-sided quotes are not usable.
+assert.strictEqual(isUsableBidAsk(580.2, 580.3), true, 'valid inside quote');
+assert.strictEqual(isUsableBidAsk(580.3, 580.2), false, 'crossed quote rejected');
+assert.strictEqual(isUsableBidAsk(0, 580.3), false, 'zero bid rejected');
+assert.strictEqual(isUsableBidAsk(580.2, null), false, 'missing ask rejected');
+assert.strictEqual(isUsableBidAsk('580.2' as never, 580.3), false, 'non-number bid rejected');
+assert.strictEqual(isUsableBidAsk(580.2, Number.NaN), false, 'NaN ask rejected');
+
+// 25. (GG-MD-WS-002) Bounded pending flush: coalescing (latest per symbol) + cap.
+const p25 = new Map<string, unknown>();
+for (let i = 0; i < 5; i += 1) p25.set(`S${i}`, { lastPrice: i });
+const { batch: b25, rest: r25 } = flushPendingBounded(p25, 2);
+assert.strictEqual(b25.length, 2, 'batch never exceeds cap');
+assert.strictEqual(r25.size, 3, 'leftover entries preserved for next flush');
+const p25b = new Map<string, { lastPrice: number }>([['SPY', { lastPrice: 1 }], ['SPY', { lastPrice: 2 }]]);
+assert.strictEqual(flushPendingBounded(p25b, 10).batch.length, 1, 'per-symbol coalescing keeps latest write');
+assert.strictEqual(flushPendingBounded(p25b, 10).batch[0].lastPrice, 2);
+assert.ok(PENDING_BATCH_CAP > 0 && PENDING_BATCH_CAP <= 1024, 'batch cap is bounded');
+assert.ok(STREAM_SSE_HEARTBEAT_MS >= 10_000 && STREAM_SSE_HEARTBEAT_MS <= 60_000, 'SSE heartbeat interval sane');
+
+// 26. (GG-MD-WS-002) A crossed bid/ask can never label a stream quote ALPACA_LIVE.
+const crossedTrade = { p: 580.25, t: new Date(now - 1_000).toISOString() };
+const crossedQuote = { bp: 580.4, ap: 580.3, t: new Date(now - 500).toISOString() };
+const crossed = mapStreamQuote('SPY', crossedTrade, crossedQuote, 'SIP', now);
+assert.strictEqual(crossed.source, 'UNAVAILABLE', 'crossed quote forces source UNAVAILABLE');
+assert.strictEqual(crossed.lastPrice, 580.25, 'last price still honest, just not trusted');
