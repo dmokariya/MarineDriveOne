@@ -15,10 +15,14 @@ export interface UseAlpacaStreamSyncOptions {
 }
 
 export function useAlpacaStreamSync(options: UseAlpacaStreamSyncOptions): { streamStatus: MarketDataTransportStatus } {
-  const { enabled, symbols, getAuthHeaders } = options;
+  const { enabled, symbols } = options;
   const [streamStatus, setStreamStatus] = useState<MarketDataTransportStatus>('DISCONNECTED');
   const optionsRef = useRef(options);
   optionsRef.current = options;
+  // callback identity changes every render from most callers; read headers via ref
+  // so a churning getAuthHeaders cannot restart a healthy subscriber (GG-MD-WS-002).
+  const getAuthHeadersRef = useRef(options.getAuthHeaders);
+  getAuthHeadersRef.current = options.getAuthHeaders;
 
   const symbolKey = symbols.slice().sort().join(',');
   const clientRef = useRef<AlpacaStreamClient | null>(null);
@@ -32,7 +36,7 @@ export function useAlpacaStreamSync(options: UseAlpacaStreamSyncOptions): { stre
     if (!clientRef.current) {
       const client = new AlpacaStreamClient({
         symbols,
-        getAuthHeaders,
+        getAuthHeaders: () => getAuthHeadersRef.current(),
         onQuotes: (quotes) => optionsRef.current.onQuotes?.(quotes),
         onStatus: (status) => setStreamStatus(status),
       });
@@ -41,9 +45,11 @@ export function useAlpacaStreamSync(options: UseAlpacaStreamSyncOptions): { stre
     } else {
       clientRef.current.updateSymbols(symbols);
     }
-    // Re-run on symbol-set change only; callback identity churn must not force
-    // disconnects, so options callbacks are read through optionsRef above.
-  }, [enabled, symbolKey, getAuthHeaders, symbols]);
+    // Re-run on the symbol-set change or enabled-state only; callback identity and
+    // array identity churn must not force disconnects, so callbacks, headers, and
+    // symbols are read through optionsRef at dispatch time (symbolSet drives the
+    // closure's effective set via symbolKey, GG-MD-WS-002).
+  }, [enabled, symbolKey]);
 
   useEffect(() => {
     return () => {

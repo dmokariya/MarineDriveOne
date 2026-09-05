@@ -113,6 +113,8 @@ export class AlpacaStreamClient {
   private attempts = 0;
   private stopped = false;
   private inflight = false;
+  private fatalAuth = false;
+  private configStall = false;
 
   constructor(options: AlpacaStreamClientOptions) {
     this.symbols = Array.from(new Set(options.symbols.map((s) => s.toUpperCase().trim()).filter(Boolean)));
@@ -124,6 +126,7 @@ export class AlpacaStreamClient {
   start(): void {
     if (this.inflight) return;
     this.stopped = false;
+    this.fatalAuth = false;
     this.attempts = 0;
     this.open();
   }
@@ -133,7 +136,7 @@ export class AlpacaStreamClient {
     const same = next.length === this.symbols.length && next.every((s, i) => s === this.symbols[i]);
     this.symbols = next;
     if (same) return;
-    if (this.stopped) { this.start(); return; }
+    if (this.stopped || this.fatalAuth) { this.start(); return; }
     if (this.inflight) this.restart();
   }
 
@@ -150,6 +153,7 @@ export class AlpacaStreamClient {
     this.controller = null;
     this.inflight = false;
     this.stopped = false;
+    this.fatalAuth = false;
     this.attempts = 0;
     this.open();
   }
@@ -162,15 +166,28 @@ export class AlpacaStreamClient {
     this.inflight = true;
     fetch(`${ALPACA_STREAM_PATH}${query}`, { headers: this.getAuthHeaders(), signal: controller.signal })
       .then((res) => {
-        if (!res.ok) throw new Error(`Alpaca stream HTTP ${res.status}`);
+        if (!res.ok) {
+          // Distinct policy: terminal-auth failures (401/403) are config errors and
+          // must NOT be retried; 503 means the stream is capacity/config-stalled and
+          // only surfaces HTTP_FALLBACK after the bounded backoff is exhausted.
+          if (res.status === 401 || res.status === 403) {
+            this.fatalAuth = true;
+            this.inflight = false;
+            this.onStatus('DISCONNECTED');
+            throw new Error(`Alpaca stream auth ${res.status}`);
+          }
+          this.configStall = res.status === 503;
+          throw new Error(`Alpaca stream HTTP ${res.status}`);
+        }
         if (!res.body) throw new Error('Alpaca stream body missing');
+        this.configStall = false;
         return res.body.getReader();
       })
       .then((reader) => this.consume(reader))
       .catch((err: unknown) => {
         if (this.stopped || (err instanceof DOMException && err.name === 'AbortError')) return;
         this.inflight = false;
-        this.scheduleRetry();
+        if (!this.fatalAuth) this.scheduleRetry();
       });
   }
 
@@ -220,7 +237,8 @@ export class AlpacaStreamClient {
     if (this.stopped || this.retryTimer || this.inflight) return;
     if (this.attempts >= STREAM_MAX_RETRIES) {
       this.attempts = 0;
-      this.onStatus('DISCONNECTED');
+      this.onStatus(this.configStall ? 'HTTP_FALLBACK' : 'DISCONNECTED');
+      this.configStall = false;
       return;
     }
     const delay = Math.min(STREAM_RETRY_MAX_MS, STREAM_RETRY_BASE_MS * Math.pow(2, this.attempts));

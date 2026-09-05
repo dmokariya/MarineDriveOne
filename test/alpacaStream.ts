@@ -21,7 +21,10 @@ import {
 } from '../server/utils/alpacaStream';
 import {
   parseSseFrame,
-  toNormalizedQuote
+  toNormalizedQuote,
+  STREAM_MAX_RETRIES,
+  STREAM_RETRY_MAX_MS,
+  STREAM_RETRY_BASE_MS
 } from '../src/utils/alpacaStreamManager';
 
 // GG-MD-WS-001 (Alpaca WebSocket streaming engine): pure-logic invariants of the
@@ -237,3 +240,15 @@ const crossedQuote = { bp: 580.4, ap: 580.3, t: new Date(now - 500).toISOString(
 const crossed = mapStreamQuote('SPY', crossedTrade, crossedQuote, 'SIP', now);
 assert.strictEqual(crossed.source, 'UNAVAILABLE', 'crossed quote forces source UNAVAILABLE');
 assert.strictEqual(crossed.lastPrice, 580.25, 'last price still honest, just not trusted');
+
+// 27. (GG-MD-WS-002) Client retry bounds are capped; SSE comment keepalive frames
+// (written by the hub every STREAM_SSE_HEARTBEAT_MS) never dispatch a fake event.
+assert.strictEqual(STREAM_MAX_RETRIES, 5, 'bounded reconnect attempts');
+assert.strictEqual(STREAM_RETRY_BASE_MS, 1_000);
+assert.strictEqual(STREAM_RETRY_MAX_MS, 30_000, 'bounded backoff cap');
+assert.deepStrictEqual(
+  parseSseFrame(['event: quotes', 'data: {"ok":true}', ': keepalive']),
+  { event: 'quotes', data: '{"ok":true}' },
+  'comment keepalive lines are ignored by the frame parser'
+);
+assert.strictEqual(parseSseFrame([': keepalive']), null, 'bare keepalive produces no frame');
