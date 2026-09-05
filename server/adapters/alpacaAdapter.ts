@@ -299,4 +299,108 @@ readonly wsUrl: string;
       return null;
     }
   }
+
+  /**
+   * Fetch option contracts from Alpaca with bounded pagination.
+   * Alpaca endpoint: GET /v2/options/contracts
+   * Query params: underlying_symbols, expiration_date, expiration_date_gte, expiration_date_lte,
+   *               strike_price_gte, strike_price_lte, type, status, limit, page_token
+   */
+  async getOptionContracts(params: {
+    underlyingSymbols?: string[];
+    expirationDate?: string;        // YYYY-MM-DD
+    expirationDateGte?: string;     // YYYY-MM-DD
+    expirationDateLte?: string;     // YYYY-MM-DD
+    strikePriceGte?: number;
+    strikePriceLte?: number;
+    type?: 'call' | 'put';
+    status?: 'active' | 'inactive';
+    limit?: number;                 // Max 1000 per Alpaca
+    pageToken?: string;
+  } = {}): Promise<{ contracts: any[]; nextPageToken: string | null }> {
+    if (!this.hasCredentials()) throw new Error('Alpaca credentials unavailable.');
+    
+    const searchParams = new URLSearchParams();
+    if (params.underlyingSymbols?.length) {
+      searchParams.set('underlying_symbols', params.underlyingSymbols.map(s => s.toUpperCase().trim()).join(','));
+    }
+    if (params.expirationDate) searchParams.set('expiration_date', params.expirationDate);
+    if (params.expirationDateGte) searchParams.set('expiration_date_gte', params.expirationDateGte);
+    if (params.expirationDateLte) searchParams.set('expiration_date_lte', params.expirationDateLte);
+    if (params.strikePriceGte !== undefined) searchParams.set('strike_price_gte', String(params.strikePriceGte));
+    if (params.strikePriceLte !== undefined) searchParams.set('strike_price_lte', String(params.strikePriceLte));
+    if (params.type) searchParams.set('type', params.type);
+    if (params.status) searchParams.set('status', params.status);
+    if (params.limit) searchParams.set('limit', String(Math.min(params.limit, 1000)));
+    if (params.pageToken) searchParams.set('page_token', params.pageToken);
+
+    const res = await fetch(`${this.dataUrl}/v2/options/contracts?${searchParams.toString()}`, {
+      headers: this.getHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({})) as any;
+      throw new Error(err.message || `Failed to fetch option contracts: HTTP ${res.status}`);
+    }
+    const data = await res.json();
+    return {
+      contracts: Array.isArray(data.option_contracts) ? data.option_contracts : [],
+      nextPageToken: data.next_page_token || null
+    };
+  }
+
+  /**
+   * Fetch a single option contract by OCC symbol.
+   * Alpaca endpoint: GET /v2/options/contracts/{symbol}
+   */
+  async getOptionContract(occSymbol: string): Promise<any | null> {
+    if (!this.hasCredentials()) throw new Error('Alpaca credentials unavailable.');
+    const res = await fetch(`${this.dataUrl}/v2/options/contracts/${encodeURIComponent(occSymbol)}`, {
+      headers: this.getHeaders()
+    });
+    if (res.status === 404) return null;
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({})) as any;
+      throw new Error(err.message || `Failed to fetch option contract: HTTP ${res.status}`);
+    }
+    return res.json();
+  }
+
+  /**
+   * Fetch option contract snapshots (quotes + greeks) for multiple symbols.
+   * Alpaca endpoint: GET /v2/options/contracts/snapshots
+   * Query params: symbols (comma-separated, max 250), feed (iex|sip)
+   */
+  async getOptionSnapshots(symbols: string[], feed?: 'iex' | 'sip'): Promise<Record<string, any>> {
+    if (symbols.length === 0) return {};
+    if (!this.hasCredentials()) throw new Error('Alpaca credentials unavailable.');
+    
+    const unique = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean))].slice(0, 250);
+    const searchParams = new URLSearchParams();
+    searchParams.set('symbols', unique.join(','));
+    if (feed) searchParams.set('feed', feed);
+    else searchParams.set('feed', this.dataFeed.toLowerCase());
+
+    const res = await fetch(`${this.dataUrl}/v2/options/contracts/snapshots?${searchParams.toString()}`, {
+      headers: this.getHeaders()
+    });
+    if (!res.ok) throw new Error(`Failed to fetch option snapshots: HTTP ${res.status}`);
+    return res.json();
+  }
+
+  /**
+   * Fetch option snapshot for a single symbol.
+   */
+  async getOptionSnapshot(symbol: string, feed?: 'iex' | 'sip'): Promise<any | null> {
+    if (!this.hasCredentials()) throw new Error('Alpaca credentials unavailable.');
+    const searchParams = new URLSearchParams();
+    if (feed) searchParams.set('feed', feed);
+    else searchParams.set('feed', this.dataFeed.toLowerCase());
+    
+    const res = await fetch(`${this.dataUrl}/v2/options/contracts/${encodeURIComponent(symbol)}/snapshot?${searchParams.toString()}`, {
+      headers: this.getHeaders()
+    });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`Failed to fetch option snapshot: HTTP ${res.status}`);
+    return res.json();
+  }
 }

@@ -13,6 +13,7 @@ import { AlpacaServerAdapter } from '../adapters/alpacaAdapter.js';
 import { AlpacaStreamHub, computeSymbolLimit, classifyFeedProvenance, AlpacaFeedProvenance } from '../utils/alpacaStream.js';
 import { isQuoteTrusted } from '../utils/alpacaStreamProtocol.js';
 import { etDateKey, etMinutesOfDay, ET_TIMEZONE } from '../../src/utils/etClock.js';
+import { parseOCCSymbol, buildOCCSymbol, isTradableOptionContract, US_OPTION_LOT_SIZE } from '../utils/occOptionParser.js';
 
 // ---------------------------------------------------------------------------
 // Canonical API contracts (Issue 1) — single typed shape, no `any` hiding.
@@ -65,6 +66,83 @@ export interface AlpacaQuoteOut {
   feedProvenance: AlpacaFeedProvenance;
   isStale: boolean;
   source: 'ALPACA_LIVE' | 'UNAVAILABLE';
+}
+
+// ---------------------------------------------------------------------------
+// Option contract API contracts (GG-MD-OPT-001)
+// ---------------------------------------------------------------------------
+export interface AlpacaOptionContractOut {
+  id: string;                    // OCC symbol (e.g., AAPL240920C00150000)
+  symbol: string;                // Same as id (for compatibility)
+  tradingsymbol: string;         // Human-readable (e.g., "AAPL $150 Call Sep 20 2024")
+  exchange: string;
+  underlyingSymbol: string;
+  underlyingAssetId: string;
+  optionType: 'call' | 'put';
+  style: 'american' | 'european';
+  strikePrice: number;
+  multiplier: number;
+  expirationDate: string;        // YYYY-MM-DD
+  expirationDateStr: string;     // Human-readable
+  status: 'active' | 'inactive';
+  tradable: boolean;
+  tradabilityReasons: string[];
+  lotSize: number;
+  openInterest?: number;
+  openInterestDate?: string;
+  closePrice?: number;
+  closePriceDate?: string;
+  provenance: 'ALPACA' | 'SYNTHETIC';
+  feedProvenance: 'OPRA' | 'INDICATIVE' | 'NONE';
+}
+
+export interface AlpacaOptionContractsResponse {
+  ok: true;
+  contracts: AlpacaOptionContractOut[];
+  nextPageToken: string | null;
+  underlyingSymbols: string[];
+  filter: {
+    expirationDate?: string;
+    expirationDateGte?: string;
+    expirationDateLte?: string;
+    strikePriceGte?: number;
+    strikePriceLte?: number;
+    type?: 'call' | 'put';
+    status?: 'active' | 'inactive';
+  };
+}
+
+export interface AlpacaOptionSnapshotOut {
+  symbol: string;
+  tradingsymbol: string;
+  exchange: string;
+  lastPrice: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  change: number;
+  changePercent: number;
+  volume: number;
+  timestamp: string | null;
+  timestampMs: number | null;
+  bid: number | null;
+  ask: number | null;
+  bidSize: number | null;
+  askSize: number | null;
+  conditions: string[] | null;
+  provenance: 'TRADE' | 'QUOTE_MID_FALLBACK' | 'UNAVAILABLE';
+  feed: 'IEX' | 'SIP';
+  feedProvenance: 'OPRA' | 'INDICATIVE' | 'NONE';
+  isStale: boolean;
+  source: 'ALPACA_LIVE' | 'UNAVAILABLE';
+  greeks?: {
+    delta?: number;
+    gamma?: number;
+    theta?: number;
+    vega?: number;
+    iv?: number;
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -483,6 +561,292 @@ export function registerAlpacaRoutes(
       res.json({ ok: true, timezone: ET_TIMEZONE, currentETDateKey: today, calendar: days });
     } catch {
       res.status(500).json({ ok: false, error: 'calendar unavailable' });
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Option contract routes (GG-MD-OPT-001)
+  // ---------------------------------------------------------------------------
+  const MAX_CONTRACTS_PER_REQUEST = 250;
+  const MAX_CONTRACTS_TOTAL = 1000;
+
+  function mapOptionContract(raw: any, optionEntitlement = false): AlpacaOptionContractOut {
+    const d = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    const occSymbol = String(d.id || d.symbol || '');
+    const parsed = parseOCCSymbol(occSymbol);
+    const tradability = isTradableOptionContract({
+      expirationDate: parsed.expirationDate,
+      strikePrice: parsed.strikePrice,
+      optionType: parsed.optionType,
+      rootSymbol: parsed.rootSymbol
+    });
+
+    return {
+      id: occSymbol,
+      symbol: occSymbol,
+      tradingsymbol: parsed.displaySymbol,
+      exchange: String(d.exchange || 'OPRA'),
+      underlyingSymbol: String(d.underlying_symbol || parsed.rootSymbol),
+      underlyingAssetId: String(d.underlying_asset_id || ''),
+      optionType: parsed.optionType,
+      style: String(d.style || 'american') as 'american' | 'european',
+      strikePrice: parsed.strikePrice,
+      multiplier: Number(d.multiplier || US_OPTION_LOT_SIZE),
+      expirationDate: parsed.expirationDateStr,
+      expirationDateStr: parsed.displaySymbol.split(' ').slice(-3).join(' '),
+      status: (String(d.status || 'active') as 'active' | 'inactive'),
+      tradable: tradability.tradable,
+      tradabilityReasons: tradability.reasons,
+      lotSize: US_OPTION_LOT_SIZE,
+      openInterest: typeof d.open_interest === 'number' ? d.open_interest : undefined,
+      openInterestDate: typeof d.open_interest_date === 'string' ? d.open_interest_date : undefined,
+      closePrice: typeof d.close_price === 'number' ? d.close_price : undefined,
+      closePriceDate: typeof d.close_price_date === 'string' ? d.close_price_date : undefined,
+      provenance: 'ALPACA',
+      feedProvenance: optionEntitlement ? 'OPRA' : 'INDICATIVE'
+    };
+  }
+
+  function mapOptionSnapshot(symbol: string, data: unknown, feed: 'IEX' | 'SIP', optionEntitlement = false): AlpacaOptionSnapshotOut {
+    const d = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+    const latestTrade = (d.latestTrade && typeof d.latestTrade === 'object' ? d.latestTrade : {}) as Record<string, unknown>;
+    const latestQuote = (d.latestQuote && typeof d.latestQuote === 'object' ? d.latestQuote : {}) as Record<string, unknown>;
+    const dailyBar = (d.dailyBar && typeof d.dailyBar === 'object' ? d.dailyBar : {}) as Record<string, unknown>;
+    const prevDailyBar = (d.prevDailyBar && typeof d.prevDailyBar === 'object' ? d.prevDailyBar : {}) as Record<string, unknown>;
+    const greeks = (d.greeks && typeof d.greeks === 'object' ? d.greeks : {}) as Record<string, unknown>;
+
+    const tradePrice = typeof latestTrade.p === 'number' && Number.isFinite(latestTrade.p) ? latestTrade.p : null;
+    const quoteAsk = typeof latestQuote.ap === 'number' && Number.isFinite(latestQuote.ap) ? latestQuote.ap : null;
+    const dailyClose = typeof dailyBar.c === 'number' && Number.isFinite(dailyBar.c) ? dailyBar.c : null;
+
+    const hasTradePrice = tradePrice !== null && tradePrice > 0;
+    const hasQuotePrice = quoteAsk !== null && quoteAsk > 0;
+    const hasDailyPrice = dailyClose !== null && dailyClose > 0;
+
+    let lastPrice: number;
+    let provenance: AlpacaOptionSnapshotOut['provenance'];
+    let tsRaw: unknown;
+    if (hasTradePrice) {
+      lastPrice = tradePrice as number;
+      provenance = 'TRADE';
+      tsRaw = latestTrade.t;
+    } else if (hasQuotePrice) {
+      lastPrice = quoteAsk as number;
+      provenance = 'QUOTE_MID_FALLBACK';
+      tsRaw = latestQuote.t;
+    } else if (hasDailyPrice) {
+      lastPrice = dailyClose as number;
+      provenance = 'UNAVAILABLE';
+      tsRaw = dailyBar.t;
+    } else {
+      lastPrice = 0;
+      provenance = 'UNAVAILABLE';
+      tsRaw = null;
+    }
+
+    const prevClose = typeof prevDailyBar.c === 'number' && Number.isFinite(prevDailyBar.c)
+      ? prevDailyBar.c
+      : (typeof dailyBar.o === 'number' && Number.isFinite(dailyBar.o) ? dailyBar.o as number : lastPrice);
+    const change = prevClose > 0 ? +(lastPrice - prevClose).toFixed(4) : 0;
+    const changePercent = prevClose > 0 ? +((change / prevClose) * 100).toFixed(4) : 0;
+
+    const { iso: timestamp, ms: timestampMs } = parseAlpacaTimestamp(tsRaw);
+    const isStale = timestampMs === null || (Date.now() - timestampMs) > QUOTE_STALE_MS;
+    const bid = typeof latestQuote.bp === 'number' && Number.isFinite(latestQuote.bp) ? latestQuote.bp : null;
+    const ask = typeof latestQuote.ap === 'number' && Number.isFinite(latestQuote.ap) ? latestQuote.ap : null;
+
+    return {
+      symbol,
+      tradingsymbol: symbol,
+      exchange: String((latestTrade as Record<string, unknown>).x ?? (latestQuote as Record<string, unknown>).ax ?? 'OPRA'),
+      lastPrice,
+      open: typeof dailyBar.o === 'number' && Number.isFinite(dailyBar.o) ? dailyBar.o as number : lastPrice,
+      high: typeof dailyBar.h === 'number' && Number.isFinite(dailyBar.h) ? dailyBar.h as number : lastPrice,
+      low: typeof dailyBar.l === 'number' && Number.isFinite(dailyBar.l) ? dailyBar.l as number : lastPrice,
+      close: prevClose,
+      change,
+      changePercent,
+      volume: typeof dailyBar.v === 'number' && Number.isFinite(dailyBar.v) ? dailyBar.v as number : 0,
+      timestamp,
+      timestampMs,
+      bid,
+      ask,
+      bidSize: typeof latestQuote.bs === 'number' && Number.isFinite(latestQuote.bs) ? latestQuote.bs as number : null,
+      askSize: typeof latestQuote.as === 'number' && Number.isFinite(latestQuote.as) ? latestQuote.as as number : null,
+      conditions: Array.isArray(latestQuote.c) ? latestQuote.c as string[] : null,
+      provenance,
+      feed,
+      feedProvenance: optionEntitlement ? 'OPRA' : 'INDICATIVE',
+      isStale,
+      source: (provenance === 'TRADE' && !isStale && bid !== null && ask !== null && optionEntitlement) ? 'ALPACA_LIVE' : 'UNAVAILABLE',
+      greeks: {
+        delta: typeof greeks.delta === 'number' ? greeks.delta : undefined,
+        gamma: typeof greeks.gamma === 'number' ? greeks.gamma : undefined,
+        theta: typeof greeks.theta === 'number' ? greeks.theta : undefined,
+        vega: typeof greeks.vega === 'number' ? greeks.vega : undefined,
+        iv: typeof greeks.iv === 'number' ? greeks.iv : undefined
+      }
+    };
+  }
+
+  /** GET /api/alpaca/options/contracts — List option contracts with pagination. */
+  app.get('/api/alpaca/options/contracts', requireTerminalAuth, async (req, res) => {
+    try {
+      if (!adapter.hasCredentials()) {
+        return res.status(503).json({ ok: false, error: 'Alpaca credentials not configured (server-side).' });
+      }
+      const entitlements = await adapter.getEntitlements();
+      const optionEntitled = entitlements?.options === true;
+
+      const underlyingRaw = String(req.query.underlying_symbols || '');
+      const underlyingSymbols = underlyingRaw
+        ? underlyingRaw.split(',').map(s => s.trim().toUpperCase()).filter(Boolean)
+        : [];
+
+      const params = {
+        underlyingSymbols: underlyingSymbols.length > 0 ? underlyingSymbols : undefined,
+        expirationDate: String(req.query.expiration_date || '').trim() || undefined,
+        expirationDateGte: String(req.query.expiration_date_gte || '').trim() || undefined,
+        expirationDateLte: String(req.query.expiration_date_lte || '').trim() || undefined,
+        strikePriceGte: req.query.strike_price_gte !== undefined ? Number(req.query.strike_price_gte) : undefined,
+        strikePriceLte: req.query.strike_price_lte !== undefined ? Number(req.query.strike_price_lte) : undefined,
+        type: (req.query.type === 'call' || req.query.type === 'put') ? req.query.type as 'call' | 'put' : undefined,
+        status: (req.query.status === 'active' || req.query.status === 'inactive') ? req.query.status as 'active' | 'inactive' : undefined,
+        limit: Math.min(MAX_CONTRACTS_PER_REQUEST, Number(req.query.limit || 250) || 250),
+        pageToken: String(req.query.page_token || '').trim() || undefined
+      };
+
+      let allContracts: any[] = [];
+      let nextPageToken = params.pageToken;
+      let totalFetched = 0;
+
+      do {
+        const result = await adapter.getOptionContracts({ ...params, pageToken: nextPageToken, limit: params.limit });
+        allContracts.push(...result.contracts);
+        totalFetched += result.contracts.length;
+        nextPageToken = result.nextPageToken;
+        if (totalFetched >= MAX_CONTRACTS_TOTAL) break;
+      } while (nextPageToken);
+
+      const contracts: AlpacaOptionContractOut[] = allContracts.slice(0, MAX_CONTRACTS_TOTAL).map(c => mapOptionContract(c, optionEntitled));
+
+      const response: AlpacaOptionContractsResponse = {
+        ok: true,
+        contracts,
+        nextPageToken: nextPageToken || null,
+        underlyingSymbols,
+        filter: {
+          expirationDate: params.expirationDate,
+          expirationDateGte: params.expirationDateGte,
+          expirationDateLte: params.expirationDateLte,
+          strikePriceGte: params.strikePriceGte,
+          strikePriceLte: params.strikePriceLte,
+          type: params.type,
+          status: params.status
+        }
+      };
+      res.json(response);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Option contracts fetch failed';
+      res.status(502).json({ ok: false, error: msg });
+    }
+  });
+
+  /** GET /api/alpaca/options/contracts/:symbol — Get single option contract by OCC symbol. */
+  app.get('/api/alpaca/options/contracts/:symbol', requireTerminalAuth, async (req, res) => {
+    try {
+      if (!adapter.hasCredentials()) {
+        return res.status(503).json({ ok: false, error: 'Alpaca credentials not configured (server-side).' });
+      }
+      const entitlements = await adapter.getEntitlements();
+      const optionEntitled = entitlements?.options === true;
+
+      const occSymbol = String(req.params.symbol || '').trim().toUpperCase();
+      if (!occSymbol) return res.status(400).json({ ok: false, error: 'symbol required' });
+
+      const contract = await adapter.getOptionContract(occSymbol);
+      if (!contract) return res.status(404).json({ ok: false, error: 'Option contract not found' });
+
+      res.json({ ok: true, contract: mapOptionContract(contract, optionEntitled) });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Option contract fetch failed';
+      res.status(502).json({ ok: false, error: msg });
+    }
+  });
+
+  /** GET /api/alpaca/options/quote/:symbol — Get option quote/snapshot by OCC symbol. */
+  app.get('/api/alpaca/options/quote/:symbol', requireTerminalAuth, async (req, res) => {
+    try {
+      if (!adapter.hasCredentials()) {
+        return res.status(503).json({ ok: false, error: 'Alpaca credentials not configured (server-side).' });
+      }
+      const entitlements = await adapter.getEntitlements();
+      const optionEntitled = entitlements?.options === true;
+
+      const occSymbol = String(req.params.symbol || '').trim().toUpperCase();
+      if (!occSymbol) return res.status(400).json({ ok: false, error: 'symbol required' });
+
+      const snap = await adapter.getOptionSnapshot(occSymbol);
+      if (!snap) return res.status(404).json({ ok: false, error: 'Option snapshot not found' });
+
+      res.json({ ok: true, quote: mapOptionSnapshot(occSymbol, snap, adapter.dataFeed, optionEntitled) });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Option quote fetch failed';
+      res.status(502).json({ ok: false, error: msg });
+    }
+  });
+
+  /** POST /api/alpaca/options/quotes — Batch option quotes by OCC symbols. */
+  app.post('/api/alpaca/options/quotes', requireTerminalAuth, async (req, res) => {
+    try {
+      if (!adapter.hasCredentials()) {
+        return res.status(503).json({ ok: false, error: 'Alpaca credentials not configured (server-side).' });
+      }
+      const entitlements = await adapter.getEntitlements();
+      const optionEntitled = entitlements?.options === true;
+
+      const raw: unknown = (req.body as Record<string, unknown>)?.symbols;
+      const symbols = Array.isArray(raw) ? raw.map((s: unknown) => String(s).trim().toUpperCase()) : [];
+      if (symbols.length === 0) return res.status(400).json({ ok: false, error: 'symbols[] required' });
+      if (symbols.length > MAX_CONTRACTS_PER_REQUEST) return res.status(400).json({ ok: false, error: `symbols[] exceeds ${MAX_CONTRACTS_PER_REQUEST}` });
+
+      const snapshotMap = await adapter.getOptionSnapshots(symbols);
+      const quotes: AlpacaOptionSnapshotOut[] = symbols.map((s) => mapOptionSnapshot(s, (snapshotMap as Record<string, unknown>)[s], adapter.dataFeed, optionEntitled));
+      res.json({ ok: true, quotes });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Option snapshots fetch failed';
+      res.status(502).json({ ok: false, error: msg });
+    }
+  });
+
+  /** GET /api/alpaca/options/chain — Get option chain for an underlying (convenience endpoint). */
+  app.get('/api/alpaca/options/chain', requireTerminalAuth, async (req, res) => {
+    try {
+      if (!adapter.hasCredentials()) {
+        return res.status(503).json({ ok: false, error: 'Alpaca credentials not configured (server-side).' });
+      }
+      const entitlements = await adapter.getEntitlements();
+      const optionEntitled = entitlements?.options === true;
+
+      const underlying = String(req.query.underlying || '').trim().toUpperCase();
+      if (!underlying) return res.status(400).json({ ok: false, error: 'underlying required' });
+
+      const expiration = String(req.query.expiration || '').trim() || undefined;
+      const result = await adapter.getOptionContracts({
+        underlyingSymbols: [underlying],
+        expirationDate: expiration,
+        status: 'active',
+        limit: MAX_CONTRACTS_TOTAL
+      });
+
+      const contracts: AlpacaOptionContractOut[] = result.contracts.map(c => mapOptionContract(c, optionEntitled));
+      const calls = contracts.filter(c => c.optionType === 'call').sort((a, b) => a.strikePrice - b.strikePrice);
+      const puts = contracts.filter(c => c.optionType === 'put').sort((a, b) => a.strikePrice - b.strikePrice);
+
+      res.json({ ok: true, underlying, expiration, calls, puts });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Option chain fetch failed';
+      res.status(502).json({ ok: false, error: msg });
     }
   });
 }

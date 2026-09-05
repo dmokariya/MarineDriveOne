@@ -1,0 +1,168 @@
+// server/utils/occOptionParser.ts
+// OCC Option Symbol Parser for US Equity/ETF Options
+// OCC Format: ROOT + YYMMDD + C/P + STRIKE*1000 (8 digits)
+// Example: AAPL240920C00150000 = AAPL, 2024-09-20, Call, $150.00 strike
+
+export interface ParsedOCCSymbol {
+  rootSymbol: string;
+  expirationDate: Date;
+  expirationDateStr: string; // YYYY-MM-DD
+  optionType: 'call' | 'put';
+  strikePrice: number;
+  occSymbol: string;
+  displaySymbol: string; // Human-readable: "AAPL $150 Call Sep 20 2024"
+  isValid: boolean;
+  parseError?: string;
+}
+
+const OCC_SYMBOL_REGEX = /^([A-Z]{1,6})(\d{6})([CP])(\d{8})$/;
+
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export function parseOCCSymbol(occSymbol: string): ParsedOCCSymbol {
+  const trimmed = occSymbol.trim().toUpperCase();
+  
+  if (!trimmed) {
+    return {
+      rootSymbol: '',
+      expirationDate: new Date(),
+      expirationDateStr: '',
+      optionType: 'call',
+      strikePrice: 0,
+      occSymbol: '',
+      displaySymbol: '',
+      isValid: false,
+      parseError: 'Empty symbol'
+    };
+  }
+
+  const match = trimmed.match(OCC_SYMBOL_REGEX);
+  if (!match) {
+    return {
+      rootSymbol: '',
+      expirationDate: new Date(),
+      expirationDateStr: '',
+      optionType: 'call',
+      strikePrice: 0,
+      occSymbol: trimmed,
+      displaySymbol: '',
+      isValid: false,
+      parseError: `Invalid OCC format: ${trimmed}`
+    };
+  }
+
+  const [, rootSymbol, expStr, typeChar, strikeStr] = match;
+  
+  const year = 2000 + parseInt(expStr.slice(0, 2), 10);
+  const month = parseInt(expStr.slice(2, 4), 10) - 1;
+  const day = parseInt(expStr.slice(4, 6), 10);
+  
+  const expirationDate = new Date(Date.UTC(year, month, day, 16, 0, 0)); // 16:00 ET expiry
+  const expirationDateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  
+  const optionType = typeChar === 'C' ? 'call' : 'put';
+  const strikePrice = parseInt(strikeStr, 10) / 1000;
+  
+  const monthName = MONTH_NAMES[month];
+  const displaySymbol = `${rootSymbol} $${strikePrice.toFixed(2)} ${optionType === 'call' ? 'Call' : 'Put'} ${monthName} ${day} ${year}`;
+
+  return {
+    rootSymbol,
+    expirationDate,
+    expirationDateStr,
+    optionType,
+    strikePrice,
+    occSymbol: trimmed,
+    displaySymbol,
+    isValid: true
+  };
+}
+
+export function buildOCCSymbol(
+  rootSymbol: string,
+  expirationDate: Date,
+  optionType: 'call' | 'put',
+  strikePrice: number
+): string {
+  const root = rootSymbol.toUpperCase().trim();
+  if (root.length > 6 || root.length === 0) {
+    throw new Error(`Invalid root symbol: ${rootSymbol}`);
+  }
+  
+  const year = expirationDate.getUTCFullYear();
+  const month = expirationDate.getUTCMonth();
+  const day = expirationDate.getUTCDate();
+  
+  const expStr = `${String(year).slice(-2)}${String(month + 1).padStart(2, '0')}${String(day).padStart(2, '0')}`;
+  const typeChar = optionType === 'call' ? 'C' : 'P';
+  const strikeStr = String(Math.round(strikePrice * 1000)).padStart(8, '0');
+  
+  return `${root}${expStr}${typeChar}${strikeStr}`;
+}
+
+export function isTradableOptionContract(contract: {
+  expirationDate: Date;
+  strikePrice: number;
+  optionType: 'call' | 'put';
+  rootSymbol: string;
+}): { tradable: boolean; reasons: string[] } {
+  const reasons: string[] = [];
+  const now = new Date();
+  
+  if (contract.expirationDate <= now) {
+    reasons.push('EXPIRED');
+  }
+  
+  if (contract.strikePrice <= 0) {
+    reasons.push('INVALID_STRIKE');
+  }
+  
+  if (contract.strikePrice > 10000) {
+    reasons.push('STRIKE_TOO_HIGH');
+  }
+  
+  const strikeIncrement = getStrikeIncrement(contract.rootSymbol, contract.strikePrice);
+  const remainder = (contract.strikePrice * 100) % (strikeIncrement * 100);
+  if (remainder !== 0) {
+    reasons.push(`INVALID_STRIKE_INCREMENT (expected multiple of ${strikeIncrement})`);
+  }
+  
+  const dte = (contract.expirationDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24);
+  if (dte > 365 * 3) {
+    reasons.push('EXPIRY_TOO_FAR');
+  }
+  
+  return {
+    tradable: reasons.length === 0,
+    reasons
+  };
+}
+
+function getStrikeIncrement(rootSymbol: string, strikePrice: number): number {
+  const root = rootSymbol.toUpperCase();
+  
+  if (['SPY', 'QQQ', 'DIA', 'IWM', 'XLK', 'XLF', 'VIX'].includes(root)) {
+    if (strikePrice < 50) return 0.5;
+    if (strikePrice < 200) return 1;
+    return 5;
+  }
+  
+  if (root === 'AAPL' || root === 'MSFT' || root === 'NVDA' || root === 'TSLA' || 
+      root === 'AMZN' || root === 'META' || root === 'GOOGL' || root === 'GOOG') {
+    if (strikePrice < 50) return 0.5;
+    if (strikePrice < 200) return 1;
+    if (strikePrice < 500) return 2.5;
+    return 5;
+  }
+  
+  if (strikePrice < 50) return 0.5;
+  if (strikePrice < 100) return 1;
+  if (strikePrice < 200) return 2.5;
+  return 5;
+}
+
+export const US_OPTION_LOT_SIZE = 100;
+
+export function getOptionContractMultiplier(): number {
+  return US_OPTION_LOT_SIZE;
+}
