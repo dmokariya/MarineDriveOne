@@ -75,7 +75,7 @@ export const TradeTraceabilityAuditModal: React.FC<TradeTraceabilityAuditModalPr
             <div className="flex flex-col items-center text-center space-y-1">
               <span className="text-gray-400">1. Execution</span>
               <span className="bg-emerald-950/80 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded font-bold">
-                {trade.direction} {trade.quantity} @ ₹{trade.entryPrice.toFixed(2)}
+                {trade.direction} {trade.quantity} @ ${trade.entryPrice.toFixed(2)}
               </span>
             </div>
             <ArrowRight className="w-3.5 h-3.5 text-gray-600 shrink-0" />
@@ -89,7 +89,7 @@ export const TradeTraceabilityAuditModal: React.FC<TradeTraceabilityAuditModalPr
             <div className="flex flex-col items-center text-center space-y-1">
               <span className="text-gray-400">3. Journal Closure</span>
               <span className={`px-2 py-0.5 rounded font-bold border ${trade.realizedPnL >= 0 ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40' : 'bg-rose-950/80 text-rose-300 border-rose-500/40'}`}>
-                {trade.realizedPnL >= 0 ? '+' : ''}₹{trade.realizedPnL.toFixed(2)}
+                {trade.realizedPnL >= 0 ? '+' : ''}${trade.realizedPnL.toFixed(2)}
               </span>
             </div>
             <ArrowRight className="w-3.5 h-3.5 text-gray-600 shrink-0" />
@@ -128,18 +128,18 @@ export const TradeTraceabilityAuditModal: React.FC<TradeTraceabilityAuditModalPr
                 </div>
                 <div className="flex justify-between py-1 border-b border-gray-800">
                   <span className="text-gray-400">Gross Execution P&L:</span>
-                  <span className="text-gray-200">₹{(trade.grossPnL ?? trade.realizedPnL).toFixed(2)}</span>
+                  <span className="text-gray-200">${(trade.grossPnL ?? trade.realizedPnL).toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-gray-800">
                   <span className="text-gray-400">Friction (Costs + Slippage):</span>
                   <span className="text-amber-300 font-bold">
-                    -₹{((trade.transactionCosts ?? 40) + (trade.slippageIncurred ?? 0)).toFixed(2)}
+                    -${((trade.transactionCosts ?? 40) + (trade.slippageIncurred ?? 0)).toFixed(2)}
                   </span>
                 </div>
                 <div className="flex justify-between py-1">
                   <span className="text-gray-400">Final Net Realized:</span>
                   <span className={`font-bold ${trade.realizedPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                    {trade.realizedPnL >= 0 ? '+' : ''}₹{trade.realizedPnL.toFixed(2)} ({trade.realizedPnLPct.toFixed(1)}%)
+                    {trade.realizedPnL >= 0 ? '+' : ''}${trade.realizedPnL.toFixed(2)} ({trade.realizedPnLPct.toFixed(1)}%)
                   </span>
                 </div>
               </div>

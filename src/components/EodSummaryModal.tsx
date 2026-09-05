@@ -67,7 +67,7 @@ export const EodSummaryModal: React.FC<EodSummaryModalProps> = ({
             <div>
               <span className="text-[9px] text-gray-400 uppercase font-bold block">Realized P&L</span>
               <span className={`text-sm font-black mt-0.5 block ${totalPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                {totalPnL >= 0 ? '+' : ''}₹{totalPnL.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                {totalPnL >= 0 ? '+' : ''}${totalPnL.toLocaleString('en-US', { maximumFractionDigits: 2 })}
               </span>
             </div>
             <div>
@@ -101,8 +101,8 @@ export const EodSummaryModal: React.FC<EodSummaryModalProps> = ({
                 const observedExitPrice = trade.exitPrice;
 
                 const savedMoneyOrMissedGain = isWin
-                  ? `📈 DISCIPLINED REALIZED EXIT: Locked in +₹${trade.realizedPnL.toLocaleString('en-IN')} (+${trade.realizedPnLPct.toFixed(2)}%) at ₹${observedExitPrice}. Exit rule executed: ${trade.exitReason}.`
-                  : `🛡️ RISK PROTECTION: Stopped out at ₹${observedExitPrice} (-${Math.abs(trade.realizedPnLPct).toFixed(2)}%). Exit rule (${trade.exitReason}) protected account capital.`;
+                  ? `📈 DISCIPLINED REALIZED EXIT: Locked in +$${trade.realizedPnL.toLocaleString('en-US')} (+${trade.realizedPnLPct.toFixed(2)}%) at $${observedExitPrice}. Exit rule executed: ${trade.exitReason}.`
+                  : `🛡️ RISK PROTECTION: Stopped out at $${observedExitPrice} (-${Math.abs(trade.realizedPnLPct).toFixed(2)}%). Exit rule (${trade.exitReason}) protected account capital.`;
 
                 return (
                   <div
@@ -124,7 +124,7 @@ export const EodSummaryModal: React.FC<EodSummaryModalProps> = ({
                         <span className={`px-2 py-0.5 rounded text-[10px] font-black ${
                           isWin ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
                         }`}>
-                          {isWin ? '🟢 WIN' : '🔴 LOSS'} ({trade.realizedPnL >= 0 ? '+' : ''}₹{trade.realizedPnL.toLocaleString('en-IN')})
+                          {isWin ? '🟢 WIN' : '🔴 LOSS'} ({trade.realizedPnL >= 0 ? '+' : ''}${trade.realizedPnL.toLocaleString('en-US')})
                         </span>
                       </div>
                     </div>
@@ -133,12 +133,12 @@ export const EodSummaryModal: React.FC<EodSummaryModalProps> = ({
                     <div className="grid grid-cols-3 gap-2 bg-[#0D1117] p-2.5 rounded border border-gray-800 text-center">
                       <div>
                         <span className="text-[8.5px] text-gray-400 uppercase block font-bold">Entered At</span>
-                        <span className="text-xs font-bold text-white mt-0.5 block">₹{trade.entryPrice.toFixed(2)}</span>
+                        <span className="text-xs font-bold text-white mt-0.5 block">${trade.entryPrice.toFixed(2)}</span>
                         <span className="text-[8.5px] text-gray-400 block">{trade.openedAtTime}</span>
                       </div>
                       <div>
                         <span className="text-[8.5px] text-amber-400 uppercase block font-bold">Exited At</span>
-                        <span className="text-xs font-bold text-amber-300 mt-0.5 block">₹{trade.exitPrice.toFixed(2)}</span>
+                        <span className="text-xs font-bold text-amber-300 mt-0.5 block">${trade.exitPrice.toFixed(2)}</span>
                         <span className="text-[8.5px] text-amber-300/80 block">{trade.closedAtTime}</span>
                       </div>
                       <div>

@@ -322,7 +322,7 @@ export const StrategyResearchLab: React.FC<StrategyResearchLabProps> = ({
                 </div>
 
                 <div className="mt-3 text-[11px] text-gray-400 flex items-center justify-between border-t border-[#1F2937] pt-2">
-                  <span>Net Realized P&L (14 Days): <strong className="text-emerald-400">+₹{championModel.metrics.netProfitINR.toLocaleString('en-IN')}</strong></span>
+                  <span>Net Realized P&L (14 Days): <strong className="text-emerald-400">+${championModel.metrics.netProfitINR.toLocaleString('en-US')}</strong></span>
                   <span className="text-emerald-400 font-bold">● LIVE IN PRODUCTION</span>
                 </div>
               </div>
@@ -393,7 +393,7 @@ export const StrategyResearchLab: React.FC<StrategyResearchLabProps> = ({
                 </div>
 
                 <div className="text-[11px] text-gray-400 flex items-center justify-between border-t border-[#1F2937] pt-2">
-                  <span>Net Realized P&L: <strong className="text-indigo-300">+₹{selectedModel.metrics.netProfitINR.toLocaleString('en-IN')}</strong></span>
+                  <span>Net Realized P&L: <strong className="text-indigo-300">+${selectedModel.metrics.netProfitINR.toLocaleString('en-US')}</strong></span>
                   <span className="text-indigo-400 font-bold">● SHADOW EVALUATION</span>
                 </div>
               </div>
@@ -722,7 +722,7 @@ export const StrategyResearchLab: React.FC<StrategyResearchLabProps> = ({
                           </span>
                         </td>
                         <td className="py-2.5 font-bold text-emerald-300">
-                          +₹{cf.netSavedLossesINR.toLocaleString('en-IN')}
+                          +${cf.netSavedLossesINR.toLocaleString('en-US')}
                         </td>
                         <td className="py-2.5 font-bold text-indigo-300">{cf.efficiencyRatio}%</td>
                         <td className="py-2.5">
@@ -1005,7 +1005,7 @@ export const StrategyResearchLab: React.FC<StrategyResearchLabProps> = ({
                         <td className="py-2 font-bold text-white">{r.underlying}</td>
                         <td className="py-2">
                           <span className="font-bold text-emerald-300">{r.selectedTrade.symbol}</span>
-                          <span className="ml-2 font-black text-white">(+{r.selectedTrade.realizedR}R / +₹{r.selectedTrade.netPnLINR})</span>
+                          <span className="ml-2 font-black text-white">(+{r.selectedTrade.realizedR}R / +${r.selectedTrade.netPnLINR})</span>
                         </td>
                         <td className="py-2 text-gray-400">
                           <span>{r.bestAlternativeTrade.symbol}</span>
@@ -1084,7 +1084,7 @@ export const StrategyResearchLab: React.FC<StrategyResearchLabProps> = ({
                           <div className="text-[10px] text-gray-400">{l.timeOfDay.replace('_', ' ')}</div>
                         </td>
                         <td className="py-2.5 text-gray-300">
-                          ₹{l.ltp} <span className="text-[10px] text-gray-400">({l.spreadPct}%)</span>
+                          ${l.ltp} <span className="text-[10px] text-gray-400">({l.spreadPct}%)</span>
                         </td>
                         <td className="py-2.5 font-bold text-cyan-400">{l.goldenGateScore}/100</td>
                         <td className="py-2.5">

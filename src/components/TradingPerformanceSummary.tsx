@@ -199,7 +199,7 @@ export const TradingPerformanceSummary: React.FC<TradingPerformanceSummaryProps>
             <span>🔴 Real Zerodha Kite ({timeframe === 'TODAY' ? 'Today' : 'Total'}):</span>
           </span>
           <span className={`text-xs font-black ${realKiteRealizedPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-            {realKiteRealizedPnL >= 0 ? '+' : ''}₹{realKiteRealizedPnL.toFixed(2)} ({(timeframe === 'TODAY' ? realTodayTrades : liveTrades).length} Trades)
+            {realKiteRealizedPnL >= 0 ? '+' : ''}${realKiteRealizedPnL.toFixed(2)} ({(timeframe === 'TODAY' ? realTodayTrades : liveTrades).length} Trades)
           </span>
         </div>
 
@@ -209,7 +209,7 @@ export const TradingPerformanceSummary: React.FC<TradingPerformanceSummaryProps>
             <span>🟣 Shadow Quant ({timeframe === 'TODAY' ? 'Today' : 'Total'}):</span>
           </span>
           <span className={`text-xs font-black ${shadowRealizedPnL >= 0 ? 'text-purple-300' : 'text-rose-400'}`}>
-            {shadowRealizedPnL >= 0 ? '+' : ''}₹{shadowRealizedPnL.toFixed(2)} ({(timeframe === 'TODAY' ? shadowTodayTrades : shadowTrades).length} Trades)
+            {shadowRealizedPnL >= 0 ? '+' : ''}${shadowRealizedPnL.toFixed(2)} ({(timeframe === 'TODAY' ? shadowTodayTrades : shadowTrades).length} Trades)
           </span>
         </div>
       </div>
@@ -233,7 +233,7 @@ export const TradingPerformanceSummary: React.FC<TradingPerformanceSummaryProps>
           <div className={`text-base font-black mt-1 ${
             totalRealizedPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'
           }`}>
-            {totalRealizedPnL >= 0 ? `+₹${totalRealizedPnL.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : `-₹${Math.abs(totalRealizedPnL).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+            {totalRealizedPnL >= 0 ? `+$${totalRealizedPnL.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : `-$${Math.abs(totalRealizedPnL).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
           </div>
           <span className="text-[10px] text-gray-400 block mt-0.5">
             From {totalClosedTrades} closed {selectedBook === 'ALL' ? 'session' : selectedBook} trades
@@ -287,15 +287,15 @@ export const TradingPerformanceSummary: React.FC<TradingPerformanceSummaryProps>
       <div className="bg-[#0A0B0E] border border-[#1F2937] p-2.5 rounded flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px]">
         <div className="flex items-center space-x-4">
           <span className="text-gray-300">
-            Avg Winning Trade: <strong className="text-emerald-400">+₹{avgWinINR.toLocaleString('en-IN')}</strong>
+            Avg Winning Trade: <strong className="text-emerald-400">+${avgWinINR.toLocaleString('en-US')}</strong>
           </span>
           <span className="text-gray-300">
-            Avg Losing Trade: <strong className="text-rose-400">-₹{avgLossINR.toLocaleString('en-IN')}</strong>
+            Avg Losing Trade: <strong className="text-rose-400">-${avgLossINR.toLocaleString('en-US')}</strong>
           </span>
         </div>
 
         <div className="text-gray-400 text-[10px]">
-          Sharpe: <strong className="text-amber-300">N/A — no periodic account returns</strong> • Closed-P&L drawdown: <strong className="text-emerald-400">{evidence.drawdownINR === null ? 'N/A' : `₹${evidence.drawdownINR.toFixed(2)}`}</strong>
+          Sharpe: <strong className="text-amber-300">N/A — no periodic account returns</strong> • Closed-P&L drawdown: <strong className="text-emerald-400">{evidence.drawdownINR === null ? 'N/A' : `$${evidence.drawdownINR.toFixed(2)}`}</strong>
           <span className="block text-gray-400">N={evidence.count}. {evidence.scope}</span>
         </div>
       </div>

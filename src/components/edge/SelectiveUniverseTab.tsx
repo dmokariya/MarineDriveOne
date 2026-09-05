@@ -98,7 +98,7 @@ export const SelectiveUniverseTab: React.FC<SelectiveUniverseTabProps> = ({
                       {item.historicalWinRatePct}% (N={item.sampleSizeN})
                     </td>
                     <td className={`p-2 font-bold ${item.netEvINR >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                      {item.netEvINR >= 0 ? '+' : ''}₹{item.netEvINR.toFixed(0)}
+                      {item.netEvINR >= 0 ? '+' : ''}${item.netEvINR.toFixed(0)}
                     </td>
                     <td className="p-2 text-cyan-300">{item.persistenceScore}/100</td>
                     <td className="p-2">
@@ -223,11 +223,11 @@ export const SelectiveUniverseTab: React.FC<SelectiveUniverseTabProps> = ({
           <div className="grid grid-cols-2 gap-2 text-[10.5px]">
             <div className="bg-gray-900/60 p-2 rounded border border-gray-800">
               <span className="text-gray-400 block text-[9.5px]">ACCOUNT CAPITAL</span>
-              <span className="font-bold text-white font-mono">₹{activeSizing.accountCapitalINR.toLocaleString('en-IN')}</span>
+              <span className="font-bold text-white font-mono">${activeSizing.accountCapitalINR.toLocaleString('en-US')}</span>
             </div>
             <div className="bg-gray-900/60 p-2 rounded border border-gray-800">
               <span className="text-gray-400 block text-[9.5px]">EFFECTIVE RISK</span>
-              <span className="font-bold text-rose-400 font-mono">₹{activeSizing.effectiveRiskINR.toFixed(2)}</span>
+              <span className="font-bold text-rose-400 font-mono">${activeSizing.effectiveRiskINR.toFixed(2)}</span>
             </div>
             <div className="bg-gray-900/60 p-2 rounded border border-gray-800">
               <span className="text-gray-400 block text-[9.5px]">OPTIMAL FRACTIONAL KELLY</span>
@@ -239,8 +239,8 @@ export const SelectiveUniverseTab: React.FC<SelectiveUniverseTabProps> = ({
             </div>
           </div>
           <div className="text-[10px] text-gray-400 bg-black/40 p-2 rounded border border-gray-800 flex justify-between">
-            <span>ATR(14): ₹{activeSizing.atr14.toFixed(2)}</span>
-            <span>Stop Distance: ₹{activeSizing.stopDistanceINR.toFixed(2)} ({activeSizing.stopDistancePct.toFixed(2)}%)</span>
+            <span>ATR(14): ${activeSizing.atr14.toFixed(2)}</span>
+            <span>Stop Distance: ${activeSizing.stopDistanceINR.toFixed(2)} ({activeSizing.stopDistancePct.toFixed(2)}%)</span>
           </div>
         </div>
 
@@ -255,22 +255,22 @@ export const SelectiveUniverseTab: React.FC<SelectiveUniverseTabProps> = ({
           <div className="grid grid-cols-3 gap-2 text-[10.5px]">
             <div className="bg-gray-900/60 p-2 rounded border border-gray-800">
               <span className="text-emerald-400 block text-[9.5px] font-bold">STAGE 1: T1 TARGET</span>
-              <span className="font-black text-white font-mono">₹{activeExits.t1TargetPrice.toFixed(2)}</span>
+              <span className="font-black text-white font-mono">${activeExits.t1TargetPrice.toFixed(2)}</span>
               <span className="text-[9px] text-gray-400 block">Close {activeExits.t1ScaleOutPct}% &amp; Lock BE</span>
             </div>
             <div className="bg-gray-900/60 p-2 rounded border border-gray-800">
               <span className="text-cyan-400 block text-[9.5px] font-bold">STAGE 2: RUNNER</span>
-              <span className="font-black text-white font-mono">₹{activeExits.runnerTargetPrice.toFixed(2)}</span>
+              <span className="font-black text-white font-mono">${activeExits.runnerTargetPrice.toFixed(2)}</span>
               <span className="text-[9px] text-gray-400 block">Target: {activeExits.runnerTargetR}R (Trail)</span>
             </div>
             <div className="bg-gray-900/60 p-2 rounded border border-gray-800">
               <span className="text-rose-400 block text-[9.5px] font-bold">STOP LOSS (INITIAL)</span>
-              <span className="font-black text-white font-mono">₹{activeExits.initialStopLoss.toFixed(2)}</span>
-              <span className="text-[9px] text-gray-400 block">Trail: ₹{activeExits.chandelierCurrentTrailPrice.toFixed(2)}</span>
+              <span className="font-black text-white font-mono">${activeExits.initialStopLoss.toFixed(2)}</span>
+              <span className="text-[9px] text-gray-400 block">Trail: ${activeExits.chandelierCurrentTrailPrice.toFixed(2)}</span>
             </div>
           </div>
           <div className="text-[10px] text-gray-400 bg-black/40 p-2 rounded border border-gray-800 flex justify-between items-center">
-            <span>Breakeven Stop: ₹{activeExits.breakevenStopPrice.toFixed(2)}</span>
+            <span>Breakeven Stop: ${activeExits.breakevenStopPrice.toFixed(2)}</span>
             <span className="text-amber-300 font-bold">Max Hold: {activeExits.maxHoldingDurationMins} mins</span>
           </div>
         </div>
