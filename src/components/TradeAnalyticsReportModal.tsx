@@ -417,7 +417,7 @@ export const TradeAnalyticsReportModal: React.FC<TradeAnalyticsReportModalProps>
                     </span>
                   </div>
                   <p className="text-xs text-gray-300 mt-1">
-                    Generated <span className="text-emerald-400 font-black">+₹{Math.round(overallSummary.topWinner.totalNetPnlINR).toLocaleString()}</span> net profit across {overallSummary.topWinner.totalTrades} trades with a <span className="text-emerald-300 font-bold">{overallSummary.topWinner.winRatePct.toFixed(1)}% Win Rate</span> and avg return of <span className="text-emerald-300 font-bold">+{overallSummary.topWinner.avgReturnPct.toFixed(1)}%</span>.
+                    Generated <span className="text-emerald-400 font-black">+${Math.round(overallSummary.topWinner.totalNetPnlINR).toLocaleString()}</span> net profit across {overallSummary.topWinner.totalTrades} trades with a <span className="text-emerald-300 font-bold">{overallSummary.topWinner.winRatePct.toFixed(1)}% Win Rate</span> and avg return of <span className="text-emerald-300 font-bold">+{overallSummary.topWinner.avgReturnPct.toFixed(1)}%</span>.
                   </p>
                 </div>
               </div>
@@ -433,7 +433,7 @@ export const TradeAnalyticsReportModal: React.FC<TradeAnalyticsReportModalProps>
                 <div className="text-right">
                   <div className="text-[10px] text-gray-400 uppercase font-semibold">Best Trade</div>
                   <div className="text-xs font-black text-emerald-400">
-                    {overallSummary.topWinner.bestTrade ? `+₹${Math.round(overallSummary.topWinner.bestTrade.netPnl)}` : 'N/A'}
+                    {overallSummary.topWinner.bestTrade ? `+$${Math.round(overallSummary.topWinner.bestTrade.netPnl)}` : 'N/A'}
                   </div>
                 </div>
               </div>
@@ -449,10 +449,10 @@ export const TradeAnalyticsReportModal: React.FC<TradeAnalyticsReportModalProps>
               </div>
               <div className="mt-2">
                 <div className={`text-xl font-black ${overallSummary.totalNetPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                  {overallSummary.totalNetPnl >= 0 ? '+' : ''}₹{Math.round(overallSummary.totalNetPnl).toLocaleString()}
+                  {overallSummary.totalNetPnl >= 0 ? '+' : ''}${Math.round(overallSummary.totalNetPnl).toLocaleString()}
                 </div>
                 <div className="text-[11px] text-gray-400 mt-0.5">
-                  Gross: ₹{Math.round(overallSummary.totalGrossPnl).toLocaleString()} • Taxes: ₹{Math.round(overallSummary.totalCosts).toLocaleString()}
+                  Gross: ${Math.round(overallSummary.totalGrossPnl).toLocaleString()} • Taxes: ${Math.round(overallSummary.totalCosts).toLocaleString()}
                 </div>
               </div>
             </div>
@@ -497,7 +497,7 @@ export const TradeAnalyticsReportModal: React.FC<TradeAnalyticsReportModalProps>
                   {overallSummary.overallRoi >= 0 ? '+' : ''}{overallSummary.overallRoi.toFixed(2)}%
                 </div>
                 <div className="text-[11px] text-gray-400 mt-0.5">
-                  Across ₹{Math.round(overallSummary.totalCapital).toLocaleString()} deployed
+                  Across ${Math.round(overallSummary.totalCapital).toLocaleString()} deployed
                 </div>
               </div>
             </div>
@@ -559,7 +559,7 @@ export const TradeAnalyticsReportModal: React.FC<TradeAnalyticsReportModalProps>
                           </td>
                           <td className="py-3 px-3 text-right">
                             <span className={`font-black text-sm ${isPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
-                              {isPositive ? '+' : ''}₹{Math.round(cat.totalNetPnlINR).toLocaleString()}
+                              {isPositive ? '+' : ''}${Math.round(cat.totalNetPnlINR).toLocaleString()}
                             </span>
                           </td>
                           <td className="py-3 px-3 text-right">
@@ -571,7 +571,7 @@ export const TradeAnalyticsReportModal: React.FC<TradeAnalyticsReportModalProps>
                             {cat.profitFactor > 50 ? '∞' : cat.profitFactor.toFixed(2)}
                           </td>
                           <td className="py-3 px-3 text-right text-gray-400 font-mono">
-                            ₹{Math.round(cat.totalCostsINR)}
+                            ${Math.round(cat.totalCostsINR)}
                           </td>
                           <td className="py-3 px-4 text-right">
                             {cat.bestTrade ? (
@@ -580,7 +580,7 @@ export const TradeAnalyticsReportModal: React.FC<TradeAnalyticsReportModalProps>
                                   {cat.bestTrade.symbol}
                                 </span>
                                 <span className="text-emerald-400 text-[10px] font-bold">
-                                  +₹{Math.round(cat.bestTrade.netPnl)} ({cat.bestTrade.returnPct >= 0 ? '+' : ''}{cat.bestTrade.returnPct.toFixed(1)}%)
+                                  +${Math.round(cat.bestTrade.netPnl)} ({cat.bestTrade.returnPct >= 0 ? '+' : ''}{cat.bestTrade.returnPct.toFixed(1)}%)
                                 </span>
                               </div>
                             ) : (
@@ -648,7 +648,7 @@ export const TradeAnalyticsReportModal: React.FC<TradeAnalyticsReportModalProps>
                         </td>
                         <td className="py-2 px-2.5 text-right font-bold">
                           <span className={t.netPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
-                            {t.netPnl >= 0 ? '+' : ''}₹{Math.round(t.netPnl).toLocaleString()}
+                            {t.netPnl >= 0 ? '+' : ''}${Math.round(t.netPnl).toLocaleString()}
                           </span>
                         </td>
                         <td className="py-2 px-2.5 text-right font-bold font-mono">

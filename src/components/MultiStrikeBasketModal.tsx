@@ -273,7 +273,7 @@ export const MultiStrikeBasketModal: React.FC<MultiStrikeBasketModalProps> = ({
               <h3 className="text-base font-bold text-white flex items-center gap-2">
                 Multi-Strike Option Basket & Delta Hedger
                 <span className="px-2 py-0.5 text-xs font-semibold rounded bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">
-                  {underlying} Spot: ₹{spotPrice.toLocaleString('en-IN')}
+                  {underlying} Spot: ${spotPrice.toLocaleString('en-US')}
                 </span>
               </h3>
               <p className="text-xs text-slate-400">
@@ -345,7 +345,7 @@ export const MultiStrikeBasketModal: React.FC<MultiStrikeBasketModalProps> = ({
             <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
               <span className="text-[10px] text-slate-400 font-medium uppercase tracking-wider block">Daily Theta Decay</span>
               <span className={`text-base font-bold font-mono ${totalTheta < 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                ₹{Math.abs(totalTheta).toFixed(1)}/day {totalTheta < 0 ? '(Credit)' : '(Debit)'}
+                ${Math.abs(totalTheta).toFixed(1)}/day {totalTheta < 0 ? '(Credit)' : '(Debit)'}
               </span>
               <span className="text-[10px] text-slate-500 block">Time decay accumulation</span>
             </div>
@@ -353,7 +353,7 @@ export const MultiStrikeBasketModal: React.FC<MultiStrikeBasketModalProps> = ({
             <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
               <span className="text-[10px] text-slate-400 font-medium uppercase tracking-wider block">Est. Margin Needed</span>
               <span className="text-base font-bold text-white font-mono">
-                ₹{totalMargin.toLocaleString('en-IN')}
+                ${totalMargin.toLocaleString('en-US')}
               </span>
               <span className="text-[10px] text-slate-500 block">Span + Exposure margin</span>
             </div>
@@ -375,10 +375,10 @@ export const MultiStrikeBasketModal: React.FC<MultiStrikeBasketModalProps> = ({
                   <th className="py-2.5 px-3">Leg</th>
                   <th className="py-2.5 px-3">Action</th>
                   <th className="py-2.5 px-3">Contract</th>
-                  <th className="py-2.5 px-3 text-right">LTP (₹)</th>
+                  <th className="py-2.5 px-3 text-right">LTP ($)</th>
                   <th className="py-2.5 px-3 text-right">Delta (Δ)</th>
                   <th className="py-2.5 px-3 text-right">Theta (Θ)</th>
-                  <th className="py-2.5 px-3 text-right">Margin (₹)</th>
+                  <th className="py-2.5 px-3 text-right">Margin ($)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -398,16 +398,16 @@ export const MultiStrikeBasketModal: React.FC<MultiStrikeBasketModalProps> = ({
                       {leg.symbol}
                     </td>
                     <td className="py-2 px-3 text-right font-bold text-slate-200">
-                      ₹{leg.currentLtp.toFixed(2)}
+                      ${leg.currentLtp.toFixed(2)}
                     </td>
                     <td className={`py-2 px-3 text-right ${leg.delta >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                       {leg.delta >= 0 ? `+${leg.delta.toFixed(2)}` : leg.delta.toFixed(2)}
                     </td>
                     <td className="py-2 px-3 text-right text-slate-300">
-                      ₹{leg.theta.toFixed(1)}
+                      ${leg.theta.toFixed(1)}
                     </td>
                     <td className="py-2 px-3 text-right text-slate-300">
-                      ₹{leg.marginRequiredINR.toLocaleString('en-IN')}
+                      ${leg.marginRequiredINR.toLocaleString('en-US')}
                     </td>
                   </tr>
                 ))}
@@ -446,7 +446,7 @@ export const MultiStrikeBasketModal: React.FC<MultiStrikeBasketModalProps> = ({
             ) : (
               <>
                 <Play className="w-4 h-4" />
-                Execute Multi-Leg Basket (₹{totalMargin.toLocaleString('en-IN')})
+                Execute Multi-Leg Basket (${totalMargin.toLocaleString('en-US')})
               </>
             )}
           </button>

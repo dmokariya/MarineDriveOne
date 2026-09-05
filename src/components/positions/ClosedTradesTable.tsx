@@ -33,12 +33,12 @@ export const ClosedTradesTable: React.FC<ClosedTradesTableProps> = ({
             Today's Closed Trades ({todayTradesForBook.length})
           </span>
           <span className="text-[10px] text-gray-400 font-normal">
-            • Gross: ₹{totalGrossPnL.toFixed(2)} • Costs: ₹{totalCostsToday.toFixed(2)}
+            • Gross: ${totalGrossPnL.toFixed(2)} • Costs: ${totalCostsToday.toFixed(2)}
           </span>
         </div>
         <div className="flex items-center space-x-2">
           <span className={`text-xs font-black ${totalRealizedPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-            Net Realized: {totalRealizedPnL >= 0 ? '+' : ''}₹{totalRealizedPnL.toFixed(2)}
+            Net Realized: {totalRealizedPnL >= 0 ? '+' : ''}${totalRealizedPnL.toFixed(2)}
           </span>
           {showClosedToday ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
         </div>
@@ -113,19 +113,19 @@ export const ClosedTradesTable: React.FC<ClosedTradesTableProps> = ({
                           </div>
                         </td>
                         <td className="p-2 text-gray-300">{t.quantity}</td>
-                        <td className="p-2 text-gray-300">₹{t.entryPrice.toFixed(2)}</td>
-                        <td className="p-2 text-gray-300">₹{t.exitPrice.toFixed(2)}</td>
+                        <td className="p-2 text-gray-300">${t.entryPrice.toFixed(2)}</td>
+                        <td className="p-2 text-gray-300">${t.exitPrice.toFixed(2)}</td>
                         <td className="p-2 text-[10px]">
                           <span className={`${t.slippageIncurred > 0 ? 'text-amber-400' : 'text-emerald-400'}`}>
-                            {t.slippageIncurred > 0 ? `₹${t.slippageIncurred.toFixed(2)}` : '₹0.00'}
+                            {t.slippageIncurred > 0 ? `$${t.slippageIncurred.toFixed(2)}` : '$0.00'}
                           </span>
                         </td>
                         <td className={`p-2 font-bold ${t.grossPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                          {t.grossPnL >= 0 ? '+' : ''}₹{t.grossPnL.toFixed(2)}
+                          {t.grossPnL >= 0 ? '+' : ''}${t.grossPnL.toFixed(2)}
                         </td>
-                        <td className="p-2 text-blue-400">₹{t.transactionCosts.toFixed(2)}</td>
+                        <td className="p-2 text-blue-400">${t.transactionCosts.toFixed(2)}</td>
                         <td className={`p-2 font-black ${isWin ? 'text-emerald-400' : 'text-rose-400'}`}>
-                          {isWin ? '+' : ''}₹{t.realizedPnL.toFixed(2)} ({t.realizedPnLPct >= 0 ? '+' : ''}{t.realizedPnLPct.toFixed(1)}%)
+                          {isWin ? '+' : ''}${t.realizedPnL.toFixed(2)} ({t.realizedPnLPct >= 0 ? '+' : ''}{t.realizedPnLPct.toFixed(1)}%)
                         </td>
                         <td className="p-2 text-[10px] text-gray-400">{t.exitReason}</td>
                         <td className="p-2 text-right text-[10px] text-gray-400">{t.closedAtTime}</td>

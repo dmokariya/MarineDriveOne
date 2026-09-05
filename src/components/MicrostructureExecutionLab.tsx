@@ -99,7 +99,7 @@ export const MicrostructureExecutionLab: React.FC = () => {
         <div className="bg-[#0A0B0E] border border-gray-800 p-3 rounded-lg">
           <div className="text-[10px] text-gray-400 font-bold uppercase">Avg Entry Slippage</div>
           <div className={`text-xl font-bold font-mono mt-1 ${avgSlippage <= 0.8 ? 'text-emerald-400' : 'text-amber-400'}`}>
-            {avgSlippage >= 0 ? `+₹${avgSlippage.toFixed(2)}` : `-₹${Math.abs(avgSlippage).toFixed(2)}`}
+            {avgSlippage >= 0 ? `+$${avgSlippage.toFixed(2)}` : `-$${Math.abs(avgSlippage).toFixed(2)}`}
           </div>
           <div className="text-[9.5px] text-gray-500 mt-0.5">Across all completed market orders</div>
         </div>
@@ -115,7 +115,7 @@ export const MicrostructureExecutionLab: React.FC = () => {
         <div className="bg-[#0A0B0E] border border-gray-800 p-3 rounded-lg">
           <div className="text-[10px] text-purple-400 font-bold uppercase">Statutory Friction Logged</div>
           <div className="text-xl font-bold font-mono text-purple-400 mt-1">
-            ₹{totalFriction.toFixed(2)}
+            ${totalFriction.toFixed(2)}
           </div>
           <div className="text-[9.5px] text-gray-500 mt-0.5">STT + GST + Stamp + Exchange</div>
         </div>
@@ -190,7 +190,7 @@ export const MicrostructureExecutionLab: React.FC = () => {
           </div>
 
           <div>
-            <label className="text-[10px] text-gray-400 font-semibold block mb-1">Option LTP (₹)</label>
+            <label className="text-[10px] text-gray-400 font-semibold block mb-1">Option LTP ($)</label>
             <input
               type="number"
               value={testLtp}
@@ -205,7 +205,7 @@ export const MicrostructureExecutionLab: React.FC = () => {
           </div>
 
           <div>
-            <label className="text-[10px] text-gray-400 font-semibold block mb-1">Bid / Ask (₹)</label>
+            <label className="text-[10px] text-gray-400 font-semibold block mb-1">Bid / Ask ($)</label>
             <div className="flex gap-1">
               <input
                 type="number"
@@ -301,20 +301,20 @@ export const MicrostructureExecutionLab: React.FC = () => {
                       <div className="font-bold text-white">{log.symbol}</div>
                       <div className="text-[8.5px] text-cyan-400 font-sans">{log.strategyVersion}</div>
                     </td>
-                    <td className="p-2.5 text-gray-300">₹{log.signalPrice.toFixed(2)}</td>
+                    <td className="p-2.5 text-gray-300">${log.signalPrice.toFixed(2)}</td>
                     <td className="p-2.5 text-gray-400 text-[10px]">
-                      ₹{log.bestBid.toFixed(1)} / ₹{log.bestAsk.toFixed(1)}
+                      ${log.bestBid.toFixed(1)} / ${log.bestAsk.toFixed(1)}
                       <div className="text-[8.5px] text-gray-500 font-sans">Spread: {log.bidAskSpreadPct}%</div>
                     </td>
                     <td className="p-2.5">
-                      <div className="text-gray-300">₹{log.requestedPrice.toFixed(2)} &rarr; ₹{log.actualFillPrice.toFixed(2)}</div>
+                      <div className="text-gray-300">${log.requestedPrice.toFixed(2)} &rarr; ${log.actualFillPrice.toFixed(2)}</div>
                       <div className="text-[8.5px] text-gray-500 font-sans">{log.orderStatus}</div>
                     </td>
                     <td className={`p-2.5 font-bold ${log.slippageINR <= 0.5 ? 'text-emerald-400' : 'text-amber-400'}`}>
-                      {log.slippageINR >= 0 ? `+₹${log.slippageINR.toFixed(2)}` : `-₹${Math.abs(log.slippageINR).toFixed(2)}`}
+                      {log.slippageINR >= 0 ? `+$${log.slippageINR.toFixed(2)}` : `-$${Math.abs(log.slippageINR).toFixed(2)}`}
                     </td>
                     <td className="p-2.5 text-cyan-400">{log.executionLatencyMs} ms</td>
-                    <td className="p-2.5 text-purple-400">₹{log.totalStatutoryCostsINR.toFixed(2)}</td>
+                    <td className="p-2.5 text-purple-400">${log.totalStatutoryCostsINR.toFixed(2)}</td>
                     <td className="p-2.5">
                       <span className={`px-2 py-0.5 rounded font-bold text-[10px] ${
                         log.netAchievableExpectancyR > 0.8 

@@ -63,7 +63,7 @@ export const PositionDetailModal: React.FC<PositionDetailModalProps> = ({ positi
               <div className="text-[9px] text-gray-500 uppercase font-bold mb-1">Unrealized P&amp;L</div>
               <div className={`font-black text-sm flex items-center space-x-1 ${pnlVal >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                 {pnlVal >= 0 ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
-                <span>{pnlVal >= 0 ? '+' : ''}₹{pnlVal.toFixed(2)} ({position.unrealizedPnLPct >= 0 ? '+' : ''}{(position.unrealizedPnLPct ?? 0).toFixed(2)}%)</span>
+                <span>{pnlVal >= 0 ? '+' : ''}${pnlVal.toFixed(2)} ({position.unrealizedPnLPct >= 0 ? '+' : ''}{(position.unrealizedPnLPct ?? 0).toFixed(2)}%)</span>
               </div>
               <div className="text-[10px] font-bold mt-0.5">
                 <span className={`px-1.5 py-0.2 rounded ${pnlInR >= 0 ? 'bg-emerald-950/60 text-emerald-300' : 'bg-rose-950/60 text-rose-300'}`}>
@@ -77,19 +77,19 @@ export const PositionDetailModal: React.FC<PositionDetailModalProps> = ({ positi
           <div className="grid grid-cols-4 gap-2 text-center">
             <div className="bg-[#101317] border border-[#1F2937] rounded p-2">
               <div className="text-[8.5px] text-gray-500 uppercase font-bold">Entry</div>
-              <div className="font-bold text-gray-100 text-xs mt-0.5">₹{position.entryPrice.toFixed(2)}</div>
+              <div className="font-bold text-gray-100 text-xs mt-0.5">${position.entryPrice.toFixed(2)}</div>
             </div>
             <div className="bg-[#101317] border border-[#1F2937] rounded p-2">
               <div className="text-[8.5px] text-emerald-500 uppercase font-bold">Target</div>
-              <div className="font-bold text-emerald-300 text-xs mt-0.5">₹{(position.targetPrice || position.entryPrice * 1.2).toFixed(2)}</div>
+              <div className="font-bold text-emerald-300 text-xs mt-0.5">${(position.targetPrice || position.entryPrice * 1.2).toFixed(2)}</div>
             </div>
             <div className="bg-[#101317] border border-[#1F2937] rounded p-2">
               <div className="text-[8.5px] text-rose-500 uppercase font-bold">Stop</div>
-              <div className="font-bold text-rose-300 text-xs mt-0.5">₹{(position.stopLossPrice || position.entryPrice * 0.85).toFixed(2)}</div>
+              <div className="font-bold text-rose-300 text-xs mt-0.5">${(position.stopLossPrice || position.entryPrice * 0.85).toFixed(2)}</div>
             </div>
             <div className="bg-[#101317] border border-[#1F2937] rounded p-2">
               <div className="text-[8.5px] text-cyan-500 uppercase font-bold">Current</div>
-              <div className="font-bold text-cyan-300 text-xs mt-0.5">₹{(position.currentPrice || 0).toFixed(2)}</div>
+              <div className="font-bold text-cyan-300 text-xs mt-0.5">${(position.currentPrice || 0).toFixed(2)}</div>
             </div>
           </div>
 
@@ -103,7 +103,7 @@ export const PositionDetailModal: React.FC<PositionDetailModalProps> = ({ positi
               )}
               {position.trailingStopLossPrice && position.trailingStopLossPrice !== position.stopLossPrice && (
                 <span className="text-[9px] px-2 py-1 rounded font-bold bg-blue-950 text-blue-300 border border-blue-400/40 flex items-center gap-1">
-                  <Target className="w-3 h-3" /> ATR TSL: ₹{position.trailingStopLossPrice.toFixed(2)}
+                  <Target className="w-3 h-3" /> ATR TSL: ${position.trailingStopLossPrice.toFixed(2)}
                 </span>
               )}
             </div>
@@ -200,13 +200,13 @@ export const PositionDetailModal: React.FC<PositionDetailModalProps> = ({ positi
               <div className="bg-[#101317] border border-[#1F2937] rounded p-3">
                 <div className="text-[9px] text-emerald-500 uppercase font-bold mb-1">MFE (max favorable)</div>
                 <div className="font-bold text-emerald-300 text-xs">
-                  {position.mfe !== undefined ? `+₹${position.mfe.toFixed(2)} (${(position.mfeR ?? 0).toFixed(2)}R)` : '--'}
+                  {position.mfe !== undefined ? `+$${position.mfe.toFixed(2)} (${(position.mfeR ?? 0).toFixed(2)}R)` : '--'}
                 </div>
               </div>
               <div className="bg-[#101317] border border-[#1F2937] rounded p-3">
                 <div className="text-[9px] text-rose-500 uppercase font-bold mb-1">MAE (max adverse)</div>
                 <div className="font-bold text-rose-300 text-xs">
-                  {position.mae !== undefined ? `-₹${Math.abs(position.mae).toFixed(2)} (${(position.maeR ?? 0).toFixed(2)}R)` : '--'}
+                  {position.mae !== undefined ? `-$${Math.abs(position.mae).toFixed(2)} (${(position.maeR ?? 0).toFixed(2)}R)` : '--'}
                 </div>
               </div>
             </div>
