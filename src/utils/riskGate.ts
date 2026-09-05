@@ -19,7 +19,7 @@ import { ABSOLUTE_MAX_BID_ASK_SPREAD_PCT, LIVE_DAILY_LOSS_LIMIT_PCT } from '../c
  * Adjusts volume, OI, and spread limits dynamically based on:
  * - Underlying (SPY/QQQ have deep liquidity; stock options require calibrated floors)
  * - Expiry Day / DTE (Expiry day has massive volume surge; far DTE has lower OI)
- * - Premium Range (Ultra-cheap OTM < ₹30 has wider % spread; high premium > ₹300 has tighter % spread)
+ * - Premium Range (Ultra-cheap OTM < $30 has wider % spread; high premium > $300 has tighter % spread)
  * - Time of Day (Opening 09:15-09:30 has wider spreads; peak 10:00-14:30 is tighter)
  */
 export function getCalibratedLiquidityThresholds(params: {
@@ -58,7 +58,7 @@ export function getCalibratedLiquidityThresholds(params: {
 
   // 2. Premium Range adjustment
   if (entryPrice < 35) {
-    // Low premium options (< ₹35): 1-tick (₹0.05) bid-ask represents larger % spread
+    // Low premium options (< $35): 1-tick ($0.05) bid-ask represents larger % spread
     maxSpreadPct = 2.50;
   } else if (entryPrice > 250) {
     // Deep ITM / high premium options: tight spread required
@@ -96,8 +96,8 @@ export function calculateIndianFnoTransactionCosts(
   const sellTurnover = Math.max(0, exitPrice * quantity);
   const totalTurnover = buyTurnover + sellTurnover;
 
-  // Current Zerodha schedule: options are flat ₹20/order; intraday equity
-  // and futures are 0.03% or ₹20/order, whichever is lower.
+  // Current Zerodha schedule: options are flat $20/order; intraday equity
+  // and futures are 0.03% or $20/order, whichever is lower.
   const brokerageForSide = (turnover: number) => Math.min(20, turnover * 0.0003);
   const brokerageINR = segment === 'OPTION'
     ? 40
@@ -243,7 +243,7 @@ export function calculateRiskBasedQuantity(
   const scaledLots = Math.round(baseLots * (targetPrice ? kellyMultiplier : 1.0));
   let lotCount = Math.max(1, scaledLots > 0 ? scaledLots : baseLots);
 
-  // Cap with Maximum Premium at Risk (e.g. 8% of equity or max ₹15,000)
+  // Cap with Maximum Premium at Risk (e.g. 8% of equity or max $15,000)
   const effectiveMaxPremium = maxPremiumAtRiskINR || Math.min(15000, safeEquity * 0.08);
   let totalPremiumINR = lotCount * validLotSize * entryPrice;
   let cappedByMaxPremium = false;
@@ -374,7 +374,7 @@ export function evaluatePreTradeRiskGate(params: RiskGateValidationParams): PreT
     return {
       approved: false,
       rejectionCode: 'DAILY_LOSS_LIMIT_BREACHED',
-      reason: `Daily loss limit reached (₹${dailyRealizedPnlINR.toFixed(2)} / Limit: ₹${maxDailyLossAllowed.toFixed(2)} [${LIVE_DAILY_LOSS_LIMIT_PCT}% max daily risk]). Circuit breaker tripped.`,
+      reason: `Daily loss limit reached ($${dailyRealizedPnlINR.toFixed(2)} / Limit: $${maxDailyLossAllowed.toFixed(2)} [${LIVE_DAILY_LOSS_LIMIT_PCT}% max daily risk]). Circuit breaker tripped.`,
       goldenGateScore: signal.goldenGateScore,
       attribution: signal.strategyAttribution,
       timestampMs: nowMs
@@ -413,7 +413,7 @@ export function evaluatePreTradeRiskGate(params: RiskGateValidationParams): PreT
     return {
       approved: false,
       rejectionCode: 'PRICE_SLIPPED',
-      reason: `Live price slipped by ${priceDiscrepancyPct.toFixed(2)}% (Signal Entry: ₹${signal.entryPrice}, Live LTP: ₹${liveLtp}). Recalibration required.`,
+      reason: `Live price slipped by ${priceDiscrepancyPct.toFixed(2)}% (Signal Entry: $${signal.entryPrice}, Live LTP: $${liveLtp}). Recalibration required.`,
       validatedPrice: liveLtp,
       goldenGateScore: signal.goldenGateScore,
       attribution: signal.strategyAttribution,
@@ -455,7 +455,7 @@ export function evaluatePreTradeRiskGate(params: RiskGateValidationParams): PreT
     return {
       approved: false,
       rejectionCode: 'HARD_LIQUIDITY_GATE',
-      reason: `Hard Liquidity Gate: Excessive or unverified bid/ask spread of ${spreadPct.toFixed(2)}% (Top Bid: ₹${topBid}, Top Ask: ₹${topAsk} > ${effectiveMaxSpreadPct.toFixed(2)}% effective limit). Execution blocked to prevent slippage penalty.`,
+      reason: `Hard Liquidity Gate: Excessive or unverified bid/ask spread of ${spreadPct.toFixed(2)}% (Top Bid: $${topBid}, Top Ask: $${topAsk} > ${effectiveMaxSpreadPct.toFixed(2)}% effective limit). Execution blocked to prevent slippage penalty.`,
       goldenGateScore: signal.goldenGateScore,
       attribution: signal.strategyAttribution,
       timestampMs: nowMs

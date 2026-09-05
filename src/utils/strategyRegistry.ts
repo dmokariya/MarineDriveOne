@@ -79,7 +79,7 @@ export const STRATEGY_REGISTRY: Record<string, DefinedStrategyRule> = {
           modelScore: 40,
           stopLossPrice: +(currentLtp * 0.98).toFixed(2),
           targetPrice: +(currentLtp * 1.04).toFixed(2),
-          rationale: `Price (₹${currentLtp}) inside 15m range [₹${orbLow} - ₹${orbHigh}]. Awaiting clean breakout.`
+          rationale: `Price ($${currentLtp}) inside 15m range [$${orbLow} - $${orbHigh}]. Awaiting clean breakout.`
         };
       }
 
@@ -98,7 +98,7 @@ export const STRATEGY_REGISTRY: Record<string, DefinedStrategyRule> = {
         modelScore: Math.min(95, modelScore),
         stopLossPrice,
         targetPrice,
-        rationale: `ORB Breakout confirmed beyond ₹${isBuyBreakout ? orbHigh : orbLow} with RVOL ${rvol}x and ATR ₹${ind.atr14}.`
+        rationale: `ORB Breakout confirmed beyond $${isBuyBreakout ? orbHigh : orbLow} with RVOL ${rvol}x and ATR $${ind.atr14}.`
       };
     }
   },
@@ -147,7 +147,7 @@ export const STRATEGY_REGISTRY: Record<string, DefinedStrategyRule> = {
           modelScore: 45,
           stopLossPrice: +(currentLtp * 0.985).toFixed(2),
           targetPrice: +(currentLtp * 1.03).toFixed(2),
-          rationale: `Price ₹${currentLtp} is ${(distToVwapPct * 100).toFixed(2)}% away from VWAP (₹${vwap}). Awaiting pullback to level.`
+          rationale: `Price $${currentLtp} is ${(distToVwapPct * 100).toFixed(2)}% away from VWAP ($${vwap}). Awaiting pullback to level.`
         };
       }
 
@@ -165,7 +165,7 @@ export const STRATEGY_REGISTRY: Record<string, DefinedStrategyRule> = {
         modelScore: Math.min(95, modelScore),
         stopLossPrice,
         targetPrice,
-        rationale: `VWAP Support confirmed at ₹${vwap} with trend alignment and ATR ₹${ind.atr14}.`
+        rationale: `VWAP Support confirmed at $${vwap} with trend alignment and ATR $${ind.atr14}.`
       };
     }
   },
@@ -213,7 +213,7 @@ export const STRATEGY_REGISTRY: Record<string, DefinedStrategyRule> = {
           modelScore: 35,
           stopLossPrice: +(currentLtp * 0.98).toFixed(2),
           targetPrice: +(currentLtp * 1.02).toFixed(2),
-          rationale: `Price within normal statistical bands [₹${lowerBand.toFixed(1)} - ₹${upperBand.toFixed(1)}]. No mean reversion trigger.`
+          rationale: `Price within normal statistical bands [$${lowerBand.toFixed(1)} - $${upperBand.toFixed(1)}]. No mean reversion trigger.`
         };
       }
 
@@ -227,7 +227,7 @@ export const STRATEGY_REGISTRY: Record<string, DefinedStrategyRule> = {
         modelScore: 76,
         stopLossPrice,
         targetPrice,
-        rationale: `Statistical exhaustion at 2.0 SD band (₹${isOversoldReversion ? lowerBand.toFixed(1) : upperBand.toFixed(1)}) with RSI ${ind.rsi14}. Target VWAP ₹${vwap}.`
+        rationale: `Statistical exhaustion at 2.0 SD band ($${isOversoldReversion ? lowerBand.toFixed(1) : upperBand.toFixed(1)}) with RSI ${ind.rsi14}. Target VWAP $${vwap}.`
       };
     }
   }

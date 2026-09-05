@@ -92,7 +92,7 @@ export function evaluateAtrProfile(candles: CandleData[]): AtrVolatilityProfile 
     isSqueezeAlert: isSqueeze,
     suggestedStopDistance: +(currentAtr * 1.5).toFixed(2),
     suggestedTargetDistance: +(currentAtr * 2.8).toFixed(2),
-    summary: `ATR(14): ₹${currentAtr} (${atrPct}% of Spot). Regime: ${volatilityRegime.replace('_', ' ')}.${isSqueeze ? ' ⚠️ Squeeze Compression active.' : ''}`
+    summary: `ATR(14): $${currentAtr} (${atrPct}% of Spot). Regime: ${volatilityRegime.replace('_', ' ')}.${isSqueeze ? ' ⚠️ Squeeze Compression active.' : ''}`
   };
 }
 
@@ -254,7 +254,7 @@ export function evaluateVwapProfile(candles: CandleData[]): VwapProfile {
     upperBand2,
     lowerBand2,
     vwapBias,
-    summary: `Price ₹${spotPrice.toFixed(2)} is ${priceLocation.replace('_', ' ')} (VWAP: ₹${vwap.toFixed(2)}, ${distancePct > 0 ? '+' : ''}${distancePct}%). Slope: ${slope} (${slopeBpsPerBar > 0 ? '+' : ''}${slopeBpsPerBar} bps/bar).`
+    summary: `Price $${spotPrice.toFixed(2)} is ${priceLocation.replace('_', ' ')} (VWAP: $${vwap.toFixed(2)}, ${distancePct > 0 ? '+' : ''}${distancePct}%). Slope: ${slope} (${slopeBpsPerBar > 0 ? '+' : ''}${slopeBpsPerBar} bps/bar).`
   };
 }
 
@@ -533,7 +533,7 @@ export function evaluateSupportResistanceStructure(
     structureState,
     distanceToBreakoutPct,
     structuralQualityScore,
-    summary: `Structure: ${structureState.replace('_', ' ')} (Score: ${structuralQualityScore}/100). ORB High: ₹${orb15mHigh}, ORB Low: ₹${orb15mLow}, Pivot: ₹${pivotPoint}.`
+    summary: `Structure: ${structureState.replace('_', ' ')} (Score: ${structuralQualityScore}/100). ORB High: $${orb15mHigh}, ORB Low: $${orb15mLow}, Pivot: $${pivotPoint}.`
   };
 }
 
@@ -758,7 +758,7 @@ export function evaluateOptionChainConfirmation(
     ivSanityPassed,
     bias,
     activeStrikes,
-    summary: `Option Chain: PCR ${pcr} (${pcrRegime.replace('_', ' ')}, Score: ${pcrSentimentScore > 0 ? '+' : ''}${pcrSentimentScore}). Dominant: ${dominantBuildup.replace('_', ' ')}. Call Wall: ₹${highCallOiStrike} (Max CE OI: ${(maxCallOi / 100000).toFixed(1)}L), Put Base: ₹${highPutOiStrike} (Max PE OI: ${(maxPutOi / 100000).toFixed(1)}L).`
+    summary: `Option Chain: PCR ${pcr} (${pcrRegime.replace('_', ' ')}, Score: ${pcrSentimentScore > 0 ? '+' : ''}${pcrSentimentScore}). Dominant: ${dominantBuildup.replace('_', ' ')}. Call Wall: $${highCallOiStrike} (Max CE OI: ${(maxCallOi / 100000).toFixed(1)}L), Put Base: $${highPutOiStrike} (Max PE OI: ${(maxPutOi / 100000).toFixed(1)}L).`
   };
 }
 
@@ -838,10 +838,10 @@ export function evaluateEvidenceStack(params: {
     conflictReasons.push(`ADX ${adx.adx} < 19.5: Choppy sideways regime destroys option premium via Theta decay.`);
   }
   if (isBull && vwap.priceLocation === 'BELOW_VWAP') {
-    conflictReasons.push(`Price is trading below VWAP (₹${vwap.vwapValue.toFixed(2)}) with ${vwap.slope} slope.`);
+    conflictReasons.push(`Price is trading below VWAP ($${vwap.vwapValue.toFixed(2)}) with ${vwap.slope} slope.`);
   }
   if (!isBull && vwap.priceLocation === 'ABOVE_VWAP') {
-    conflictReasons.push(`Price is trading above VWAP (₹${vwap.vwapValue.toFixed(2)}) with ${vwap.slope} slope.`);
+    conflictReasons.push(`Price is trading above VWAP ($${vwap.vwapValue.toFixed(2)}) with ${vwap.slope} slope.`);
   }
   if (isBull && optionChain.bias === 'BEARISH') {
     conflictReasons.push(`Option Chain Conflict: Bearish PCR (${optionChain.pcr}) and Call Writing resistance.`);

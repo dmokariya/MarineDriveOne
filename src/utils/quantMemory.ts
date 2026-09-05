@@ -300,7 +300,7 @@ export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: stri
   );
   
   // Strict Net P&L Outcome Classification (WIN vs LOSS vs BREAKEVEN)
-  // Trades within +/- ₹10 or 0.05% of capital are classified as BREAKEVEN
+  // Trades within +/- $10 or 0.05% of capital are classified as BREAKEVEN
   const breakevenToleranceINR = 10.0;
   const outcomeResult: 'WIN' | 'LOSS' | 'BREAKEVEN' = 
     Math.abs(netRealizedPnL) <= breakevenToleranceINR
@@ -348,14 +348,14 @@ export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: stri
   let lesson = '';
   if (exitReason.includes('TRAILING_STOP')) {
     lesson = isWin 
-      ? `🟢 TSL Locked in +₹${netRealizedPnL.toFixed(2)} net profit before trend reversal.`
+      ? `🟢 TSL Locked in +$${netRealizedPnL.toFixed(2)} net profit before trend reversal.`
       : `🔴 TSL Cut loss at ${realizedPnLPct.toFixed(2)}% before deeper market drawdown.`;
   } else if (exitReason.includes('TIME_STOP')) {
     lesson = `⏱️ Stagnant trade exited after ${pos.holdingTimeMins || 12} mins to prevent Option Theta decay.`;
   } else if (isWin) {
-    lesson = `🟢 Successful directional trade on ${pos.symbol} via ${strategyVersion}. High Delta alignment paid off (+₹${netRealizedPnL.toFixed(2)}).`;
+    lesson = `🟢 Successful directional trade on ${pos.symbol} via ${strategyVersion}. High Delta alignment paid off (+$${netRealizedPnL.toFixed(2)}).`;
   } else {
-    lesson = `🔴 Loss incurred (${realizedPnLPct.toFixed(2)}%). Net P&L: ₹${netRealizedPnL.toFixed(2)} after ₹${transactionCosts.toFixed(2)} taxes.`;
+    lesson = `🔴 Loss incurred (${realizedPnLPct.toFixed(2)}%). Net P&L: $${netRealizedPnL.toFixed(2)} after $${transactionCosts.toFixed(2)} taxes.`;
   }
 
   // Strict discrimination between SHADOW and LIVE trades
@@ -761,7 +761,7 @@ export function analyzeQuantJournal(): QuantLearningSummary {
     learnedRules.push(replayFeedback.rejectionFilterTuningRule);
   }
 
-  learnedRules.push(`📊 OVERALL STATS: ${winningTrades} Wins / ${losingTrades} Losses across ${totalTrades} trades. Gross P&L: ₹${totalGrossPnL.toFixed(2)}, Net P&L: ₹${totalRealizedPnL.toFixed(2)} (Taxes/Costs: ₹${totalTransactionCosts.toFixed(2)}, Slippage: ₹${totalSlippageIncurred.toFixed(2)}).`);
+  learnedRules.push(`📊 OVERALL STATS: ${winningTrades} Wins / ${losingTrades} Losses across ${totalTrades} trades. Gross P&L: $${totalGrossPnL.toFixed(2)}, Net P&L: $${totalRealizedPnL.toFixed(2)} (Taxes/Costs: $${totalTransactionCosts.toFixed(2)}, Slippage: $${totalSlippageIncurred.toFixed(2)}).`);
 
   return {
     totalTrades,

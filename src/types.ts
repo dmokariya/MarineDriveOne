@@ -312,8 +312,8 @@ export interface MarketCalendarStatus {
 export interface PortfolioGreeks {
   netDelta: number; // e.g. +1.45 (Net directional bias)
   netGamma: number; // e.g. +0.012
-  netThetaINR: number; // e.g. -2450.00 ₹/day
-  netVegaINR: number; // e.g. +380.00 ₹/1% IV change
+  netThetaINR: number; // e.g. -2450.00 $/day
+  netVegaINR: number; // e.g. +380.00 $/1% IV change
   directionalBias: 'BULLISH' | 'BEARISH' | 'DELTA_NEUTRAL';
   openPositionsCount: number;
   totalExposureINR: number;
@@ -374,8 +374,8 @@ export interface SignalPerformanceRecord {
   orderId?: string;
   status: 'PENDING' | 'ACTIVE' | 'TARGET_HIT' | 'SL_HIT' | 'TIME_EXIT' | 'CANCELLED';
   currentPrice?: number;
-  mfe: number; // Maximum Favourable Excursion (₹ price distance)
-  mae: number; // Maximum Adverse Excursion (₹ price distance)
+  mfe: number; // Maximum Favourable Excursion ($ price distance)
+  mae: number; // Maximum Adverse Excursion ($ price distance)
   mfePct: number; // Peak profit %
   maePct: number; // Peak drawdown %
   finalPnlINR?: number;
@@ -405,7 +405,7 @@ export interface OptionGreeks {
   deltaWinBoostPct: number; // e.g. +23.5% boost to win probability
   gamma: number; // e.g. 0.0038
   gammaStatus: 'HIGH_ACCELERATION' | 'STABLE' | 'LOW';
-  theta: number; // e.g. -14.2 ₹/day decay
+  theta: number; // e.g. -14.2 $/day decay
   thetaStatus: 'SAFE_LOW_DECAY' | 'MODERATE' | 'HIGH_DECAY_RISK' | 'SEVERE_HIGH_DECAY';
   vega: number; // e.g. 8.5
   vegaStatus: 'FAVORABLE_VOLATILITY' | 'NEUTRAL';
@@ -1133,7 +1133,7 @@ export interface RoutedStrategyDecision {
 export interface VolatilityPositionSizing {
   accountCapitalINR: number;
   riskBudgetPct: number; // e.g. 0.5% or 1.0%
-  baseRiskBudgetINR: number; // e.g. ₹1,000
+  baseRiskBudgetINR: number; // e.g. $1,000
   volatilityScaleFactor: number; // 0.5x in high vol, 1.2x in low vol
   effectiveRiskINR: number; // baseRisk * volatilityFactor
   entryPrice: number;
@@ -1192,7 +1192,7 @@ export interface DynamicExitPlan {
   t1TargetR: number;
   t1Quantity: number;
   t1ScaleOutPct: number; // 50%
-  breakevenStopPrice: number; // Entry + Transaction Costs Buffer (₹40 round trip / lot)
+  breakevenStopPrice: number; // Entry + Transaction Costs Buffer ($40 round trip / lot)
   chandelierTrailDistanceINR: number; // 2.0x ATR
   chandelierCurrentTrailPrice: number; // Dynamic trailing stop for remaining 50%
   runnerTargetPrice: number; // 3.0R - 5.0R trend expansion target
@@ -1224,7 +1224,7 @@ export interface RankedTradeOpportunity {
   sampleSizeN: number;
   grossEvINR: number;
   estimatedTransactionCostsINR: number;
-  netEvINR: number; // Net expected value in ₹ after full Indian taxes & slippage
+  netEvINR: number; // Net expected value in $ after full Indian taxes & slippage
   isTopPercentileApproved: boolean; // STRICT: Approved ONLY if top 15% and Composite Score >= 80 and Net EV > 0
   gatingVerdict: 'APPROVED_TOP_DECILE' | 'FILTERED_OUT_LOWER_PERCENTILE' | 'BLOCKED_NEGATIVE_NET_EV' | 'BLOCKED_DESTRUCTIVE_SETUP';
   rejectionReason?: string;
@@ -1690,7 +1690,7 @@ export interface CounterfactualReplayLog {
   mfePoints: number;
   maePoints: number;
   wouldHaveWon: boolean;
-  filterAlphaINR: number; // positive = saved loss (+₹), negative = lost profit (-₹)
+  filterAlphaINR: number; // positive = saved loss (+$), negative = lost profit (-$)
   status: 'OBSERVING' | 'SAVED_MONEY' | 'MISSED_OPPORTUNITY';
   timestampMs: number;
 }
