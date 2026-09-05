@@ -456,7 +456,7 @@ export const SniperHubScreen: React.FC<SniperHubScreenProps> = ({
                 <span className="text-gray-400">Total Unrealized MTM:</span>
                 <span className={positions.filter((p) => p.status === 'OPEN').reduce((acc, p) => acc + (p.unrealizedPnL || 0), 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
                   {positions.filter((p) => p.status === 'OPEN').reduce((acc, p) => acc + (p.unrealizedPnL || 0), 0) >= 0 ? '+' : ''}
-                  ₹{positions.filter((p) => p.status === 'OPEN').reduce((acc, p) => acc + (p.unrealizedPnL || 0), 0).toFixed(2)}
+                  ${positions.filter((p) => p.status === 'OPEN').reduce((acc, p) => acc + (p.unrealizedPnL || 0), 0).toFixed(2)}
                 </span>
               </div>
             </div>

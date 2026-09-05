@@ -185,7 +185,7 @@ function evaluateInstrumentCandidate(
     'Theta decay: -' + thetaDecayPctPerDay + '%/day',
     'Spread: ' + spreadPct.toFixed(2) + '%',
     'Win prob: ' + winProbabilityPct + '%',
-    'Net EV: ₹' + expectedValueINR + ' (after ₹' + totalCostINR + ' costs)',
+    'Net EV: $' + expectedValueINR + ' (after $' + totalCostINR + ' costs)',
     'MarineDrive Score: ' + totalScore + '/100'
   ].join(' | ');
 

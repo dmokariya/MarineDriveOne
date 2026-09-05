@@ -176,7 +176,7 @@ export function reconcileBrokerState(
   const tradingAllowed = !hasCritical;
 
   const summary = isReconciliationClean
-    ? `✅ RECONCILIATION CLEAN: Local state perfectly matches Zerodha broker records (${brokerPositions.length} positions, ${openBrokerOrders.length} active orders, Available Cash: ₹${availableCashINR.toLocaleString('en-IN')}).`
+    ? `✅ RECONCILIATION CLEAN: Local state perfectly matches Zerodha broker records (${brokerPositions.length} positions, ${openBrokerOrders.length} active orders, Available Cash: $${availableCashINR.toLocaleString('en-US')}).`
     : hasCritical
       ? `⛔ RECONCILIATION FAILED: ${discrepancies.length} discrepancy item(s) detected (Positions/Fills desynced). Trading is HALTED for capital safety.`
       : `⚠️ RECONCILIATION WARNING: ${discrepancies.length} unlinked broker order(s) detected. Review active orders.`;

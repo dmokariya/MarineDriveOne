@@ -73,7 +73,7 @@ export const QuantResearchScreen: React.FC<QuantResearchScreenProps> = ({
             onSelectStrike={(symbol, strike, type, price) => {
               setSelectedContractSymbol(symbol);
               setActiveTab('SNIPER_HUB');
-              triggerUserFeedback(`Selected Strike ${symbol} (₹${price}) from Option Chain.`);
+              triggerUserFeedback(`Selected Strike ${symbol} ($${price}) from Option Chain.`);
             }}
           />
         </Suspense>

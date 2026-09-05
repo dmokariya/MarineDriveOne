@@ -287,7 +287,7 @@ export function useAutoTraderEngine({
             if (setSessionTradesCount) {
               setSessionTradesCount(prev => prev + 1);
             }
-            addLog('SIGNAL', `🤖 AUTO-TRADER (ROTATION ENTRY): Executing ${topSig.symbol} (Score: ${topSig.goldenGateScore}/100, Strategy: ${topSig.strategyVersion}, EV: ₹${topSig.netExpectedValueINR || topSig.likelihoodCalculation?.expectedValueINR || 0}) [Active: ${currentOpen.length + 1}/${maxPositionsAllowed}]`, topSig.symbol);
+            addLog('SIGNAL', `🤖 AUTO-TRADER (ROTATION ENTRY): Executing ${topSig.symbol} (Score: ${topSig.goldenGateScore}/100, Strategy: ${topSig.strategyVersion}, EV: $${topSig.netExpectedValueINR || topSig.likelihoodCalculation?.expectedValueINR || 0}) [Active: ${currentOpen.length + 1}/${maxPositionsAllowed}]`, topSig.symbol);
             addToast('INFO', 'Auto-Trader Rotation Entry', `Auto-Trader triggered qualified setup: ${topSig.symbol} (Score: ${topSig.goldenGateScore}/100, ${topSig.strategyVersion}).`);
             const execution = tradingMode === 'SHADOW'
               ? handleExecuteSignalShadow(topSig, 'AUTO')
