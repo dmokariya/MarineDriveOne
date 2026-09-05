@@ -43,7 +43,7 @@ export const PositionsTable: React.FC<PositionsTableProps> = ({
             <th className="p-2.5">Side & Qty</th>
             <th className="p-2.5">Entry / Target / SL</th>
             <th className="p-2.5">Live Zerodha LTP</th>
-            <th className="p-2.5">Unrealized P&L (₹ / % / R)</th>
+            <th className="p-2.5">Unrealized P&L ($ / % / R)</th>
             <th className="p-2.5">MFE / MAE Excursions</th>
             <th className="p-2.5">Distance to Target / SL</th>
             <th className="p-2.5">Duration</th>
@@ -133,7 +133,7 @@ export const PositionsTable: React.FC<PositionsTableProps> = ({
                     )}
                     {pos.trailingStopLossPrice && pos.trailingStopLossPrice !== pos.stopLossPrice && (
                       <span className="text-[8px] px-1.5 py-0.5 rounded font-bold bg-blue-950 text-blue-300 border border-blue-400/40 font-mono">
-                        📈 ATR TSL: ₹{pos.trailingStopLossPrice.toFixed(2)}
+                        📈 ATR TSL: ${pos.trailingStopLossPrice.toFixed(2)}
                       </span>
                     )}
                     {pos.entryTimeContext?.kellyOptimalFraction !== undefined && (
@@ -171,10 +171,10 @@ export const PositionsTable: React.FC<PositionsTableProps> = ({
 
                 {/* Entry / Target / SL */}
                 <td className="p-2.5">
-                  <div className="font-bold text-gray-200">Entry: ₹{pos.entryPrice.toFixed(2)}</div>
+                  <div className="font-bold text-gray-200">Entry: ${pos.entryPrice.toFixed(2)}</div>
                   <div className="text-[9px] text-gray-400 flex items-center space-x-2 mt-0.5">
-                    <span className="text-emerald-400">TG: ₹{(pos.targetPrice || pos.entryPrice * 1.2).toFixed(2)}</span>
-                    <span className="text-rose-400">SL: ₹{(pos.stopLossPrice || pos.entryPrice * 0.85).toFixed(2)}</span>
+                    <span className="text-emerald-400">TG: ${(pos.targetPrice || pos.entryPrice * 1.2).toFixed(2)}</span>
+                    <span className="text-rose-400">SL: ${(pos.stopLossPrice || pos.entryPrice * 0.85).toFixed(2)}</span>
                   </div>
                 </td>
 
@@ -187,7 +187,7 @@ export const PositionsTable: React.FC<PositionsTableProps> = ({
                           <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                           <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
                         </span>
-                        <span className="text-xs font-mono text-cyan-300">₹{currentLtp.toFixed(2)}</span>
+                        <span className="text-xs font-mono text-cyan-300">${currentLtp.toFixed(2)}</span>
                         <span className="text-[8.5px] px-1 py-0.2 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-500/30 font-bold">
                           LIVE
                         </span>
@@ -214,11 +214,11 @@ export const PositionsTable: React.FC<PositionsTableProps> = ({
                   )}
                 </td>
 
-                {/* Unrealized P&L (₹ / % / R) */}
+                {/* Unrealized P&L ($ / % / R) */}
                 <td className="p-2.5">
                   <div className={`font-black text-xs flex items-center space-x-1 ${pnlVal >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                     {pnlVal >= 0 ? <TrendingUp className="w-3.5 h-3.5 shrink-0" /> : <TrendingDown className="w-3.5 h-3.5 shrink-0" />}
-                    <span>{pnlVal >= 0 ? '+' : ''}₹{pnlVal.toFixed(2)} ({pnlPct >= 0 ? '+' : ''}{pnlPct.toFixed(2)}%)</span>
+                    <span>{pnlVal >= 0 ? '+' : ''}${pnlVal.toFixed(2)} ({pnlPct >= 0 ? '+' : ''}{pnlPct.toFixed(2)}%)</span>
                   </div>
                   <div className="text-[9.5px] font-bold mt-0.5">
                     <span className={`px-1.5 py-0.2 rounded ${pnlInR >= 0 ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/30' : 'bg-rose-950/60 text-rose-300 border border-rose-500/30'}`}>
@@ -230,20 +230,20 @@ export const PositionsTable: React.FC<PositionsTableProps> = ({
                 {/* MFE / MAE Excursions */}
                 <td className="p-2.5">
                   <div className="text-[9.5px] font-bold text-emerald-400 flex items-center space-x-1">
-                    <span>MFE: +₹{metrics.mfe.toFixed(2)} (+{metrics.mfePct.toFixed(1)}% | +{metrics.mfeR.toFixed(2)}R)</span>
+                    <span>MFE: +${metrics.mfe.toFixed(2)} (+{metrics.mfePct.toFixed(1)}% | +{metrics.mfeR.toFixed(2)}R)</span>
                   </div>
                   <div className="text-[9.5px] font-bold text-rose-400 flex items-center space-x-1 mt-0.5">
-                    <span>MAE: -₹{Math.abs(metrics.mae).toFixed(2)} ({metrics.maePct.toFixed(1)}% | {metrics.maeR.toFixed(2)}R)</span>
+                    <span>MAE: -${Math.abs(metrics.mae).toFixed(2)} ({metrics.maePct.toFixed(1)}% | {metrics.maeR.toFixed(2)}R)</span>
                   </div>
                 </td>
 
                 {/* Distance to Target / SL */}
                 <td className="p-2.5 text-[10px]">
                   <div className="text-emerald-300 font-medium">
-                    To Target: ₹{metrics.distanceToTarget.toFixed(2)}
+                    To Target: ${metrics.distanceToTarget.toFixed(2)}
                   </div>
                   <div className="text-rose-300 font-medium mt-0.5">
-                    To SL: ₹{metrics.distanceToSL.toFixed(2)}
+                    To SL: ${metrics.distanceToSL.toFixed(2)}
                   </div>
                 </td>
 

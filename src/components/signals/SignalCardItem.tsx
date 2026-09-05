@@ -222,7 +222,7 @@ export const SignalCardItem: React.FC<SignalCardItemProps> = ({
             />
           </span>
           <span className="font-bold text-white tracking-wide text-xs sm:text-[13px]">
-            {`[${signal.category}: ${signal.symbol} | Delta: ${signal.greeks?.delta?.toFixed(2) ?? 'Unavailable'} | Lot: ${lotSize} | Notional: ₹${Math.round(currentPrice * currentQty).toLocaleString('en-IN')}]`}
+            {`[${signal.category}: ${signal.symbol} | Delta: ${signal.greeks?.delta?.toFixed(2) ?? 'Unavailable'} | Lot: ${lotSize} | Notional: $${Math.round(currentPrice * currentQty).toLocaleString('en-US')}]`}
           </span>
         </div>
 
@@ -288,7 +288,7 @@ export const SignalCardItem: React.FC<SignalCardItemProps> = ({
                 badge="Key S&R"
               />
             </div>
-            <span className="font-bold text-purple-300 text-[11.5px]">₹{signal.priceAction.breakoutLevel}</span>
+            <span className="font-bold text-purple-300 text-[11.5px]">${signal.priceAction.breakoutLevel}</span>
           </div>
         </div>
       )}
@@ -358,7 +358,7 @@ export const SignalCardItem: React.FC<SignalCardItemProps> = ({
       ) : recentlyExited ? (
         <div className="bg-amber-950/70 border border-amber-500/40 text-amber-200 px-3 py-1 rounded text-[10.5px] flex items-center justify-between">
           <span>
-            ✓ Recently Exited @ ₹{recentlyExited.exitPrice.toFixed(2)} ({recentlyExited.reason})
+            ✓ Recently Exited @ ${recentlyExited.exitPrice.toFixed(2)} ({recentlyExited.reason})
           </span>
           <span className="text-[9.5px] text-gray-400">Can Re-Enter</span>
         </div>
@@ -458,7 +458,7 @@ export const SignalCardItem: React.FC<SignalCardItemProps> = ({
           </div>
           <span className="text-[10px] text-gray-400 block font-normal">
             {signal.netExpectedValueINR !== undefined
-              ? `Net EV: ₹${signal.netExpectedValueINR > 0 ? '+' : ''}${signal.netExpectedValueINR}/lot ${lk?.isUncalibratedProjection ? '(Model Projection)' : '(Empirical)'}`
+              ? `Net EV: $${signal.netExpectedValueINR > 0 ? '+' : ''}${signal.netExpectedValueINR}/lot ${lk?.isUncalibratedProjection ? '(Model Projection)' : '(Empirical)'}`
               : 'Statistical Edge'}
           </span>
         </div>
@@ -481,7 +481,7 @@ export const SignalCardItem: React.FC<SignalCardItemProps> = ({
             />
           </div>
           <div className="flex items-center justify-center space-x-1 mt-0.5">
-            <span className="font-extrabold text-cyan-300 text-sm font-mono">₹{currentLtp.toFixed(2)}</span>
+            <span className="font-extrabold text-cyan-300 text-sm font-mono">${currentLtp.toFixed(2)}</span>
           </div>
         </div>
 
@@ -495,7 +495,7 @@ export const SignalCardItem: React.FC<SignalCardItemProps> = ({
               badge="Order Price"
             />
           </div>
-          <span className="font-bold text-white text-sm">₹{currentPrice.toFixed(2)}</span>
+          <span className="font-bold text-white text-sm">${currentPrice.toFixed(2)}</span>
         </div>
 
         {/* Target Price */}
@@ -509,7 +509,7 @@ export const SignalCardItem: React.FC<SignalCardItemProps> = ({
               badge="Take Profit"
             />
           </div>
-          <span className="font-extrabold text-emerald-400 text-sm">₹{actionLevels.targetPrice.toFixed(2)}</span>
+          <span className="font-extrabold text-emerald-400 text-sm">${actionLevels.targetPrice.toFixed(2)}</span>
         </div>
 
         {/* Stop Loss */}
@@ -523,7 +523,7 @@ export const SignalCardItem: React.FC<SignalCardItemProps> = ({
               badge="Risk Shield"
             />
           </div>
-          <span className="font-extrabold text-rose-400 text-sm">₹{actionLevels.stopLossPrice.toFixed(2)}</span>
+          <span className="font-extrabold text-rose-400 text-sm">${actionLevels.stopLossPrice.toFixed(2)}</span>
         </div>
       </div>
 
@@ -575,15 +575,15 @@ export const SignalCardItem: React.FC<SignalCardItemProps> = ({
           {isSelling && (signal.optionStyle === 'CALL' || signal.optionStyle === 'PUT') ? (
             <div className="flex items-center space-x-2 text-[10.5px]">
               <span className="text-amber-300 font-extrabold bg-amber-950/80 px-2 py-0.5 rounded border border-amber-500/40">
-                Margin: ₹{Math.round(sellingParams.estimatedMarginNakedINR).toLocaleString('en-IN')} (₹{Math.round(sellingParams.estimatedMarginHedgedINR).toLocaleString('en-IN')} Hedged)
+                Margin: ${Math.round(sellingParams.estimatedMarginNakedINR).toLocaleString('en-US')} (${Math.round(sellingParams.estimatedMarginHedgedINR).toLocaleString('en-US')} Hedged)
               </span>
               <span className="text-emerald-400 font-extrabold bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-500/40">
-                +₹{Math.round(sellingParams.thetaDecayGainPerDayINR)}/day Theta
+                +${Math.round(sellingParams.thetaDecayGainPerDayINR)}/day Theta
               </span>
             </div>
           ) : (
             <div className="text-[10px] text-gray-400">
-              Fixed Risk: <strong>₹{Math.round(currentPrice * currentQty).toLocaleString('en-IN')}</strong> Capital
+              Fixed Risk: <strong>${Math.round(currentPrice * currentQty).toLocaleString('en-US')}</strong> Capital
             </div>
           )}
         </div>
@@ -593,15 +593,15 @@ export const SignalCardItem: React.FC<SignalCardItemProps> = ({
           <div className="bg-rose-950/40 border border-rose-500/40 p-2 rounded text-[11px] grid grid-cols-2 sm:grid-cols-4 gap-2">
             <div>
               <span className="text-gray-400 block text-[9.5px]">Premium Credit Received</span>
-              <span className="font-extrabold text-white">₹{Math.round(sellingParams.maxProfitCreditINR).toLocaleString('en-IN')}</span>
+              <span className="font-extrabold text-white">${Math.round(sellingParams.maxProfitCreditINR).toLocaleString('en-US')}</span>
             </div>
             <div>
               <span className="text-emerald-400 block text-[9.5px]">Setup Target</span>
-              <span className="font-extrabold text-emerald-300">₹{actionLevels.targetPrice.toFixed(2)}</span>
+              <span className="font-extrabold text-emerald-300">${actionLevels.targetPrice.toFixed(2)}</span>
             </div>
             <div>
               <span className="text-rose-400 block text-[9.5px]">Setup Stop Loss</span>
-              <span className="font-extrabold text-rose-300">₹{actionLevels.stopLossPrice.toFixed(2)}</span>
+              <span className="font-extrabold text-rose-300">${actionLevels.stopLossPrice.toFixed(2)}</span>
             </div>
             <div>
               <span className="text-blue-300 block text-[9.5px]">Risk Warning</span>
@@ -675,9 +675,9 @@ export const SignalCardItem: React.FC<SignalCardItemProps> = ({
               {isSelling ? 'Estimated Margin Required' : 'Est Capital Required'}
             </span>
             <span className="text-xs text-amber-300 font-extrabold">
-              ₹{isSelling
-                ? Math.round(sellingParams.estimatedMarginNakedINR).toLocaleString('en-IN')
-                : estVal.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+              ${isSelling
+                ? Math.round(sellingParams.estimatedMarginNakedINR).toLocaleString('en-US')
+                : estVal.toLocaleString('en-US', { maximumFractionDigits: 2 })}
             </span>
           </div>
         </div>
@@ -688,7 +688,7 @@ export const SignalCardItem: React.FC<SignalCardItemProps> = ({
           <div className="flex items-center space-x-1.5 text-blue-300">
             <ShieldCheck className="w-3.5 h-3.5 text-blue-400 shrink-0" />
             <span>
-              Slippage Guard ({slippageBufferPct}%): <strong>Max {isSelling ? 'SELL' : signal.direction} Limit ₹{protectedPrice.toFixed(2)}</strong>
+              Slippage Guard ({slippageBufferPct}%): <strong>Max {isSelling ? 'SELL' : signal.direction} Limit ${protectedPrice.toFixed(2)}</strong>
             </span>
           </div>
 
@@ -769,13 +769,13 @@ export const SignalCardItem: React.FC<SignalCardItemProps> = ({
                 {isOpenPosition
                   ? 'POSITION RUNNING'
                   : isSelling
-                  ? `🔴 SHORT SELL ZERODHA (${currentQty} QTY @ ₹${currentPrice.toFixed(2)})`
+                  ? `🔴 SHORT SELL ZERODHA (${currentQty} QTY @ $${currentPrice.toFixed(2)})`
                   : tradingMode === 'LIVE'
                   ? `🔴 LIVE ZERODHA (${currentQty} QTY)`
                   : signal.isBadTradeWarning
-                  ? `⚠️ FORCE (${currentQty} QTY @ ₹${currentPrice.toFixed(2)})`
+                  ? `⚠️ FORCE (${currentQty} QTY @ $${currentPrice.toFixed(2)})`
                   : recentlyExited
-                  ? `⚡ RE-ENTER @ ₹${currentPrice.toFixed(2)}`
+                  ? `⚡ RE-ENTER @ $${currentPrice.toFixed(2)}`
                   : isSliced
                   ? `⚡ EXECUTE ${slices.length} SLICES (${currentQty} QTY)`
                   : `⚡ EXECUTE ZERODHA (${currentQty} QTY)`}
@@ -907,11 +907,11 @@ export const SignalCardItem: React.FC<SignalCardItemProps> = ({
                 </div>
                 <div>
                   <span className="text-gray-400">Support (S1): </span>
-                  <strong className="text-emerald-400">₹{lk.technicalIndicatorsBreakdown.supportLevel}</strong>
+                  <strong className="text-emerald-400">${lk.technicalIndicatorsBreakdown.supportLevel}</strong>
                 </div>
                 <div>
                   <span className="text-gray-400">Resistance (R1): </span>
-                  <strong className="text-rose-400">₹{lk.technicalIndicatorsBreakdown.resistanceLevel}</strong>
+                  <strong className="text-rose-400">${lk.technicalIndicatorsBreakdown.resistanceLevel}</strong>
                 </div>
               </div>
             </div>
@@ -931,7 +931,7 @@ export const SignalCardItem: React.FC<SignalCardItemProps> = ({
             </div>
             <div>
               <span className="text-[9.5px] text-gray-400 block uppercase">Theta (Θ)</span>
-              <span className="font-bold text-rose-400 text-xs">{greeks.theta} ₹/day</span>
+              <span className="font-bold text-rose-400 text-xs">{greeks.theta} $/day</span>
               <span className="text-[9px] text-rose-300 block mt-0.5">Low Decay</span>
             </div>
             <div>
@@ -950,7 +950,7 @@ export const SignalCardItem: React.FC<SignalCardItemProps> = ({
                   <span>Quantitative Strategy Attribution ({signal.strategyAttribution.totalScore}/100)</span>
                 </span>
                 <span className="text-[10px] text-gray-400">
-                  Round-trip Fees: ₹{signal.transactionCostINR || 45} | Net EV: ₹{signal.netExpectedValueINR || 0}/lot
+                  Round-trip Fees: ${signal.transactionCostINR || 45} | Net EV: ${signal.netExpectedValueINR || 0}/lot
                 </span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px]">

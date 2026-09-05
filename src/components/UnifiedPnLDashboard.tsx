@@ -252,7 +252,7 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
               {timeframeFilter === 'TODAY' ? 'Today Realized' : 'Total Settled'}
             </span>
             <span className={`text-sm font-black ${(timeframeFilter === 'TODAY' ? realTodayPnL : realTotalPnL) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-              {(timeframeFilter === 'TODAY' ? realTodayPnL : realTotalPnL) >= 0 ? '+' : ''}₹{(timeframeFilter === 'TODAY' ? realTodayPnL : realTotalPnL).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              {(timeframeFilter === 'TODAY' ? realTodayPnL : realTotalPnL) >= 0 ? '+' : ''}${(timeframeFilter === 'TODAY' ? realTodayPnL : realTotalPnL).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
           </div>
         </div>
@@ -272,7 +272,7 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
               {timeframeFilter === 'TODAY' ? 'Today Realized' : 'Total Simulated'}
             </span>
             <span className={`text-sm font-black ${(timeframeFilter === 'TODAY' ? shadowTodayPnL : shadowTotalPnL) >= 0 ? 'text-purple-300' : 'text-rose-400'}`}>
-              {(timeframeFilter === 'TODAY' ? shadowTodayPnL : shadowTotalPnL) >= 0 ? '+' : ''}₹{(timeframeFilter === 'TODAY' ? shadowTodayPnL : shadowTotalPnL).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              {(timeframeFilter === 'TODAY' ? shadowTodayPnL : shadowTotalPnL) >= 0 ? '+' : ''}${(timeframeFilter === 'TODAY' ? shadowTodayPnL : shadowTotalPnL).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
           </div>
         </div>
@@ -320,7 +320,7 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
             Gross P&L {timeframeFilter === 'TODAY' ? '(Today)' : ''}
           </span>
           <div className={`text-lg sm:text-xl font-black ${grossPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-            {grossPnL >= 0 ? '+' : ''}₹{grossPnL.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            {grossPnL >= 0 ? '+' : ''}${grossPnL.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
           <span className="text-[10px] text-gray-400 block mt-0.5">
             {winningTrades.length} Wins / {losingTrades.length} Losses
@@ -333,7 +333,7 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
             Charges & Taxes
           </span>
           <div className="text-lg sm:text-xl font-black text-blue-400">
-            ₹{totalCharges.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            ${totalCharges.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
           <span className="text-[10px] text-gray-400 block mt-0.5">
             STT, Brokerage & GST
@@ -346,7 +346,7 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
             Net Realised P&L {timeframeFilter === 'TODAY' ? '(Today)' : ''}
           </span>
           <div className={`text-lg sm:text-xl font-black ${netRealizedPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-            {netRealizedPnL >= 0 ? '+' : ''}₹{netRealizedPnL.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            {netRealizedPnL >= 0 ? '+' : ''}${netRealizedPnL.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
           <span className="text-[10px] text-gray-400 block mt-0.5">
             After all costs & taxes
@@ -359,7 +359,7 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
             Unrealised P&L
           </span>
           <div className={`text-lg sm:text-xl font-black ${unrealizedPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-            {unrealizedPnL >= 0 ? '+' : ''}₹{unrealizedPnL.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            {unrealizedPnL >= 0 ? '+' : ''}${unrealizedPnL.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
           <span className="text-[10px] text-gray-400 block mt-0.5">
             {activeOpenPositions.length} Open Positions
@@ -541,21 +541,21 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
                       <span className="text-[10px] text-gray-400 block">{t.strategyVersion || 'SNIPER_V1'}</span>
                     </td>
                     <td className="py-2.5 px-3 text-right text-gray-200">{t.quantity}</td>
-                    <td className="py-2.5 px-3 text-right text-gray-300">₹{t.entryPrice.toFixed(2)}</td>
-                    <td className="py-2.5 px-3 text-right text-gray-300">₹{buyValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                    <td className="py-2.5 px-3 text-right text-gray-300">₹{t.exitPrice.toFixed(2)}</td>
-                    <td className="py-2.5 px-3 text-right text-gray-300">₹{sellValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                    <td className="py-2.5 px-3 text-right text-gray-300">${t.entryPrice.toFixed(2)}</td>
+                    <td className="py-2.5 px-3 text-right text-gray-300">${buyValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                    <td className="py-2.5 px-3 text-right text-gray-300">${t.exitPrice.toFixed(2)}</td>
+                    <td className="py-2.5 px-3 text-right text-gray-300">${sellValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                     <td className="py-2.5 px-3 text-right font-bold">
                       <span className={isBreakeven ? 'text-blue-300' : itemGrossPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
-                        {itemGrossPnL >= 0 ? '+' : ''}₹{itemGrossPnL.toFixed(2)}
+                        {itemGrossPnL >= 0 ? '+' : ''}${itemGrossPnL.toFixed(2)}
                       </span>
                     </td>
                     <td className="py-2.5 px-3 text-right text-blue-400">
-                      ₹{(t.transactionCosts || 0).toFixed(2)}
+                      ${(t.transactionCosts || 0).toFixed(2)}
                     </td>
                     <td className="py-2.5 px-3 text-right font-bold">
                       <span className={isBreakeven ? 'text-blue-300' : isProfit ? 'text-emerald-400' : 'text-rose-400'}>
-                        {t.realizedPnL >= 0 ? '+' : ''}₹{t.realizedPnL.toFixed(2)}
+                        {t.realizedPnL >= 0 ? '+' : ''}${t.realizedPnL.toFixed(2)}
                       </span>
                       <span className={`text-[10px] block ${isBreakeven ? 'text-blue-400' : isProfit ? 'text-emerald-500' : 'text-rose-500'}`}>
                         {pnlPct >= 0 ? '+' : ''}{pnlPct.toFixed(2)}%

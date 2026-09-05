@@ -137,9 +137,9 @@ export const QuantLearningJournalModal: React.FC<QuantLearningJournalModalProps>
                   <div className="bg-[#161B22] p-3 rounded border border-gray-800">
                     <div className="text-[10px] text-gray-400 uppercase font-bold">Total Realized P&L</div>
                     <div className={`text-lg font-black mt-1 ${summary.totalRealizedPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                      ₹{summary.totalRealizedPnL.toFixed(2)}
+                      ${summary.totalRealizedPnL.toFixed(2)}
                     </div>
-                    <div className="text-[9px] text-gray-400 mt-0.5">Gross: ₹{summary.totalGrossPnL.toFixed(2)} | Costs: ₹{summary.totalTransactionCosts.toFixed(2)}</div>
+                    <div className="text-[9px] text-gray-400 mt-0.5">Gross: ${summary.totalGrossPnL.toFixed(2)} | Costs: ${summary.totalTransactionCosts.toFixed(2)}</div>
                   </div>
 
                   <div className="bg-[#161B22] p-3 rounded border border-gray-800">
@@ -184,16 +184,16 @@ export const QuantLearningJournalModal: React.FC<QuantLearningJournalModalProps>
                           <div>
                             <span className="text-gray-500">Net P&L: </span>
                             <span className={`font-bold ${s.netPnLINR >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                              ₹{s.netPnLINR.toFixed(2)}
+                              ${s.netPnLINR.toFixed(2)}
                             </span>
                           </div>
                           <div>
                             <span className="text-gray-500">Gross P&L: </span>
-                            <span className="text-gray-300">₹{s.grossPnLINR.toFixed(2)}</span>
+                            <span className="text-gray-300">${s.grossPnLINR.toFixed(2)}</span>
                           </div>
                           <div>
                             <span className="text-gray-500">Taxes/Costs: </span>
-                            <span className="text-amber-300">₹{s.totalCostsINR.toFixed(2)}</span>
+                            <span className="text-amber-300">${s.totalCostsINR.toFixed(2)}</span>
                           </div>
                         </div>
                       </div>
@@ -336,7 +336,7 @@ export const QuantLearningJournalModal: React.FC<QuantLearningJournalModalProps>
                           <th className="p-2.5">Entry / Exit</th>
                           <th className="p-2.5">Gross P&L</th>
                           <th className="p-2.5">Costs & Slippage</th>
-                          <th className="p-2.5">Net P&L (₹)</th>
+                          <th className="p-2.5">Net P&L ($)</th>
                           <th className="p-2.5">Exit Reason</th>
                           <th className="p-2.5">Learned Outcome</th>
                           <th className="p-2.5 text-center">Audit</th>
@@ -355,7 +355,7 @@ export const QuantLearningJournalModal: React.FC<QuantLearningJournalModalProps>
                               </div>
                               {item.entryTimeContext?.keyMarketLevels?.status === 'VERIFIED' && (
                                 <div className="text-[8.5px] text-purple-300/80 font-mono mt-0.5">
-                                  PDH: ₹{item.entryTimeContext.keyMarketLevels.pdh} | PDL: ₹{item.entryTimeContext.keyMarketLevels.pdl} | CPR: ₹{item.entryTimeContext.keyMarketLevels.cprBottom}-₹{item.entryTimeContext.keyMarketLevels.cprTop}
+                                  PDH: ${item.entryTimeContext.keyMarketLevels.pdh} | PDL: ${item.entryTimeContext.keyMarketLevels.pdl} | CPR: ${item.entryTimeContext.keyMarketLevels.cprBottom}-${item.entryTimeContext.keyMarketLevels.cprTop}
                                 </div>
                               )}
                             </td>
@@ -367,16 +367,16 @@ export const QuantLearningJournalModal: React.FC<QuantLearningJournalModalProps>
                               </span>
                             </td>
                             <td className="p-2.5 text-gray-300">
-                              ₹{item.entryPrice.toFixed(2)} → ₹{item.exitPrice.toFixed(2)}
+                              ${item.entryPrice.toFixed(2)} → ${item.exitPrice.toFixed(2)}
                             </td>
                             <td className="p-2.5 text-gray-300 font-mono">
-                              ₹{(item.grossPnL ?? item.realizedPnL).toFixed(2)}
+                              ${(item.grossPnL ?? item.realizedPnL).toFixed(2)}
                             </td>
                             <td className="p-2.5 text-amber-300 font-mono text-[10px]">
-                              ₹{((item.transactionCosts ?? 40) + (item.slippageIncurred ?? 0)).toFixed(2)}
+                              ${((item.transactionCosts ?? 40) + (item.slippageIncurred ?? 0)).toFixed(2)}
                             </td>
                             <td className={`p-2.5 font-bold ${item.realizedPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                              {item.realizedPnL >= 0 ? '+' : ''}₹{item.realizedPnL.toFixed(2)} ({item.realizedPnLPct.toFixed(1)}%)
+                              {item.realizedPnL >= 0 ? '+' : ''}${item.realizedPnL.toFixed(2)} ({item.realizedPnLPct.toFixed(1)}%)
                             </td>
                             <td className="p-2.5 text-gray-400">
                               <span className="bg-gray-800 px-1.5 py-0.5 rounded text-[9.5px] text-amber-200">
@@ -434,8 +434,8 @@ export const QuantLearningJournalModal: React.FC<QuantLearningJournalModalProps>
                       const isWin = trade.result === 'WIN';
                       const observedExitPrice = trade.exitPrice;
                       const savedMoneyOrMissedGain = isWin
-                        ? `📈 DISCIPLINED REALIZED EXIT: Locked in +₹${trade.realizedPnL.toLocaleString('en-IN')} (+${trade.realizedPnLPct.toFixed(2)}%) at ₹${observedExitPrice}. Exit rule executed: ${trade.exitReason}.`
-                        : `🛡️ RISK PROTECTION: Stopped out at ₹${observedExitPrice} (-${Math.abs(trade.realizedPnLPct).toFixed(2)}%). Exit rule (${trade.exitReason}) contained capital loss.`;
+                        ? `📈 DISCIPLINED REALIZED EXIT: Locked in +$${trade.realizedPnL.toLocaleString('en-US')} (+${trade.realizedPnLPct.toFixed(2)}%) at $${observedExitPrice}. Exit rule executed: ${trade.exitReason}.`
+                        : `🛡️ RISK PROTECTION: Stopped out at $${observedExitPrice} (-${Math.abs(trade.realizedPnLPct).toFixed(2)}%). Exit rule (${trade.exitReason}) contained capital loss.`;
 
                       return (
                         <div
@@ -456,7 +456,7 @@ export const QuantLearningJournalModal: React.FC<QuantLearningJournalModalProps>
                               <span className={`px-2 py-0.5 rounded text-[10px] font-black ${
                                 isWin ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
                               }`}>
-                                {isWin ? '🟢 WIN' : '🔴 LOSS'} ({trade.realizedPnL >= 0 ? '+' : ''}₹{trade.realizedPnL.toLocaleString('en-IN')})
+                                {isWin ? '🟢 WIN' : '🔴 LOSS'} ({trade.realizedPnL >= 0 ? '+' : ''}${trade.realizedPnL.toLocaleString('en-US')})
                               </span>
                             </div>
                           </div>
@@ -464,12 +464,12 @@ export const QuantLearningJournalModal: React.FC<QuantLearningJournalModalProps>
                           <div className="grid grid-cols-3 gap-2 bg-[#161B22] p-2.5 rounded border border-gray-800 text-center">
                             <div>
                               <span className="text-[8.5px] text-gray-400 uppercase block font-bold">Entered At</span>
-                              <span className="text-xs font-bold text-white mt-0.5 block">₹{trade.entryPrice.toFixed(2)}</span>
+                              <span className="text-xs font-bold text-white mt-0.5 block">${trade.entryPrice.toFixed(2)}</span>
                               <span className="text-[8.5px] text-gray-400 block">{trade.openedAtTime}</span>
                             </div>
                             <div>
                               <span className="text-[8.5px] text-amber-400 uppercase block font-bold">Exited At</span>
-                              <span className="text-xs font-bold text-amber-300 mt-0.5 block">₹{trade.exitPrice.toFixed(2)}</span>
+                              <span className="text-xs font-bold text-amber-300 mt-0.5 block">${trade.exitPrice.toFixed(2)}</span>
                               <span className="text-[8.5px] text-amber-300/80 block">{trade.closedAtTime} ({trade.exitReason})</span>
                             </div>
                             <div>

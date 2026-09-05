@@ -565,7 +565,7 @@ export const DataFilesLogbook: React.FC<DataFilesLogbookProps> = ({
                     <div className="p-2 bg-slate-950/60 rounded-lg border border-slate-800">
                       <span className="text-[10px] text-slate-400 uppercase font-bold block">Total Realized P&L</span>
                       <span className={`text-base font-black ${liveTotalPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                        {liveTotalPnL >= 0 ? '+' : ''}₹{liveTotalPnL.toFixed(2)}
+                        {liveTotalPnL >= 0 ? '+' : ''}${liveTotalPnL.toFixed(2)}
                       </span>
                     </div>
                     <div className="p-2 bg-slate-950/60 rounded-lg border border-slate-800">
@@ -609,7 +609,7 @@ export const DataFilesLogbook: React.FC<DataFilesLogbookProps> = ({
                     <div className="p-2 bg-slate-950/60 rounded-lg border border-slate-800">
                       <span className="text-[10px] text-slate-400 uppercase font-bold block">Simulated P&L</span>
                       <span className={`text-base font-black ${shadowTotalPnL >= 0 ? 'text-blue-400' : 'text-rose-400'}`}>
-                        {shadowTotalPnL >= 0 ? '+' : ''}₹{shadowTotalPnL.toFixed(2)}
+                        {shadowTotalPnL >= 0 ? '+' : ''}${shadowTotalPnL.toFixed(2)}
                       </span>
                     </div>
                     <div className="p-2 bg-slate-950/60 rounded-lg border border-slate-800">
@@ -809,10 +809,10 @@ export const DataFilesLogbook: React.FC<DataFilesLogbookProps> = ({
                                 {t.direction}
                               </span>
                             </td>
-                            <td className="p-2.5 text-slate-300">₹{t.entryPrice?.toFixed(2)}</td>
-                            <td className="p-2.5 text-slate-300">₹{t.exitPrice?.toFixed(2)}</td>
+                            <td className="p-2.5 text-slate-300">${t.entryPrice?.toFixed(2)}</td>
+                            <td className="p-2.5 text-slate-300">${t.exitPrice?.toFixed(2)}</td>
                             <td className={`p-2.5 font-black ${t.realizedPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                              {t.realizedPnL >= 0 ? '+' : ''}₹{t.realizedPnL?.toFixed(2)} ({t.realizedPnLPct >= 0 ? '+' : ''}{t.realizedPnLPct?.toFixed(2)}%)
+                              {t.realizedPnL >= 0 ? '+' : ''}${t.realizedPnL?.toFixed(2)} ({t.realizedPnLPct >= 0 ? '+' : ''}{t.realizedPnLPct?.toFixed(2)}%)
                             </td>
                             <td className="p-2.5 text-slate-400 font-sans text-[11px]">{t.exitReason}</td>
                             <td className="p-2.5 text-slate-500 text-[10px]">{t.closedAtTime}</td>
@@ -885,10 +885,10 @@ export const DataFilesLogbook: React.FC<DataFilesLogbookProps> = ({
                                 </span>
                               </td>
                               <td className="p-2.5 text-slate-200">{ord.quantity}</td>
-                              <td className="p-2.5 text-slate-300">₹{entryPrice.toFixed(2)}</td>
-                              <td className="p-2.5 text-blue-300 font-black">₹{liveLtp?.toFixed(2)}</td>
+                              <td className="p-2.5 text-slate-300">${entryPrice.toFixed(2)}</td>
+                              <td className="p-2.5 text-blue-300 font-black">${liveLtp?.toFixed(2)}</td>
                               <td className={`p-2.5 font-black ${mtmPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                                {mtmPnl >= 0 ? '+' : ''}₹{mtmPnl.toFixed(2)} ({mtmPnlPct >= 0 ? '+' : ''}{mtmPnlPct.toFixed(1)}%)
+                                {mtmPnl >= 0 ? '+' : ''}${mtmPnl.toFixed(2)} ({mtmPnlPct >= 0 ? '+' : ''}{mtmPnlPct.toFixed(1)}%)
                               </td>
                               <td className="p-2.5 text-right">
                                 <span className={`px-2 py-0.5 rounded text-[9px] font-black border ${
@@ -937,10 +937,10 @@ export const DataFilesLogbook: React.FC<DataFilesLogbookProps> = ({
                                 {t.direction}
                               </span>
                             </td>
-                            <td className="p-2.5 text-slate-300">₹{t.entryPrice?.toFixed(2)}</td>
-                            <td className="p-2.5 text-slate-300">₹{t.exitPrice?.toFixed(2)}</td>
+                            <td className="p-2.5 text-slate-300">${t.entryPrice?.toFixed(2)}</td>
+                            <td className="p-2.5 text-slate-300">${t.exitPrice?.toFixed(2)}</td>
                             <td className={`p-2.5 font-black ${t.realizedPnL >= 0 ? 'text-blue-400' : 'text-rose-400'}`}>
-                              {t.realizedPnL >= 0 ? '+' : ''}₹{t.realizedPnL?.toFixed(2)} ({t.realizedPnLPct >= 0 ? '+' : ''}{t.realizedPnLPct?.toFixed(2)}%)
+                              {t.realizedPnL >= 0 ? '+' : ''}${t.realizedPnL?.toFixed(2)} ({t.realizedPnLPct >= 0 ? '+' : ''}{t.realizedPnLPct?.toFixed(2)}%)
                             </td>
                             <td className="p-2.5 text-slate-400 font-sans text-[11px]">{t.exitReason}</td>
                             <td className="p-2.5 text-slate-500 text-[10px]">{t.closedAtTime}</td>
@@ -1000,7 +1000,7 @@ export const DataFilesLogbook: React.FC<DataFilesLogbookProps> = ({
                               <p className="text-[10px] text-slate-400 mt-0.5">{r.rejectionDetail || 'Did not meet quantitative edge criteria'}</p>
                             </td>
                             <td className="p-2.5 font-mono text-slate-300">{r.score || 45}/100</td>
-                            <td className="p-2.5 font-mono text-slate-300">₹{r.evaluatedPrice?.toFixed(2)}</td>
+                            <td className="p-2.5 font-mono text-slate-300">${r.evaluatedPrice?.toFixed(2)}</td>
                             <td className="p-2.5">
                               <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
                                 r.simulatedOutcomeStatus === 'WOULD_HAVE_LOST'
