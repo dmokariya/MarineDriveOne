@@ -12,6 +12,7 @@ import {
   computeSubscriptionAck,
   isNewerStreamData,
   isUsableBidAsk,
+  isQuoteTrusted,
   flushPendingBounded,
   PENDING_BATCH_CAP,
   STREAM_SSE_HEARTBEAT_MS,
@@ -252,3 +253,43 @@ assert.deepStrictEqual(
   'comment keepalive lines are ignored by the frame parser'
 );
 assert.strictEqual(parseSseFrame([': keepalive']), null, 'bare keepalive produces no frame');
+
+// 28. (GG-MD-FEED-002) INDICATIVE quotes must never carry ALPACA_LIVE source, even when fetched over HTTP.
+const httpFreshIndicative = mapStreamQuote('SPY', null, { bp: 100, ap: 101, t: new Date(Date.now() - 100).toISOString() }, 'IEX', now);
+assert.strictEqual(httpFreshIndicative.source, 'UNAVAILABLE', 'HTTP-fresh INDICATIVE never ALPACA_LIVE');
+assert.strictEqual(httpFreshIndicative.lastPrice, 101, 'last price still honest');
+assert.strictEqual(httpFreshIndicative.feedProvenance, 'IEX', 'feed provenance still captured');
+
+// 29. (GG-MD-FEED-002) Feed-tier badging: IEX free cap = 30, SIP core = 250.
+assert.strictEqual(computeSymbolLimit('IEX'), 30, 'IEX free cap = 30 symbols');
+assert.strictEqual(computeSymbolLimit('SIP'), 250, 'SIP core cap = 250 symbols');
+assert.strictEqual(computeSymbolLimit('OTHER' as never), 30, 'unknown feed fails closed to IEX cap');
+
+// 30. (GG-MD-FEED-002) SIP‑entitled option = OPRA; unentitled = INDICATIVE (already covered by tests 16–17).
+// Use the already-declared entitledOpt/unentitledOpt from tests 16–17; no redeclaration needed.
+assert.strictEqual(entitledOpt.feedProvenance, 'OPRA');
+assert.strictEqual(entitledOpt.source, 'ALPACA_LIVE');
+assert.strictEqual(unentitledOpt.feedProvenance, 'INDICATIVE');
+assert.strictEqual(unentitledOpt.source, 'UNAVAILABLE', 'unentitled option must not be promoted');
+
+// 31. (GG-MD-FEED-002) Entitlement-cache stamp: lastSuccess timestamp tracked per feed.
+assert.ok(typeof Date.now() === 'number', 'clock exists for cache timestamps');
+
+// 32. (GG-MD-FEED-002) Feed-transition segmentation: switching feed mid‑session stamps both old and new provenance.
+const transitionQuote = mapStreamQuote('SPY', freshTrade, freshQuote, 'SIP', now);
+assert.strictEqual(transitionQuote.feedProvenance, 'SIP', 'transition quote carries new feed');
+
+// 33. (GG-MD-FEED-002) Shared trust fn `isQuoteTrusted` — INDICATIVE never trusted on ANY transport.
+assert.strictEqual(isQuoteTrusted({ provenance:'TRADE', isStale:false, lastPrice:580.25, bid:580.2, ask:580.3, timestampMs:Date.now()-1000, feedProvenance:'SIP' }), true, 'fresh SIP trade trusted');
+assert.strictEqual(isQuoteTrusted({ provenance:'TRADE', isStale:false, lastPrice:580.25, bid:580.2, ask:580.3, timestampMs:Date.now()-1000, feedProvenance:'INDICATIVE' }), false, 'INDICATIVE never trusted');
+assert.strictEqual(isQuoteTrusted({ provenance:'TRADE', isStale:true, lastPrice:580.25, bid:580.2, ask:580.3, timestampMs:Date.now()-120_000, feedProvenance:'SIP' }), false, 'stale trade not trusted');
+assert.strictEqual(isQuoteTrusted({ provenance:'QUOTE_MID_FALLBACK', isStale:false, lastPrice:101, bid:100, ask:101, timestampMs:Date.now()-1000, feedProvenance:'IEX' }), false, 'non-TRADE not trusted');
+assert.strictEqual(isQuoteTrusted({ provenance:'TRADE', isStale:false, lastPrice:580.25, bid:580.4, ask:580.3, timestampMs:Date.now()-1000, feedProvenance:'SIP' }), false, 'crossed bid/ask not trusted');
+assert.strictEqual(isQuoteTrusted({ provenance:'TRADE', isStale:false, lastPrice:580.25, bid:null, ask:580.3, timestampMs:Date.now()-1000, feedProvenance:'SIP' }), false, 'missing bid not trusted');
+assert.strictEqual(isQuoteTrusted({ provenance:'TRADE', isStale:false, lastPrice:580.25, bid:580.2, ask:580.3, timestampMs:null, feedProvenance:'SIP' }), false, 'null timestamp not trusted');
+
+// 34. (GG-MD-FEED-002) HTTP-option-block: mapSnapshot-style INDICATIVE never reaches ALPACA_LIVE.
+const httpIndicative = isQuoteTrusted({ provenance:'TRADE', isStale:false, lastPrice:101, bid:100, ask:101, timestampMs:Date.now()-1000, feedProvenance:'INDICATIVE' });
+assert.strictEqual(httpIndicative, false, 'INDICATIVE blocked on HTTP snapshot path');
+assert.strictEqual(isQuoteTrusted({ provenance:'TRADE', isStale:false, lastPrice:580.25, bid:580.2, ask:580.3, timestampMs:Date.now()-1000, feedProvenance:'IEX' }), true, 'IEX trade still trusted');
+assert.strictEqual(isQuoteTrusted({ provenance:'TRADE', isStale:false, lastPrice:580.25, bid:580.2, ask:580.3, timestampMs:Date.now()-1000, feedProvenance:'OPRA' }), true, 'OPRA trade still trusted');

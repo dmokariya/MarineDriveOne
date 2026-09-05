@@ -18,6 +18,7 @@
 
 import type { Response } from 'express';
 import { AlpacaServerAdapter, AlpacaDataFeed } from '../adapters/alpacaAdapter.js';
+import { isQuoteTrusted } from './alpacaStreamProtocol.js';
 import {
   parseStreamMessages,
   classifyStreamAck,
@@ -38,6 +39,7 @@ export {
   computeSubscriptionAck,
   isNewerStreamData,
   isUsableBidAsk,
+  isQuoteTrusted,
   flushPendingBounded,
   PENDING_BATCH_CAP,
   STREAM_SSE_HEARTBEAT_MS,
@@ -190,11 +192,9 @@ export function mapStreamQuote(
   const { iso: timestamp, ms: timestampMs } = parseTs(tsRaw);
   const isStale = timestampMs === null || nowMs - timestampMs > STREAM_STALE_MS;
   // Fail-closed: INDICATIVE (option without OPRA entitlement) or a crossed/single-sided
-  // quote can never be treated as verified evidence.
+  // quote can never be treated as verified evidence — shared server trust gate.
   const feedProvenance = classifyFeedProvenance(symbol, feed, optionEntitlement);
-  const usableBidAsk = isUsableBidAsk(bid, ask);
-  const trusted = provenance === 'TRADE' && !isStale && lastPrice > 0 && usableBidAsk &&
-    timestampMs !== null && feedProvenance !== 'INDICATIVE';
+  const trusted = isQuoteTrusted({ provenance, isStale, lastPrice, bid, ask, timestampMs, feedProvenance });
 
   return {
     symbol,

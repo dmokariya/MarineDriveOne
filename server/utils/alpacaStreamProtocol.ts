@@ -130,3 +130,33 @@ export function flushPendingBounded<T>(
   }
   return { batch, rest };
 }
+
+/**
+ * Shared server trust gate for BOTH HTTP snapshot (`mapSnapshot`) and stream
+ * (`mapStreamQuote`). INDICATIVE quotes (option without OPRA entitlement) can
+ * **never** be trusted evidence on any transport — the same rule applies to
+ * both paths. Trust requires: TRADE provenance, fresh (non-stale), positive
+ * lastPrice, usable bid/ask cross (ask ≥ bid, both finite & positive),
+ * non-null timestamp, and non-INDICATIVE feed provenance.
+ */
+export function isQuoteTrusted(params: {
+  provenance: 'TRADE' | 'QUOTE_MID_FALLBACK' | 'UNAVAILABLE';
+  isStale: boolean;
+  lastPrice: number;
+  bid: number | null;
+  ask: number | null;
+  timestampMs: number | null;
+  feedProvenance: 'IEX' | 'SIP' | 'OPRA' | 'INDICATIVE';
+}): boolean {
+  const { provenance, isStale, lastPrice, bid, ask, timestampMs, feedProvenance } = params;
+  if (provenance !== 'TRADE') return false;
+  if (isStale) return false;
+  if (lastPrice <= 0) return false;
+  if (bid === null || ask === null) return false;
+  if (!Number.isFinite(bid) || !Number.isFinite(ask)) return false;
+  if (bid <= 0 || ask <= 0) return false;
+  if (ask < bid) return false;
+  if (timestampMs === null) return false;
+  if (feedProvenance === 'INDICATIVE') return false;
+  return true;
+}
