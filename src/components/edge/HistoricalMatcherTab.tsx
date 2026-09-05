@@ -197,14 +197,14 @@ export const HistoricalMatcherTab: React.FC<HistoricalMatcherTabProps> = ({
                       </span>
                     </td>
                     <td className="p-1.5 text-gray-300">{rec.quantity}</td>
-                    <td className="p-1.5 text-gray-300">₹{rec.entryPrice.toFixed(2)}</td>
-                    <td className="p-1.5 text-white font-bold">₹{rec.exitPrice.toFixed(2)}</td>
-                    <td className="p-1.5 text-blue-400">₹{rec.transactionCostsINR.toFixed(2)}</td>
+                    <td className="p-1.5 text-gray-300">${rec.entryPrice.toFixed(2)}</td>
+                    <td className="p-1.5 text-white font-bold">${rec.exitPrice.toFixed(2)}</td>
+                    <td className="p-1.5 text-blue-400">${rec.transactionCostsINR.toFixed(2)}</td>
                     <td className={`p-1.5 font-mono ${rec.realizedRMultiple >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                       {rec.realizedRMultiple >= 0 ? '+' : ''}{rec.realizedRMultiple.toFixed(2)}R
                     </td>
                     <td className={`p-1.5 font-black ${rec.netPnLINR >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                      {rec.netPnLINR >= 0 ? '+' : ''}₹{rec.netPnLINR.toFixed(2)}
+                      {rec.netPnLINR >= 0 ? '+' : ''}${rec.netPnLINR.toFixed(2)}
                     </td>
                   </tr>
                 ))}

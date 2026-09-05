@@ -222,9 +222,9 @@ export function OpportunityReplayView() {
                         </span>
                       </td>
                       <td className="p-2.5 text-gray-300">
-                        ₹{rep.entryPrice.toFixed(2)}
+                        ${rep.entryPrice.toFixed(2)}
                         <div className="text-[8px] text-gray-500 font-sans">
-                          SL: ₹{rep.stopLoss.toFixed(1)} | TP: ₹{rep.target.toFixed(1)}
+                          SL: ${rep.stopLoss.toFixed(1)} | TP: ${rep.target.toFixed(1)}
                         </div>
                       </td>
                       <td className="p-2.5 text-emerald-400 font-bold">
@@ -291,12 +291,12 @@ export function OpportunityReplayView() {
                         <div className="text-[8.5px] text-purple-400 font-sans">{c.strategyVersion}</div>
                       </td>
                       <td className="p-2.5 text-gray-300">
-                        ₹{c.actualExitPrice.toFixed(2)}
+                        ${c.actualExitPrice.toFixed(2)}
                         <div className="text-[8px] text-gray-500 font-sans">{c.actualExitReason}</div>
                       </td>
                       <td className="p-2.5 font-bold">
                         <span className={c.actualExitPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
-                          {c.actualExitPnL >= 0 ? '+' : ''}₹{c.actualExitPnL.toFixed(2)}
+                          {c.actualExitPnL >= 0 ? '+' : ''}${c.actualExitPnL.toFixed(2)}
                         </span>
                       </td>
                       <td className="p-2.5 text-emerald-400 font-bold">

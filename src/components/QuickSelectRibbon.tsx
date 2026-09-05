@@ -182,7 +182,7 @@ export const QuickSelectRibbon: React.FC<QuickSelectRibbonProps> = ({
                 activeTab === 'SPY' ? 'bg-amber-500 text-black shadow' : 'text-gray-400 hover:text-white'
               }`}
             >
-              NIFTY {hasLiveNiftySpot ? `₹${niftySpot.toFixed(0)} · LIVE` : '· quote unavailable/stale'}
+              NIFTY {hasLiveNiftySpot ? `$${niftySpot.toFixed(0)} · LIVE` : '· quote unavailable/stale'}
             </button>
             <button
               onClick={() => setActiveTab('QQQ')}
@@ -190,7 +190,7 @@ export const QuickSelectRibbon: React.FC<QuickSelectRibbonProps> = ({
                 activeTab === 'QQQ' ? 'bg-amber-500 text-black shadow' : 'text-gray-400 hover:text-white'
               }`}
             >
-              BANKNIFTY {hasLiveBankNiftySpot ? `₹${bankNiftySpot.toFixed(0)} · LIVE` : '· quote unavailable/stale'}
+              BANKNIFTY {hasLiveBankNiftySpot ? `$${bankNiftySpot.toFixed(0)} · LIVE` : '· quote unavailable/stale'}
             </button>
             <button
               onClick={() => setActiveTab('EQUITIES')}
@@ -230,10 +230,10 @@ export const QuickSelectRibbon: React.FC<QuickSelectRibbonProps> = ({
               onClick={() => {
                 onSelectContract(item.sym);
                 if (onTriggerFeedback) {
-                  onTriggerFeedback(`Selected: ${item.sym} (${hasQuote ? `LTP: ₹${item.ltp.toFixed(2)}` : 'Quote pending'})`);
+                  onTriggerFeedback(`Selected: ${item.sym} (${hasQuote ? `LTP: $${item.ltp.toFixed(2)}` : 'Quote pending'})`);
                 }
               }}
-              title={`${item.sym} | MarineDrive Evidence Score: ${score}/100 | ${hasQuote ? `LTP: ₹${item.ltp.toFixed(2)}` : 'Quote pending'}`}
+              title={`${item.sym} | MarineDrive Evidence Score: ${score}/100 | ${hasQuote ? `LTP: $${item.ltp.toFixed(2)}` : 'Quote pending'}`}
               className={`shrink-0 px-3 py-2 rounded text-[11px] font-mono border transition-all flex flex-col items-start min-w-[145px] text-left relative group ${
                 isSelected
                   ? 'bg-blue-600 text-white border-blue-400 ring-2 ring-blue-400/60 shadow-lg scale-105 z-10'
@@ -270,7 +270,7 @@ export const QuickSelectRibbon: React.FC<QuickSelectRibbonProps> = ({
               {/* Middle Row: LTP / Quote Pending State */}
               <div className="flex items-center justify-between w-full mt-1 text-[10px]">
                 <span className={isSelected ? 'text-white font-bold' : hasQuote ? 'text-gray-200 font-semibold' : 'text-amber-400/90 italic font-medium'}>
-                  {hasQuote ? `₹${item.ltp.toFixed(2)}` : 'Quote pending'}
+                  {hasQuote ? `$${item.ltp.toFixed(2)}` : 'Quote pending'}
                 </span>
                 {item.delta !== undefined && (
                   <span className={`text-[9px] ${isSelected ? 'text-blue-200' : 'text-gray-400'}`}>

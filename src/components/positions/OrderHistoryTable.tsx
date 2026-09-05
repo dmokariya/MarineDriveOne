@@ -110,7 +110,7 @@ export const OrderHistoryTable: React.FC<OrderHistoryTableProps> = ({
                   </span>
                 </td>
                 <td className="p-2.5 font-bold text-gray-200">{ord.quantity} Qty</td>
-                <td className="p-2.5 text-gray-300 font-bold">₹{ord.price.toFixed(2)}</td>
+                <td className="p-2.5 text-gray-300 font-bold">${ord.price.toFixed(2)}</td>
                 <td className="p-2.5 text-blue-300 font-bold font-mono">
                   {q && q.lastPrice > 0 ? (
                     <div className="flex items-center space-x-1">
@@ -118,15 +118,15 @@ export const OrderHistoryTable: React.FC<OrderHistoryTableProps> = ({
                         <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
                         <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-cyan-500"></span>
                       </span>
-                      <span>₹{ltp.toFixed(2)}</span>
+                      <span>${ltp.toFixed(2)}</span>
                     </div>
                   ) : (
-                    <span className="text-gray-500">₹{ord.price.toFixed(2)}</span>
+                    <span className="text-gray-500">${ord.price.toFixed(2)}</span>
                   )}
                 </td>
                 <td className="p-2.5 font-mono">
                   <span className={`font-black ${pnlVal >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                    {pnlVal >= 0 ? '+' : ''}₹{pnlVal.toFixed(2)} ({pnlPct >= 0 ? '+' : ''}{pnlPct.toFixed(1)}%)
+                    {pnlVal >= 0 ? '+' : ''}${pnlVal.toFixed(2)} ({pnlPct >= 0 ? '+' : ''}{pnlPct.toFixed(1)}%)
                   </span>
                 </td>
                 <td className="p-2.5 text-right">

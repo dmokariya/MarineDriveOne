@@ -88,7 +88,7 @@ export const SquareOffNotificationBanner: React.FC<SquareOffNotificationBannerPr
                   </span>
                 </span>
                 <p className="text-[10.5px] text-red-200 mt-0.5">
-                  Current Time: <strong>{currentTimeStr}</strong> • Zerodha auto-squareoff charges <strong>₹50 + 18% GST</strong> per open order.
+                  Current Time: <strong>{currentTimeStr}</strong> • Zerodha auto-squareoff charges <strong>$50 + 18% GST</strong> per open order.
                 </p>
               </div>
             </div>
@@ -105,7 +105,7 @@ export const SquareOffNotificationBanner: React.FC<SquareOffNotificationBannerPr
 
           <div className="bg-black/40 p-2.5 rounded border border-red-500/30 text-gray-200 text-[11px] leading-relaxed">
             <p className="font-medium">
-              ⚠️ <strong>Zerodha MIS Auto Square-off Rules:</strong> Intraday orders are automatically squared off by Zerodha RMS between 3:20 PM and 3:25 PM. Each auto-exit incurs an avoidable ₹50 administrative penalty.
+              ⚠️ <strong>Zerodha MIS Auto Square-off Rules:</strong> Intraday orders are automatically squared off by Zerodha RMS between 3:20 PM and 3:25 PM. Each auto-exit incurs an avoidable $50 administrative penalty.
             </p>
           </div>
 
@@ -114,12 +114,12 @@ export const SquareOffNotificationBanner: React.FC<SquareOffNotificationBannerPr
             <button
               onClick={() => {
                 onExitAllPositions('USER_325PM_PREVENTIVE_SQUAREOFF');
-                setActionNotice('Successfully squared off all open positions before Zerodha 3:25 PM cutoff (₹0 fees).');
+                setActionNotice('Successfully squared off all open positions before Zerodha 3:25 PM cutoff ($0 fees).');
               }}
               className="w-full sm:w-auto bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold px-4 py-2 rounded shadow-lg flex items-center justify-center space-x-2 text-xs border border-emerald-400/40 uppercase tracking-wide"
             >
               <Zap className="w-4 h-4 text-emerald-200" />
-              <span>⚡ SQUARE OFF ALL {openPositions.length} POSITIONS NOW (FREE - ₹0 FEES)</span>
+              <span>⚡ SQUARE OFF ALL {openPositions.length} POSITIONS NOW (FREE - $0 FEES)</span>
             </button>
 
             <button
@@ -151,7 +151,7 @@ export const SquareOffNotificationBanner: React.FC<SquareOffNotificationBannerPr
                 Zerodha 3:25 PM Intraday Cutoff Clock: <strong className="text-amber-300">{currentTimeStr}</strong>
               </span>
               <p className="text-[10px] text-gray-400">
-                Auto-squareoff notification set for exactly 3:25 PM IST to prevent Zerodha ₹50 auto-squareoff charges.
+                Auto-squareoff notification set for exactly 3:25 PM IST to prevent Zerodha $50 auto-squareoff charges.
               </p>
             </div>
           </div>
