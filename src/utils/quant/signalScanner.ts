@@ -184,11 +184,11 @@ export function scanGoldenFunnelUniverse(
       setup5m,
       rvol,
       breakoutLevel,
-      breakoutDescription: isBreakout ? `5m high breakout above ₹${breakoutLevel}` : `Target dynamic band at ₹${breakoutLevel}`,
+      breakoutDescription: isBreakout ? `5m high breakout above $${breakoutLevel}` : `Target dynamic band at $${breakoutLevel}`,
       invalidationLevel,
-      invalidationDescription: `Stop-loss barrier at ₹${invalidationLevel}`,
+      invalidationDescription: `Stop-loss barrier at $${invalidationLevel}`,
       volumeDescription: rvol >= 1.5 ? `High volume expansion (${rvol}x)` : `Normal volume (${rvol}x)`,
-      marketSupport: spot > 0 ? `Spot support at ₹${spot.toFixed(2)}` : 'Consolidation pivot'
+      marketSupport: spot > 0 ? `Spot support at $${spot.toFixed(2)}` : 'Consolidation pivot'
     };
 
     // Composite ranking formula: Confluence (35%) + WinProb (25%) + Delta Edge (15%) + RVOL (15%) + EV (10%)
@@ -200,8 +200,8 @@ export function scanGoldenFunnelUniverse(
 
     const capitalRequired = Math.round(effectivePrice * c.lotSize);
     const identificationMarker = isOption
-      ? `[OPTION: ${c.symbol} | ${moneyness} | Delta: ${delta > 0 ? '+' : ''}${delta.toFixed(2)} | Lot: ${c.lotSize} | Capital: ₹${capitalRequired.toLocaleString('en-IN')}]`
-      : `[EQUITY: ${c.symbol} | Delta: 1.00 | Lot: 1 | Capital: ₹${capitalRequired.toLocaleString('en-IN')}]`;
+      ? `[OPTION: ${c.symbol} | ${moneyness} | Delta: ${delta > 0 ? '+' : ''}${delta.toFixed(2)} | Lot: ${c.lotSize} | Capital: $${capitalRequired.toLocaleString('en-US')}]`
+      : `[EQUITY: ${c.symbol} | Delta: 1.00 | Lot: 1 | Capital: $${capitalRequired.toLocaleString('en-US')}]`;
 
     // Only allow ACTIVE status if live quote is verified and price is positive
     const isSignalActive = hasLiveQuote && effectivePrice > 0 && spot > 0 && !evaluated.isBadTradeWarning;
@@ -301,7 +301,7 @@ export function scanGoldenFunnelUniverse(
       funnelStage: 1,
       rank: 99,
       statusTag: 'FILTERED_OUT',
-      whyBestPlaceToRiskMoney: `Statistical edge score ${totalScore}/100 with RVOL ${rvol}x and expected payoff ₹${evaluated.netExpectedValueINR ?? 0}.`
+      whyBestPlaceToRiskMoney: `Statistical edge score ${totalScore}/100 with RVOL ${rvol}x and expected payoff $${evaluated.netExpectedValueINR ?? 0}.`
     };
 
     evaluatedCandidates.push({ funnelCandidate, signal, compositeScore });
@@ -337,7 +337,7 @@ export function scanGoldenFunnelUniverse(
       item.funnelCandidate.statusTag = 'BEST_ALPHA_PICK';
       item.signal.isMustTakeTrade = true;
       item.signal.isBestTradeAlphaPick = true;
-      item.signal.mustTakeReason = `🏆 TOP ALPHA TRADE (#1 of 100 Scanned): Highest confluence of Price Action (${item.signal.priceAction?.setup5m}), ${item.signal.identificationMarker}, RVOL ${item.signal.priceAction?.rvol}x, and Net EV +₹${item.signal.netExpectedValueINR}.`;
+      item.signal.mustTakeReason = `🏆 TOP ALPHA TRADE (#1 of 100 Scanned): Highest confluence of Price Action (${item.signal.priceAction?.setup5m}), ${item.signal.identificationMarker}, RVOL ${item.signal.priceAction?.rvol}x, and Net EV +$${item.signal.netExpectedValueINR}.`;
       item.funnelCandidate.whyBestPlaceToRiskMoney = `Highest alpha score (${item.compositeScore.toFixed(0)}) across entire 100-asset universe with confirmed trend, RVOL expansion, and positive mathematical expectancy.`;
     } else if (rank <= 3 && item.signal.status === 'ACTIVE' && item.compositeScore >= 68 && (item.signal.netExpectedValueINR || 0) > 0 && !item.signal.isBadTradeWarning) {
       item.funnelCandidate.funnelStage = 3;
@@ -426,8 +426,8 @@ export function generateFreshRecalibratedSignal(
   const moneyness = evaluated.greeks?.moneyness || 'ATM';
   const capitalRequired = Math.round(effectivePrice * config.lotSize);
   const identificationMarker = parsed.isOption
-    ? `[OPTION: ${cleanSym} | ${moneyness} | Delta: ${delta > 0 ? '+' : ''}${delta.toFixed(2)} | Lot: ${config.lotSize} | Capital: ₹${capitalRequired.toLocaleString('en-IN')}]`
-    : `[EQUITY: ${cleanSym} | Delta: 1.00 | Lot: 1 | Capital: ₹${capitalRequired.toLocaleString('en-IN')}]`;
+    ? `[OPTION: ${cleanSym} | ${moneyness} | Delta: ${delta > 0 ? '+' : ''}${delta.toFixed(2)} | Lot: ${config.lotSize} | Capital: $${capitalRequired.toLocaleString('en-US')}]`
+    : `[EQUITY: ${cleanSym} | Delta: 1.00 | Lot: 1 | Capital: $${capitalRequired.toLocaleString('en-US')}]`;
 
   const isSignalActive = hasLive && effectivePrice > 0 && (evaluated.spotPriceUsed || 0) > 0 && !evaluated.isBadTradeWarning;
 

@@ -262,13 +262,13 @@ export function evaluateContractQuantMetrics(
           deltaGreeksScore: `${isShort ? '-' : '+'}1.00 Delta (Equity Cash)`,
           sharpeRatioEstimate: +(winProbabilityPct / 35).toFixed(2),
           rationale: cal.hasValidatedSample
-            ? `Calibrated Empirical Win Rate: ${cal.empiricalWinRatePct}% (N=${cal.sampleSize}, 95% CI: [${cal.wilsonConfidenceInterval.lowerPct}%, ${cal.wilsonConfidenceInterval.upperPct}%]). Net EV: ₹${netExpectedValueINR}.`
-            : `Model Confluence Score: ${totalScore}/100 [Uncalibrated Projection: Empirical N=${cal.sampleSize} < 100]. Cash Delta 1.0 (Zero Theta Decay). Net EV: ₹${netExpectedValueINR}.`,
+            ? `Calibrated Empirical Win Rate: ${cal.empiricalWinRatePct}% (N=${cal.sampleSize}, 95% CI: [${cal.wilsonConfidenceInterval.lowerPct}%, ${cal.wilsonConfidenceInterval.upperPct}%]). Net EV: $${netExpectedValueINR}.`
+            : `Model Confluence Score: ${totalScore}/100 [Uncalibrated Projection: Empirical N=${cal.sampleSize} < 100]. Cash Delta 1.0 (Zero Theta Decay). Net EV: $${netExpectedValueINR}.`,
           timeStopRule: `Exit Rule: Intraday square-off at 15:55 ET. Trailing stop-loss based on 9 EMA.`,
           technicalIndicatorsBreakdown: {
             rsi: tech.rsi14,
             emaStatus: isShort ? 'EMA 9/21 Bearish Breakdown' : 'EMA 9/21 Bullish Expansion',
-            vwapStatus: currentPrice >= tech.vwap ? 'Holding above VWAP (₹' + tech.vwap + ')' : 'Below VWAP (₹' + tech.vwap + ')',
+            vwapStatus: currentPrice >= tech.vwap ? 'Holding above VWAP ($' + tech.vwap + ')' : 'Below VWAP ($' + tech.vwap + ')',
             supportLevel: stopLossPrice,
             resistanceLevel: targetPrice,
             l2BidAskRatio: 2.5
@@ -276,7 +276,7 @@ export function evaluateContractQuantMetrics(
         };
       })(),
       laymanReason: isMustTakeTrade
-        ? `🔥 MUST TAKE SETUP: ${cleanSym} intraday momentum breakout with favorable risk-reward (+₹${netExpectedValueINR} Net EV).`
+        ? `🔥 MUST TAKE SETUP: ${cleanSym} intraday momentum breakout with favorable risk-reward (+$${netExpectedValueINR} Net EV).`
         : `Active ${cleanSym} intraday equity setup with ${direction} bias.`
     };
   }
@@ -539,7 +539,7 @@ export function evaluateContractQuantMetrics(
     } else if (moneyness === 'FAR_OTM') {
       badTradeReason = `⚠️ FAR OTM THETA TRAP (${winProbabilityPct}% Win Rate): Strike ${strikePrice} has low Delta (+${absDelta.toFixed(2)}) with elevated time decay (-${thetaDecayPctPerDay}%/day).`;
     } else if (netExpectedValueINR <= 0) {
-      badTradeReason = `⚠️ NEGATIVE EXPECTED VALUE (Net EV: -₹${Math.abs(netExpectedValueINR)}): Taxes & time decay exceed directional payoff.`;
+      badTradeReason = `⚠️ NEGATIVE EXPECTED VALUE (Net EV: -$${Math.abs(netExpectedValueINR)}): Taxes & time decay exceed directional payoff.`;
     } else {
       badTradeReason = `⚠️ UNFAVORABLE SETUP: Confluence score ${totalScore}/100 did not clear quality threshold.`;
     }
@@ -547,16 +547,16 @@ export function evaluateContractQuantMetrics(
 
   let mustTakeReason: string | undefined = undefined;
   if (isMustTakeTrade) {
-    mustTakeReason = `🔥 PRIME EVIDENCE-VERIFIED EDGE (MarineDrive Score: ${totalScore}/100, Net EV: +₹${netExpectedValueINR}/lot): Strike ${strikePrice} (${moneyness.replace('_', ' ')}) exhibits +${absDelta.toFixed(2)} Delta with minimal time decay (-${thetaDecayPctPerDay}%/day) and verified trend confirmation.`;
+    mustTakeReason = `🔥 PRIME EVIDENCE-VERIFIED EDGE (MarineDrive Score: ${totalScore}/100, Net EV: +$${netExpectedValueINR}/lot): Strike ${strikePrice} (${moneyness.replace('_', ' ')}) exhibits +${absDelta.toFixed(2)} Delta with minimal time decay (-${thetaDecayPctPerDay}%/day) and verified trend confirmation.`;
   }
 
   let laymanReason = '';
   if (isBadTradeWarning) {
     laymanReason = `AVOID / SPECULATIVE SETUP: ${cleanSym} is ${moneyness.replace('_', ' ')} with low Delta (+${absDelta.toFixed(2)}) and unfavorable mathematical expectancy.`;
   } else if (isMustTakeTrade) {
-    laymanReason = `MUST TAKE SETUP (${totalScore}/100 Score, +₹${netExpectedValueINR} Net EV): ${cleanSym} is ${moneyness.replace('_', ' ')} with high +${absDelta.toFixed(2)} Delta and verified directional edge.`;
+    laymanReason = `MUST TAKE SETUP (${totalScore}/100 Score, +$${netExpectedValueINR} Net EV): ${cleanSym} is ${moneyness.replace('_', ' ')} with high +${absDelta.toFixed(2)} Delta and verified directional edge.`;
   } else {
-    laymanReason = `Active ${cleanSym} option trade. Confluence score ${totalScore}/100, Delta +${absDelta.toFixed(2)}, daily time decay -₹${Math.abs(dailyTheta).toFixed(1)}/day.`;
+    laymanReason = `Active ${cleanSym} option trade. Confluence score ${totalScore}/100, Delta +${absDelta.toFixed(2)}, daily time decay -$${Math.abs(dailyTheta).toFixed(1)}/day.`;
   }
 
   return {
@@ -634,13 +634,13 @@ export function evaluateContractQuantMetrics(
         deltaGreeksScore: `${delta > 0 ? '+' : ''}${delta.toFixed(2)} Delta (${moneyness.replace('_', ' ')})`,
         sharpeRatioEstimate: +(winProbabilityPct / 35).toFixed(2),
         rationale: cal.hasValidatedSample
-          ? `Calibrated Empirical Win Rate: ${cal.empiricalWinRatePct}% (N=${cal.sampleSize}, 95% CI: [${cal.wilsonConfidenceInterval.lowerPct}%, ${cal.wilsonConfidenceInterval.upperPct}%]). BS ITM: N(d2) ${(bs.inTheMoneyProbability * 100).toFixed(1)}%. Net EV: ₹${netExpectedValueINR}.`
-          : `Model Confluence Score: ${totalScore}/100 [Uncalibrated Projection: Empirical N=${cal.sampleSize} < 100]. Delta (+${absDelta.toFixed(2)}), Theta (-${thetaDecayPctPerDay}%/day). Net EV: ₹${netExpectedValueINR}.`,
+          ? `Calibrated Empirical Win Rate: ${cal.empiricalWinRatePct}% (N=${cal.sampleSize}, 95% CI: [${cal.wilsonConfidenceInterval.lowerPct}%, ${cal.wilsonConfidenceInterval.upperPct}%]). BS ITM: N(d2) ${(bs.inTheMoneyProbability * 100).toFixed(1)}%. Net EV: $${netExpectedValueINR}.`
+          : `Model Confluence Score: ${totalScore}/100 [Uncalibrated Projection: Empirical N=${cal.sampleSize} < 100]. Delta (+${absDelta.toFixed(2)}), Theta (-${thetaDecayPctPerDay}%/day). Net EV: $${netExpectedValueINR}.`,
         timeStopRule: `Exit Rule: Close if flat after 15 Mins to prevent Theta decay (-${thetaDecayPctPerDay}%/day).`,
         technicalIndicatorsBreakdown: {
           rsi: Math.round(tech.rsi14),
           emaStatus: tech.ema9 > tech.ema21 ? 'EMA 9/21 Bullish Expansion' : tech.ema9 < tech.ema21 ? 'EMA 9/21 Bearish Breakdown' : 'EMA 9/21 Flat / Choppy',
-          vwapStatus: spotPrice >= tech.vwap ? 'Holding above VWAP (₹' + tech.vwap + ')' : 'Trading below VWAP (₹' + tech.vwap + ')',
+          vwapStatus: spotPrice >= tech.vwap ? 'Holding above VWAP ($' + tech.vwap + ')' : 'Trading below VWAP ($' + tech.vwap + ')',
           supportLevel: stopLossPrice,
           resistanceLevel: targetPrice,
           l2BidAskRatio: Number.isFinite(depthMetrics.imbalanceRatio) ? +(depthMetrics.imbalanceRatio).toFixed(2) : 1.0

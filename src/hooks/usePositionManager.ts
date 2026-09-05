@@ -342,8 +342,8 @@ export function usePositionManager({
     }
     shadowLifecycleTracker.registerShadowExecution(newPos);
     setTimeout(() => handleFetchLiveQuotes(true), 50);
-    addLog('FILL_BUY', `⚡ Shadow Trade Executed: ${signal.symbol} (${executionQuantity} Qty @ ₹${prep.fillPrice.toFixed(2)})`, signal.symbol);
-    addToast('SUCCESS', 'Shadow Order Executed', `${signal.symbol}: ${executionQuantity} Qty @ ₹${prep.fillPrice.toFixed(2)}`);
+    addLog('FILL_BUY', `⚡ Shadow Trade Executed: ${signal.symbol} (${executionQuantity} Qty @ $${prep.fillPrice.toFixed(2)})`, signal.symbol);
+    addToast('SUCCESS', 'Shadow Order Executed', `${signal.symbol}: ${executionQuantity} Qty @ $${prep.fillPrice.toFixed(2)}`);
 
     try {
       const res = await fetch('/api/data-files/log-order', {
@@ -549,9 +549,9 @@ export function usePositionManager({
               setLastTradeTimestampMs(nowFillMs);
               localStorage.setItem('marinedrive_last_trade_time_ms', nowFillMs.toString());
 
-              addLog('API_ACK', `ZERODHA ORDER FILLED! Order ID: ${orderId}. ${signal.symbol} (${filledQty} Qty @ ₹${executedAvgPrice})`, signal.symbol);
-              triggerUserFeedback(`✓ Order Executed: ${signal.symbol} (${filledQty} Qty @ ₹${executedAvgPrice}). Order ID: ${orderId}`);
-              addToast('SUCCESS', 'Order Filled on Zerodha', `Order ID: ${orderId}. ${signal.symbol} (${filledQty} Qty @ ₹${executedAvgPrice}) is now ACTIVE.`);
+              addLog('API_ACK', `ZERODHA ORDER FILLED! Order ID: ${orderId}. ${signal.symbol} (${filledQty} Qty @ $${executedAvgPrice})`, signal.symbol);
+              triggerUserFeedback(`✓ Order Executed: ${signal.symbol} (${filledQty} Qty @ $${executedAvgPrice}). Order ID: ${orderId}`);
+              addToast('SUCCESS', 'Order Filled on Zerodha', `Order ID: ${orderId}. ${signal.symbol} (${filledQty} Qty @ $${executedAvgPrice}) is now ACTIVE.`);
             } else if (verifiedStatus === 'REJECTED' || verifiedStatus === 'CANCELLED') {
               setOrderHistory((prev) =>
                 prev.map((ord) => ord.id === orderId ? { ...ord, status: 'REJECTED', rejectionReason: statusMessage || 'Broker rejected order' } : ord)
@@ -727,12 +727,12 @@ export function usePositionManager({
         }
       }
 
-      addLog('FILL_SELL', `[🟢 SHADOW SIMULATION] Paper position exited: ${pos.symbol} @ ₹${prepExit.executableExitPrice}. Net Realized P&L: ₹${closedRecord.realizedPnL.toFixed(2)} (${prepExit.exitReason})`, pos.symbol);
-      triggerUserFeedback(`✓ [SHADOW TRADING] Exited ${pos.symbol} @ ₹${prepExit.executableExitPrice}. Net Realized P&L: ₹${closedRecord.realizedPnL.toFixed(2)}`);
+      addLog('FILL_SELL', `[🟢 SHADOW SIMULATION] Paper position exited: ${pos.symbol} @ $${prepExit.executableExitPrice}. Net Realized P&L: $${closedRecord.realizedPnL.toFixed(2)} (${prepExit.exitReason})`, pos.symbol);
+      triggerUserFeedback(`✓ [SHADOW TRADING] Exited ${pos.symbol} @ $${prepExit.executableExitPrice}. Net Realized P&L: $${closedRecord.realizedPnL.toFixed(2)}`);
       addToast(
         closedRecord.realizedPnL >= 0 ? 'SUCCESS' : 'WARNING',
         'Shadow Position Exited',
-        `[SHADOW] Exited ${pos.symbol} (${pos.quantity} Qty @ ₹${prepExit.executableExitPrice}). Net P&L: ₹${closedRecord.realizedPnL.toFixed(2)} (${prepExit.exitReason}).`
+        `[SHADOW] Exited ${pos.symbol} (${pos.quantity} Qty @ $${prepExit.executableExitPrice}). Net P&L: $${closedRecord.realizedPnL.toFixed(2)} (${prepExit.exitReason}).`
       );
       return;
     }
@@ -740,7 +740,7 @@ export function usePositionManager({
     // LIVE ZERODHA API EXIT HANDLER
     const exitDirection = pos.direction === 'BUY' ? 'SELL' : 'BUY';
     addLog('FILL_SELL', `Sending square-off order for ${pos.symbol} to Zerodha...`, pos.symbol);
-    addToast('INFO', 'Square-Off Order Sent', `Closing position ${pos.symbol} (${pos.quantity} Qty @ ₹${pos.currentPrice})...`);
+    addToast('INFO', 'Square-Off Order Sent', `Closing position ${pos.symbol} (${pos.quantity} Qty @ $${pos.currentPrice})...`);
 
     const keyToUse = zerodhaCreds.apiKey || localStorage.getItem('zerodha_api_key') || '';
     const tokenToUse = zerodhaCreds.accessToken || sessionStorage.getItem('zerodha_access_token') || '';
@@ -868,12 +868,12 @@ const journalEvidence = emitEvidenceSafely('JOURNAL', () => recordClosedTradeToJ
                 );
               }
 
-              addLog('API_ACK', `POSITION EXITED ON ZERODHA! ${pos.symbol} (${exitFilledQty} Qty @ ₹${exitAvgPrice}). Net Realized P&L: ₹${closedRecord.realizedPnL.toFixed(2)}`, pos.symbol);
-              triggerUserFeedback(`✓ Position Exited: ${pos.symbol} confirmed filled on Zerodha @ ₹${exitAvgPrice}. Net Realized P&L: ₹${closedRecord.realizedPnL.toFixed(2)}`);
+              addLog('API_ACK', `POSITION EXITED ON ZERODHA! ${pos.symbol} (${exitFilledQty} Qty @ $${exitAvgPrice}). Net Realized P&L: $${closedRecord.realizedPnL.toFixed(2)}`, pos.symbol);
+              triggerUserFeedback(`✓ Position Exited: ${pos.symbol} confirmed filled on Zerodha @ $${exitAvgPrice}. Net Realized P&L: $${closedRecord.realizedPnL.toFixed(2)}`);
               addToast(
                 closedRecord.realizedPnL >= 0 ? 'SUCCESS' : 'WARNING',
                 'Position Squared Off Confirmed',
-                `Exited ${pos.symbol} (${exitFilledQty} Qty @ ₹${exitAvgPrice}). Net P&L: ₹${closedRecord.realizedPnL.toFixed(2)} (${exitReason}).`
+                `Exited ${pos.symbol} (${exitFilledQty} Qty @ $${exitAvgPrice}). Net P&L: $${closedRecord.realizedPnL.toFixed(2)} (${exitReason}).`
               );
             } else if (exitPollCount < maxExitPolls) {
               setTimeout(verifyExitFill, 600);
@@ -910,8 +910,8 @@ const journalEvidence = emitEvidenceSafely('JOURNAL', () => recordClosedTradeToJ
         exitedAtMs: Date.now()
       }
     }));
-    triggerUserFeedback(`Cleared ${pos.symbol} from active tracking desk. Net Realized P&L: ₹${closedRecord.realizedPnL.toFixed(2)}`);
-    addToast('INFO', 'Position Cleared', `Removed ${pos.symbol} from active desk. Logged ₹${closedRecord.realizedPnL.toFixed(2)} to trade journal.`);
+    triggerUserFeedback(`Cleared ${pos.symbol} from active tracking desk. Net Realized P&L: $${closedRecord.realizedPnL.toFixed(2)}`);
+    addToast('INFO', 'Position Cleared', `Removed ${pos.symbol} from active desk. Logged $${closedRecord.realizedPnL.toFixed(2)} to trade journal.`);
   };
 
   return {

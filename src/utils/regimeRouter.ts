@@ -164,7 +164,7 @@ export function detectFailedBreakoutTrap(
       deltaDivergence: true,
       trapSeverity: 'HIGH_CONVICTION_TRAP',
       tradingDirective: 'BLOCK_BREAKOUT_ENTRIES',
-      explanation: `⚠️ BULL TRAP DETECTED: Price swept ${label} (₹${sweptPrice}) but rejected sharply with a ${upperWickPct}% upper wick. Breakout buying is strictly blocked; reversal fade is favored.`
+      explanation: `⚠️ BULL TRAP DETECTED: Price swept ${label} ($${sweptPrice}) but rejected sharply with a ${upperWickPct}% upper wick. Breakout buying is strictly blocked; reversal fade is favored.`
     };
   }
 
@@ -180,7 +180,7 @@ export function detectFailedBreakoutTrap(
       deltaDivergence: true,
       trapSeverity: 'HIGH_CONVICTION_TRAP',
       tradingDirective: 'BLOCK_BREAKOUT_ENTRIES',
-      explanation: `⚠️ BEAR TRAP DETECTED: Price swept ${label} (₹${sweptPrice}) but rejected downward with a ${lowerWickPct}% lower wick. Breakdown shorting is strictly blocked; reversal bounce is favored.`
+      explanation: `⚠️ BEAR TRAP DETECTED: Price swept ${label} ($${sweptPrice}) but rejected downward with a ${lowerWickPct}% lower wick. Breakdown shorting is strictly blocked; reversal bounce is favored.`
     };
   }
 
@@ -260,7 +260,7 @@ export function classifyAndRouteRegime(
     conditions.push(
       { name: 'Trap Rejection Confirmation', met: trap.trapDetected, currentValue: trap.trapType, threshold: 'Sweep + Rejection' },
       { name: 'Rejection Wick %', met: trap.rejectionWickPct >= 35, currentValue: `${trap.rejectionWickPct}%`, threshold: '≥ 35%' },
-      { name: 'Target-to-VWAP Ratio', met: Math.abs(spotPrice - vwap.vwapValue) > atr.atr14, currentValue: `₹${Math.abs(spotPrice - vwap.vwapValue).toFixed(1)}`, threshold: `> ₹${atr.atr14}` }
+      { name: 'Target-to-VWAP Ratio', met: Math.abs(spotPrice - vwap.vwapValue) > atr.atr14, currentValue: `$${Math.abs(spotPrice - vwap.vwapValue).toFixed(1)}`, threshold: `> $${atr.atr14}` }
     );
   } else if (regime === 'VOLATILITY_SQUEEZE') {
     recommendedStrategy = 'VOLATILITY_SQUEEZE_FIRE';
@@ -350,7 +350,7 @@ export function classifyAndRouteRegime(
  */
 export function calculateVolatilityScaledPosition(params: {
   accountCapitalINR?: number;
-  riskBudgetPct?: number; // e.g. 1.0% = ₹1,000 risk on ₹100,000
+  riskBudgetPct?: number; // e.g. 1.0% = $1,000 risk on $100,000
   entryPrice: number;
   stopLossPrice: number;
   atr14: number;
@@ -413,7 +413,7 @@ export function calculateVolatilityScaledPosition(params: {
   const expectancyInR = (winRateRatio * avgWinR) - ((1 - winRateRatio) * avgLossR);
   const netExpectancyINR = +(expectancyInR * maxDrawdownRiskINR).toFixed(2);
 
-  const sizingRationale = `Scaled at ${volatilityScaleFactor}x volatility factor: Risk budget ₹${effectiveRiskINR} (Max risk: ₹${maxDrawdownRiskINR} over ${calculatedLots} lots / ${calculatedQuantity} qty).`;
+  const sizingRationale = `Scaled at ${volatilityScaleFactor}x volatility factor: Risk budget $${effectiveRiskINR} (Max risk: $${maxDrawdownRiskINR} over ${calculatedLots} lots / ${calculatedQuantity} qty).`;
 
   return {
     accountCapitalINR,
@@ -444,7 +444,7 @@ export function calculateVolatilityScaledPosition(params: {
 /**
  * Generates an institutional multi-stage exit plan:
  * 1. Partial scale-out (50% qty) at 1.5R or key pivot
- * 2. Automatic stop adjustment to Breakeven (+ Transaction Costs buffer ₹)
+ * 2. Automatic stop adjustment to Breakeven (+ Transaction Costs buffer $)
  * 3. Chandelier Trailing Stop on remaining 50% for fat-tail trend capture
  */
 export function calculateDynamicExitPlan(
@@ -468,7 +468,7 @@ export function calculateDynamicExitPlan(
   const t1Quantity = Math.max(lotSize, Math.floor(totalQty * 0.5));
   const runnerQuantity = totalQty - t1Quantity;
 
-  // Breakeven price with Indian transaction cost buffer (₹40 round-trip + taxes per lot approx ₹0.80 per unit)
+  // Breakeven price with Indian transaction cost buffer ($40 round-trip + taxes per lot approx $0.80 per unit)
   const costBufferPerUnit = isOption ? 0.60 : 0.25;
   const breakevenStopPrice = +(isBull ? entryPrice + costBufferPerUnit : entryPrice - costBufferPerUnit).toFixed(2);
 
@@ -482,7 +482,7 @@ export function calculateDynamicExitPlan(
 
   const maxHoldingDurationMins = isOption ? 25 : 90; // Options scalp vs Equity trend
 
-  const exitStrategySummary = `Scale out 50% (${t1Quantity} qty) at T1 (1.5R: ₹${t1TargetPrice}). Move SL to Breakeven+Costs (₹${breakevenStopPrice}). Trail remaining ${runnerQuantity} qty with 2x ATR Chandelier to target ₹${runnerTargetPrice} (3.5R).`;
+  const exitStrategySummary = `Scale out 50% (${t1Quantity} qty) at T1 (1.5R: $${t1TargetPrice}). Move SL to Breakeven+Costs ($${breakevenStopPrice}). Trail remaining ${runnerQuantity} qty with 2x ATR Chandelier to target $${runnerTargetPrice} (3.5R).`;
 
   return {
     entryPrice,
@@ -778,7 +778,7 @@ export function rankUniverseOpportunities(
       rejectionReason = destructive.destructiveRecord?.warningMessage || 'Flagged as historically destructive setup.';
     } else if (netEvINR <= 0) {
       gatingVerdict = 'BLOCKED_NEGATIVE_NET_EV';
-      rejectionReason = `Transaction costs & slippage (₹${totalDeductionsINR}) exceed statistical gross edge (₹${grossEvINR}).`;
+      rejectionReason = `Transaction costs & slippage ($${totalDeductionsINR}) exceed statistical gross edge ($${grossEvINR}).`;
     }
 
     evaluatedList.push({

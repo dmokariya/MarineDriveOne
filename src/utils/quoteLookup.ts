@@ -373,7 +373,7 @@ export function evaluateRiskGuardianExit(
 
   let suggestedTSL = pos.trailingStopLossPrice || pos.stopLossPrice;
   let isBreakevenLocked = pos.isBreakevenLocked || false;
-  // Friction buffer covers Zerodha round-trip brokerage & STT (₹0.20 - ₹0.50 on option premium)
+  // Friction buffer covers Zerodha round-trip brokerage & STT ($0.20 - $0.50 on option premium)
   const frictionBuffer = Math.max(0.20, +(pos.entryPrice * 0.004).toFixed(2));
   const breakevenLockedPrice = isBuy ? +(pos.entryPrice + frictionBuffer).toFixed(2) : +(pos.entryPrice - frictionBuffer).toFixed(2);
 
@@ -439,7 +439,7 @@ export function evaluateRiskGuardianExit(
       return {
         shouldExit: true,
         exitReason: 'TARGET_HIT',
-        description: `Target hit: Live LTP ₹${effectivePrice.toFixed(2)} reached target ₹${pos.targetPrice.toFixed(2)} (+${pnlPct.toFixed(1)}%, ${rMultipleAchieved > 0 ? '+' : ''}${rMultipleAchieved}R)`,
+        description: `Target hit: Live LTP $${effectivePrice.toFixed(2)} reached target $${pos.targetPrice.toFixed(2)} (+${pnlPct.toFixed(1)}%, ${rMultipleAchieved > 0 ? '+' : ''}${rMultipleAchieved}R)`,
         suggestedTSL,
         isBreakevenLocked,
         breakevenLockedPrice,
@@ -449,7 +449,7 @@ export function evaluateRiskGuardianExit(
       return {
         shouldExit: true,
         exitReason: 'TARGET_HIT',
-        description: `Target hit: Live LTP ₹${effectivePrice.toFixed(2)} reached target ₹${pos.targetPrice.toFixed(2)} (+${pnlPct.toFixed(1)}%, ${rMultipleAchieved > 0 ? '+' : ''}${rMultipleAchieved}R)`,
+        description: `Target hit: Live LTP $${effectivePrice.toFixed(2)} reached target $${pos.targetPrice.toFixed(2)} (+${pnlPct.toFixed(1)}%, ${rMultipleAchieved > 0 ? '+' : ''}${rMultipleAchieved}R)`,
         suggestedTSL,
         isBreakevenLocked,
         breakevenLockedPrice,
@@ -466,8 +466,8 @@ export function evaluateRiskGuardianExit(
         shouldExit: true,
         exitReason: 'TRAILING_STOP_HIT',
         description: isBeHit
-          ? `🛡️ Breakeven Exit Triggered: Live LTP ₹${effectivePrice.toFixed(2)} pulled back to locked breakeven price ₹${suggestedTSL.toFixed(2)} (Zero Capital Loss).`
-          : `📈 Trailing Stop Loss Hit: Live LTP ₹${effectivePrice.toFixed(2)} dropped below locked profit floor ₹${suggestedTSL.toFixed(2)} (+${rMultipleAchieved}R locked).`,
+          ? `🛡️ Breakeven Exit Triggered: Live LTP $${effectivePrice.toFixed(2)} pulled back to locked breakeven price $${suggestedTSL.toFixed(2)} (Zero Capital Loss).`
+          : `📈 Trailing Stop Loss Hit: Live LTP $${effectivePrice.toFixed(2)} dropped below locked profit floor $${suggestedTSL.toFixed(2)} (+${rMultipleAchieved}R locked).`,
         suggestedTSL,
         isBreakevenLocked,
         breakevenLockedPrice,
@@ -479,8 +479,8 @@ export function evaluateRiskGuardianExit(
         shouldExit: true,
         exitReason: 'TRAILING_STOP_HIT',
         description: isBeHit
-          ? `🛡️ Breakeven Exit Triggered: Live LTP ₹${effectivePrice.toFixed(2)} pulled back to locked breakeven price ₹${suggestedTSL.toFixed(2)} (Zero Capital Loss).`
-          : `📈 Trailing Stop Loss Hit: Live LTP ₹${effectivePrice.toFixed(2)} rose above locked profit floor ₹${suggestedTSL.toFixed(2)} (+${rMultipleAchieved}R locked).`,
+          ? `🛡️ Breakeven Exit Triggered: Live LTP $${effectivePrice.toFixed(2)} pulled back to locked breakeven price $${suggestedTSL.toFixed(2)} (Zero Capital Loss).`
+          : `📈 Trailing Stop Loss Hit: Live LTP $${effectivePrice.toFixed(2)} rose above locked profit floor $${suggestedTSL.toFixed(2)} (+${rMultipleAchieved}R locked).`,
         suggestedTSL,
         isBreakevenLocked,
         breakevenLockedPrice,
@@ -495,7 +495,7 @@ export function evaluateRiskGuardianExit(
       return {
         shouldExit: true,
         exitReason: 'STOP_LOSS_HIT',
-        description: `Stop Loss breached: Live LTP ₹${effectivePrice.toFixed(2)} fell to/below SL ₹${pos.stopLossPrice.toFixed(2)} (${pnlPct.toFixed(1)}%)`,
+        description: `Stop Loss breached: Live LTP $${effectivePrice.toFixed(2)} fell to/below SL $${pos.stopLossPrice.toFixed(2)} (${pnlPct.toFixed(1)}%)`,
         suggestedTSL,
         isBreakevenLocked,
         breakevenLockedPrice,
@@ -505,7 +505,7 @@ export function evaluateRiskGuardianExit(
       return {
         shouldExit: true,
         exitReason: 'STOP_LOSS_HIT',
-        description: `Stop Loss breached: Live LTP ₹${effectivePrice.toFixed(2)} rose to/above SL ₹${pos.stopLossPrice.toFixed(2)} (${pnlPct.toFixed(1)}%)`,
+        description: `Stop Loss breached: Live LTP $${effectivePrice.toFixed(2)} rose to/above SL $${pos.stopLossPrice.toFixed(2)} (${pnlPct.toFixed(1)}%)`,
         suggestedTSL,
         isBreakevenLocked,
         breakevenLockedPrice,
@@ -532,7 +532,7 @@ export function evaluateRiskGuardianExit(
   return {
     shouldExit: false,
     exitReason: null,
-    description: `Position Healthy: Live LTP ₹${effectivePrice.toFixed(2)} (${pnlPct > 0 ? '+' : ''}${pnlPct.toFixed(1)}%, ${rMultipleAchieved > 0 ? '+' : ''}${rMultipleAchieved}R).${isBreakevenLocked ? ' 🛡️ BREAKEVEN LOCKED at ₹' + suggestedTSL.toFixed(2) : ''}`,
+    description: `Position Healthy: Live LTP $${effectivePrice.toFixed(2)} (${pnlPct > 0 ? '+' : ''}${pnlPct.toFixed(1)}%, ${rMultipleAchieved > 0 ? '+' : ''}${rMultipleAchieved}R).${isBreakevenLocked ? ' 🛡️ BREAKEVEN LOCKED at $' + suggestedTSL.toFixed(2) : ''}`,
     suggestedTSL,
     isBreakevenLocked,
     breakevenLockedPrice,
@@ -625,7 +625,7 @@ export function evaluateCombinedStranglePortfolio(
 
   for (const [gId, g] of Object.entries(groups)) {
     g.isAtomicBothLegsFilled = Boolean(g.callLeg && g.putLeg);
-    g.combinedNetPnL = +(g.combinedGrossPnL - 100).toFixed(2); // Est. ₹100 2-leg roundtrip statutory friction
+    g.combinedNetPnL = +(g.combinedGrossPnL - 100).toFixed(2); // Est. $100 2-leg roundtrip statutory friction
     g.combinedPnLPct = g.combinedEntryPremium > 0 ? +((g.combinedGrossPnL / (g.combinedEntryPremium * (g.callLeg?.quantity || 50))) * 100).toFixed(2) : 0;
     g.totalBreakEvenMoveRequiredPct = +(g.combinedEntryPremium > 0 ? (g.combinedEntryPremium / 24000) * 100 : 1.2).toFixed(2);
 
