@@ -100,7 +100,7 @@ export function useZerodhaKiteSync({
         SPY: ['SPY'],
         QQQ: ['QQQ'],
         DIA: ['DIA'],
-        SENSEX: ['SENSEX'],
+        IWM: ['IWM'],
         'VIX': ['VIX', 'INDIAVIX']
       };
       for (const [canonical, aliases] of Object.entries(spotAliases)) {
@@ -173,8 +173,8 @@ export function useZerodhaKiteSync({
     try {
       const current = marketStateRef.current;
       const dynamicUniverse = getDynamicTradeableContracts(current.spotIndices);
-      const dualContracts = ['NIFTY', 'BANKNIFTY'].flatMap((underlying) => {
-        const pair = generateDualStranglePair(underlying, current.spotIndices[underlying] || current.spotIndices[underlying === 'NIFTY' ? 'SPY' : 'QQQ']);
+      const dualContracts = ['SPY', 'QQQ'].flatMap((underlying) => {
+        const pair = generateDualStranglePair(underlying, current.spotIndices[underlying] || current.spotIndices[underlying === 'SPY' ? 'SPY' : 'QQQ']);
         return [pair.callContract.symbol, pair.putContract.symbol];
       });
       const observationSymbols = [
@@ -182,22 +182,13 @@ export function useZerodhaKiteSync({
         ...getCounterfactualExits().filter((item) => item.status === 'OBSERVING').map((item) => item.symbol)
       ];
       const coreSpots = [
-        'NSE:NIFTY 50',
         'SPY',
-        'NIFTY',
-        'NSE:NIFTY BANK',
         'QQQ',
-        'BANKNIFTY',
-        'NSE:FINNIFTY',
-        'FINNIFTY',
-        'BSE:SENSEX',
-        'SENSEX',
-        'NSE:NIFTY MIDCAP 50',
-        'NIFTY MIDCAP 50',
-        'MIDCPNIFTY',
-        'BSE:BANKEX',
-        'BANKEX',
-        'NSE:VIX'
+        'DIA',
+        'IWM',
+        'XLK',
+        'XLF',
+        'VIX'
       ];
       const instruments = Array.from(new Set([
         ...coreSpots,

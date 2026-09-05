@@ -70,7 +70,7 @@ export const QuickSelectRibbon: React.FC<QuickSelectRibbonProps> = ({
       if (movePct >= 0.003) {
         setLastCenteredNiftySpot(niftySpot);
         const atm = calculateDynamicAtmStrike('SPY', niftySpot).atmStrike;
-        setRecenteredBanner(`NIFTY moved ${(movePct * 100).toFixed(2)}% → ATM Auto-Centered to ${atm}`);
+        setRecenteredBanner(`SPY moved ${(movePct * 100).toFixed(2)}% → ATM Auto-Centered to ${atm}`);
         setTimeout(() => setRecenteredBanner(null), 4000);
       }
     }
@@ -82,7 +82,7 @@ export const QuickSelectRibbon: React.FC<QuickSelectRibbonProps> = ({
       if (movePct >= 0.003) {
         setLastCenteredBankNiftySpot(bankNiftySpot);
         const atm = calculateDynamicAtmStrike('QQQ', bankNiftySpot).atmStrike;
-        setRecenteredBanner(`BANKNIFTY moved ${(movePct * 100).toFixed(2)}% → ATM Auto-Centered to ${atm}`);
+        setRecenteredBanner(`QQQ moved ${(movePct * 100).toFixed(2)}% → ATM Auto-Centered to ${atm}`);
         setTimeout(() => setRecenteredBanner(null), 4000);
       }
     }
@@ -182,7 +182,7 @@ export const QuickSelectRibbon: React.FC<QuickSelectRibbonProps> = ({
                 activeTab === 'SPY' ? 'bg-amber-500 text-black shadow' : 'text-gray-400 hover:text-white'
               }`}
             >
-              NIFTY {hasLiveNiftySpot ? `$${niftySpot.toFixed(0)} · LIVE` : '· quote unavailable/stale'}
+              SPY {hasLiveNiftySpot ? `$${niftySpot.toFixed(0)} · LIVE` : '· quote unavailable/stale'}
             </button>
             <button
               onClick={() => setActiveTab('QQQ')}
@@ -190,7 +190,7 @@ export const QuickSelectRibbon: React.FC<QuickSelectRibbonProps> = ({
                 activeTab === 'QQQ' ? 'bg-amber-500 text-black shadow' : 'text-gray-400 hover:text-white'
               }`}
             >
-              BANKNIFTY {hasLiveBankNiftySpot ? `$${bankNiftySpot.toFixed(0)} · LIVE` : '· quote unavailable/stale'}
+              QQQ {hasLiveBankNiftySpot ? `$${bankNiftySpot.toFixed(0)} · LIVE` : '· quote unavailable/stale'}
             </button>
             <button
               onClick={() => setActiveTab('EQUITIES')}

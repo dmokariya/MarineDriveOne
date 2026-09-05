@@ -598,7 +598,7 @@ export function evaluateMarketBreadth(
     relianceBias,
     overallBreadthBias,
     breadthScore,
-    summary: `Market Breadth: ${overallBreadthBias.replace('_', ' ')} (A/D Ratio: ${advanceDeclineRatio} | Adv: ${niftyAdvancers}, Dec: ${niftyDecliners}). Heavyweights: BANKNIFTY (${bankNiftyBias}), RELIANCE (${relianceBias}), IT (${itSectorBias}).`
+    summary: `Market Breadth: ${overallBreadthBias.replace('_', ' ')} (A/D Ratio: ${advanceDeclineRatio} | Adv: ${niftyAdvancers}, Dec: ${niftyDecliners}). Heavyweights: QQQ (${bankNiftyBias}), AAPL (${relianceBias}), XLK (${itSectorBias}).`
   };
 }
 
@@ -626,11 +626,11 @@ export function classifyOiBuildup(
 
 export function evaluateOptionChainConfirmation(
   spotPrice: number,
-  underlying: string = 'NIFTY',
+  underlying: string = 'SPY',
   atmStrike: number = 24500,
   liveQuotes?: Record<string, any>
 ): OptionChainConfirmation {
-  const normUnderlying = (underlying || 'NIFTY').toUpperCase();
+  const normUnderlying = (underlying || 'SPY').toUpperCase();
   const step = normUnderlying.includes('BANKNIFTY') ? 100 : normUnderlying.includes('SENSEX') ? 100 : 50;
 
   // Build active strikes table (ATM +/- 5 strikes)
