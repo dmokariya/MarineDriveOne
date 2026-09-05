@@ -326,7 +326,7 @@ export function TerminalModalHost({
                 trade.symbol.includes('SPY') ? 'SPY_FNO' :
                 'EQUITY_INTRADAY';
 
-              const lotSize = trade.symbol.includes('BANKNIFTY') ? 15 : trade.symbol.includes('FINNIFTY') ? 25 : trade.symbol.includes('SENSEX') ? 10 : trade.symbol.includes('NIFTY') ? 25 : 1;
+              const lotSize = ['SPY','QQQ','DIA','IWM'].some(etf => trade.symbol.includes(etf)) ? 100 : 1;
               const entryPrice = trade.candidatePrice || 100;
               const testSignal: LiveTradeSignal = {
                 id: `REJECT_AUDIT_${Date.now()}`,
@@ -346,7 +346,7 @@ export function TerminalModalHost({
                 timestamp: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }),
                 dataTimestampMs: Date.now(),
                 source: 'SHADOW_SIMULATED',
-                underlyingSymbol: trade.symbol.includes('NIFTY') ? 'NIFTY' : 'EQUITY',
+                underlyingSymbol: trade.symbol.includes('SPY') ? 'SPY' : 'EQUITY',
                 spotPriceUsed: entryPrice,
                 expectedTimeHorizon: '15 Mins (Intraday Audit)',
                 funnelRank: trade.funnelRank || 4,
@@ -363,7 +363,7 @@ export function TerminalModalHost({
                 },
                 zerodhaPayload: {
                   tradingsymbol: trade.symbol,
-                  exchange: trade.symbol.includes('SENSEX') ? 'BFO' : trade.symbol.includes('NIFTY') ? 'NFO' : 'NSE',
+                  exchange: ['SPY','QQQ','DIA','IWM'].some(etf => trade.symbol.includes(etf)) ? 'CBOE' : 'NASDAQ',
                   transaction_type: trade.candidateDirection || 'BUY',
                   quantity: lotSize,
                   order_type: 'LIMIT',
@@ -394,8 +394,8 @@ export function TerminalModalHost({
           <MultiStrikeBasketModal
             isOpen={isBasketModalOpen}
             onClose={() => setIsBasketModalOpen(false)}
-            spotPrice={spotIndices['NIFTY'] || 24500}
-            underlying="NIFTY"
+            spotPrice={spotIndices['SPY'] || 580}
+            underlying="SPY"
             onExecuteBasket={(basket) => {
               triggerUserFeedback(`Executed Basket ${basket.basketName} (${basket.legs.length} legs) with Net Delta: ${basket.totalNetDelta}`);
               addToast('SUCCESS', 'Basket Executed', `${basket.basketName} successfully executed.`);

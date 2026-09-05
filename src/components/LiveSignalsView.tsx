@@ -210,7 +210,7 @@ export const LiveSignalsView: React.FC<LiveSignalsViewProps> = ({
 
           {/* Filter Pills */}
           <div className="flex flex-wrap bg-[#0A0B0E] border border-[#1F2937] p-1 rounded font-mono text-[11px] gap-0.5">
-            {(['ALL', 'NIFTY_FNO', 'BANKNIFTY_FNO', 'FINNIFTY_FNO', 'STOCK_FNO', 'EQUITY_INTRADAY'] as const).map((cat) => (
+            {(['ALL', 'SPY_FNO', 'QQQ_FNO', 'DIA_FNO', 'STOCK_FNO', 'EQUITY_INTRADAY'] as const).map((cat) => (
               <button
                 key={cat}
                 onClick={() => {
@@ -223,11 +223,11 @@ export const LiveSignalsView: React.FC<LiveSignalsViewProps> = ({
               >
                 {cat === 'ALL'
                   ? 'ALL'
-                  : cat === 'NIFTY_FNO'
+                  : cat === 'SPY_FNO'
                   ? 'SPY'
-                  : cat === 'BANKNIFTY_FNO'
+                  : cat === 'QQQ_FNO'
                   ? 'QQQ'
-                  : cat === 'FINNIFTY_FNO'
+                  : cat === 'DIA_FNO'
                   ? 'FINNIFTY'
                   : cat === 'STOCK_FNO'
                   ? 'STOCK F&O'

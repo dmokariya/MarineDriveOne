@@ -70,9 +70,9 @@ export const SniperHubScreen: React.FC<SniperHubScreenProps> = ({
     if (scannerFilter === 'ALPHA_PICK') return sig.funnelRank === 1;
     if (scannerFilter === 'TOP_3') return sig.funnelRank && sig.funnelRank <= 3;
     if (scannerFilter === 'TOP_12') return sig.funnelRank && sig.funnelRank <= 12;
-    if (scannerFilter === 'SPY') return sig.symbol.includes('SPY') && !sig.symbol.includes('QQQ') && !sig.symbol.includes('FINNIFTY') && !sig.symbol.includes('MIDCPNIFTY');
+    if (scannerFilter === 'SPY') return sig.symbol.includes('SPY') && !sig.symbol.includes('QQQ') && !sig.symbol.includes('DIA') && !sig.symbol.includes('IWM');
     if (scannerFilter === 'QQQ') return sig.symbol.includes('QQQ');
-    if (scannerFilter === 'STOCKS') return sig.category === 'EQUITY_INTRADAY' || (!sig.symbol.includes('SPY') && !sig.symbol.includes('SENSEX'));
+    if (scannerFilter === 'STOCKS') return sig.category === 'EQUITY_INTRADAY' || (!['SPY','QQQ','DIA','IWM'].some(etf => sig.symbol.includes(etf)));
     return true;
   });
 
@@ -172,7 +172,7 @@ export const SniperHubScreen: React.FC<SniperHubScreenProps> = ({
                 : 'bg-gray-800 text-gray-300 hover:bg-gray-700'
             }`}
           >
-            📊 NIFTY F&O
+            📊 SPY F&O
           </button>
 
           <button
@@ -183,7 +183,7 @@ export const SniperHubScreen: React.FC<SniperHubScreenProps> = ({
                 : 'bg-gray-800 text-gray-300 hover:bg-gray-700'
             }`}
           >
-            🏦 BANKNIFTY F&O
+            📈 QQQ F&O
           </button>
 
           <button
