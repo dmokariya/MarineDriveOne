@@ -339,8 +339,8 @@ export interface SignalPerformanceRecord {
   id: string; // Unique signal ID / idempotency key
   timestamp: string; // ISO / IST string
   timestampMs: number;
-  underlying: string; // e.g. "NIFTY"
-  symbol: string; // e.g. "NIFTY26AUG24650CE"
+  underlying: string; // e.g. "SPY"
+  symbol: string; // e.g. "SPY18SEP580CE"
   strike: number;
   optionType: 'CE' | 'PE' | 'EQ';
   direction: 'BUY' | 'SELL';
@@ -513,7 +513,7 @@ export interface LiveTradeSignal {
   symbol: string;
   instrumentToken?: number | string;
   category: AssetCategory;
-  assetName: string; // e.g. "NIFTY 24650 CE" or "RELIANCE"
+  assetName: string; // e.g. "SPY 580 CE" or "AAPL"
   instrumentTypeTag?: 'STOCK_OPTION' | 'INDEX_OPTION' | 'EQUITY_INTRADAY';
   executionStrategyTag?: ExecutionStrategyTag; // Decoupled: 'SINGLE_DIRECTIONAL' vs 'DUAL_STRANGLE_COMBO' vs 'OPTION_SELLING_WRITER'
   legRoleTag?: LegRoleTag; // Specific Leg Role: 'SINGLE_CE_BUY' | 'SINGLE_PE_BUY' | 'STRANGLE_CALL_LEG' | 'STRANGLE_PUT_LEG'

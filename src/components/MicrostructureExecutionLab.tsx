@@ -21,7 +21,7 @@ import {
 
 export const MicrostructureExecutionLab: React.FC = () => {
   const [logs, setLogs] = useState<MicrostructureExecutionLog[]>([]);
-  const [testUnderlying, setTestUnderlying] = useState<'NIFTY' | 'BANKNIFTY' | 'SENSEX'>('NIFTY');
+  const [testUnderlying, setTestUnderlying] = useState<'SPY' | 'QQQ' | 'DIA'>('SPY');
   const [testSpot, setTestSpot] = useState<number>(24520);
   const [testOptionType, setTestOptionType] = useState<'CE' | 'PE'>('CE');
   const [testStrike, setTestStrike] = useState<number>(24550);
@@ -147,15 +147,15 @@ export const MicrostructureExecutionLab: React.FC = () => {
               onChange={(e) => {
                 const u = e.target.value as any;
                 setTestUnderlying(u);
-                if (u === 'BANKNIFTY') { setTestSpot(52200); setTestStrike(52200); setTestLtp(280); }
-                else if (u === 'SENSEX') { setTestSpot(80500); setTestStrike(80500); setTestLtp(320); }
+                if (u === 'QQQ') { setTestSpot(520); setTestStrike(520); setTestLtp(5.6); }
+                else if (u === 'DIA') { setTestSpot(440); setTestStrike(440); setTestLtp(4.4); }
                 else { setTestSpot(24520); setTestStrike(24550); setTestLtp(145); }
               }}
               className="w-full bg-[#161B22] border border-gray-700 rounded p-1.5 text-white font-mono"
             >
-              <option value="NIFTY">NIFTY</option>
-              <option value="BANKNIFTY">BANKNIFTY</option>
-              <option value="SENSEX">SENSEX</option>
+              <option value="SPY">SPY</option>
+              <option value="QQQ">QQQ</option>
+              <option value="DIA">DIA</option>
             </select>
           </div>
 

@@ -25,8 +25,8 @@ interface MultiStrikeBasketModalProps {
 export const MultiStrikeBasketModal: React.FC<MultiStrikeBasketModalProps> = ({
   isOpen,
   onClose,
-  spotPrice = 24500,
-  underlying = 'NIFTY',
+  spotPrice = 580,
+  underlying = 'SPY',
   onExecuteBasket
 }) => {
   const [selectedStrategy, setSelectedStrategy] = useState<'STRADDLE' | 'STRANGLE' | 'IRON_CONDOR' | 'BULL_CALL_SPREAD' | 'CUSTOM'>('STRADDLE');
@@ -34,8 +34,8 @@ export const MultiStrikeBasketModal: React.FC<MultiStrikeBasketModalProps> = ({
   const [isExecuting, setIsExecuting] = useState<boolean>(false);
   const [executionMessage, setExecutionMessage] = useState<string | null>(null);
 
-  const stepSize = underlying === 'SENSEX' ? 100 : (underlying === 'BANKNIFTY' ? 100 : 50);
-  const lotSize = underlying === 'SENSEX' ? 10 : (underlying === 'BANKNIFTY' ? 15 : 25);
+  const stepSize = 1;
+  const lotSize = 100;
   const atmStrike = Math.round(spotPrice / stepSize) * stepSize;
 
   // Generate legs based on strategy preset
