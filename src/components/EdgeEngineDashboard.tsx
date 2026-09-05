@@ -38,12 +38,12 @@ interface EdgeEngineDashboardProps {
 export const EdgeEngineDashboard: React.FC<EdgeEngineDashboardProps> = ({
   quotes
 }) => {
-  const [selectedSymbol, setSelectedSymbol] = useState<string>('NIFTY');
+  const [selectedSymbol, setSelectedSymbol] = useState<string>('SPY');
   const [activeTab, setActiveTab] = useState<'UNIVERSE' | 'CONFLUENCE' | 'HISTORICAL_KNN' | 'WALK_FORWARD'>('UNIVERSE');
 
   const symbols = useMemo(() => [
-    'NIFTY', 'BANKNIFTY', 'FINNIFTY', 'RELIANCE', 'HDFCBANK', 'ICICIBANK',
-    'INFY', 'TCS', 'TATAMOTORS', 'SBIN', 'BHARTIARTL', 'ITC'
+    'SPY', 'QQQ', 'DIA', 'IWM', 'XLK', 'XLF',
+    'AAPL', 'MSFT', 'NVDA', 'TSLA', 'AMZN', 'META'
   ], []);
 
   // Check if live quotes are available from broker
@@ -83,7 +83,7 @@ export const EdgeEngineDashboard: React.FC<EdgeEngineDashboardProps> = ({
   const rvol = useMemo(() => evaluateRvolProfile(selectedCandles), [selectedCandles]);
   const structure = useMemo(() => evaluateSupportResistanceStructure(selectedCandles, spotPrice), [selectedCandles, spotPrice]);
   const breadth = useMemo(() => evaluateMarketBreadth(quotes, {}), [quotes]);
-  const optionChain = useMemo(() => evaluateOptionChainConfirmation(selectedSymbol, spotPrice), [selectedSymbol, spotPrice]);
+  const optionChain = useMemo(() => evaluateOptionChainConfirmation(spotPrice, selectedSymbol, Math.round(spotPrice)), [selectedSymbol, spotPrice]);
   const atr = useMemo(() => evaluateAtrProfile(selectedCandles), [selectedCandles]);
   const persistence = useMemo(() => calculateTrendPersistence(selectedCandles), [selectedCandles]);
   const trap = useMemo(() => detectFailedBreakoutTrap(selectedCandles, structure, vwap), [selectedCandles, structure, vwap]);
@@ -123,7 +123,7 @@ export const EdgeEngineDashboard: React.FC<EdgeEngineDashboardProps> = ({
 
   // 5. Volatility Sizing
   const activeSizing = useMemo(() => {
-    const lotSize = selectedSymbol === 'NIFTY' ? 65 : selectedSymbol === 'BANKNIFTY' ? 15 : selectedSymbol === 'FINNIFTY' ? 40 : 1;
+    const lotSize = ['SPY','QQQ','DIA','IWM','XLK','XLF'].includes(selectedSymbol) ? 100 : 1;
     const stopLossPrice = spotPrice - atr.suggestedStopDistance;
     return calculateVolatilityScaledPosition({
       accountCapitalINR: 100000,
@@ -141,7 +141,7 @@ export const EdgeEngineDashboard: React.FC<EdgeEngineDashboardProps> = ({
 
   // 6. Dynamic Exits
   const activeExits = useMemo(() => {
-    const lotSize = selectedSymbol === 'NIFTY' ? 65 : selectedSymbol === 'BANKNIFTY' ? 15 : selectedSymbol === 'FINNIFTY' ? 40 : 1;
+    const lotSize = ['SPY','QQQ','DIA','IWM','XLK','XLF'].includes(selectedSymbol) ? 100 : 1;
     const stopLossPrice = spotPrice - atr.suggestedStopDistance;
     return calculateDynamicExitPlan(
       spotPrice,

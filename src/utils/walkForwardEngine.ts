@@ -143,7 +143,7 @@ export function runWalkForwardValidation(
         const rvol = evaluateRvolProfile(slice);
         const struct = evaluateSupportResistanceStructure(slice, spotPrice);
         const breadth = evaluateMarketBreadth();
-        const chain = evaluateOptionChainConfirmation(spotPrice, 'NIFTY');
+        const chain = evaluateOptionChainConfirmation(spotPrice, 'SPY');
 
         const evidence = evaluateEvidenceStack({
           mtf,

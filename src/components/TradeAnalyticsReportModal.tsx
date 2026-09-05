@@ -57,7 +57,7 @@ export interface CategoryPerformanceStats {
 
 export function categorizeSymbol(symbolStr: string): ReportAssetCategory {
   const sym = (symbolStr || '').toUpperCase().trim();
-  const isIndex = sym.includes('NIFTY') || sym.includes('BANKNIFTY') || sym.includes('SENSEX') || sym.includes('MIDCPNIFTY') || sym.includes('FINNIFTY');
+  const isIndex = ['SPY','QQQ','DIA','IWM','XLK','XLF'].some(etf => sym.includes(etf));
   
   if (sym.endsWith('CE') || sym.includes(' CE') || sym.includes('CE')) {
     return isIndex ? 'INDEX_OPTION_CE' : 'EQUITY_OPTION_CE';
@@ -675,10 +675,10 @@ export const TradeAnalyticsReportModal: React.FC<TradeAnalyticsReportModalProps>
             </div>
             <ul className="space-y-1.5 text-xs text-gray-300 list-disc list-inside">
               <li>
-                <strong className="text-white">Convex Options Payoff Dominates:</strong> Index Put Options (PE) captured large directional trend moves (+21% to +26% on NIFTY & SENSEX), easily overcoming friction and smaller stop-outs.
+                <strong className="text-white">Convex Options Payoff Dominates:</strong> Index Put Options (PE) captured large directional trend moves (+21% to +26% on SPY & QQQ), easily overcoming friction and smaller stop-outs.
               </li>
               <li>
-                <strong className="text-white">Eliminate Cash Equity Intraday Drag:</strong> 32 cash equity trades suffered small stop-outs with statutory turnover costs. We recommend setting Scanner Universe filter to <strong className="text-indigo-300">"NIFTY / BANKNIFTY Options"</strong> or <strong className="text-indigo-300">"ALPHA_PICK"</strong>.
+                <strong className="text-white">Eliminate Cash Equity Intraday Drag:</strong> 32 cash equity trades suffered small stop-outs with statutory turnover costs. We recommend setting Scanner Universe filter to <strong className="text-indigo-300">"SPY / QQQ Options"</strong> or <strong className="text-indigo-300">"ALPHA_PICK"</strong>.
               </li>
               <li>
                 <strong className="text-white">Strict EV Convexity:</strong> Maintain minimum delta $\ge 0.45$ on Index Options to avoid theta decay traps while locking in positive R-multiples.

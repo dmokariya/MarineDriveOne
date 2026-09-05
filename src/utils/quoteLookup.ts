@@ -57,7 +57,7 @@ export function parseOptionContract(sym: string): {
   }
 
   const optionType: 'CE' | 'PE' = isCE ? 'CE' : 'PE';
-  // Match underlying, expiry, strike and type: e.g. NIFTY 24AUG 24300 CE or NIFTY 24828 24300 CE
+  // Match underlying, expiry, strike and type: e.g. SPY 18SEP 580 CE or SPY 580 CE
   const match = norm.match(/^([A-Z&]+)(.*?)(\d{3,6})(?:CE|PE)$/i);
   if (match) {
     const underlying = match[1];
@@ -114,7 +114,7 @@ export function lookupLiveQuote(
     return { ...quotes[tradingsymbol], foundKey: tradingsymbol };
   }
 
-  // Pass 4: Exact exchange prefix lookup (e.g. 'NFO:NIFTY24AUG24300CE')
+  // Pass 4: Exact exchange prefix lookup (e.g. 'OPRA:SPY240620C00580000')
   const prefixes = ['NFO:', 'NSE:', 'BSE:', 'BFO:', 'MCX:'];
   for (const pref of prefixes) {
     if (symbol) {
@@ -584,7 +584,7 @@ export function evaluateCombinedStranglePortfolio(
     if (!groups[gId]) {
       groups[gId] = {
         comboGroupId: gId,
-        underlying: pos.symbol.includes('QQQ') ? 'QQQ' : pos.symbol.includes('SENSEX') ? 'SENSEX' : 'SPY',
+        underlying: pos.symbol.includes('QQQ') ? 'QQQ' : 'SPY',
         combinedEntryPremium: 0,
         combinedCurrentPremium: 0,
         combinedGrossPnL: 0,
