@@ -10,7 +10,7 @@ import {
   Layers
 } from 'lucide-react';
 import { getTerminalAuthHeaders } from '../utils/authSession';
-import { AlpacaAccount, AlpacaConnectionStatus } from '../types/alpaca';
+import { AlpacaAccount } from '../types/alpaca';
 import { formatCurrency } from '../config/marketProfile';
 
 interface AlpacaConnectionHeaderProps {

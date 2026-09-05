@@ -178,7 +178,7 @@ export const HistoricalMatcherTab: React.FC<HistoricalMatcherTabProps> = ({
                   <th className="p-1.5">Date</th>
                   <th className="p-1.5">Symbol</th>
                   <th className="p-1.5">Side</th>
-                  <th className="p-1.5">Qty</th>
+                  <th className="p-1.5">Slippage</th>
                   <th className="p-1.5">Entry Px</th>
                   <th className="p-1.5">Exit Px</th>
                   <th className="p-1.5">Taxes &amp; Costs</th>
@@ -196,15 +196,15 @@ export const HistoricalMatcherTab: React.FC<HistoricalMatcherTabProps> = ({
                         {rec.direction}
                       </span>
                     </td>
-                    <td className="p-1.5 text-gray-300">{rec.quantity}</td>
-                    <td className="p-1.5 text-gray-300">${rec.entryPrice.toFixed(2)}</td>
+                    <td className="p-1.5 text-gray-300">{rec.slippagePct.toFixed(2)}%</td>
+                    <td className="p-1.5 text-gray-300">${rec.actualFillPrice.toFixed(2)}</td>
                     <td className="p-1.5 text-white font-bold">${rec.exitPrice.toFixed(2)}</td>
                     <td className="p-1.5 text-blue-400">${rec.transactionCostsINR.toFixed(2)}</td>
                     <td className={`p-1.5 font-mono ${rec.realizedRMultiple >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                       {rec.realizedRMultiple >= 0 ? '+' : ''}{rec.realizedRMultiple.toFixed(2)}R
                     </td>
-                    <td className={`p-1.5 font-black ${rec.netPnLINR >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                      {rec.netPnLINR >= 0 ? '+' : ''}${rec.netPnLINR.toFixed(2)}
+                    <td className={`p-1.5 font-black ${rec.realizedPnlINR >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      {rec.realizedPnlINR >= 0 ? '+' : ''}${rec.realizedPnlINR.toFixed(2)}
                     </td>
                   </tr>
                 ))}

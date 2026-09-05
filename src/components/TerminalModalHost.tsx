@@ -319,6 +319,13 @@ export function TerminalModalHost({
             reconciliationReport={reconciliationReport}
             showLearningHealth={showLearningHealth}
             onExecuteShadowTrade={(trade) => {
+              const candidate = trade as Partial<LiveTradeSignal> & {
+                candidatePrice?: number;
+                candidateDirection?: 'BUY' | 'SELL';
+                candidateScore?: number;
+                reason?: string;
+                funnelRank?: number;
+              };
               const testCategory: 'SPY_FNO' | 'QQQ_FNO' | 'DIA_FNO' | 'IWM_FNO' | 'EQUITY_INTRADAY' =
                 trade.symbol.includes('QQQ') ? 'QQQ_FNO' :
                 trade.symbol.includes('DIA') ? 'DIA_FNO' :
@@ -327,44 +334,44 @@ export function TerminalModalHost({
                 'EQUITY_INTRADAY';
 
               const lotSize = ['SPY','QQQ','DIA','IWM'].some(etf => trade.symbol.includes(etf)) ? 100 : 1;
-              const entryPrice = trade.candidatePrice || 100;
+              const entryPrice = candidate.candidatePrice || 100;
               const testSignal: LiveTradeSignal = {
                 id: `REJECT_AUDIT_${Date.now()}`,
                 symbol: trade.symbol,
                 category: testCategory,
                 assetName: trade.symbol,
-                direction: trade.candidateDirection || 'BUY',
+                direction: candidate.candidateDirection || 'BUY',
                 timeframe: '5m',
                 entryPrice: entryPrice,
                 currentLtp: entryPrice,
                 targetPrice: +(entryPrice * 1.15).toFixed(2),
                 stopLossPrice: +(entryPrice * 0.90).toFixed(2),
-                winProbabilityPct: trade.candidateScore || 65,
+                winProbabilityPct: candidate.candidateScore || 65,
                 riskRewardRatio: 1.5,
                 confidenceLevel: 'MEDIUM',
-                indicatorConfluence: [`Rejected Candidate Audit: ${trade.reason}`],
+                indicatorConfluence: [`Rejected Candidate Audit: ${candidate.reason}`],
                 timestamp: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }),
                 dataTimestampMs: Date.now(),
                 source: 'SHADOW_SIMULATED',
                 underlyingSymbol: trade.symbol.includes('SPY') ? 'SPY' : 'EQUITY',
                 spotPriceUsed: entryPrice,
                 expectedTimeHorizon: '15 Mins (Intraday Audit)',
-                funnelRank: trade.funnelRank || 4,
+                funnelRank: candidate.funnelRank || 4,
                 likelihoodCalculation: {
-                  winProbabilityPct: trade.candidateScore || 65,
-                  monteCarloWinRatePct: trade.candidateScore || 65,
-                  bayesianWinRatePct: trade.candidateScore || 65,
-                  quantMemoryWinRatePct: trade.candidateScore || 65,
-                  combinedCalibratedWinRatePct: trade.candidateScore || 65,
+                  winProbabilityPct: candidate.candidateScore || 65,
+                  monteCarloWinRatePct: candidate.candidateScore || 65,
+                  bayesianWinRatePct: candidate.candidateScore || 65,
+                  quantMemoryWinRatePct: candidate.candidateScore || 65,
+                  combinedCalibratedWinRatePct: candidate.candidateScore || 65,
                   expectedValueINR: 250,
                   deltaGreeksScore: '+0.50 Delta',
                   sharpeRatioEstimate: 1.8,
-                  rationale: `Auditing rejected trade candidate: ${trade.reason}`
+                  rationale: `Auditing rejected trade candidate: ${candidate.reason}`
                 },
                 zerodhaPayload: {
                   tradingsymbol: trade.symbol,
                   exchange: ['SPY','QQQ','DIA','IWM'].some(etf => trade.symbol.includes(etf)) ? 'CBOE' : 'NASDAQ',
-                  transaction_type: trade.candidateDirection || 'BUY',
+                  transaction_type: candidate.candidateDirection || 'BUY',
                   quantity: lotSize,
                   order_type: 'LIMIT',
                   product: 'MIS',

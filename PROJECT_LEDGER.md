@@ -60,6 +60,14 @@ Compact source of truth for unfinished development work. Detailed completed hist
  - Evidence: `test/alpacaStream.ts` extended with all 8 fixture classes; full suite passes at any local time (IST-midnight flake removed), `tsc` 0 errors, `npm run build` green. Runtime live-session acceptance remains PENDING (open-market Alpaca session).
  - Dependency: GG-MD-WS-001 (stream hub) already FIXED_UNVERIFIED; FEED-001 provenance classifier reused.
 
+ ### GG-MD-TS-001 — Green TypeScript / type-contract baseline for the terminal
+ - Priority: `P1`
+ - Status: `FIXED_UNVERIFIED` (2026-09-06: 86 pre-existing `tsc` errors repaired to 0; suite 80/80 at any wall-clock time including IST-midnight; runtime/deployment proof pending)
+ - Problem: `tsc --noEmit` had 86 pre-existing errors (TS2339×58, TS2322×22, TS2367×2, TS2741/TS2551/TS2550/TS2305 ×1) across 15 files; `test/shadowLifecycleClosure.ts` was non-deterministic at IST-midnight (real-IST `getISTDateStr` date key + `Date.now()` crossing the calendar-day boundary).
+ - Fix: Shared root-cause repairs — fallback `LikelihoodCalculation` literals typed `Partial<LikelihoodCalculation>` (SignalCardItem, TradeDetailsModal); `candidate*`/`reason`/`funnelRank` handler typed cast in TerminalModalHost; canonical callback contracts normalized to the leaf components (PositionsDeskScreen ↔ usePositionManager ↔ PositionsTracker; SniperHubScreen ↔ App ↔ SignalCardItem/LiveSignalsView; scanner + hubSubTab unions aligned); US exchange union (`USExchange`/`BrokerExchange`) applied to `TradeableContract`, `ActivePosition`, `LiveTradeSignal.zerodhaPayload`; dead props removed (MicrostructureExecutionLab, OpportunityReplayView, StrategyResearchLab, ExecutionLogs, `orderHistory`); phantom UI fields replaced with real data fields (Walk-Forward status/WFE/verdict, RealizedEvidenceLog slippage/fill/netPnl, `entryTimeContext.marketRegime`, `BROKER_CONFIRMED` traceability); fixed mid-session mock epoch in the lifecycle test.
+ - Evidence: `npm run lint` 0 errors; `npm run build` green (both bundles); `node scripts/run-tests.mjs` **80/80** at 01:47 IST — inside the former 00:00–02:00 IST flake window. Runtime/deployment proof (clean `npm ci`, Cloud Run, live market) pending.
+ - Files/dependency: `src/types.ts`, `src/App.tsx`, the 9 clustered component/screen files above, `test/shadowLifecycleClosure.ts`. Follow-up Ph4 (`GG-MD-CLK-001`): `getISTDateStr` still formats real `Asia/Kolkata`; the test is now robust under both IST and ET date keys.
+
  ### GG-MD-001 — GoldenGate→MarineDrive fork: MarineDrive → US/Alpaca terminal
  - Priority: `HIGH`
   - Status: `PHASE_1_AGREED` (2026-09-04: explicit 13 tasks + implementation order recorded; data quarantine audited — see GG-MD-DATA-001)

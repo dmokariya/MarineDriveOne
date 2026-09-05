@@ -14,7 +14,9 @@ const storage = new Map<string, string>();
 
 shadowLifecycleTracker.clearForTesting();
 
-const NOW = Date.now();
+// Fixed mid-session epoch: deterministic at any wall-clock run time regardless of
+// the locale's calendar-date boundary (ET 2026-09-02 14:00 EDT / IST 23:30 IST; NOW-26h is a prior day in both zones).
+const NOW = Date.UTC(2026, 8, 2, 18, 0, 0);
 const MIN = 60_000;
 const HOUR = 3_600_000;
 

@@ -16,7 +16,7 @@ interface SniperHubScreenProps {
   selectedContractSymbol: string;
   setSelectedContractSymbol: (sym: string) => void;
   scannerFilter: string;
-  setScannerFilter: (filter: string) => void;
+  setScannerFilter: (filter: 'ALL' | 'ALPHA_PICK' | 'TOP_3' | 'TOP_12' | 'SPY' | 'QQQ' | 'STOCKS') => void;
   hubLayoutMode: 'SIDE_BY_SIDE' | 'TABS' | 'STACKED';
   setHubLayoutMode: (mode: 'SIDE_BY_SIDE' | 'TABS' | 'STACKED') => void;
   hubSubTab: 'UNIVERSE' | 'SIGNALS';
@@ -25,7 +25,7 @@ interface SniperHubScreenProps {
   lastTradeTimestampMs?: number;
   isAiScanning: boolean;
   isFetchingQuotes: boolean;
-  recentlyExitedSymbols: string[];
+  recentlyExitedSymbols: Record<string, { exitPrice: number; reason: string; exitedAt: string }>;
   triggerUserFeedback: (msg: string) => void;
   handleAiReadSignals: (symbol: string, cat?: string) => Promise<void>;
   handleFetchLiveQuotes: (silent?: boolean) => Promise<void>;
@@ -33,7 +33,7 @@ interface SniperHubScreenProps {
   handleExecuteSignalShadow: (signal: LiveTradeSignal) => void;
   setSelectedModalSignal: (signal: LiveTradeSignal | null) => void;
   setIsTradeDetailsModalOpen: (open: boolean) => void;
-  handleDiscardAndRefreshTrade: (signal: LiveTradeSignal) => void;
+  handleDiscardAndRefreshTrade: (signalId: string, symbol: string) => void;
   setActiveTab: (tab: any) => void;
 }
 
@@ -55,7 +55,7 @@ export const SniperHubScreen: React.FC<SniperHubScreenProps> = ({
   lastTradeTimestampMs,
   isAiScanning,
   isFetchingQuotes,
-  recentlyExitedSymbols = [],
+  recentlyExitedSymbols = {},
   triggerUserFeedback,
   handleAiReadSignals,
   handleFetchLiveQuotes,

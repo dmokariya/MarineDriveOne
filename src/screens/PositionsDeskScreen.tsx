@@ -14,8 +14,8 @@ interface PositionsDeskScreenProps {
   isSyncingZerodha: boolean;
   triggerUserFeedback: (msg: string) => void;
   addToast: (type: ToastNotification['type'], title: string, message: string) => void;
-  handleExitPosition: (posId: string, exitPrice?: number, exitReason?: string) => Promise<void>;
-  handleForceRemovePosition: (posId: string) => void;
+  handleExitPosition: (pos: ActivePosition, customReason?: string) => Promise<void>;
+  handleForceRemovePosition: (pos: ActivePosition) => void;
   handleFetchLiveQuotes: (silent?: boolean) => Promise<void>;
   handleSyncZerodhaPositionsAndOrders: () => Promise<void>;
 }

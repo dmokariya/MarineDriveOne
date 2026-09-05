@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { LiveTradeSignal } from '../types';
+import { LiveTradeSignal, LikelihoodCalculation } from '../types';
 import {
   Zap, ShieldCheck, ArrowUpRight, ArrowDownRight, CheckCircle2,
   X, Activity, Calculator, Clock, AlertTriangle, Layers, Lock, Cpu,
@@ -75,7 +75,7 @@ export const TradeDetailsModal: React.FC<TradeDetailsModalProps> = ({
     overallRating: 'EXCELLENT' as const
   };
 
-  const lk = signal.likelihoodCalculation || {
+  const lk: Partial<LikelihoodCalculation> = signal.likelihoodCalculation || {
     winProbabilityPct: signal.winProbabilityPct,
     monteCarloWinRatePct: signal.winProbabilityPct,
     bayesianWinRatePct: Math.min(99, signal.winProbabilityPct + 1.5),

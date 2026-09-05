@@ -170,7 +170,7 @@ export default function App() {
 
   // Hub Layout Mode
   const [hubLayoutMode, setHubLayoutMode] = useState<'SIDE_BY_SIDE' | 'TABS' | 'STACKED'>('SIDE_BY_SIDE');
-  const [hubSubTab, setHubSubTab] = useState<'CONTRACTS' | 'SIGNALS'>('SIGNALS');
+  const [hubSubTab, setHubSubTab] = useState<'SIGNALS' | 'UNIVERSE'>('SIGNALS');
 
   // Scanner Universe Filter
   const [scannerFilter, setScannerFilter] = useState<'ALL' | 'ALPHA_PICK' | 'TOP_3' | 'TOP_12' | 'SPY' | 'QQQ' | 'STOCKS'>('ALL');
@@ -619,6 +619,8 @@ export default function App() {
       <LiveTradingCautionBanner
         tradingMode={tradingMode}
         onSwitchToShadow={() => handleToggleTradingMode('SHADOW')}
+        zerodhaUser={zerodhaCreds.userLoginId}
+        isZerodhaConnected={zerodhaCreds.isConnected}
       />
 
       {/* Alpaca US Broker Connection Bar */}
@@ -706,7 +708,7 @@ export default function App() {
             lastTradeTimestampMs={lastTradeTimestampMs}
             isAiScanning={isAiScanning}
             isFetchingQuotes={isFetchingQuotes}
-            recentlyExitedSymbols={Object.keys(recentlyExitedSymbols)}
+            recentlyExitedSymbols={recentlyExitedSymbols}
             triggerUserFeedback={triggerUserFeedback}
             handleAiReadSignals={handleAiReadSignals}
             handleFetchLiveQuotes={handleFetchLiveQuotes}
@@ -755,7 +757,6 @@ export default function App() {
             spotIndices={spotIndices}
             liveSignals={liveSignals}
             positions={positions}
-            orderHistory={orderHistory}
             logs={logs}
             tradingMode={tradingMode}
             setActiveTab={setActiveTab}

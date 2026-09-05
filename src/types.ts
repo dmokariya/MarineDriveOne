@@ -204,11 +204,14 @@ export interface RealizedEvidenceLog {
   source: 'ALPACA_LIVE' | 'PAPER_SHADOW';
 }
 
+export type USExchange = 'NASDAQ' | 'NYSE' | 'NYSE_ARCA' | 'CBOE' | 'IEX';
+export type BrokerExchange = USExchange | 'NFO' | 'NSE' | 'BSE' | 'BFO';
+
 export interface TradeableContract {
   symbol: string;
   tradingsymbol: string;
   instrumentToken?: number | string;
-  exchange: 'NFO' | 'NSE' | 'BSE' | 'BFO';
+  exchange: BrokerExchange;
   category: AssetCategory;
   lotSize: number;
   lastPrice: number;
@@ -605,7 +608,7 @@ export interface LiveTradeSignal {
   likelihoodCalculation: LikelihoodCalculation;
   zerodhaPayload: {
     tradingsymbol: string;
-    exchange: 'NFO' | 'NSE' | 'BSE' | 'BFO';
+    exchange: BrokerExchange;
     transaction_type: 'BUY' | 'SELL';
     quantity: number;
     order_type: 'LIMIT' | 'MARKET';
@@ -652,7 +655,7 @@ export interface ActivePosition {
   orderId: string;
   symbol: string;
   tradingsymbol: string;
-  exchange: 'NFO' | 'NSE' | 'BSE' | 'BFO';
+  exchange: BrokerExchange;
   direction: 'BUY' | 'SELL';
   quantity: number;
   entryPrice: number;

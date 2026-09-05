@@ -27,11 +27,11 @@ export const TradeTraceabilityAuditModal: React.FC<TradeTraceabilityAuditModalPr
   );
 
   const hasDepthProof = Boolean(
-    trade.entryDepthSnapshot || matchedOutcome?.depthAvailable === 1 || trade.executionQuality === 'VERIFIED_SHADOW'
+    trade.verificationStatus === 'BROKER_CONFIRMED' || matchedOutcome?.depthAvailable === 1 || matchedOutcome?.executionQuality === 'VERIFIED_SHADOW'
   );
 
   const isCalibrationEligible = Boolean(
-    matchedOutcome?.executionQuality === 'VERIFIED_SHADOW' || trade.executionQuality === 'VERIFIED_SHADOW'
+    matchedOutcome?.executionQuality === 'VERIFIED_SHADOW' || trade.verificationStatus === 'BROKER_CONFIRMED'
   );
 
   const provenanceOrigin = trade.origin || (trade.id?.includes('manual') ? 'MANUAL' : 'AUTO');
@@ -159,7 +159,7 @@ export const TradeTraceabilityAuditModal: React.FC<TradeTraceabilityAuditModalPr
                 </div>
                 <div className="flex justify-between py-1 border-b border-gray-800">
                   <span className="text-gray-400">Market Regime:</span>
-                  <span className="text-purple-300 font-mono">{trade.entryTimeContext?.regime || matchedOutcome?.marketRegime || 'BEARISH_TREND'}</span>
+                  <span className="text-purple-300 font-mono">{trade.entryTimeContext?.marketRegime || matchedOutcome?.marketRegime || 'BEARISH_TREND'}</span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-gray-800">
                   <span className="text-gray-400">Exit Reason / Trigger:</span>

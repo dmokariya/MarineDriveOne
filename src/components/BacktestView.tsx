@@ -219,11 +219,11 @@ export const BacktestView: React.FC = () => {
               </span>
             </div>
             <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
-              wfReport.overallStatus === 'ROBUST_EDGE' ? 'bg-emerald-900 text-emerald-200 border border-emerald-500/50' :
-              wfReport.overallStatus === 'BORDERLINE' ? 'bg-amber-900 text-amber-200 border border-amber-500/50' :
-              'bg-rose-900 text-rose-200 border border-rose-500/50'
+              wfReport.isOverfitWarning ? 'bg-rose-900 text-rose-200 border border-rose-500/50' :
+              wfReport.isPromotionApproved ? 'bg-emerald-900 text-emerald-200 border border-emerald-500/50' :
+              'bg-amber-900 text-amber-200 border border-amber-500/50'
             }`}>
-              {wfReport.overallStatus.replace('_', ' ')} • WFE {wfReport.walkForwardEfficiency}%
+              {wfReport.isOverfitWarning ? 'OVERFIT_MODEL' : wfReport.isPromotionApproved ? 'ROBUST_EDGE' : 'BORDERLINE'} • WFE {wfReport.walkForwardEfficiencyPct}%
             </span>
           </div>
 
@@ -278,7 +278,7 @@ export const BacktestView: React.FC = () => {
 
           <div className="text-[11px] text-gray-300 bg-black/40 p-2.5 rounded border border-gray-800 flex items-start space-x-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-            <p>{wfReport.notes}</p>
+            <p>{wfReport.promotionVerdict}</p>
           </div>
         </div>
       )}

@@ -258,7 +258,7 @@ export const SetupRegimeDiscoveryMatrix: React.FC<SetupRegimeDiscoveryMatrixProp
                 </div>
                 
                 {/* Status Badge */}
-                {item.sampleTradesCount === 0 || item.status === 'INSUFFICIENT_DATA' ? (
+                {item.sampleTradesCount === 0 ? (
                   <span className="px-2 py-0.5 rounded text-xs font-semibold bg-slate-800 text-slate-400 border border-slate-700 flex items-center gap-1">
                     <AlertTriangle className="w-3.5 h-3.5 text-amber-400" /> Insufficient Evidence
                   </span>

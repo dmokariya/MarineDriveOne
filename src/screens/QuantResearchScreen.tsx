@@ -1,6 +1,6 @@
 import React, { Suspense } from 'react';
 import { LazyLoadingFallback } from '../components/LazyLoadingFallback.js';
-import { ActivePosition, LiveTradeSignal, TradeOrder } from '../types.js';
+import { ActivePosition, LiveTradeSignal } from '../types.js';
 import { TerminalActiveTab } from '../components/WorkspaceNavBar.js';
 
 // Lazy load the heavy research lab views
@@ -28,7 +28,6 @@ interface QuantResearchScreenProps {
   spotIndices: Record<string, number>;
   liveSignals: LiveTradeSignal[];
   positions: ActivePosition[];
-  orderHistory: TradeOrder[];
   logs: any[];
   tradingMode: 'LIVE' | 'SHADOW';
   setActiveTab: (tab: TerminalActiveTab) => void;
@@ -53,7 +52,6 @@ export const QuantResearchScreen: React.FC<QuantResearchScreenProps> = ({
   spotIndices,
   liveSignals,
   positions,
-  orderHistory,
   logs,
   tradingMode,
   setActiveTab,
@@ -102,12 +100,7 @@ export const QuantResearchScreen: React.FC<QuantResearchScreenProps> = ({
     return (
       <div className="space-y-5 animate-in fade-in duration-200">
         <Suspense fallback={<LazyLoadingFallback label="Loading Microstructure & EV Friction Execution Lab..." />}>
-          <MicrostructureExecutionLab
-            activePositions={positions}
-            onRunDiagnostics={() => {
-              triggerUserFeedback('Microstructure Diagnostics refreshed: Broker latency 18ms, Bid-Ask spread optimal.');
-            }}
-          />
+          <MicrostructureExecutionLab />
         </Suspense>
       </div>
     );
@@ -117,9 +110,7 @@ export const QuantResearchScreen: React.FC<QuantResearchScreenProps> = ({
     return (
       <div className="space-y-5 animate-in fade-in duration-200">
         <Suspense fallback={<LazyLoadingFallback label="Loading Trade Opportunity Replay & Counterfactual Lab..." />}>
-          <OpportunityReplayView
-            recentExits={orderHistory.filter((o) => o.status === 'COMPLETE' && o.action === 'SELL')}
-          />
+          <OpportunityReplayView />
         </Suspense>
       </div>
     );
@@ -131,8 +122,6 @@ export const QuantResearchScreen: React.FC<QuantResearchScreenProps> = ({
       <div className="space-y-5 animate-in fade-in duration-200">
         <Suspense fallback={<LazyLoadingFallback label="Loading Quant Strategy Research & Factor Attribution Lab..." />}>
           <StrategyResearchLab
-            signals={liveSignals}
-            positions={positions}
             onTriggerFeedback={triggerUserFeedback}
           />
         </Suspense>
@@ -147,7 +136,6 @@ export const QuantResearchScreen: React.FC<QuantResearchScreenProps> = ({
           <ExecutionLogs
             logs={logs}
             onClearLogs={onClearLogs}
-            onTriggerFeedback={triggerUserFeedback}
           />
         </Suspense>
       </div>

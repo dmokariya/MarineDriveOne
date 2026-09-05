@@ -219,7 +219,7 @@ export const ContractCatalog: React.FC<ContractCatalogProps> = ({
                             {contract.symbol}
                           </span>
                           <span className="text-[9.5px] text-gray-400 block truncate">
-                            {contract.name} • Lot: {contract.lotSize}
+                            {contract.category.replace(/_/g, ' ')} • Lot: {contract.lotSize}
                           </span>
                         </div>
                       </div>

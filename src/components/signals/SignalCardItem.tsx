@@ -4,7 +4,7 @@ import {
   Lightbulb, Activity, ChevronDown, ChevronUp, Lock, RotateCcw,
   Sparkles, ShieldAlert, SplitSquareVertical
 } from 'lucide-react';
-import { LiveTradeSignal } from '../../types';
+import { LiveTradeSignal, LikelihoodCalculation } from '../../types';
 import { getFreezeLimitForSymbol, autoSliceOrderQuantity, calculateSlippageProtectedPrice } from '../../utils/quantEngine';
 import { lookupLiveQuote } from '../../utils/quoteLookup';
 import { calculateOptionSellingParameters } from '../../utils/optionEngine';
@@ -127,7 +127,7 @@ export const SignalCardItem: React.FC<SignalCardItemProps> = ({
   const laymanReason = signal.laymanReason || `${signal.assetName} setup based on momentum breakout and orderbook depth.`;
 
   // Likelihood calculation models breakdown
-  const lk = signal.likelihoodCalculation || {
+  const lk: Partial<LikelihoodCalculation> = signal.likelihoodCalculation || {
     winProbabilityPct: signal.winProbabilityPct,
     monteCarloWinRatePct: signal.winProbabilityPct,
     bayesianWinRatePct: signal.winProbabilityPct,

@@ -74,7 +74,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({
         </div>
       )}
 
-      {toasts.filter((t,i,all)=>all.findLastIndex(other=>other.title===t.title && other.message===t.message)===i).slice(-2).map((toast) => {
+      {toasts.filter((t,i,all)=> all.length - 1 - [...all].reverse().findIndex(other=>other.title===t.title && other.message===t.message) === i).slice(-2).map((toast) => {
         const isBlockedTrade = /blocked|rejected|no trade|unverified/i.test(`${toast.title} ${toast.message}`);
         const isBlockedReasonExpanded = expandedBlockedToastId === toast.id;
         let borderClass = 'border-blue-500/50 bg-[#111827]/95 text-blue-300';
