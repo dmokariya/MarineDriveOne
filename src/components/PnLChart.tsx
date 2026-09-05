@@ -62,7 +62,7 @@ export const PnLChart: React.FC<PnLChartProps> = ({
           <div className="flex items-baseline space-x-3">
             <div className="text-4xl sm:text-5xl font-bold text-white font-mono tracking-tight">
               {stats.netPnL >= 0 ? '+' : ''}
-              {stats.netPnL.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+              {stats.netPnL.toLocaleString('en-US', { maximumFractionDigits: 2 })}
               <span className="text-lg text-[#10B981] ml-2">INR</span>
             </div>
             <div className="bg-[#10B981]/10 border border-[#10B981]/30 px-3 py-1 rounded-full text-[#10B981] text-[11px] font-bold font-mono">
@@ -106,7 +106,7 @@ export const PnLChart: React.FC<PnLChartProps> = ({
 
         {hoveredPoint && (
           <div className="absolute top-2 right-2 bg-[#111827]/90 border border-[#3B82F6] px-2 py-1 rounded text-[10px] font-mono text-white z-20 shadow-lg">
-            <span>Time: {hoveredPoint.time}</span> | <span className="text-[#10B981]">PnL: ₹{hoveredPoint.pnl.toLocaleString()}</span>
+            <span>Time: {hoveredPoint.time}</span> | <span className="text-[#10B981]">PnL: ${hoveredPoint.pnl.toLocaleString()}</span>
           </div>
         )}
 

@@ -126,7 +126,7 @@ export const OrderExecutionModal: React.FC<OrderExecutionModalProps> = ({
 
           <div className="flex justify-between border-b border-[#1F2937] pb-1.5">
             <span className="text-gray-500 uppercase text-[10px]">Execution Price:</span>
-            <span className="font-bold text-emerald-400">₹{orderDetails.price}</span>
+            <span className="font-bold text-emerald-400">${orderDetails.price}</span>
           </div>
 
           <div className="flex justify-between border-b border-[#1F2937] pb-1.5">

@@ -212,7 +212,7 @@ export const StrategyBuilder: React.FC<StrategyBuilderProps> = ({
                 <div>
                   <span className="text-gray-400 block text-[9px] uppercase">Total Strategy P&L</span>
                   <span className={`font-bold text-sm ${strat.totalPnL >= 0 ? 'text-[#10B981]' : 'text-[#EF4444]'}`}>
-                    ₹{strat.totalPnL.toLocaleString()}
+                    ${strat.totalPnL.toLocaleString()}
                   </span>
                 </div>
 

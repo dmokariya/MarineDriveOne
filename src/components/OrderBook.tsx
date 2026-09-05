@@ -59,7 +59,7 @@ export const OrderBook: React.FC<OrderBookProps> = ({
         <div>
           <span className="text-gray-400 block">LAST PRICE</span>
           <span className="text-white font-bold text-sm">
-            ₹{lastTradedPrice.toFixed(2)}
+            ${lastTradedPrice.toFixed(2)}
           </span>
         </div>
         <div className="text-end">
@@ -73,7 +73,7 @@ export const OrderBook: React.FC<OrderBookProps> = ({
 
       {/* Column Titles */}
       <div className="flex justify-between text-[10px] uppercase font-mono text-gray-400 pb-1 px-1 border-b border-[#1F2937]">
-        <span>Ask Price (₹)</span>
+        <span>Ask Price ($)</span>
         <span>Orders / Size</span>
       </div>
 

@@ -241,7 +241,7 @@ export const ContractCatalog: React.FC<ContractCatalogProps> = ({
                       <div className="text-right shrink-0 space-y-0.5">
                         <div className="flex items-center justify-end space-x-1">
                           <span className="text-xs font-black text-white font-mono">
-                            {liveLtp > 0 ? `₹${liveLtp.toFixed(2)}` : '₹--'}
+                            {liveLtp > 0 ? `$${liveLtp.toFixed(2)}` : '$--'}
                           </span>
                           {changePct !== 0 && (
                             <span className={`text-[9.5px] font-bold flex items-center ${changePct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>

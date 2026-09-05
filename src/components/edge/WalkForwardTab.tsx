@@ -115,7 +115,7 @@ export const WalkForwardTab: React.FC<WalkForwardTabProps> = ({
           </div>
           <div>
             <span className="text-gray-400">Friction Modeled: </span>
-            <span className="text-white font-bold">₹40 Flat Brokerage + STT + 0.25% Slippage</span>
+            <span className="text-white font-bold">$40 Flat Brokerage + STT + 0.25% Slippage</span>
           </div>
         </div>
       </div>

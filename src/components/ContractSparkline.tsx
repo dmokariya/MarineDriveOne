@@ -243,7 +243,7 @@ export const ContractSparkline: React.FC<ContractSparklineProps> = ({
           <div className="flex items-center justify-between gap-1 text-[9px] font-mono">
             <span className="text-gray-400">{hoveredPoint.time || 'Quote'}</span>
             <span className={`font-bold ${isUp ? 'text-emerald-400' : 'text-rose-400'}`}>
-              ₹{hoveredPoint.close.toFixed(2)}
+              ${hoveredPoint.close.toFixed(2)}
             </span>
           </div>
 
@@ -252,7 +252,7 @@ export const ContractSparkline: React.FC<ContractSparklineProps> = ({
               <span className="text-amber-300 font-semibold">
                 {tradeEvents.isAutoTrader ? '🤖 Auto Entry:' : 'Entry:'}
               </span>
-              <span className="text-gray-200">₹{tradeEvents.entryPrice.toFixed(2)}</span>
+              <span className="text-gray-200">${tradeEvents.entryPrice.toFixed(2)}</span>
             </div>
           )}
 

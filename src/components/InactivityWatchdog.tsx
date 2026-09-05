@@ -254,7 +254,7 @@ export const InactivityWatchdog: React.FC<InactivityWatchdogProps> = ({
             </div>
 
             <div className="bg-gray-900/80 p-2 rounded border border-gray-800">
-              <span className="text-[9.5px] text-gray-400 uppercase block font-bold">Net EV Gate (&gt;₹0)</span>
+              <span className="text-[9.5px] text-gray-400 uppercase block font-bold">Net EV Gate (&gt;$0)</span>
               <span className="text-sm font-black text-rose-400">{diagnostics.rejectionsByGate.evGate}</span>
               <span className="text-[9px] text-gray-400 block">Negative Expectancy</span>
             </div>

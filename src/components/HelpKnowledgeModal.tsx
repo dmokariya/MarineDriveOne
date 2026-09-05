@@ -47,18 +47,18 @@ const HELP_ITEMS: HelpItem[] = [
   {
     id: 'net_ev',
     category: 'METRICS',
-    title: 'Net Expected Value (EV in ₹)',
+    title: 'Net Expected Value (EV in $)',
     shortDesc: 'Statistical net profit expected per trade after deducting estimated slippage & exchange STT/brokerage.',
     formula: 'Net EV = (Win% × Potential Profit) - (Loss% × Potential Loss) - Est. Brokerage & Slippage',
     fullExplanation: 'Expected Value ensures you only take trades where the math is tilted in your favor over a large series of executions. Even high win-rate trades with poor R:R have negative EV and get filtered out.',
-    actionAdvice: 'Only execute setups with positive Net EV (+₹200 or higher). If EV is negative or zero, let the trade pass.',
+    actionAdvice: 'Only execute setups with positive Net EV (+$200 or higher). If EV is negative or zero, let the trade pass.',
     keepOrRemoveRecommendation: 'KEEP: Useful expectancy estimate, but it cannot guarantee profitability.'
   },
   {
     id: 'delta',
     category: 'GREEKS',
     title: 'Delta (Δ) & ATM/ITM Selection',
-    shortDesc: 'Rate of change of option price per ₹1 move in the underlying index/stock spot.',
+    shortDesc: 'Rate of change of option price per $1 move in the underlying index/stock spot.',
     formula: 'Delta = N(d1) for Calls, N(d1) - 1 for Puts',
     fullExplanation: 'High Delta (0.45 - 0.70) contracts move almost tick-for-tick with the index, capturing fast momentum with minimal lag. Deep OTM options have low delta (<0.20) and lose value even if the index moves correctly.',
     actionAdvice: 'For intraday buying, select ATM or slightly ITM contracts (Delta 0.45 - 0.65). Never buy deep OTM contracts (Delta <0.30).',

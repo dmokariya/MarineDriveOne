@@ -321,7 +321,7 @@ export const SetupRegimeDiscoveryMatrix: React.FC<SetupRegimeDiscoveryMatrixProp
 
               <div className="mt-3 flex items-center justify-between text-xs text-slate-400">
                 {item.sampleTradesCount > 0 ? (
-                  <span>Avg Win: <strong className="text-emerald-400 font-mono">₹{(item.avgWinINR || 0).toLocaleString('en-IN')}</strong> | Avg Loss: <strong className="text-rose-400 font-mono">₹{(item.avgLossINR || 0).toLocaleString('en-IN')}</strong></span>
+                  <span>Avg Win: <strong className="text-emerald-400 font-mono">${(item.avgWinINR || 0).toLocaleString('en-US')}</strong> | Avg Loss: <strong className="text-rose-400 font-mono">${(item.avgLossINR || 0).toLocaleString('en-US')}</strong></span>
                 ) : (
                   <span className="text-slate-500 text-[11px]">No confirmed trade outcomes in this regime.</span>
                 )}
