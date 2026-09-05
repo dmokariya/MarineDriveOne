@@ -177,7 +177,7 @@ What he decided about sharing between the two apps: markets are genuinely differ
 
 ## 2026-09-02 — Protecting Learning During the Fork (The Hardest Bug to Detect)
 
-Dinesh asked to document the key risks to the learning system during the MarineDrive fork, so nothing silently breaks evidence integrity.
+Dinesh asked to document the key risks to the learning system during the GoldenGate→MarineDrive fork, so nothing silently breaks evidence integrity.
 
 What he learned about the fork's danger zone: the learning system depends on a single evidence-integrity marker called `ZERODHA_KITE_LIVE`. Three functions in `shadowEvidence.ts` (`isVerifiedShadowPosition`, `isEntryVerifiedShadowPosition`, `isTrustedLearningOutcome`) all check `pos.quoteSource === 'ZERODHA_KITE_LIVE'` or `outcome.quoteSource === 'ZERODHA_KITE_LIVE'`. If someone renames this marker to `ALPACA_LIVE` in some files but forgets it in others, the learning gate will silently start rejecting every single Shadow outcome as untrusted. The app will still run, charts will still show, trades will still execute — but learning will stop cold. No crash, no error, no warning. The hardest bug in the fork.
 

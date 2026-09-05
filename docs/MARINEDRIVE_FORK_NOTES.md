@@ -4,7 +4,7 @@ Purpose: Operational guide and architecture rules for MarineDrive as an active r
 
 ## Active Remix Operating Model
 
-1. **Primary Bug-Fixing in MarineDrive**: Dinesh uses the primary MarineDrive repository to troubleshoot core bugs, harden architectures, and establish testing baselines.
+1. **Primary Bug-Fixing in GoldenGate**: Dinesh uses the primary GoldenGate repository (formerly "the primary MarineDrive repository") to troubleshoot core bugs, harden architectures, and establish testing baselines.
 2. **Porting to MarineDrive**: Prompts and tasks from MarineDrive are brought over to this repository.
 3. **Selective Relevance Filter**:
    - **DO NOT** blindly apply Zerodha, Kite API, IST market sessions, STT/SEBI tax, NSE/BSE holidays, or Indian option lot rules to MarineDrive.

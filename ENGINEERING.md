@@ -1,7 +1,7 @@
 # MarineDriveTwo / MarineDrive Agent Instructions
 
 **CRITICAL APP IDENTITY & REMIX CONTEXT (MarineDrive / US App)**:
-- **This app is a remix/fork of the primary MarineDrive repository.** The user uses the primary MarineDrive app for core bug fixing and then ports prompts to this app ("MarineDrive").
+- **This app is a remix/fork of GoldenGate (the primary upstream app, formerly referred to as "the primary MarineDrive repository").** The user uses GoldenGate for core bug fixing and then ports prompts to this app ("MarineDrive", the US/Alpaca terminal).
 - **Strict Relevance Filter**: You MUST NEVER blindly implement changes or features from prompt context if they are irrelevant to this US / Alpaca-focused app.
 - **Broker & Market Focus**: This app is focused on **US Equities, Options, and Alpaca**. India-specific fixes (Zerodha/Kite, NSE/BSE, IST holidays, STT/SEBI taxes, NIFTY/BANKNIFTY-specific hardcoding) are **no longer relevant** here unless specifically requested. If a prompt or task mentions Zerodha or India-specific fixes, explicitly state that it is irrelevant to MarineDrive and do not blindly implement Zerodha logic.
 - Preserve capital, evidence integrity, security, and free-tier compatibility. Never describe the system as profitable, safe, verified, or fixed unless a named test or observed result proves that exact claim.
@@ -24,31 +24,33 @@
 - `docs/CODE_MAP.md` owns the day-to-day engineering workflow: start small, execution independence, no safety-gate bypass, diagnostics-first, verification cadence, test side-effect hygiene, and concise reporting.
 - Keep each rule in its owning file; reference it elsewhere instead of copying it.
 
-## MarineDrive Fork — Learning Integrity Guard (NON-NEGOTIABLE)
+## GoldenGate→MarineDrive Fork — Learning Integrity Guard (NON-NEGOTIABLE)
 
 **The single most dangerous class of change in this fork is silently breaking the evidence → learning chain.**
 
-The app's learning system (`shadowEvidence.ts`, `probabilityCalibrator.ts`, `shadowSampleProgress.ts`) depends on **evidence-integrity markers** that must remain byte-identical in behavior even as they get renamed. The critical marker is `ZERODHA_KITE_LIVE` (the `quoteSource` value). It is checked in:
+The app's learning system (`shadowEvidence.ts`, `probabilityCalibrator.ts`, `shadowSampleProgress.ts`) depends on **evidence-integrity markers** that must remain byte-identical in behavior even as they get renamed. The critical marker is `ALPACA_LIVE` (the `quoteSource` value; in the GoldenGate source app it was `ZERODHA_KITE_LIVE`). It is checked in:
 
-- `src/utils/shadowEvidence.ts`: `isVerifiedShadowPosition()` — requires `pos.quoteSource === 'ZERODHA_KITE_LIVE'`
+- `src/utils/shadowEvidence.ts`: `isVerifiedShadowPosition()` — requires `pos.quoteSource === 'ALPACA_LIVE'`
 - `src/utils/shadowEvidence.ts`: `isEntryVerifiedShadowPosition()` — same check
-- `src/utils/shadowEvidence.ts`: `isTrustedLearningOutcome()` — requires `outcome.quoteSource === 'ZERODHA_KITE_LIVE'`
+- `src/utils/shadowEvidence.ts`: `isTrustedLearningOutcome()` — requires `outcome.quoteSource === 'ALPACA_LIVE'`
 
-**If this marker gets renamed to `ALPACA_LIVE` (or anything else) in some files but not all, the learning gate will silently start rejecting EVERY Shadow outcome as untrusted. No trades will feed learning. The app will still run — it just won't learn. This is the hardest bug to detect because nothing crashes.**
+**If this marker gets renamed in some files but not all, the learning gate will silently start rejecting EVERY Shadow outcome as untrusted. No trades will feed learning. The app will still run — it just won't learn. This is the hardest bug to detect because nothing crashes.**
+
+> Status: the `ZERODHA_KITE_LIVE → ALPACA_LIVE` rename was completed atomically across producers/checkers/tests (committed 2026-09). `ZERODHA_KITE_LIVE` now survives only as a legacy literal written by `scripts/generateRealHistoricalEvidence.ts`; `server/quantMemorySnapshot.ts` explicitly rejects those rows. If the marker is ever renamed again, follow the atomic rules exactly below.
 
 ### Rules for evidence-integrity markers during the fork
 
-1. **Atomic rename**: Every setter and every checker of `ZERODHA_KITE_LIVE` must be renamed in the same commit/commit batch. Never split it. Search for all 3 check functions AND all places that assign the value before and after.
-2. **Check before rename**: `grep -rn "ZERODHA_KITE_LIVE" --include="*.ts" --include="*.tsx"` then verify the count drops to zero after rename.
+1. **Atomic rename**: Every setter and every checker of `ALPACA_LIVE` must be renamed in the same commit/commit batch. Never split it. Search for all 3 check functions AND all places that assign the value before and after.
+2. **Check before rename**: `grep -rn "ALPACA_LIVE" --include="*.ts" --include="*.tsx"` then verify the count drops to zero after rename.
 3. **Test the gate**: After rename, run `test/shadowEvidence.ts` and `test/shadowSampleProgress.ts` — if `isTrustedLearningOutcome` starts rejecting everything, the rename is incomplete.
 4. **Never weaken the gate**: Do not comment out `quoteSource` checks to "unblock" learning during the rename. That produces fake trusted outcomes — worse than no learning at all.
 5. **`quoteLookup.ts` exchange prefixes** (`NFO:`, `NSE:`, `BSE:`, `BFO:`, `MCX:`) feed quote resolution which feeds evidence. Renaming exchange formats must not break quote matching, because unmatched quotes → `isLtpAvailable === false` → risk evaluation freeze → no exits → no learning outcomes.
-6. **`casStrategy.ts` time windows** (IST-based `15:00–15:25 IST`) and `istClock.ts` are NOT learning logic — but if the time-window gate breaks, CAS candidates stop emitting, which is a coverage loss, not a learning break. Still fix promptly.
+6. **`casStrategy.ts` time windows** and `istClock.ts` are NOT learning logic — but if the time-window gate breaks, CAS candidates stop emitting, which is a coverage loss, not a learning break. Still fix promptly.
 
 ### Scope discipline for learning files
 
 - **NEVER** change learning logic/math/eligibility: `probabilityCalibrator.ts`, `shadowLifecycleTracker.ts`, `learningEligibility.ts`, `championEvaluation.ts`, `capitalAllocationResearch.ts`, `exitLearningResearch.ts`, `shadowExplorationBuckets.ts`, `learningPipelineOrchestrator.ts`, `coverageFunnelMetrics.ts`, `opportunityReplay.ts`, `evidenceSummary.ts`, `instrumentExpressionResearch.ts`. Also never weaken `isVerifiedShadowPosition`, `isEntryVerifiedShadowPosition`, `isTrustedLearningOutcome` conditions, quote freshness/depth requirements, or sample eligibility thresholds.
-- **P4 ONLY — narrow exception for literal broker-source identifier**: The string `ZERODHA_KITE_LIVE` inside the trusted-evidence checker functions in `src/utils/shadowEvidence.ts` and its tests (`test/shadowEvidence.ts`, `test/shadowSampleProgress.ts`) may be renamed to `ALPACA_LIVE` atomically together with every producer/setter and its tests. This is the one and only permitted touch of learning files — literal string replacement only, nothing else.
+- **P4 exception — EXECUTED 2026-09**: The literal broker-source identifier `ZERODHA_KITE_LIVE` (GoldenGate-era value) was renamed to `ALPACA_LIVE` atomically across producers, the trusted-evidence checker functions in `src/utils/shadowEvidence.ts`, its tests (`test/shadowEvidence.ts`, `test/shadowSampleProgress.ts`), and every producer/test. This was the one and only permitted touch of learning files — literal string replacement only, nothing else. Do not touch these files again (see the protected list above); any future marker rename must follow the same atomic rule end-to-end.
 - **SAFE to touch** (wiring only): `src/hooks/useZerodhaKiteSync.ts`, `src/utils/kiteTickerManager.ts`, `server/routes/zerodhaRoutes.ts`, `src/adapters/zerodhaAdapter.ts` — these produce evidence but never decide what counts as trusted.
 - **NEVER** change the `mayAlterTrading:false` / `researchOnly:true` invariants in any learning module output object.
 

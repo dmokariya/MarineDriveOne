@@ -1,9 +1,9 @@
 # MarineDrive / MarineDrive Terminal - Code Map & Navigation Directory
 
 Reliability owners: `server/terminalAuth.ts` owns signed terminal sessions; `src/hooks/useAutoTraderOwnership.ts` and `src/utils/autoTraderOwnership.ts` own browser dispatch exclusivity/offline notices; `src/utils/outboxOwnership.ts` owns durable retry account matching. `scripts/run-tests.mjs` owns isolated suite execution. Deployment handoff: `docs/BATCH_HANDOFF.md`.
-Remix context: MarineDrive is the Alpaca/US terminal remix. Bug-fixes from primary MarineDrive are selectively ported; India/Zerodha specifics are discarded.
+Remix context: MarineDrive is the Alpaca/US terminal remix of GoldenGate (the primary upstream app). Bug-fixes from GoldenGate are selectively ported; India/Zerodha specifics are discarded.
 
-**MarineDrive fork (GG-MD-001) — Phase 1 classification:**
+**GoldenGate→MarineDrive fork (GG-MD-001) — Phase 1 classification:**
 - **KEEP EXACTLY:** `tradingPhilosophy.ts`, `strategyMandates.ts`, `learningEligibility.ts`, `championEvaluation.ts`, `shadowExplorationBuckets.ts`, `learningPipelineOrchestrator.ts`, `evidenceSummary.ts`, `exitLearningResearch.ts`, `executionBoundary.ts`, `shadowLifecycleTracker.ts`, `coverageFunnelMetrics.ts`, `blackScholes.ts`, `orderFlowDepth.ts`, `multiTimeframeConfluence.ts`, `killSwitchExecutionDrill.ts`, `brokerOrderTimeoutRecovery.ts`, `brokerRestartRecovery.ts`, `dualLegComboExit.ts`, `autoTraderCandidatePolicy.ts`, `probabilityCalibrator.ts` (logic), `opportunityReplay.ts` (structure)
 - **KEEP LOGIC, RENAME MARKER**: `shadowEvidence.ts` — `ZERODHA_KITE_LIVE` → `ALPACA_LIVE` literal string replacement in `isVerifiedShadowPosition`, `isEntryVerifiedShadowPosition`, `isTrustedLearningOutcome` and their tests (P4 only). This is the ONLY permitted touch of learning files — literal string replacement only, nothing else. Learning logic/math/eligibility MUST NOT change. Never weaken quote freshness/depth requirements or sample eligibility thresholds.
 - **KEEP LOGIC, GENERALIZE:** `riskGate.ts` (liquidity thresholds), `confluenceEngine.ts` (VIX input), `signalScanner.ts` (instrument input), `positionRiskEngine.ts` (lot → contract-multiplier), `casStrategy.ts` (time windows), `quoteLookup.ts` (exchange prefixes), `symbolParser.ts` (CE/PE → CALL/PUT)

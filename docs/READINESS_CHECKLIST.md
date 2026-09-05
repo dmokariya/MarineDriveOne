@@ -1,9 +1,34 @@
 # MarineDrive Runtime Readiness Checklist
 
+## Capability readiness matrix (split, never one merged flag)
+
+Each capability has its own independent state. Status is one of: `PENDING` | `CODE_FIXED_UNVERIFIED` | `RUNTIME_VERIFIED` | `N/A`. Update rows only when their named runtime evidence is recorded (see record template below).
+
+| Capability | Status | Owning item | Runtime evidence needed |
+|---|---|---|---|
+| Build / type safety | — | GG-MD-TS-001 | `tsc` 0 errors, `npm run build` both bundles, clean `npm ci` |
+| Authentication (terminal + broker) | — | GG-MD-SEC-004 | Alpaca Paper auth success; terminal auth on every route |
+| Account inspection | — | GG-ORD | `/api/alpaca/account` shows ACTIVE Paper, buying power, gates |
+| US calendar / session (ET clock) | — | GG-MD-CLK-001 | `/v2/clock` + holidays/early-close observed |
+| Equity HTTP data | — | FEED-001 | Snapshot quotes fresh, provenance correct, off-hours labelled |
+| Equity WebSocket data | — | **GG-MD-WS-002 (NEXT)** | Stream authenticates, acks symbols, timestamps advance |
+| Option contracts (discovery) | — | GG-MD-OPT-001 | Broker OCC contracts fetch, real strikes/expiries |
+| Option market data | — | GG-MD-FEED-002 | OPRA vs INDICATIVE distinguished; fail-closed when unentitled |
+| Shadow execution | — | GG-MD-WS-002 | Genuine entry/exit evidence only; exposed only when WS+HTTP gates pass |
+| Alpaca Paper orders | — | GG-MD-ORD-001 | Controlled Paper order round-trip, reconciled, flat exit |
+| Reconciliation | — | GG-MD-ORD-001 | No orphan/phantom/qty/fill mismatch across restart |
+| Learning eligibility | — | GG-MD-DATA-002 | Fresh US generation, feed cohorts, envelope-required, zero India rows |
+| Deployment | — | GG-MD-RUN-001 | Correct commit, Node version, no secrets logged |
+| Live trading | — | GG-MD-GATE-001 | Stays DISABLED until explicit operator activation after all gates |
+
+## Runtime evidence record (required per check)
+
+Every runtime check record must capture: deployment version/commit · Paper vs Live endpoint · feed tier (IEX/SIP/OPRA) · test date + ET session · symbols tested · expected result · observed result · relevant sanitized diagnostic identifiers · pass/fail + remaining uncertainty. Records live under `docs/verification/` (one file per item) and are the only thing that moves a row above from `PENDING` to `RUNTIME_VERIFIED`.
+
 ## Full-auto Shadow
 
 - [ ] Sign in with Google and confirm Firestore write → read → refresh/restart → read continuity.
-- [ ] Connect Zerodha during market hours and confirm `ZERODHA_KITE_LIVE` with fresh timestamps.
+- [ ] Connect Alpaca Paper during market hours and confirm `ALPACA_LIVE` with fresh timestamps.
 - [ ] Confirm official instrument master is loaded and coverage report includes every configured category.
 - [ ] Confirm selected contracts have genuine LTP, bid, ask, executable-side depth, lot size, volume and OI where required.
 - [ ] Start Shadow autotrading and observe at least one genuine entry without synthetic execution data.
