@@ -57,7 +57,7 @@ export function resampleCandles(candles: CandleData[], intervalMinutes: number):
     if (currentBucketStart === -1 || bucketStart !== currentBucketStart) {
       if (bucketCount > 0) {
         resampled.push({
-          time: new Date(currentBucketStart).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+          time: new Date(currentBucketStart).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
           timestamp: currentBucketStart,
           open: currentOpen,
           high: currentHigh,
@@ -84,7 +84,7 @@ export function resampleCandles(candles: CandleData[], intervalMinutes: number):
 
   if (bucketCount > 0) {
     resampled.push({
-      time: new Date(currentBucketStart).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+      time: new Date(currentBucketStart).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
       timestamp: currentBucketStart,
       open: currentOpen,
       high: currentHigh,
