@@ -152,3 +152,4 @@ Cross-app sharing documents: `/docs/CROSS_APP_LEARNING_PROTOCOL.md` defines what
 - `test/shadowCapacityReport.ts`: Phase 5 tests — capacity model shows wrongly-blocked valid candidate becoming eligible when a slot frees, while quota/heat-exhausted candidates stay blocked.
 - `test/executionBoundary.ts`: Phase 2 tests — evidence/persistence side-effect throw never breaks execution; failure is recorded to a bounded non-trading buffer; successful evidence returns its value.
 - `test/pushQualityHardening.ts`: Push-quality regression — package-lock direct dependency completeness, Node engine lock sync, execution/settings/research isolation, and instrument-expression research-only guarantees.
+- `server/utils/alpacaStreamProtocol.ts`: Pure Alpaca stream protocol logic (GG-MD-WS-002): array-frame parsing, auth FSM, monotonic ordering, quality gates, fail-closed DEGRADED, per-client isolation, SSE heartbeats, bounded pending flush.
