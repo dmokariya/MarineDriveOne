@@ -3,6 +3,7 @@ import path from "path";
 import { createTerminalAuth } from "./server/terminalAuth.js";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
+import { getServerBuildIdentity } from "./src/buildIdentity.js";
 import { fetchAndIndexInstruments } from "./server/instrumentMaster.js";
 import { initRiskStore } from "./server/riskStore.js";
 import { initTelemetryStore } from "./server/telemetryStore.js";
@@ -83,6 +84,22 @@ async function startServer() {
   // Health check API
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok", mode: "full-stack" });
+  });
+
+  // Build identity & version API
+  app.get("/api/version", (_req, res) => {
+    const identity = getServerBuildIdentity();
+    res.json({
+      ok: true,
+      version: identity.version,
+      gitShortSha: identity.gitShortSha,
+      gitSha: identity.gitSha,
+      buildTimestamp: identity.buildTimestamp,
+      buildTimestampMs: identity.buildTimestampMs,
+      environment: identity.environment,
+      nodeVersion: identity.nodeVersion,
+      platform: identity.platform,
+    });
   });
 
   const terminalAuth = createTerminalAuth();
