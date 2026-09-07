@@ -21,6 +21,7 @@
 - `docs/CODE_MAP.md` contains code ownership and navigation only.
 - `PROJECT_LEDGER.md` is the compact source of truth for unfinished task status, ownership, and the single next action.
 - This `ENGINEERING.md` is authoritative for repository-wide search, editing, safety, complexity, and verification rules.
+- `state.json` contains machine-readable project snapshot. Read it first for instant context; fallback to `PROJECT_LEDGER.md` for task details.
 - `docs/CODE_MAP.md` owns the day-to-day engineering workflow: start small, execution independence, no safety-gate bypass, diagnostics-first, verification cadence, test side-effect hygiene, and concise reporting.
 - Keep each rule in its owning file; reference it elsewhere instead of copying it.
 

@@ -104,6 +104,15 @@ try {
     passed++;
   }
   console.log(`Suite summary: ${passed}/${suites.length} passed; ${process.exitCode ? 1 : 0} failed; ${suites.length - passed - (process.exitCode ? 1 : 0)} not run.`);
+
+  // Update build-state snapshot with test pass/fail counts
+  const result = spawnSync(tsxBin, ['scripts/update-state.mjs', '--passed=' + passed, '--failed=' + (suites.length - passed - (process.exitCode ? 1 : 0))], {
+    stdio: 'pipe',
+    env: { ...process.env, GOLDENGATE_DATA_DIR: '', MARINEDRIVE_DATA_DIR: '' }
+  });
+  if (result.status !== 0) {
+    console.error(`build-state update exited: ${result.status}`, result.stderr?.toString() || '');
+  }
 } finally {
   // root is a fresh test-owned mkdtemp directory, never the repository data directory.
   rmSync(root, { recursive: true, force: true });
