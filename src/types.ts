@@ -774,6 +774,8 @@ export interface ActivePosition {
   executionStrategyTag?: ExecutionStrategyTag; // Decoupled: 'SINGLE_DIRECTIONAL' vs 'DUAL_STRANGLE_COMBO' vs 'OPTION_SELLING_WRITER'
   legRoleTag?: LegRoleTag; // Specific role: 'SINGLE_CE_BUY' | 'SINGLE_PE_BUY' | 'STRANGLE_CALL_LEG' | 'STRANGLE_PUT_LEG'
   comboGroupId?: string; // Group ID when paired in a dual-leg strangle
+  parentGroupId?: string; // Parent group ID for multi-leg namespace isolation (ignored by single-leg auto-trader)
+  underlyingSymbol?: string; // Underlying symbol for options (e.g., SPY, QQQ, AAPL)
   thetaGainPerDay?: number;
   marginRequiredINR?: number;
   origin?: OrderOrigin;

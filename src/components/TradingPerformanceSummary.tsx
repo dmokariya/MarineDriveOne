@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { ActivePosition, TradeOrder } from '../types';
+import { ActivePosition, TradeOrder, EvidenceVerificationStatus } from '../types';
 import { getQuantTradeJournal, QuantTradeRecord, isTodayTrade } from '../utils/quantMemory';
-import { TrendingUp, TrendingDown, Target, Award, ShieldCheck, Activity, Download, Layers, ShieldAlert, Cpu, Clock } from 'lucide-react';
+import { TrendingUp, TrendingDown, Target, Award, ShieldCheck, Activity, Download, Layers, ShieldAlert, Cpu, Clock, Filter, CheckCircle2 } from 'lucide-react';
 import { performanceEvidence } from '../utils/performanceEvidence.js';
 import { useStableInterval } from '../hooks/useStableInterval.js';
 
@@ -19,6 +19,7 @@ export const TradingPerformanceSummary: React.FC<TradingPerformanceSummaryProps>
   const [selectedBook, setSelectedBook] = useState<'ALL' | 'REAL_KITE' | 'SHADOW_QUANT'>('ALL');
   const [timeframe, setTimeframe] = useState<'TODAY' | 'ALL_TIME'>('TODAY');
   const [journal, setJournal] = useState<QuantTradeRecord[]>([]);
+  const [verifiedOnly, setVerifiedOnly] = useState(false);
 
   const refreshJournal = () => {
     setJournal(getQuantTradeJournal());
@@ -38,9 +39,14 @@ export const TradingPerformanceSummary: React.FC<TradingPerformanceSummaryProps>
     ? shadowTrades 
     : journal;
 
-  const displayedJournal = timeframe === 'TODAY' 
-    ? activeByBook.filter(t => isTodayTrade(t)) 
+  // Filter for verification status
+  const filteredByVerification = verifiedOnly 
+    ? activeByBook.filter(t => t.verificationStatus === 'BROKER_CONFIRMED') 
     : activeByBook;
+
+  const displayedJournal = timeframe === 'TODAY' 
+    ? filteredByVerification.filter(t => isTodayTrade(t)) 
+    : filteredByVerification;
 
   const totalClosedTrades = displayedJournal.length;
   const evidence = performanceEvidence(displayedJournal);
@@ -80,6 +86,7 @@ export const TradingPerformanceSummary: React.FC<TradingPerformanceSummaryProps>
         exportedAt: new Date().toISOString(),
         timeframe,
         selectedBook,
+        verifiedOnly,
         realKiteRealizedPnL,
         shadowRealizedPnL,
         totalTrades: displayedJournal.length,
@@ -99,16 +106,24 @@ export const TradingPerformanceSummary: React.FC<TradingPerformanceSummaryProps>
       URL.revokeObjectURL(url);
 
       if (onTriggerFeedback) {
-        onTriggerFeedback(`✓ Exported trade journal (${displayedJournal.length} trades).`);
+        onTriggerFeedback(`✓ Exported trade journal (${displayedJournal.length} trades${verifiedOnly ? ', verified only' : ''}).`);
       }
     } catch (e: any) {
       console.error('Export failed:', e);
     }
   };
 
+  // Determine audit badge text
+  const verifiedCount = displayedJournal.filter(t => t.verificationStatus === 'BROKER_CONFIRMED').length;
+  const auditBadgeText = verifiedOnly 
+    ? 'VERIFIED ONLY' 
+    : (verifiedCount === totalClosedTrades && totalClosedTrades > 0 
+      ? 'AUDITED · all verified' 
+      : 'INCLUDES SHADOW / ESTIMATED');
+
   return (
     <div id="trading-performance-summary-panel" className="bg-[#111827] border border-[#1F2937] p-4 rounded-sm space-y-3 font-mono text-xs text-[#D1D5DB]">
-      {/* Header with Book Selector and Export Button */}
+      {/* Header with Book Selector, Verified Toggle, and Export Button */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F2937] pb-2.5">
         <div className="flex items-center space-x-2">
           <Activity className="w-4 h-4 text-emerald-400" />
@@ -116,7 +131,7 @@ export const TradingPerformanceSummary: React.FC<TradingPerformanceSummaryProps>
             Trading Performance & Realized P&L
           </h3>
           <span className="px-2 py-0.5 bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 rounded text-[10px] font-bold">
-            AUDITED · arithmetic only
+            {auditBadgeText}
           </span>
         </div>
 
@@ -178,6 +193,20 @@ export const TradingPerformanceSummary: React.FC<TradingPerformanceSummaryProps>
               <span>🟣 Shadow ({shadowTrades.length})</span>
             </button>
           </div>
+
+          {/* Verified Only Toggle */}
+          <label className="flex items-center gap-1.5 px-2 py-1 bg-[#0B0F19] border border-gray-800 rounded text-[10.5px] cursor-pointer hover:bg-[#131A2E] transition-all">
+            <input
+              type="checkbox"
+              checked={verifiedOnly}
+              onChange={(e) => setVerifiedOnly(e.target.checked)}
+              className="w-3.5 h-3.5 accent-emerald-500 rounded"
+            />
+            <span className="text-gray-300 flex items-center gap-1">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+              Verified Only
+            </span>
+          </label>
 
           {/* Export Trade Records Button */}
           <button

@@ -7,6 +7,14 @@ import {
   setServerKillSwitch,
   updateRiskParameters
 } from '../riskStore.js';
+import { createRequireTerminalAndOperatorAuth } from '../operatorAuth.js';
+import {
+  addPendingSquareOff,
+  getPendingSquareOffs,
+  clearPendingSquareOff,
+  clearAllPendingSquareOffs,
+  getPendingSquareOffCount
+} from '../pendingSquareOffManifest.js';
 
 function getReqUserId(req: any): string {
   const headerUser = req.headers['x-user-id'] || req.headers['x-client-uid'];
@@ -35,7 +43,7 @@ export function registerRiskRoutes(app: Express, requireTerminalAuth: RequestHan
     });
   });
 
-  app.post('/api/server/kill-switch', requireTerminalAuth, (req, res) => {
+  app.post('/api/server/kill-switch', createRequireTerminalAndOperatorAuth(requireTerminalAuth), (req, res) => {
     const userId = getReqUserId(req);
     const { active, reason, isGlobalMaster } = req.body;
     const updatedState = setServerKillSwitch(!!active, reason, userId, !!isGlobalMaster);
@@ -101,5 +109,38 @@ export function registerRiskRoutes(app: Express, requireTerminalAuth: RequestHan
 
   app.get('/api/server/market-calendar', (_req, res) => {
     res.json({ success: true, calendar: evaluateMarketCalendar() });
+  });
+
+  // Pending Square-Off Manifest (MD-EXEC-01)
+  app.get('/api/pending-squareoff', requireTerminalAuth, (_req, res) => {
+    const entries = getPendingSquareOffs();
+    res.json({ ok: true, entries, count: entries.length });
+  });
+
+  app.post('/api/pending-squareoff', requireTerminalAuth, (req, res) => {
+    const entry = req.body;
+    if (!entry || !entry.symbol || !entry.tradingsymbol || !entry.positionId) {
+      return res.status(400).json({ ok: false, error: 'symbol, tradingsymbol, positionId required' });
+    }
+    addPendingSquareOff({
+      ...entry,
+      mode: 'LIVE',
+      timestampMs: entry.timestampMs || Date.now()
+    });
+    res.json({ ok: true, count: getPendingSquareOffCount() });
+  });
+
+  app.delete('/api/pending-squareoff', requireTerminalAuth, (req, res) => {
+    const { positionId } = req.body;
+    if (!positionId) {
+      return res.status(400).json({ ok: false, error: 'positionId required' });
+    }
+    clearPendingSquareOff(positionId);
+    res.json({ ok: true, count: getPendingSquareOffCount() });
+  });
+
+  app.delete('/api/pending-squareoff/all', requireTerminalAuth, (_req, res) => {
+    clearAllPendingSquareOffs();
+    res.json({ ok: true, count: 0 });
   });
 }

@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useEffect } from 'react';
 import { useStableInterval } from './useStableInterval.js';
 import { availableAutoSlots } from '../utils/autoTraderCapacity.js';
 import { reportWorker } from '../utils/automationHealth.js';
@@ -21,6 +21,8 @@ import {
   publishAutoTraderDiagnostics,
   type AutoTraderDiagnosticsSummary
 } from '../utils/autoTraderDiagnostics.js';
+import { isEmergencyLatchActive, subscribeToEmergencyLatch } from '../utils/emergencyLatch.js';
+import { dispatchPendingSquareOffs } from '../utils/pendingSquareOffDispatch.js';
 
 export interface UseAutoTraderEngineProps {
   isAutoTrading: boolean;
@@ -75,7 +77,53 @@ export function useAutoTraderEngine({
   const inFlightSymbolsRef = useRef<Set<string>>(new Set());
   const ownership = useAutoTraderOwnership(isAutoTrading, message => addToast('WARNING', 'Auto-trader connection', message));
 
+  // Emergency latch state (reload-proof)
+  const [emergencyLatchActive, setEmergencyLatchActive] = React.useState(() => isEmergencyLatchActive());
+  const prevReconciliationCleanRef = useRef<boolean | null>(null);
+
+  // Subscribe to emergency latch changes
+  useEffect(() => {
+    const unsubscribe = subscribeToEmergencyLatch(active => {
+      setEmergencyLatchActive(active);
+      if (active) {
+        addLog('SYSTEM', '⚠️ EMERGENCY LATCH ACTIVE: Auto-Trader blocked by emergency stop. Click "Clear Emergency Stop" to resume.');
+        addToast('WARNING', 'Emergency Stop Active', 'Auto-Trader blocked. Clear emergency stop to resume.');
+      } else {
+        addLog('SYSTEM', '✅ Emergency latch cleared. Auto-Trader may resume if other conditions allow.');
+        addToast('SUCCESS', 'Emergency Stop Cleared', 'Auto-Trader can resume.');
+      }
+    });
+    return unsubscribe;
+  }, [addLog, addToast]);
+
+  // Dispatch pending square-offs when reconciliation becomes clean (reconnect)
+  useEffect(() => {
+    if (tradingMode === 'LIVE' && reconciliationReport) {
+      const currentlyClean = reconciliationReport.isReconciliationClean;
+      const wasDirty = prevReconciliationCleanRef.current === false;
+      if (currentlyClean && wasDirty) {
+        // Reconciliation just became clean — dispatch pending square-offs
+        dispatchPendingSquareOffs(handleExecuteSignalOnZerodha, addLog, addToast)
+          .then(result => {
+            if (result.dispatched > 0 || result.failed > 0) {
+              addLog('SYSTEM', `🔄 PENDING SQUARE-OFF RECONNECT: Dispatched ${result.dispatched}, Failed ${result.failed}`);
+            }
+          })
+          .catch(err => {
+            addLog('SYSTEM', `🔄 PENDING SQUARE-OFF ERROR: ${err?.message || err}`);
+          });
+      }
+      prevReconciliationCleanRef.current = currentlyClean;
+    }
+  }, [tradingMode, reconciliationReport, addLog, addToast, handleExecuteSignalOnZerodha]);
+
   useStableInterval(() => {
+      // Emergency latch gate: block all auto-trading if latch is active
+      if (emergencyLatchActive) {
+        reportWorker('entry', 'BLOCKED — emergency latch engaged');
+        return;
+      }
+
       reportWorker('entry', !navigator.onLine ? 'PAUSED — offline' : !ownership.current ? 'PAUSED — another tab owns automation' : 'Scanning');
       if (!ownership.current || !navigator.onLine) return;
 
@@ -212,6 +260,18 @@ export function useAutoTraderEngine({
             goldenGateScore: sig.goldenGateScore,
             winProbabilityPct: sig.winProbabilityPct
           });
+
+          // MD-EXEC-02: Single-leg vs multi-leg namespace isolation
+          // Single-leg AutoTrader must ignore auto-stop on a hedged leg (multi-leg positions)
+          const conflictsWithMultiLeg = currentOpen.some((p) => {
+            if (p.status !== 'OPEN') return false;
+            const hasMultiLegGroup = p.comboGroupId || p.parentGroupId || p.executionStrategyTag === 'DUAL_STRANGLE_COMBO';
+            if (!hasMultiLegGroup) return false;
+            // If the candidate is the same underlying as a multi-leg group, check if it would conflict
+            const candidateUnderlying = sig.underlyingSymbol || sig.symbol.split(' ')[0];
+            const positionUnderlying = p.underlyingSymbol || p.symbol.split(' ')[0];
+            return candidateUnderlying === positionUnderlying && p.isDualLeg;
+          });
           const isStrategyQualified = candidatePolicy.qualified;
 
           // Register blocked / filtered signals for Opportunity Replay deterministically.
@@ -227,6 +287,7 @@ export function useAutoTraderEngine({
           const isNotExpired = isAutoTraderSignalLifecycleEligible(tradingMode, sig.status, expMs, nowMs);
 
           const reason = !isTradableSource ? executionEligibility.reason : !isStrategyQualified ? candidatePolicy.reason || 'Policy' :
+            conflictsWithMultiLeg ? 'Multi-leg hedged leg conflict (single-leg auto-trader ignores hedged legs)' :
             isAlreadyOpen ? 'Already open' : isEntryInFlight ? 'Entry pending' : isRecentlyExited ? 'Cooldown' : !isNotExpired ? 'Expired' : '';
           if (reason) {
             exclusions[reason] = (exclusions[reason] || 0) + 1;

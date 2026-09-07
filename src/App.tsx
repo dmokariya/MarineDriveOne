@@ -475,6 +475,15 @@ export default function App() {
   }, []);
 
   const handleToggleTradingMode = (newMode: 'SHADOW' | 'LIVE') => {
+    if (newMode === 'LIVE') {
+      // MD-EXEC-03: Live-mode switching gate — block if broker disconnected
+      if (!zerodhaCreds.isConnected || quoteSource !== 'ALPACA_LIVE') {
+        addLog('SYSTEM', '⛔ LIVE MODE BLOCKED: Broker not connected or live feed unavailable. Connect to Zerodha and ensure live feed before switching to LIVE mode.');
+        addToast('ERROR', 'Live Mode Blocked', 'Broker not connected or live feed unavailable. Connect to Zerodha and ensure live feed first.');
+        triggerUserFeedback('⛔ Cannot switch to LIVE mode: Broker connection required.', true);
+        return;
+      }
+    }
     setTradingMode(newMode);
     localStorage.setItem('marinedrive_trading_mode', newMode);
     if (newMode === 'SHADOW') {

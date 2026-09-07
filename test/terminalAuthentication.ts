@@ -6,6 +6,10 @@ import { createTerminalAuth } from '../server/terminalAuth.js';
 import { registerRiskRoutes } from '../server/routes/riskRoutes.js';
 import { getRiskState } from '../server/riskStore.js';
 
+// Ensure test environment skips operator auth
+process.env.NODE_ENV = 'test';
+process.env.MARINEDRIVE_OPERATOR_ALLOWLIST = 'test@marinedrive.io';
+
 test('terminal auth rejects fabricated credentials and preserves valid risk controls', async () => {
   const app = express();
   app.use(express.json());

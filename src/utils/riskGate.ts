@@ -74,23 +74,31 @@ export function getCalibratedLiquidityThresholds(params: {
 }
 
 /**
- * Calculates complete Indian F&O regulatory taxes & transaction charges
- * (Brokerage, STT, Exchange Fees, GST, SEBI turnover, Stamp Duty)
+ * Calculates transaction costs for US or Indian markets
+ * US: SEC/FINRA/TAF/OCC (Alpaca $0 commission)
+ * India: STT, Exchange, GST, SEBI, Stamp Duty
  */
-export function calculateIndianFnoTransactionCosts(
+export function calculateTransactionCosts(
   entryPrice: number,
   exitPrice: number,
   quantity: number,
   segment: 'OPTION' | 'FUTURE' | 'EQUITY_INTRADAY' = 'OPTION',
-  exchange: string = 'NSE'
+  exchange: string = 'OPRA'
 ): {
-  brokerageINR: number;
-  sttINR: number;
-  exchangeFeeINR: number;
-  gstINR: number;
-  sebiFeeINR: number;
-  stampDutyINR: number;
-  totalCostINR: number;
+  brokerageUSD: number;
+  secFeeUSD: number;
+  tafFeeUSD: number;
+  occFeeUSD: number;
+  exchangeFeeUSD: number;
+  totalCostUSD: number;
+  // Legacy INR fields for backwards compatibility
+  brokerageINR?: number;
+  sttINR?: number;
+  exchangeFeeINR?: number;
+  gstINR?: number;
+  sebiFeeINR?: number;
+  stampDutyINR?: number;
+  totalCostINR?: number;
 } {
   const buyTurnover = Math.max(0, entryPrice * quantity);
   const sellTurnover = Math.max(0, exitPrice * quantity);
@@ -104,22 +112,33 @@ export function calculateIndianFnoTransactionCosts(
     : +(brokerageForSide(buyTurnover) + brokerageForSide(sellTurnover)).toFixed(2);
 
   // US market: no STT/GST/stamp; SEC/FINRA/TAF/OCC instead (Alpaca $0 commission)
-  const isUS = ['NASDAQ','NYSE','NYSE_ARCA','CBOE','AMEX','OPRA'].includes(exchange);
+  const US_EXCHANGES = ['NASDAQ','NYSE','NYSE_ARCA','CBOE','AMEX','OPRA','IEX','SIP'];
+  const isUS = US_EXCHANGES.includes(exchange);
   if (isUS) {
     const secRate = 0.0000278;
-    const tafPerShare = 0.000166;
+    const tafPerUnit = 0.000166;
     const occPerContract = 0.20;
-    const secFee = +(sellTurnover * secRate).toFixed(2);
-    const tafFee = +((quantity || 0) * tafPerShare).toFixed(2);
-    const occFee = segment === 'OPTION' ? +(Math.ceil((quantity || 0) / 100) * occPerContract).toFixed(2) : 0;
-    const exchangeFeeINR = occFee;
-    const sttINR = secFee + tafFee;
-    const sebiFeeINR = 0;
+    const secFeeUSD = +(sellTurnover * secRate).toFixed(4);
+    const tafFeeUSD = +(quantity * tafPerUnit).toFixed(4);
+    const occFeeUSD = segment === 'OPTION' ? +(Math.ceil(quantity / 100) * occPerContract).toFixed(2) : 0;
+    const exchangeFeeUSD = 0;
+    const brokerageUSD = 0; // Alpaca $0 commission
+    const totalCostUSD = +(brokerageUSD + secFeeUSD + tafFeeUSD + occFeeUSD + exchangeFeeUSD).toFixed(4);
+
+    // Also compute INR equivalents for backwards compatibility
+    const USD_PER_INR = 1 / 83;
+    const brokerageINR = 0;
+    const sttINR = +((secFeeUSD + tafFeeUSD) / USD_PER_INR).toFixed(2);
+    const exchangeFeeINR = +(occFeeUSD / USD_PER_INR).toFixed(2);
     const gstINR = 0;
+    const sebiFeeINR = 0;
     const stampDutyINR = 0;
-    const brokerageINR = 0; // Alpaca $0
-    const totalCostINR = +(brokerageINR + sttINR + exchangeFeeINR + gstINR + sebiFeeINR + stampDutyINR).toFixed(2);
-    return { brokerageINR, sttINR, exchangeFeeINR, gstINR, sebiFeeINR, stampDutyINR, totalCostINR };
+    const totalCostINR = +((secFeeUSD + tafFeeUSD + occFeeUSD) / USD_PER_INR).toFixed(2);
+
+    return {
+      brokerageUSD, secFeeUSD, tafFeeUSD, occFeeUSD, exchangeFeeUSD, totalCostUSD,
+      brokerageINR, sttINR, exchangeFeeINR, gstINR, sebiFeeINR, stampDutyINR, totalCostINR
+    };
   }
 
   // Rates effective from 1 April 2026 (India).
@@ -141,16 +160,23 @@ export function calculateIndianFnoTransactionCosts(
 
   const totalCostINR = +(brokerageINR + sttINR + exchangeFeeINR + gstINR + sebiFeeINR + stampDutyINR).toFixed(2);
 
+  // Also compute USD equivalents for US display
+  const USD_PER_INR = 1 / 83;
+  const brokerageUSD = +(brokerageINR * USD_PER_INR).toFixed(4);
+  const secFeeUSD = +(sttINR * USD_PER_INR).toFixed(4);
+  const tafFeeUSD = 0;
+  const occFeeUSD = 0;
+  const exchangeFeeUSD = +(exchangeFeeINR * USD_PER_INR).toFixed(4);
+  const totalCostUSD = +(totalCostINR * USD_PER_INR).toFixed(4);
+
   return {
-    brokerageINR,
-    sttINR,
-    exchangeFeeINR,
-    gstINR,
-    sebiFeeINR,
-    stampDutyINR,
-    totalCostINR
+    brokerageUSD, secFeeUSD, tafFeeUSD, occFeeUSD, exchangeFeeUSD, totalCostUSD,
+    brokerageINR, sttINR, exchangeFeeINR, gstINR, sebiFeeINR, stampDutyINR, totalCostINR
   };
 }
+
+// Backwards compatibility alias
+export const calculateIndianFnoTransactionCosts = calculateTransactionCosts;
 
 /**
  * Fractional Kelly Criterion Optimal Fraction & Sizing Engine

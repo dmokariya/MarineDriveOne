@@ -514,14 +514,14 @@ export function evaluateRiskGuardianExit(
     }
   }
 
-  // 4. Time Stop Check (12 minutes max scalping window)
+  // 4. Time Stop Check (12 minutes max scalping window) — Profitable runners never killed
   const maxMins = pos.maxAllowedMins || 12;
   const holdingMins = pos.holdingTimeMins || 0;
   if (holdingMins >= maxMins && Math.abs(pnlPct) <= 1.0) {
     return {
       shouldExit: true,
       exitReason: 'TIME_STOP_EXPIRED',
-      description: `Time-Stop Expired: Position stagnant (${pnlPct.toFixed(1)}%) after ${holdingMins} minutes. Auto-closing to free capital.`,
+      description: `Auto Time-Stop Worker (12-min stagnant PnL −1%..+1%): Position stagnant (${pnlPct.toFixed(1)}%) after ${holdingMins} minutes. Auto-closing to free capital. Profitable runners never killed.`,
       suggestedTSL,
       isBreakevenLocked,
       breakevenLockedPrice,
