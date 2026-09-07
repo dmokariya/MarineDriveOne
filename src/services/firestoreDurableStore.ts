@@ -11,8 +11,23 @@
  */
 
 import { getTerminalAuthHeaders } from '../utils/authSession';
-import { collection, deleteDoc, doc, documentId, getDoc, getDocs, limit, orderBy, query, runTransaction, setDoc, startAfter } from 'firebase/firestore';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  documentId,
+  getDoc,
+  getDocs,
+  getDocFromServer,
+  limit,
+  orderBy,
+  query,
+  runTransaction,
+  setDoc,
+  startAfter
+} from 'firebase/firestore';
 import { auth, db, ensureFirebaseAuth, getCurrentFirebaseUser } from './firebase';
+import appletConfig from '../../firebase-applet-config.json';
 import { onAuthStateChanged } from 'firebase/auth';
 import { isOutboxOwnedBy } from '../utils/outboxOwnership';
 import { EmpiricalTradeOutcome } from '../utils/probabilityCalibrator';
@@ -22,6 +37,20 @@ import { isTrustedLearningOutcome } from '../utils/shadowEvidence';
 import { isSessionAuthenticated } from '../utils/authSession';
 import { reportRegressionError } from '../utils/regressionLogger';
 import { MAX_OUTBOX_ITEMS, MAX_HYDRATE_PER_COLLECTION, MAX_HYDRATE_GLOBAL, applyOutboxTrim } from '../utils/durableBounds';
+
+// Firestore connection credentials and database identity from firebase-applet-config.json
+export const firestoreAppletCredentials = {
+  projectId: appletConfig.projectId,
+  appId: appletConfig.appId,
+  apiKey: appletConfig.apiKey,
+  authDomain: appletConfig.authDomain,
+  firestoreDatabaseId: appletConfig.firestoreDatabaseId || '(default)',
+  storageBucket: appletConfig.storageBucket,
+  messagingSenderId: appletConfig.messagingSenderId
+};
+
+export const activeFirestoreDatabaseId = appletConfig.firestoreDatabaseId || '(default)';
+export const activeFirestoreProjectId = appletConfig.projectId;
 
 // Firestore / Durable Store Collection Names
 const COLL_EMPIRICAL_OUTCOMES = 'empirical_trade_outcomes';
@@ -58,10 +87,36 @@ function trimOutbox() {
   writeOutbox.push(...trimmed);
   persistOutbox();
 }
-async function userCollectionPath(collectionName: string) {
-  const user = await ensureFirebaseAuth();
+async function userCollectionPath(collectionName: string, targetUid?: string) {
+  const user = targetUid ? { uid: targetUid } : await ensureFirebaseAuth();
   return collection(db, 'users', user.uid, collectionName);
 }
+
+/**
+ * Validates direct server connectivity to the provisioned Firestore database
+ * using credentials from firebase-applet-config.json.
+ */
+export async function testFirestoreConnection(): Promise<{ connected: boolean; databaseId: string; error?: string }> {
+  try {
+    const user = await ensureFirebaseAuth();
+    const probeRef = doc(db, 'users', user.uid, 'durability_diagnostics', 'connection-probe');
+    try {
+      await getDocFromServer(probeRef);
+    } catch (probeErr: any) {
+      if (probeErr?.message?.includes('the client is offline') || probeErr?.code === 'unavailable') {
+        throw probeErr;
+      }
+    }
+    return { connected: true, databaseId: activeFirestoreDatabaseId };
+  } catch (err: any) {
+    const errMsg = err?.message || String(err);
+    if (errMsg.includes('the client is offline')) {
+      console.error('[Firestore Connection] Client is offline. Please check your Firebase configuration.');
+    }
+    return { connected: false, databaseId: activeFirestoreDatabaseId, error: errMsg };
+  }
+}
+
 let lastSyncSuccessMs = Date.now();
 let lastSyncError: string | null = null;
 let isFlushingOutbox = false;
@@ -73,6 +128,9 @@ export interface PersistenceHealth {
   pendingWritesCount: number;
   lastSuccessfulSyncMs: number;
   lastError: string | null;
+  databaseId?: string;
+  projectId?: string;
+  multiUserActive?: boolean;
 }
 
 export function getPersistenceHealth(): PersistenceHealth {
@@ -80,7 +138,10 @@ export function getPersistenceHealth(): PersistenceHealth {
     status: writeOutbox.length > 0 ? (lastSyncError ? 'DEGRADED' : 'SYNCING') : 'HEALTHY',
     pendingWritesCount: writeOutbox.length,
     lastSuccessfulSyncMs: lastSyncSuccessMs,
-    lastError: lastSyncError
+    lastError: lastSyncError,
+    databaseId: activeFirestoreDatabaseId,
+    projectId: activeFirestoreProjectId,
+    multiUserActive: true
   };
 }
 

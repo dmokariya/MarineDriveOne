@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import type { Express, RequestHandler, Response } from 'express';
 
 const DEFAULT_SALT = 'REPLACE_WITH_A_RANDOM_32_BYTE_SALT';
-export const DEFAULT_TERMINAL_PASSWORD = 'Marinedrive@Quant2026!';
+export const DEFAULT_TERMINAL_PASSWORD = 'Goldengate@Quant2026!';
 
 /**
  * Creates the terminal-authentication factory for broker mutation, evidence,

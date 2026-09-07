@@ -70,7 +70,7 @@ test('default configuration provides valid terminal session for canonical master
   await new Promise<void>(resolve => server.once('listening', resolve));
   try {
     const response = await fetch(`http://127.0.0.1:${(server.address() as any).port}/api/auth/verify`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: 'Marinedrive@Quant2026!' })
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: 'Goldengate@Quant2026!' })
     });
     assert.equal(response.status, 200);
     const body = await response.json() as any;

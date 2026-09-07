@@ -38,7 +38,7 @@ import { RegressionErrorsPanel } from './RegressionErrorsPanel';
 import { SystemReadinessTree } from './SystemReadinessTree';
 import { LearningHealthFunnelCard } from './LearningHealthFunnelCard';
 import type { ReconciliationReport } from '../utils/brokerReconciliation';
-import { getCurrentFirebaseUser, signInWithGoogle, signOutFirebaseUser } from '../services/firebase';
+import { getCurrentFirebaseUser, signInWithGoogle, signOutFirebaseUser, parseFirebaseAuthError } from '../services/firebase';
 import { verifyFirestoreDurabilityOnce, verifyFirestoreContinuity, getPersistenceHealth } from '../services/firestoreDurableStore';
 import type { User } from 'firebase/auth';
 
@@ -253,8 +253,9 @@ export const DataFilesLogbook: React.FC<DataFilesLogbookProps> = ({
       await verifyFirestoreContinuity();
     } catch (err: any) {
       console.warn('Google Sign-In error:', err);
+      const parsed = parseFirebaseAuthError(err);
       if (addToast) {
-        addToast('ERROR', 'Sign-In Failed', err?.message || 'Google Auth popup error');
+        addToast('ERROR', 'Sign-In Notice', `${parsed.friendlyMessage} ${parsed.suggestedAction}`);
       }
     } finally {
       setIsTestingCloud(false);

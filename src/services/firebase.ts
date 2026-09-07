@@ -1,16 +1,29 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getFirestore, Firestore } from 'firebase/firestore';
-import { getAuth, onAuthStateChanged, signInAnonymously, signInWithPopup, GoogleAuthProvider, signOut, Auth, User } from 'firebase/auth';
+import {
+  getAuth,
+  onAuthStateChanged,
+  signInAnonymously,
+  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+  GoogleAuthProvider,
+  signOut,
+  Auth,
+  User
+} from 'firebase/auth';
 
-// Default config fallback for high-reliability builds
+import appletConfig from '../../firebase-applet-config.json';
+
+// Newly provisioned project config for MarineDrive
 let rawConfig: any = {
-  projectId: "emerald-cosine-n1ttq",
-  appId: "1:0000000000:web:000000000000000000000000",
-  apiKey: "YOUR_FIREBASE_WEB_API_KEY",
-  authDomain: "emerald-cosine-n1ttq.firebaseapp.com",
-  firestoreDatabaseId: "your-firestore-database",
-  storageBucket: "emerald-cosine-n1ttq.firebasestorage.app",
-  messagingSenderId: "331234544010"
+  projectId: appletConfig.projectId || "your-firebase-project",
+  appId: appletConfig.appId || "1:0000000000:web:000000000000000000000000",
+  apiKey: appletConfig.apiKey || "YOUR_FIREBASE_WEB_API_KEY",
+  authDomain: appletConfig.authDomain || "your-firebase-project.firebaseapp.com",
+  firestoreDatabaseId: appletConfig.firestoreDatabaseId || "your-firestore-database",
+  storageBucket: appletConfig.storageBucket || "your-firebase-project.firebasestorage.app",
+  messagingSenderId: appletConfig.messagingSenderId || "0000000000"
 };
 
 // Check environment variables first (Point 19)
@@ -42,11 +55,88 @@ export const auth: Auth = getAuth(app);
 
 let currentUser: User | null = null;
 
-// Track auth state changes
+// Track auth state changes & handle redirect outcomes
 if (typeof window !== 'undefined') {
   onAuthStateChanged(auth, (user) => {
     currentUser = user;
   });
+
+  // Handle redirect sign-in if returning from a redirect flow
+  getRedirectResult(auth)
+    .then((result) => {
+      if (result && result.user) {
+        currentUser = result.user;
+        console.log('[Firebase Auth] User authenticated via redirect:', result.user.email);
+      }
+    })
+    .catch((err: any) => {
+      if (err?.code && err.code !== 'auth/null-user') {
+        console.warn('[Firebase Auth] Redirect auth notice:', err.code, err.message);
+      }
+    });
+}
+
+export interface GoogleAuthErrorInfo {
+  code: string;
+  rawMessage: string;
+  friendlyMessage: string;
+  suggestedAction: string;
+  isUnauthorizedDomain: boolean;
+  isIframeBlocked: boolean;
+  isPopupBlocked: boolean;
+  currentDomain: string;
+  projectId: string;
+}
+
+export function parseFirebaseAuthError(err: any): GoogleAuthErrorInfo {
+  const code = err?.code || 'auth/unknown';
+  const rawMessage = err?.message || String(err);
+  const currentDomain = typeof window !== 'undefined' ? window.location.hostname : '';
+  const inIframe = typeof window !== 'undefined' && window.self !== window.top;
+  const projectId = firebaseConfig.projectId || 'your-firebase-project';
+
+  let friendlyMessage = rawMessage;
+  let suggestedAction = 'Please check your connection and try again.';
+  let isUnauthorizedDomain = false;
+  let isIframeBlocked = false;
+  let isPopupBlocked = false;
+
+  if (code === 'auth/unauthorized-domain') {
+    isUnauthorizedDomain = true;
+    friendlyMessage = `Domain "${currentDomain}" is not in Firebase's Authorized Domains list.`;
+    suggestedAction = `Add "${currentDomain}" to Firebase Console -> Authentication -> Settings -> Authorized Domains for project "${projectId}".`;
+  } else if (code === 'auth/popup-blocked') {
+    isPopupBlocked = true;
+    friendlyMessage = 'Sign-in popup was blocked by browser security.';
+    suggestedAction = inIframe
+      ? 'The embedded preview iframe blocks OAuth popups. Open MarineDrive in a new tab.'
+      : 'Allow popups for this domain in your browser or try redirect mode.';
+  } else if (code === 'auth/cancelled-popup-request') {
+    friendlyMessage = 'Popup request was cancelled or replaced.';
+    suggestedAction = 'Click Google Sign In again and complete the prompt.';
+  } else if (code === 'auth/popup-closed-by-user') {
+    friendlyMessage = 'The Google sign-in window was closed before finishing.';
+    suggestedAction = 'Click Google Sign In again when you are ready.';
+  } else if (code === 'auth/operation-not-allowed') {
+    friendlyMessage = `Google Sign-in provider is not enabled in project "${projectId}".`;
+    suggestedAction = 'Enable Google under Firebase Console -> Authentication -> Sign-in method.';
+  } else if (inIframe && (code.includes('popup') || code.includes('network') || code.includes('internal') || code.includes('cross-origin'))) {
+    isIframeBlocked = true;
+    friendlyMessage = `Browser iframe privacy policy prevented Google OAuth (${code}).`;
+    suggestedAction = 'Open the terminal in a standalone browser tab to sign in.';
+  }
+
+  return {
+    code,
+    rawMessage,
+    friendlyMessage,
+    suggestedAction,
+    isUnauthorizedDomain,
+    isIframeBlocked,
+    isPopupBlocked,
+    currentDomain,
+    projectId
+  };
 }
 
 export function getCurrentFirebaseUser(): User | null {
@@ -59,6 +149,12 @@ export async function signInWithGoogle(): Promise<User> {
   const result = await signInWithPopup(auth, provider);
   currentUser = result.user;
   return result.user;
+}
+
+export async function signInWithGoogleRedirect(): Promise<void> {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  await signInWithRedirect(auth, provider);
 }
 
 export async function signOutFirebaseUser(): Promise<void> {
