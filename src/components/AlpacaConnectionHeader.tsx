@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { getTerminalAuthHeaders } from '../utils/authSession';
 import { AlpacaAccount } from '../types/alpaca';
-import { formatCurrency } from '../config/marketProfile';
+import { formatCurrency, getMarketSessionState } from '../config/marketProfile';
 
 interface AlpacaConnectionHeaderProps {
   onTriggerFeedback?: (message: string) => void;
@@ -34,6 +34,13 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [gate, setGate] = useState<{ allowed: boolean; reasons: string[] } | null>(null);
+  const [sessionInfo, setSessionInfo] = useState(() => getMarketSessionState());
+
+  useEffect(() => {
+    const updateSession = () => setSessionInfo(getMarketSessionState());
+    const interval = setInterval(updateSession, 10000);
+    return () => clearInterval(interval);
+  }, []);
 
   const fetchStatus = useCallback(async (isManual = false) => {
     if (isManual) {
@@ -132,6 +139,30 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
                 KEYS MISSING
               </span>
             )}
+
+            {/* US Market Session Status Badge */}
+            <span
+              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold border ${
+                sessionInfo.isOpen
+                  ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
+                  : sessionInfo.session === 'PRE_MARKET'
+                    ? 'bg-amber-950/50 text-amber-300 border-amber-600/40'
+                    : sessionInfo.session === 'POST_MARKET'
+                      ? 'bg-indigo-950/50 text-indigo-300 border-indigo-600/40'
+                      : 'bg-slate-800/80 text-slate-400 border-slate-700'
+              }`}
+              title={`US Market: ${sessionInfo.session} (${sessionInfo.marketTimeStr}). Regular hours: 09:30 - 16:00 ET`}
+            >
+              <span className={`h-1.5 w-1.5 rounded-full ${sessionInfo.isOpen ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
+              {sessionInfo.isOpen
+                ? 'US MARKET: OPEN'
+                : sessionInfo.session === 'PRE_MARKET'
+                  ? 'PRE-MARKET'
+                  : sessionInfo.session === 'POST_MARKET'
+                    ? 'AFTER-HOURS'
+                    : 'MARKET CLOSED'}
+              <span className="text-[9px] text-slate-500 font-mono ml-0.5">({sessionInfo.marketTimeStr})</span>
+            </span>
 
             <span className="hidden lg:inline-flex rounded bg-slate-800/60 px-1.5 py-0.5 text-[10px] text-slate-400 border border-slate-700/50">
               ENV: {config?.env || 'PAPER'}

@@ -305,7 +305,10 @@ export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({ onFeedback }
               <div className="bg-[#131926] p-2 rounded border border-slate-700/60 space-y-1.5">
                 <div className="flex items-center justify-between text-[10px] text-slate-400">
                   <span>Domain to Authorize:</span>
-                  <span className="text-slate-500 font-bold">{authError.projectId}</span>
+                  <span className="text-slate-400 font-medium">
+                    <span className="text-amber-400 font-semibold">{authError.projectDisplayName || 'MarineDrive Terminal'}</span>
+                    <span className="text-slate-500 text-[9px] ml-1.5 font-mono">({authError.projectId})</span>
+                  </span>
                 </div>
                 <div className="flex items-center space-x-1.5 bg-[#0A0D14] px-2 py-1 rounded border border-slate-800">
                   <code className="text-[10.5px] text-emerald-300 truncate flex-1">{authError.currentDomain}</code>

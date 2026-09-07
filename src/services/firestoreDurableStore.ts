@@ -51,6 +51,7 @@ export const firestoreAppletCredentials = {
 
 export const activeFirestoreDatabaseId = appletConfig.firestoreDatabaseId || '(default)';
 export const activeFirestoreProjectId = appletConfig.projectId;
+export const activeFirestoreProjectDisplayName = 'MarineDrive Terminal';
 
 // Firestore / Durable Store Collection Names
 const COLL_EMPIRICAL_OUTCOMES = 'empirical_trade_outcomes';
@@ -130,6 +131,7 @@ export interface PersistenceHealth {
   lastError: string | null;
   databaseId?: string;
   projectId?: string;
+  projectDisplayName?: string;
   multiUserActive?: boolean;
 }
 
@@ -141,6 +143,7 @@ export function getPersistenceHealth(): PersistenceHealth {
     lastError: lastSyncError,
     databaseId: activeFirestoreDatabaseId,
     projectId: activeFirestoreProjectId,
+    projectDisplayName: activeFirestoreProjectDisplayName,
     multiUserActive: true
   };
 }

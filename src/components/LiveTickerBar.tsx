@@ -1,8 +1,8 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { RefreshCw } from 'lucide-react';
 import type { MarketDataTransportStatus } from '../utils/marketDataTransport';
 import { canonicalMarketSymbol, liveIndexQuote, freshMarketQuote } from '../utils/liveMarketPresentation';
-import { CURRENT_MARKET_PROFILE } from '../config/marketProfile';
+import { CURRENT_MARKET_PROFILE, getMarketSessionState } from '../config/marketProfile';
 
 interface QuoteTickerValue {
   lastPrice?: number;
@@ -58,6 +58,14 @@ export const LiveTickerBar: React.FC<LiveTickerBarProps> = ({
       changePct: Number.isFinite(Number(data.changePct)) ? Number(data.changePct) : undefined
     }));
 
+  const [sessionInfo, setSessionInfo] = useState(() => getMarketSessionState());
+
+  useEffect(() => {
+    const updateSession = () => setSessionInfo(getMarketSessionState());
+    const interval = setInterval(updateSession, 10000);
+    return () => clearInterval(interval);
+  }, []);
+
   const tickerItems = [...indexItems, ...quoteItems];
   
   // Transport status MUST come from the actual WebSocket/HTTP layer, never from quoteSource.
@@ -66,43 +74,60 @@ export const LiveTickerBar: React.FC<LiveTickerBarProps> = ({
   // transport explicitly as given (fallback to DISCONNECTED) and never infer CONNECTED from data.
   const displayStatus: MarketDataTransportStatus = wsStatus ?? transportStatus ?? 'DISCONNECTED';
 
-  const statusConfig = {
-    WS_CONNECTED: {
-      label: 'WS: CONNECTED',
-      color: 'text-emerald-400 border-emerald-500/30',
-      dot: 'bg-emerald-400 animate-pulse'
-    },
-    WS_DEGRADED: {
-      label: 'WS: DEGRADED',
-      color: 'text-amber-300 border-amber-500/40',
-      dot: 'bg-amber-300 animate-ping'
-    },
-    HTTP_FALLBACK: {
-      label: 'HTTP FALLBACK',
-      color: 'text-blue-300 border-blue-500/40',
-      dot: 'bg-blue-400'
-    },
-    DISCONNECTED: {
-      label: 'DISCONNECTED',
-      color: 'text-rose-400 border-rose-500/40',
-      dot: 'bg-rose-400'
-    },
-    // Back-compat aliases for legacy kiteTickerManager strings that may still flow.
-    CONNECTED: {
-      label: 'WS: CONNECTED',
-      color: 'text-emerald-400 border-emerald-500/30',
-      dot: 'bg-emerald-400 animate-pulse'
-    },
-    DEGRADED: {
-      label: 'WS: DEGRADED',
-      color: 'text-amber-300 border-amber-500/40',
-      dot: 'bg-amber-300 animate-ping'
-    },
-  }[displayStatus as string] ?? {
+  const isOffHours = !sessionInfo.isOpen;
+  const statusStr = String(displayStatus);
+  const isDegraded = statusStr === 'WS_DEGRADED' || statusStr === 'DEGRADED';
+  const isWsConnected = statusStr === 'WS_CONNECTED' || statusStr === 'CONNECTED';
+
+  let statusConfig = {
     label: String(displayStatus),
     color: 'text-slate-400 border-slate-500/30',
-    dot: 'bg-slate-400'
+    dot: 'bg-slate-400',
+    title: ''
   };
+
+  if (isWsConnected) {
+    statusConfig = {
+      label: isOffHours ? 'WS: CONNECTED (OFF-HOURS)' : 'WS: CONNECTED',
+      color: 'text-emerald-400 border-emerald-500/30',
+      dot: isOffHours ? 'bg-emerald-400' : 'bg-emerald-400 animate-pulse',
+      title: isOffHours
+        ? 'WebSocket connected & authenticated. Regular market hours closed.'
+        : 'WebSocket live and actively streaming market quotes.'
+    };
+  } else if (isDegraded) {
+    if (isOffHours) {
+      // In off-hours, lack of ticks is normal and expected — the socket is alive, market is idle
+      statusConfig = {
+        label: 'WS: CONNECTED (OFF-HOURS)',
+        color: 'text-emerald-400 border-emerald-500/30',
+        dot: 'bg-emerald-400',
+        title: `WebSocket connected & authenticated. US market is currently closed (${sessionInfo.marketTimeStr}), so quote streaming is idle.`
+      };
+    } else {
+      // During regular market hours, lack of ticks indicates genuine stall
+      statusConfig = {
+        label: 'WS: DEGRADED (NO TICKS)',
+        color: 'text-amber-300 border-amber-500/40',
+        dot: 'bg-amber-300 animate-ping',
+        title: 'WebSocket connected, but no new ticks arrived in the last 15s during active market hours.'
+      };
+    }
+  } else if (displayStatus === 'HTTP_FALLBACK') {
+    statusConfig = {
+      label: 'HTTP FALLBACK',
+      color: 'text-blue-300 border-blue-500/40',
+      dot: 'bg-blue-400',
+      title: 'Streaming unavailable; using periodic REST snapshots.'
+    };
+  } else if (displayStatus === 'DISCONNECTED') {
+    statusConfig = {
+      label: 'DISCONNECTED',
+      color: 'text-rose-400 border-rose-500/40',
+      dot: 'bg-rose-400',
+      title: 'WebSocket disconnected from Alpaca streaming server.'
+    };
+  }
 
   return (
     <div className="flex items-center gap-2 border-b border-[#1E293B] bg-[#070D18] px-2 py-1.5 font-mono shadow-md sm:px-4">
@@ -130,7 +155,35 @@ export const LiveTickerBar: React.FC<LiveTickerBarProps> = ({
         )}
       </div>
 
-      <div className={`flex shrink-0 items-center gap-1.5 rounded border bg-[#0B132B] px-2 py-1 text-[9px] font-bold uppercase tracking-wide ${statusConfig.color}`}>
+      {/* Market Session Status Badge */}
+      <div
+        className={`hidden sm:flex shrink-0 items-center gap-1.5 rounded border px-2 py-1 text-[9px] font-bold tracking-wide ${
+          sessionInfo.isOpen
+            ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
+            : sessionInfo.session === 'PRE_MARKET'
+              ? 'bg-amber-950/50 text-amber-300 border-amber-500/40'
+              : sessionInfo.session === 'POST_MARKET'
+                ? 'bg-indigo-950/50 text-indigo-300 border-indigo-500/40'
+                : 'bg-slate-900/80 text-slate-400 border-slate-700/60'
+        }`}
+        title={`US Market Status: ${sessionInfo.session} (${sessionInfo.marketTimeStr}). Regular hours: 09:30 - 16:00 ET`}
+      >
+        <span className={`h-1.5 w-1.5 rounded-full ${sessionInfo.isOpen ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
+        <span>
+          {sessionInfo.isOpen
+            ? `US MARKET: OPEN (${sessionInfo.timeUntilCloseMinutes}m to close)`
+            : sessionInfo.session === 'PRE_MARKET'
+              ? `US: PRE-MARKET (${sessionInfo.marketTimeStr})`
+              : sessionInfo.session === 'POST_MARKET'
+                ? `US: AFTER-HOURS (${sessionInfo.marketTimeStr})`
+                : `US MARKET: CLOSED (${sessionInfo.marketTimeStr})`}
+        </span>
+      </div>
+
+      <div
+        className={`flex shrink-0 items-center gap-1.5 rounded border bg-[#0B132B] px-2 py-1 text-[9px] font-bold uppercase tracking-wide ${statusConfig.color}`}
+        title={statusConfig.title}
+      >
         <span className={`h-2 w-2 rounded-full ${statusConfig.dot}`} />
         <span className="hidden sm:inline">{statusConfig.label}</span>
         <span className="text-gray-500">•</span>

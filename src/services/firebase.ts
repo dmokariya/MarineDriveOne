@@ -40,6 +40,7 @@ if (metaEnv && metaEnv.VITE_FIREBASE_PROJECT_ID) {
   };
 }
 
+export const FIREBASE_PROJECT_DISPLAY_NAME = 'MarineDrive Terminal';
 export const firebaseConfig = rawConfig;
 
 // Initialize Firebase App safely
@@ -86,6 +87,7 @@ export interface GoogleAuthErrorInfo {
   isPopupBlocked: boolean;
   currentDomain: string;
   projectId: string;
+  projectDisplayName: string;
 }
 
 export function parseFirebaseAuthError(err: any): GoogleAuthErrorInfo {
@@ -94,6 +96,7 @@ export function parseFirebaseAuthError(err: any): GoogleAuthErrorInfo {
   const currentDomain = typeof window !== 'undefined' ? window.location.hostname : '';
   const inIframe = typeof window !== 'undefined' && window.self !== window.top;
   const projectId = firebaseConfig.projectId || 'your-firebase-project';
+  const projectDisplayName = FIREBASE_PROJECT_DISPLAY_NAME;
 
   let friendlyMessage = rawMessage;
   let suggestedAction = 'Please check your connection and try again.';
@@ -103,8 +106,8 @@ export function parseFirebaseAuthError(err: any): GoogleAuthErrorInfo {
 
   if (code === 'auth/unauthorized-domain') {
     isUnauthorizedDomain = true;
-    friendlyMessage = `Domain "${currentDomain}" is not in Firebase's Authorized Domains list.`;
-    suggestedAction = `Add "${currentDomain}" to Firebase Console -> Authentication -> Settings -> Authorized Domains for project "${projectId}".`;
+    friendlyMessage = `Domain "${currentDomain}" is not authorized in Firebase for ${projectDisplayName}.`;
+    suggestedAction = `Add "${currentDomain}" in Firebase Console -> Authentication -> Settings -> Authorized Domains for ${projectDisplayName} (${projectId}).`;
   } else if (code === 'auth/popup-blocked') {
     isPopupBlocked = true;
     friendlyMessage = 'Sign-in popup was blocked by browser security.';
@@ -118,7 +121,7 @@ export function parseFirebaseAuthError(err: any): GoogleAuthErrorInfo {
     friendlyMessage = 'The Google sign-in window was closed before finishing.';
     suggestedAction = 'Click Google Sign In again when you are ready.';
   } else if (code === 'auth/operation-not-allowed') {
-    friendlyMessage = `Google Sign-in provider is not enabled in project "${projectId}".`;
+    friendlyMessage = `Google Sign-in provider is not enabled in ${projectDisplayName} (${projectId}).`;
     suggestedAction = 'Enable Google under Firebase Console -> Authentication -> Sign-in method.';
   } else if (inIframe && (code.includes('popup') || code.includes('network') || code.includes('internal') || code.includes('cross-origin'))) {
     isIframeBlocked = true;
@@ -135,7 +138,8 @@ export function parseFirebaseAuthError(err: any): GoogleAuthErrorInfo {
     isIframeBlocked,
     isPopupBlocked,
     currentDomain,
-    projectId
+    projectId,
+    projectDisplayName
   };
 }
 
