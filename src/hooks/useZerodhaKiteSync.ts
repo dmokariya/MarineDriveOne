@@ -263,22 +263,17 @@ export function useZerodhaKiteSync({
         ...current.orderHistory.flatMap((order) => [order.tradingsymbol, order.symbol])
       ].filter(Boolean))).slice(0, 250);
 
-      const res = await fetch('/api/zerodha/quotes', {
+      const res = await fetch('/api/alpaca/quotes', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          instruments,
-          apiKey: zerodhaCreds.apiKey || localStorage.getItem('zerodha_api_key') || '',
-          accessToken: zerodhaCreds.accessToken || sessionStorage.getItem('zerodha_access_token') || ''
-        })
+        headers: { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() },
+        body: JSON.stringify({ symbols: instruments })
       });
 
       let data: any;
-      if (res.status === 403) {
+      if (res.status === 401 || res.status === 403) {
         data = {
-          success: false,
-          isIpBlocked: true,
-          message: 'Zerodha IP Whitelist (403): the gateway rejected this server egress IP.'
+          ok: false,
+          error: 'Terminal authentication required. Please log in at /terminal.'
         };
       } else {
         try {
@@ -288,23 +283,42 @@ export function useZerodhaKiteSync({
         }
       }
 
-      if (data && data.success && data.quotes) {
+      if (data && data.ok && data.quotes) {
         lastHttpQuoteFetchMsRef.current = Date.now();
-        quotesRef.current = data.quotes;
-        setQuotes(data.quotes);
-        if (data.spotIndices) {
-          setSpotIndices(data.spotIndices);
+
+        // Convert Alpaca quotes array to Record keyed by symbol/tradingsymbol
+        const quotesArray = data.quotes as any[];
+        const quotesRecord: Record<string, any> = {};
+        const spotIndicesRecord: Record<string, number> = {};
+
+        for (const q of quotesArray) {
+          const key = q.symbol || q.tradingsymbol;
+          if (key) {
+            // Ensure quote has fields expected by lookupLiveQuote
+            quotesRecord[key] = {
+              ...q,
+              instrumentToken: undefined, // Alpaca uses symbol, not numeric token
+              lotSize: q.lotSize || (q.optionType ? 100 : 1),
+              isLtpAvailable: q.source === 'ALPACA_LIVE' && q.lastPrice > 0,
+              timestampMs: q.timestampMs || q.timestamp ? Date.parse(q.timestamp) : Date.now()
+            };
+
+            // Derive spot indices for core symbols
+            if (['SPY', 'QQQ', 'DIA', 'IWM', 'XLK', 'XLF'].includes(key) && q.lastPrice > 0) {
+              spotIndicesRecord[key] = q.lastPrice;
+            }
+          }
         }
-        setQuoteSource(data.source || 'ALPACA_LIVE');
+
+        quotesRef.current = quotesRecord;
+        setQuotes(quotesRecord);
+        setSpotIndices(spotIndicesRecord);
+        setQuoteSource('ALPACA_LIVE');
         const syncTime = new Date().toLocaleTimeString();
         setLastQuoteSyncTime(syncTime);
 
-        const streamTokens = Array.from(new Set(
-          Object.values(data.quotes)
-            .map((quote: any) => Number(quote?.instrumentToken))
-            .filter((token: number) => Number.isInteger(token) && token > 0)
-        ));
-        updateSubscriptions(streamTokens);
+        // No instrumentToken-based subscriptions for Alpaca (uses symbol-based WS)
+        // updateSubscriptions is for Kite ticker only
 
         // Update positions with current prices
         setPositions((prev) =>
