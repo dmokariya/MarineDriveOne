@@ -751,7 +751,7 @@ export default function App() {
         )}
 
         {/* TABS 3.2+: QUANT RESEARCH LABS & LOGS */}
-        {['OPTION_CHAIN', 'REGIME_DISCOVERY', 'MICROSTRUCTURE', 'OPPORTUNITY_REPLAY', 'QUANT_LAB', 'JOURNAL_LOGS'].includes(activeTab) && (
+        {['OPTION_CHAIN', 'REGIME_DISCOVERY', 'MICROSTRUCTURE', 'OPPORTUNITY_REPLAY', 'QUANT_LAB', 'JOURNAL_LOGS', 'ROLLING_STRANGLE', 'DUAL_STRANGLE'].includes(activeTab) && (
           <QuantResearchScreen
             activeTab={activeTab}
             spotIndices={spotIndices}
@@ -768,6 +768,10 @@ export default function App() {
             }}
             showOptionChainMatrix={uiFlags.showOptionChainMatrix}
             showQuantLab={uiFlags.showQuantLab}
+            quotes={quotes}
+            addLog={addLog}
+            addToast={addToast}
+            handleExecuteSignalShadow={handleExecuteSignalShadow}
           />
         )}
 

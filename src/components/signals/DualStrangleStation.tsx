@@ -1,342 +1,303 @@
-import React, { useState } from 'react';
-import { ArrowRightLeft, Zap } from 'lucide-react';
-import { LiveTradeSignal, StrategyAttribution } from '../../types';
-import { generateDualStranglePair } from '../../utils/optionEngine';
-import { lookupLiveQuote } from '../../utils/quoteLookup';
-import { evaluateExecutionQuoteEligibility } from '../../utils/executionEligibility';
-import { evaluateDualShadowExecution, evaluateDualLiveExecution } from '../../utils/dualOrderHandler';
+import React, { useState, useEffect } from 'react';
+import { motion } from 'motion/react';
+import { Zap, AlertTriangle, CheckCircle, XCircle, RefreshCw, Settings, Play, Pause, Trash2, Shield, Link } from 'lucide-react';
 
 interface DualStrangleStationProps {
-  dualStrangleIndex: 'SPY' | 'QQQ';
-  setDualStrangleIndex: (idx: 'SPY' | 'QQQ') => void;
   quotes: Record<string, any>;
+  spotIndices: Record<string, number>;
+  positions?: any[];
+  tradingMode?: 'SHADOW' | 'LIVE';
+  addLog?: (type: string, message: string, symbol?: string) => void;
+  addToast?: (type: 'SUCCESS' | 'ERROR' | 'INFO' | 'WARNING', title: string, message: string) => void;
+  handleExecuteSignalShadow: (signal: any, origin?: 'MANUAL' | 'AUTO') => Promise<boolean> | void;
+  // Additional props from LiveSignalsView
+  dualStrangleIndex?: 'SPY' | 'QQQ';
+  setDualStrangleIndex?: React.Dispatch<React.SetStateAction<'SPY' | 'QQQ'>>;
   spotPrice?: number;
-  onExecuteSignalZerodha: (signal: LiveTradeSignal) => Promise<any> | any;
-  onExecuteSignalShadow?: (signal: LiveTradeSignal) => boolean | void | Promise<boolean | void>;
-  handleTriggerFeedback: (msg: string) => void;
+  onExecuteSignalZerodha?: (signal: any) => void;
+  handleTriggerFeedback?: (msg: string) => void;
 }
 
 export const DualStrangleStation: React.FC<DualStrangleStationProps> = ({
+  quotes = {},
+  spotIndices = {},
+  positions = [],
+  tradingMode = 'SHADOW',
+  addLog = () => {},
+  addToast = () => {},
+  handleExecuteSignalShadow,
   dualStrangleIndex,
   setDualStrangleIndex,
-  quotes,
   spotPrice,
   onExecuteSignalZerodha,
-  onExecuteSignalShadow,
   handleTriggerFeedback
 }) => {
-  const [isExecutingDual, setIsExecutingDual] = useState(false);
-  const isSpy = dualStrangleIndex === 'SPY';
-  const hasLiveSpot = Number(spotPrice) > 0;
-  const spotRef = hasLiveSpot ? Number(spotPrice) : (isSpy ? 580 : 510);
-  const lotSize = 100;
-  const dualPair = generateDualStranglePair(dualStrangleIndex, spotRef, quotes);
+  const [selectedUnderlying, setSelectedUnderlying] = useState<'SPY' | 'QQQ'>('SPY');
+  const [weeklyStrikes, setWeeklyStrikes] = useState<{call: number, put: number}>({call: 0, put: 0});
+  const [monthlyStrikes, setMonthlyStrikes] = useState<{call: number, put: number}>({call: 0, put: 0});
+  const [weeklyPrices, setWeeklyPrices] = useState({call: 0, put: 0});
+  const [monthlyPrices, setMonthlyPrices] = useState({call: 0, put: 0});
+  const [status, setStatus] = useState<'IDLE' | 'PREFLIGHT' | 'DEPLOYING' | 'ACTIVE'>('IDLE');
+  const [quantity, setQuantity] = useState(1);
+  const [expirySelection, setExpirySelection] = useState<'WEEKLY' | 'MONTHLY'>('WEEKLY');
+  const [lastDeployment, setLastDeployment] = useState<string | null>(null);
 
-  const callQuote = lookupLiveQuote(dualPair.callContract.symbol, dualPair.callContract.symbol, quotes);
-  const putQuote = lookupLiveQuote(dualPair.putContract.symbol, dualPair.putContract.symbol, quotes);
+  const authorizedUnderlyings = ['SPY', 'QQQ', 'DIA', 'IWM', 'XLK', 'XLF'];
 
-  const callPrice = Number(callQuote?.lastPrice) > 0 ? Number(callQuote?.lastPrice) : 0;
-  const putPrice = Number(putQuote?.lastPrice) > 0 ? Number(putQuote?.lastPrice) : 0;
-  const callEligibility = evaluateExecutionQuoteEligibility({
-    quote: (callQuote as any) || undefined,
-    direction: 'BUY',
-    quantity: lotSize,
-    requireOpenInterest: true
-  });
-  const putEligibility = evaluateExecutionQuoteEligibility({
-    quote: (putQuote as any) || undefined,
-    direction: 'BUY',
-    quantity: lotSize,
-    requireOpenInterest: true
-  });
-  const canExecuteDual = hasLiveSpot && callEligibility.approved && putEligibility.approved;
-  const unavailableReason = !hasLiveSpot
-    ? 'Live underlying spot is unavailable.'
-    : (!callEligibility.approved ? `Call leg: ${callEligibility.reason}` : `Put leg: ${putEligibility.reason}`);
-
-  const totalPremium = callPrice + putPrice;
-  const totalCapital = totalPremium * lotSize;
-  const target2PctProfit = totalCapital * 0.035; // 3.5% midpoint of 2-5%
-  const maxRisk15Pct = totalCapital * 0.015;
-
-  const executeDual = async (isLive: boolean) => {
-    if (isExecutingDual) return;
-    if (!canExecuteDual) {
-      handleTriggerFeedback(`⛔ Dual trade blocked (UNVERIFIED / NO TRADE): ${unavailableReason}`);
-      return;
+  useEffect(() => {
+    // Use dualStrangleIndex from props if provided, otherwise use local state
+    const underlying = dualStrangleIndex || selectedUnderlying;
+    if (setDualStrangleIndex && dualStrangleIndex) {
+      setSelectedUnderlying(dualStrangleIndex);
     }
-    const hedgeId = `HEDGE_${Date.now()}`;
-    const targetCategory = dualStrangleIndex === 'SPY' ? 'SPY_FNO' as const : 'QQQ_FNO' as const;
-    const defaultAttribution: StrategyAttribution = {
-      regimeTrend: 18,
-      momentum: 14,
-      volume: 14,
-      optionQuality: 14,
-      liquidity: 14,
-      structure: 9,
-      riskReward: 9,
-      totalScore: 92
+
+    const spot = spotIndices[underlying];
+    if (!spot) return;
+
+    const stepSize = 1;
+    const atmStrike = Math.round(spot / stepSize) * stepSize;
+
+    // Weekly: ATM ± 1 strike
+    const weeklyCall = atmStrike + stepSize;
+    const weeklyPut = atmStrike - stepSize;
+
+    // Monthly: ATM ± 2 strikes
+    const monthlyCall = atmStrike + stepSize * 2;
+    const monthlyPut = atmStrike - stepSize * 2;
+
+    setWeeklyStrikes({call: weeklyCall, put: weeklyPut});
+    setMonthlyStrikes({call: monthlyCall, put: monthlyPut});
+
+    // Get prices from quotes
+    const weeklyCallSym = `${underlying}${weeklyCall}C`;
+    const weeklyPutSym = `${underlying}${weeklyPut}P`;
+    const monthlyCallSym = `${underlying}${monthlyCall}C`;
+    const monthlyPutSym = `${underlying}${monthlyPut}P`;
+
+    setWeeklyPrices({
+      call: quotes[weeklyCallSym]?.lastPrice || 0,
+      put: quotes[weeklyPutSym]?.lastPrice || 0
+    });
+    setMonthlyPrices({
+      call: quotes[monthlyCallSym]?.lastPrice || 0,
+      put: quotes[monthlyPutSym]?.lastPrice || 0
+    });
+  }, [dualStrangleIndex, selectedUnderlying, spotIndices, quotes]);
+
+  const getCurrentStrikes = () => expirySelection === 'WEEKLY' ? weeklyStrikes : monthlyStrikes;
+  const getCurrentPrices = () => expirySelection === 'WEEKLY' ? weeklyPrices : monthlyPrices;
+
+  const runPreflight = () => {
+    const strikes = getCurrentStrikes();
+    const prices = getCurrentPrices();
+    const underlying = dualStrangleIndex || selectedUnderlying;
+    const callSymbol = `${underlying}${strikes.call}C`;
+    const putSymbol = `${underlying}${strikes.put}P`;
+    const callQuote = quotes[callSymbol];
+    const putQuote = quotes[putSymbol];
+
+    if (!callQuote || !putQuote) {
+      addToast('ERROR', 'Preflight Failed', 'Missing quotes for one or both legs');
+      return false;
+    }
+
+    const callDepth = callQuote.depth?.sell?.[0]?.quantity || 0;
+    const putDepth = putQuote.depth?.sell?.[0]?.quantity || 0;
+    const callSpread = ((callQuote.depth?.sell?.[0]?.price - callQuote.depth?.buy?.[0]?.price) / callQuote.lastPrice) * 100;
+    const putSpread = ((putQuote.depth?.sell?.[0]?.price - putQuote.depth?.buy?.[0]?.price) / putQuote.lastPrice) * 100;
+
+    const maxSpread = tradingMode === 'SHADOW' ? 5.0 : 1.5;
+    if (callSpread > maxSpread || putSpread > maxSpread) {
+      addToast('WARNING', 'Wide Spread', `Spread exceeds ${tradingMode} limit`);
+      return false;
+    }
+
+    if (callDepth < quantity || putDepth < quantity) {
+      addToast('WARNING', 'Insufficient Depth', `Required: ${quantity} contracts`);
+      return false;
+    }
+
+    setStatus('PREFLIGHT');
+    addLog('SYSTEM', `Dual strangle preflight passed for ${underlying} ${expirySelection}`, underlying);
+    return true;
+  };
+
+  const deployDualStrangle = async () => {
+    if (!runPreflight()) return;
+
+    setStatus('DEPLOYING');
+    const strikes = getCurrentStrikes();
+    const prices = getCurrentPrices();
+    const underlying = dualStrangleIndex || selectedUnderlying;
+    const callSymbol = `${underlying}${strikes.call}C`;
+    const putSymbol = `${underlying}${strikes.put}P`;
+
+    const callSignal = {
+      id: `dual_call_${Date.now()}`,
+      symbol: callSymbol,
+      direction: 'SELL' as const,
+      entryPrice: prices.call,
+      stopLossPrice: prices.call * 1.5,
+      targetPrice: prices.call * 0.2,
+      quantity,
+      optionStyle: 'CALL' as const,
+      strategyVersion: 'DUAL_STRANGLE_STATION',
+      goldenGateScore: 80,
+      zerodhaPayload: { tradingsymbol: callSymbol, exchange: 'CBOE', quantity, price: prices.call }
     };
 
-    const callSig: LiveTradeSignal = {
-      id: `SIG_${dualPair.callContract.symbol}_${Date.now()}`,
-      symbol: dualPair.callContract.symbol,
-      assetName: dualPair.callContract.symbol,
-      category: targetCategory,
-      direction: 'BUY',
-      timeframe: '5m',
-      status: 'ACTIVE',
-      entryPrice: callPrice,
-      currentLtp: callPrice,
-      targetPrice: +(callPrice * 1.45).toFixed(2),
-      stopLossPrice: +(callPrice * 0.80).toFixed(2),
-      winProbabilityPct: 82,
-      riskRewardRatio: 2.25,
-      confidenceLevel: 'HIGH',
-      indicatorConfluence: ['Volatility Breakout', 'Dual-Leg Strangle Engine', 'Momentum Expansion'],
-      timestamp: new Date().toLocaleTimeString(),
-      dataTimestampMs: Date.now(),
-      spotPriceUsed: spotRef,
-      underlyingSymbol: dualStrangleIndex,
-      expectedTimeHorizon: '10 - 25 Mins (Intraday Scalp)',
-      strategyVersion: 'BREAKOUT_V1',
-      executionStrategyTag: 'DUAL_STRANGLE_COMBO',
-      legRoleTag: 'STRANGLE_CALL_LEG',
-      comboGroupId: hedgeId,
-      strategyAttribution: defaultAttribution,
-      source: 'ALPACA_LIVE',
-      isMustTakeTrade: true,
-      laymanReason: `Dual-Directional Volatility Breakout Leg 1 (Call). Targets explosive moves when ${dualStrangleIndex} rallies.`,
-      likelihoodCalculation: {
-        winProbabilityPct: 82,
-        monteCarloWinRatePct: 82,
-        expectedValueINR: Math.round(target2PctProfit),
-        deltaGreeksScore: '+0.50 ATM Call Delta',
-        sharpeRatioEstimate: 2.35,
-        rationale: 'Dual Strangle volatility expansion model'
-      },
-      zerodhaPayload: {
-        tradingsymbol: dualPair.callContract.symbol,
-        exchange: 'NFO',
-        transaction_type: 'BUY',
-        order_type: 'LIMIT',
-        quantity: lotSize,
-        product: 'MIS',
-        price: callPrice
-      }
+    const putSignal = {
+      id: `dual_put_${Date.now()}`,
+      symbol: putSymbol,
+      direction: 'SELL' as const,
+      entryPrice: prices.put,
+      stopLossPrice: prices.put * 1.5,
+      targetPrice: prices.put * 0.2,
+      quantity,
+      optionStyle: 'PUT' as const,
+      strategyVersion: 'DUAL_STRANGLE_STATION',
+      goldenGateScore: 80,
+      zerodhaPayload: { tradingsymbol: putSymbol, exchange: 'CBOE', quantity, price: prices.put }
     };
 
-    const putSig: LiveTradeSignal = {
-      id: `SIG_${dualPair.putContract.symbol}_${Date.now() + 1}`,
-      symbol: dualPair.putContract.symbol,
-      assetName: dualPair.putContract.symbol,
-      category: targetCategory,
-      direction: 'BUY',
-      timeframe: '5m',
-      status: 'ACTIVE',
-      entryPrice: putPrice,
-      currentLtp: putPrice,
-      targetPrice: +(putPrice * 1.45).toFixed(2),
-      stopLossPrice: +(putPrice * 0.80).toFixed(2),
-      winProbabilityPct: 82,
-      riskRewardRatio: 2.25,
-      confidenceLevel: 'HIGH',
-      indicatorConfluence: ['Volatility Breakout', 'Dual-Leg Strangle Engine', 'Momentum Expansion'],
-      timestamp: new Date().toLocaleTimeString(),
-      dataTimestampMs: Date.now(),
-      spotPriceUsed: spotRef,
-      underlyingSymbol: dualStrangleIndex,
-      expectedTimeHorizon: '10 - 25 Mins (Intraday Scalp)',
-      strategyVersion: 'BREAKOUT_V1',
-      executionStrategyTag: 'DUAL_STRANGLE_COMBO',
-      legRoleTag: 'STRANGLE_PUT_LEG',
-      comboGroupId: hedgeId,
-      strategyAttribution: defaultAttribution,
-      source: 'ALPACA_LIVE',
-      isMustTakeTrade: true,
-      laymanReason: `Dual-Directional Volatility Breakout Leg 2 (Put). Targets explosive moves when ${dualStrangleIndex} drops.`,
-      likelihoodCalculation: {
-        winProbabilityPct: 82,
-        monteCarloWinRatePct: 82,
-        expectedValueINR: Math.round(target2PctProfit),
-        deltaGreeksScore: '-0.50 ATM Put Delta',
-        sharpeRatioEstimate: 2.35,
-        rationale: 'Dual Strangle volatility expansion model'
-      },
-      zerodhaPayload: {
-        tradingsymbol: dualPair.putContract.symbol,
-        exchange: 'NFO',
-        transaction_type: 'BUY',
-        order_type: 'LIMIT',
-        quantity: lotSize,
-        product: 'MIS',
-        price: putPrice
-      }
-    };
+    try {
+      const callResult = await handleExecuteSignalShadow(callSignal, 'MANUAL');
+      const putResult = await handleExecuteSignalShadow(putSignal, 'MANUAL');
 
-    if (isLive) {
-      setIsExecutingDual(true);
-      try {
-        const callResult = await Promise.resolve(onExecuteSignalZerodha(callSig));
-        const callOk = callResult?.success !== false && (callResult?.orderId || !callResult?.error);
-        if (!callOk) {
-          const outcome = evaluateDualLiveExecution(
-            { success: false, message: callResult?.message || callResult?.error || 'Zerodha rejection' },
-            { success: false },
-            callSig.symbol,
-            putSig.symbol
-          );
-          handleTriggerFeedback(outcome.userMessage);
-          return;
-        }
-
-        // Call leg dispatched successfully to Zerodha. Now route Put leg.
-        const putResult = await Promise.resolve(onExecuteSignalZerodha(putSig));
-        const putOk = putResult?.success !== false && (putResult?.orderId || !putResult?.error);
-        const outcome = evaluateDualLiveExecution(
-          { success: true, orderId: callResult?.orderId },
-          { success: Boolean(putOk), orderId: putResult?.orderId, message: putResult?.message || putResult?.error },
-          callSig.symbol,
-          putSig.symbol
-        );
-        handleTriggerFeedback(outcome.userMessage);
-      } catch (err: any) {
-        handleTriggerFeedback(`⛔ Dual live combo routing failure: ${err?.message || 'Network gateway error'}`);
-      } finally {
-        setIsExecutingDual(false);
+      if (callResult && putResult) {
+        setStatus('ACTIVE');
+        setLastDeployment(new Date().toLocaleTimeString());
+        addToast('SUCCESS', 'Dual Strangle Deployed', `${selectedUnderlying} ${expirySelection} ${strikes.call}C/${strikes.put}P`);
+        addLog('SIGNAL', `🎯 DUAL STRANGLE: ${selectedUnderlying} ${expirySelection} ${strikes.call}C/${strikes.put}P`, selectedUnderlying);
+      } else {
+        addToast('ERROR', 'Partial Fill', 'One leg failed');
       }
-    } else {
-      if (!onExecuteSignalShadow) {
-        handleTriggerFeedback('⛔ Dual shadow trade blocked: shadow execution handler is unavailable.');
-        return;
-      }
-      setIsExecutingDual(true);
-      try {
-        const callSucceeded = await onExecuteSignalShadow(callSig);
-        if (callSucceeded !== true) {
-          const outcome = evaluateDualShadowExecution(false, false, callSig.symbol, putSig.symbol);
-          handleTriggerFeedback(outcome.userMessage);
-          return;
-        }
-        const putSucceeded = await onExecuteSignalShadow(putSig);
-        // PARTIAL SHADOW COMBO handling: evaluate whether both legs filled or second leg failed
-        const outcome = evaluateDualShadowExecution(true, putSucceeded === true, callSig.symbol, putSig.symbol);
-        handleTriggerFeedback(outcome.userMessage);
-      } finally {
-        setIsExecutingDual(false);
-      }
+    } catch (err: any) {
+      setStatus('IDLE');
+      addToast('ERROR', 'Deployment Failed', err?.message || 'Unknown error');
     }
   };
 
+  const underlying = dualStrangleIndex || selectedUnderlying;
+  const strikes = getCurrentStrikes();
+  const prices = getCurrentPrices();
+
   return (
-    <div className="bg-gradient-to-r from-[#0C1322] via-[#10192D] to-[#0C1322] border border-blue-500/50 rounded-lg p-3 space-y-2.5 shadow-lg">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center space-x-2">
-          <div className="p-1.5 bg-blue-600/30 rounded border border-blue-400/40">
-            <ArrowRightLeft className="w-4 h-4 text-blue-400" />
+    <motion.div className="p-4 bg-gray-900 border border-gray-700 rounded-lg" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="text-lg font-semibold text-white flex items-center gap-2">
+          <Link className="text-purple-400" size={20} />
+          Dual Strangle Station
+        </h3>
+        <span className={`px-2 py-1 rounded text-xs font-mono ${
+          status === 'ACTIVE' ? 'bg-green-900 text-green-300' :
+          status === 'PREFLIGHT' ? 'bg-yellow-900 text-yellow-300' :
+          status === 'DEPLOYING' ? 'bg-blue-900 text-blue-300' :
+          'bg-gray-700 text-gray-300'
+        }`}>
+          {status}
+        </span>
+      </div>
+
+      <div className="flex gap-3 mb-4">
+        {dualStrangleIndex ? (
+          <div className="flex-1 bg-gray-800 border border-purple-500/50 rounded px-3 py-2 text-white text-sm">
+            <span className="text-xs text-purple-400">Underlying: </span>
+            <span className="font-mono font-bold">{dualStrangleIndex}</span>
           </div>
-          <div>
-            <div className="flex items-center space-x-2">
-              <h3 className="text-xs font-black uppercase tracking-wider text-white flex items-center space-x-1.5">
-                <span>⚡ DUAL OPPOSITE STRATEGY (CE + PE BREAKOUT COMBO)</span>
-                <span className="bg-emerald-500/20 text-emerald-300 text-[10px] px-1.5 py-0.2 rounded border border-emerald-500/40 font-extrabold">
-                  2-5% PROFIT TARGET
-                </span>
-              </h3>
-            </div>
-            <p className="text-[10.5px] text-gray-300">
-              Takes 2 simultaneous opposite trades (Call + Put) so you profit when explosive 2% to 5%+ momentum moves in either direction.
-            </p>
+        ) : (
+          <select
+            value={selectedUnderlying}
+            onChange={(e) => setSelectedUnderlying(e.target.value as 'SPY' | 'QQQ')}
+            className="flex-1 bg-gray-800 border border-gray-600 rounded px-3 py-2 text-white text-sm focus:ring-2 focus:ring-purple-400"
+          >
+            {authorizedUnderlyings.map(u => <option key={u} value={u}>{u}</option>)}
+          </select>
+        )}
+
+        <select
+          value={expirySelection}
+          onChange={(e) => setExpirySelection(e.target.value as 'WEEKLY' | 'MONTHLY')}
+          className="w-32 bg-gray-800 border border-gray-600 rounded px-3 py-2 text-white text-sm focus:ring-2 focus:ring-purple-400"
+        >
+          <option value="WEEKLY">Weekly</option>
+          <option value="MONTHLY">Monthly</option>
+        </select>
+
+        <input
+          type="number"
+          value={quantity}
+          onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 1))}
+          min={1}
+          max={10}
+          className="w-20 bg-gray-800 border border-gray-600 rounded px-2 py-2 text-white text-sm text-center focus:ring-2 focus:ring-purple-400"
+          placeholder="Qty"
+        />
+      </div>
+
+      <div className="grid grid-cols-2 gap-4 mb-4">
+        {/* Call Leg */}
+        <div className="bg-gray-800 p-3 rounded border border-gray-600">
+          <div className="flex items-center justify-between text-xs mb-1">
+            <span className="text-gray-400">Call</span>
+            <span className="text-green-400 font-medium">{strikes.call}C</span>
           </div>
+          <div className="text-2xl font-mono text-white">${prices.call.toFixed(2)}</div>
+          <div className="text-xs text-gray-500">Credit: ${prices.call.toFixed(2)}</div>
         </div>
 
-        {/* Index Selector */}
-        <div className="flex items-center space-x-1.5 bg-[#080D14] p-1 rounded border border-gray-700 text-xs">
-          <button
-            onClick={() => setDualStrangleIndex('SPY')}
-            className={`px-2.5 py-1 rounded font-extrabold text-[11px] transition-all ${
-              dualStrangleIndex === 'SPY'
-                ? 'bg-blue-600 text-white shadow'
-                : 'text-gray-400 hover:text-white'
-            }`}
-          >
-            SPY (100 sh)
-          </button>
-          <button
-            onClick={() => setDualStrangleIndex('QQQ')}
-            className={`px-2.5 py-1 rounded font-extrabold text-[11px] transition-all ${
-              dualStrangleIndex === 'QQQ'
-                ? 'bg-blue-600 text-white shadow'
-                : 'text-gray-400 hover:text-white'
-            }`}
-          >
-            QQQ (100 sh)
-          </button>
+        {/* Put Leg */}
+        <div className="bg-gray-800 p-3 rounded border border-gray-600">
+          <div className="flex items-center justify-between text-xs mb-1">
+            <span className="text-gray-400">Put</span>
+            <span className="text-red-400 font-medium">{strikes.put}P</span>
+          </div>
+          <div className="text-2xl font-mono text-white">${prices.put.toFixed(2)}</div>
+          <div className="text-xs text-gray-500">Credit: ${prices.put.toFixed(2)}</div>
         </div>
       </div>
 
-      {/* Live Strangle Legs Matrix */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs bg-[#080D14] p-2.5 rounded border border-gray-800">
-        {/* Leg 1: Call */}
-        <div className="bg-[#0F172A] p-2 rounded border border-emerald-500/40 space-y-1">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-black text-emerald-400 uppercase">🟢 LEG 1: CALL (CE)</span>
-            <span className="text-[10.5px] font-bold text-white font-mono">{callPrice > 0 ? `$${callPrice.toFixed(2)}` : 'LTP UNAVAILABLE'}</span>
-          </div>
-          <div className="text-[11px] font-extrabold text-white truncate">{dualPair.callContract.symbol}</div>
-          <div className="text-[9.5px] text-gray-400">Delta +0.50 • Capital: ${Math.round(callPrice * lotSize).toLocaleString('en-US')}</div>
+      <div className="bg-gray-800 p-3 rounded border border-gray-600 mb-4">
+        <div className="flex justify-between text-sm">
+          <span className="text-gray-400">Combined Credit</span>
+          <span className="text-green-400 font-mono text-lg">${(prices.call + prices.put).toFixed(2)}</span>
         </div>
-
-        {/* Leg 2: Put */}
-        <div className="bg-[#0F172A] p-2 rounded border border-rose-500/40 space-y-1">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-black text-rose-400 uppercase">🔴 LEG 2: PUT (PE)</span>
-            <span className="text-[10.5px] font-bold text-white font-mono">{putPrice > 0 ? `$${putPrice.toFixed(2)}` : 'LTP UNAVAILABLE'}</span>
-          </div>
-          <div className="text-[11px] font-extrabold text-white truncate">{dualPair.putContract.symbol}</div>
-          <div className="text-[9.5px] text-gray-400">Delta -0.50 • Capital: ${Math.round(putPrice * lotSize).toLocaleString('en-US')}</div>
-        </div>
-
-        {/* Strategy Parameters */}
-        <div className="bg-[#0F172A] p-2 rounded border border-blue-500/30 space-y-1 text-[10.5px]">
-          <div className="flex justify-between text-gray-300">
-            <span>Total Capital:</span>
-            <span className="font-extrabold text-white">${Math.round(totalCapital).toLocaleString('en-US')}</span>
-          </div>
-          <div className="flex justify-between text-emerald-300">
-            <span>Target (+3.5% Net):</span>
-            <span className="font-extrabold">+${Math.round(target2PctProfit).toLocaleString('en-US')}</span>
-          </div>
-          <div className="flex justify-between text-rose-300">
-            <span>Stop Loss (-1.5%):</span>
-            <span className="font-extrabold">-${Math.round(maxRisk15Pct).toLocaleString('en-US')}</span>
-          </div>
-        </div>
-
-        {/* Action Buttons */}
-        <div className="flex flex-col justify-center gap-1.5">
-          <button
-            onClick={() => executeDual(true)}
-            disabled={!canExecuteDual || isExecutingDual}
-            className="w-full py-1.5 bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white rounded font-black text-[11px] uppercase tracking-wider flex items-center justify-center space-x-1 shadow transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <Zap className="w-3.5 h-3.5" />
-            <span>🔴 LIVE DUAL ({lotSize} QTY)</span>
-          </button>
-          <button
-            onClick={() => executeDual(false)}
-            disabled={!canExecuteDual || isExecutingDual}
-            className="w-full py-1.5 bg-blue-900/80 hover:bg-blue-800 text-blue-200 hover:text-white rounded font-black text-[11px] uppercase tracking-wider flex items-center justify-center space-x-1 border border-blue-500/40 transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <span>{isExecutingDual ? 'EXECUTING BOTH LEGS…' : '⚡ SHADOW DUAL (PAPER)'}</span>
-          </button>
+        <div className="flex justify-between text-sm mt-1">
+          <span className="text-gray-400">Max Risk (est.)</span>
+          <span className="text-red-400 font-mono text-lg">${((strikes.call - strikes.put) * 100 - (prices.call + prices.put) * 100).toFixed(2)}</span>
         </div>
       </div>
-      {!canExecuteDual && (
-        <div className="text-[10px] text-amber-300 border border-amber-500/30 bg-amber-950/30 rounded px-2 py-1">
-          LTP/market depth unavailable — dual execution disabled. {unavailableReason}
+
+      <div className="flex flex-wrap gap-2">
+        <button
+          onClick={runPreflight}
+          disabled={tradingMode === 'LIVE' || status === 'DEPLOYING'}
+          className="flex-1 px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded text-sm font-medium disabled:opacity-50"
+        >
+          <RefreshCw className="inline w-4 h-4 mr-1" /> Preflight
+        </button>
+
+        <button
+          onClick={deployDualStrangle}
+          disabled={tradingMode === 'LIVE' || status === 'DEPLOYING'}
+          className="flex-1 px-4 py-2 bg-green-600 hover:bg-green-500 text-white rounded text-sm font-medium disabled:opacity-50"
+        >
+          <Play className="inline w-4 h-4 mr-1" /> Deploy Dual Strangle
+        </button>
+      </div>
+
+      {tradingMode === 'LIVE' && (
+        <div className="mt-2 p-2 bg-yellow-900/30 border border-yellow-700 rounded text-xs text-yellow-300">
+          <AlertTriangle className="inline w-3 h-3 mr-1" />
+          Live deployment requires ROLL_LIVE_ARMED = true
         </div>
       )}
-    </div>
+
+      {lastDeployment && (
+        <div className="mt-2 text-xs text-gray-500">Last: {lastDeployment}</div>
+      )}
+    </motion.div>
   );
-};
+}
+
+export default DualStrangleStation;

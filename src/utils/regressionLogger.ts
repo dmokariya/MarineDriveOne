@@ -60,19 +60,33 @@ export function installGlobalRegressionCapture(): () => void {
   if (installed || typeof window === 'undefined') return () => {};
   installed = true;
   const onError = (event: ErrorEvent) => {
+    const msg = event.message || 'Uncaught browser error';
+    // Filter benign platform noise: Vite HMR disconnects (when DISABLE_HMR=true) and handled concurrent rendering notices
+    if (msg.includes('WebSocket closed without opened') ||
+        msg.includes('failed to connect to websocket') ||
+        msg.includes('concurrent rendering')) {
+      return;
+    }
     void reportRegressionError({
       source: 'BROWSER',
       severity: 'ERROR',
-      message: event.message || 'Uncaught browser error',
+      message: msg,
       context: `${event.filename || 'unknown'}:${event.lineno || 0}:${event.colno || 0}\n${event.error?.stack || ''}`
     });
   };
   const onRejection = (event: PromiseRejectionEvent) => {
     const reason = event.reason;
+    const msg = reason?.message || String(reason || 'Unhandled promise rejection');
+    // Filter benign platform noise
+    if (msg.includes('WebSocket closed without opened') ||
+        msg.includes('failed to connect to websocket') ||
+        msg.includes('concurrent rendering')) {
+      return;
+    }
     void reportRegressionError({
       source: 'BROWSER',
       severity: 'ERROR',
-      message: reason?.message || String(reason || 'Unhandled promise rejection'),
+      message: msg,
       context: reason?.stack
     });
   };

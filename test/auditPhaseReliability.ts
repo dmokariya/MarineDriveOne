@@ -50,8 +50,8 @@ test('depth sweeps price BUY and SELL quantities rather than inventing top-level
   assert.equal(depthFill([{price:100,quantity:2},{price:98,quantity:2}],4,'SELL'),99);
   assert.equal(depthFill([{price:100,quantity:2}],4,'BUY'),null);
   const q={source:'ALPACA_LIVE',instrumentToken:1,lotSize:1,timestampMs:1000,lastPrice:100,volume:100,
-    depth:{buy:[{price:99,quantity:2,orders:1},{price:98,quantity:2,orders:1}],sell:[{price:101,quantity:2,orders:1},{price:102,quantity:2,orders:1}]}};
-  assert.equal(evaluateExecutionQuoteEligibility({quote:q,direction:'BUY',quantity:4,requireOpenInterest:false,nowMs:1000}).fillPrice,101.5);
+    depth:{buy:[{price:99.5,quantity:2,orders:1},{price:99,quantity:2,orders:1}],sell:[{price:100.5,quantity:2,orders:1},{price:101,quantity:2,orders:1}]}};
+  assert.equal(evaluateExecutionQuoteEligibility({quote:q,direction:'BUY',quantity:4,requireOpenInterest:false,nowMs:1000,tradingMode:'LIVE'}).fillPrice,100.75);
 });
 const now=Date.now();
 function outcome(id:string,at:number) { return {id, origin:'AUTO',tradingMode:'SHADOW',marketRegime:'BULLISH_TREND',

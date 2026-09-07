@@ -2,7 +2,7 @@
 // Institutional Execution & Slippage Modeling
 // Enforces Best Ask for BUYS, Best Bid for SELLS, Depth Queue position, and Slippage Circuit Breakers.
 
-import { ABSOLUTE_MAX_BID_ASK_SPREAD_PCT } from '../config/riskPolicy';
+import { ABSOLUTE_MAX_BID_ASK_SPREAD_PCT, SHADOW_MAX_BID_ASK_SPREAD_PCT } from '../config/riskPolicy';
 
 export interface MarketDepthEntry {
   price: number;
@@ -265,7 +265,8 @@ export function estimateExecutionPrice(
   signalPrice: number,
   depth?: QuoteDepth,
   quantity: number = 25,
-  maxSlippageTolerancePct: number = 0.50
+  maxSlippageTolerancePct: number = 0.50,
+  tradingMode: 'SHADOW' | 'LIVE' = 'LIVE'
 ): ExecutionEstimate {
   const hasRealBid = typeof depth?.buy?.[0]?.price === 'number' && depth.buy[0].price > 0;
   const hasRealAsk = typeof depth?.sell?.[0]?.price === 'number' && depth.sell[0].price > 0;
@@ -309,15 +310,17 @@ export function estimateExecutionPrice(
 
   const circuitBreakerTripped = slippagePct > maxSlippageTolerancePct || !isLiquiditySufficient;
 
+  const maxSpreadPct = tradingMode === 'SHADOW' ? SHADOW_MAX_BID_ASK_SPREAD_PCT : ABSOLUTE_MAX_BID_ASK_SPREAD_PCT;
+
   let verdict: ExecutionEstimate['verdict'] = 'EXECUTE_ORDER';
   let rationale = `Execution modeled at Best ${direction === 'BUY' ? 'Ask' : 'Bid'} ($${expectedFillPrice}). Slippage: ${slippagePct}%. Top Depth: ${topQuantity} units.`;
 
   if (!isLiquiditySufficient) {
     verdict = 'REJECT_EXCESSIVE_SLIPPAGE';
     rationale = `Order rejected (INSUFFICIENT DEPTH): Top book depth (${topQuantity} units) cannot absorb required quantity (${quantity} units).`;
-  } else if (spreadPct > ABSOLUTE_MAX_BID_ASK_SPREAD_PCT) {
+  } else if (spreadPct > maxSpreadPct) {
     verdict = 'REJECT_WIDE_SPREAD';
-    rationale = `Order rejected: Wide Bid/Ask spread ($${spreadINR}, ${spreadPct}%). Exceeds ${ABSOLUTE_MAX_BID_ASK_SPREAD_PCT}% absolute spread limit.`;
+    rationale = `Order rejected: Wide Bid/Ask spread ($${spreadINR}, ${spreadPct}%). Exceeds ${tradingMode} ${maxSpreadPct}% absolute spread limit.`;
   } else if (circuitBreakerTripped) {
     verdict = 'REJECT_EXCESSIVE_SLIPPAGE';
     rationale = `Order rejected: Estimated slippage (${slippagePct}%) exceeds ${maxSlippageTolerancePct}% tolerance limit.`;

@@ -375,11 +375,13 @@ export const LiveSignalsView: React.FC<LiveSignalsViewProps> = ({
           dualStrangleIndex={dualStrangleIndex}
           setDualStrangleIndex={setDualStrangleIndex}
           quotes={quotes}
+          spotIndices={spotIndices}
           spotPrice={dualStrangleIndex === 'SPY'
             ? (spotIndices['SPY'] || spotIndices['SPY'])
             : (spotIndices['QQQ'] || spotIndices['QQQ'])}
+          tradingMode={tradingMode}
           onExecuteSignalZerodha={onExecuteSignalZerodha}
-          onExecuteSignalShadow={onExecuteSignalShadow}
+          handleExecuteSignalShadow={onExecuteSignalShadow}
           handleTriggerFeedback={handleTriggerFeedback}
         />
       )}

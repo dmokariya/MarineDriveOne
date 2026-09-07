@@ -22,6 +22,12 @@ const StrategyResearchLab = React.lazy(() =>
 const ExecutionLogs = React.lazy(() =>
   import('../components/ExecutionLogs.js').then((m) => ({ default: m.ExecutionLogs }))
 );
+const RollingStrangleStation = React.lazy(() =>
+  import('../components/signals/RollingStrangleStation.js').then((m) => ({ default: m.RollingStrangleStation }))
+);
+const DualStrangleStation = React.lazy(() =>
+  import('../components/signals/DualStrangleStation.js').then((m) => ({ default: m.DualStrangleStation }))
+);
 
 interface QuantResearchScreenProps {
   activeTab: TerminalActiveTab;
@@ -36,6 +42,10 @@ interface QuantResearchScreenProps {
   onClearLogs: () => void;
   showOptionChainMatrix?: boolean;
   showQuantLab?: boolean;
+  quotes: Record<string, any>;
+  addLog: (type: string, message: string, symbol?: string) => void;
+  addToast: (type: 'SUCCESS' | 'ERROR' | 'INFO' | 'WARNING', title: string, message: string) => void;
+  handleExecuteSignalShadow: (signal: any, origin: 'MANUAL' | 'AUTO') => Promise<boolean>;
 }
 
 const HIDDEN_BY_SETTINGS = (label: string) => (
@@ -60,6 +70,10 @@ export const QuantResearchScreen: React.FC<QuantResearchScreenProps> = ({
   onClearLogs,
   showOptionChainMatrix = true,
   showQuantLab = true,
+  quotes,
+  addLog,
+  addToast,
+  handleExecuteSignalShadow,
 }) => {
   if (activeTab === 'OPTION_CHAIN') {
     if (!showOptionChainMatrix) return HIDDEN_BY_SETTINGS('Option Chain Matrix');
@@ -136,6 +150,42 @@ export const QuantResearchScreen: React.FC<QuantResearchScreenProps> = ({
           <ExecutionLogs
             logs={logs}
             onClearLogs={onClearLogs}
+          />
+        </Suspense>
+      </div>
+    );
+  }
+
+  if (activeTab === 'ROLLING_STRANGLE') {
+    return (
+      <div className="space-y-5 animate-in fade-in duration-200">
+        <Suspense fallback={<LazyLoadingFallback label="Loading Rolling Strangle Station..." />}>
+          <RollingStrangleStation
+            quotes={quotes as any}
+            spotIndices={spotIndices}
+            positions={positions}
+            tradingMode={tradingMode}
+            addLog={addLog}
+            addToast={addToast}
+            handleExecuteSignalShadow={handleExecuteSignalShadow}
+          />
+        </Suspense>
+      </div>
+    );
+  }
+
+  if (activeTab === 'DUAL_STRANGLE') {
+    return (
+      <div className="space-y-5 animate-in fade-in duration-200">
+        <Suspense fallback={<LazyLoadingFallback label="Loading Dual Strangle Station..." />}>
+          <DualStrangleStation
+            quotes={quotes as any}
+            spotIndices={spotIndices}
+            positions={positions}
+            tradingMode={tradingMode}
+            addLog={addLog}
+            addToast={addToast}
+            handleExecuteSignalShadow={handleExecuteSignalShadow}
           />
         </Suspense>
       </div>

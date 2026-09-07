@@ -593,6 +593,7 @@ export interface LiveTradeSignal {
   eventContext?: string;
   atr?: number;
   kellyFraction?: number;
+  strikePrice?: number; // Option strike price for opening burst dampener & multi-leg tracking
   keyMarketLevels?: {
     status: 'VERIFIED' | 'UNVERIFIED';
     reason: string;

@@ -13,7 +13,8 @@ import {
   AlertOctagon,
   Database,
   PieChart,
-  HardDrive
+  HardDrive,
+  Link
 } from 'lucide-react';
 import { AutoTraderCapacityPanel } from './AutoTraderCapacityPanel';
 import type { ShadowCapacityReport } from '../utils/autoTraderCapacityReport';
@@ -28,7 +29,9 @@ export type TerminalActiveTab =
   | 'MICROSTRUCTURE'
   | 'OPPORTUNITY_REPLAY'
   | 'QUANT_LAB'
-  | 'JOURNAL_LOGS';
+  | 'JOURNAL_LOGS'
+  | 'ROLLING_STRANGLE'
+  | 'DUAL_STRANGLE';
 
 interface WorkspaceNavBarProps {
   activeTab: TerminalActiveTab;
@@ -111,7 +114,9 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
     'REGIME_DISCOVERY',
     'MICROSTRUCTURE',
     'OPPORTUNITY_REPLAY',
-    'QUANT_LAB'
+    'QUANT_LAB',
+    'ROLLING_STRANGLE',
+    'DUAL_STRANGLE'
   ].includes(activeTab);
 
   const getActiveResearchLabel = () => {
@@ -126,6 +131,10 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
         return '⏪ OPPORTUNITY REPLAY';
       case 'QUANT_LAB':
         return '🧪 QUANT STRATEGY LAB';
+      case 'ROLLING_STRANGLE':
+        return '⚡ ROLLING STRANGLE';
+      case 'DUAL_STRANGLE':
+        return '🔗 DUAL STRANGLE';
       default:
         return '🔬 Research & Quant Hub';
     }
@@ -295,6 +304,42 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
                   <div>
                     <div className="font-extrabold text-white">Strategy Research & Factors</div>
                     <div className="text-[10px] text-gray-400">Monte Carlo, Factor Attribution & Confluence</div>
+                  </div>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setActiveTab('ROLLING_STRANGLE');
+                    setIsResearchMenuOpen(false);
+                  }}
+                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold flex items-center space-x-2.5 transition-colors ${
+                    activeTab === 'ROLLING_STRANGLE'
+                      ? 'bg-yellow-900/80 text-white border border-yellow-400/50'
+                      : 'text-gray-300 hover:bg-gray-800 hover:text-yellow-300'
+                  }`}
+                >
+                  <Zap className="w-4 h-4 text-yellow-400 shrink-0" />
+                  <div>
+                    <div className="font-extrabold text-white">Rolling Strangle Station</div>
+                    <div className="text-[10px] text-gray-400">Delta-Neutral Skew Mgmt & Auto-Roll</div>
+                  </div>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setActiveTab('DUAL_STRANGLE');
+                    setIsResearchMenuOpen(false);
+                  }}
+                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold flex items-center space-x-2.5 transition-colors ${
+                    activeTab === 'DUAL_STRANGLE'
+                      ? 'bg-purple-900/80 text-white border border-purple-400/50'
+                      : 'text-gray-300 hover:bg-gray-800 hover:text-purple-300'
+                  }`}
+                >
+                  <Link className="w-4 h-4 text-purple-400 shrink-0" />
+                  <div>
+                    <div className="font-extrabold text-white">Dual Strangle Station</div>
+                    <div className="text-[10px] text-gray-400">Weekly/Monthly Multi-Expiry Deployment</div>
                   </div>
                 </button>
               </div>

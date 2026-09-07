@@ -1,5 +1,6 @@
 import type { QuoteDepth } from './executionModel';
 import { depthFill } from './depthFill.js';
+import { ABSOLUTE_MAX_BID_ASK_SPREAD_PCT, SHADOW_MAX_BID_ASK_SPREAD_PCT } from '../config/riskPolicy';
 
 export interface ExecutionQuoteInput {
   lastPrice?: number;
@@ -29,8 +30,9 @@ export function evaluateExecutionQuoteEligibility(params: {
   requireOpenInterest: boolean;
   nowMs?: number;
   maxQuoteAgeMs?: number;
+  tradingMode?: 'SHADOW' | 'LIVE';
 }): ExecutionQuoteEligibility {
-  const { quote, direction, requireOpenInterest } = params;
+  const { quote, direction, requireOpenInterest, tradingMode = 'LIVE' } = params;
   const quantity = Number(params.quantity);
   const nowMs = params.nowMs ?? Date.now();
   const maxQuoteAgeMs = params.maxQuoteAgeMs ?? 10_000;
@@ -55,7 +57,7 @@ export function evaluateExecutionQuoteEligibility(params: {
     executableDepth
   });
 
-  if (quote?.source !== 'ALPACA_LIVE') return reject('Verified Zerodha quote source is required.');
+  if (quote?.source !== 'ALPACA_LIVE') return reject('Verified quote source is required (ALPACA_LIVE).');
   if (!quote?.instrumentToken) return reject('Verified instrument token is missing.');
   if (!Number.isInteger(lotSize) || lotSize <= 0) return reject('Verified instrument lot size is missing.');
   if (!Number.isInteger(quantity) || quantity <= 0 || quantity % lotSize !== 0) return reject('Order quantity is not a positive whole-lot multiple.');
@@ -65,13 +67,23 @@ export function evaluateExecutionQuoteEligibility(params: {
   if (executableDepth < quantity) return reject(`Executable depth ${executableDepth} is below required quantity ${quantity}.`);
   if (volume <= 0) return reject('Verified market volume is missing or zero.');
   if (requireOpenInterest && oi <= 0) return reject('Verified option open interest is missing or zero.');
+
+  // P1 Data Gate: spread check - mode aware
+  const spreadINR = +(bestAsk - bestBid).toFixed(2);
+  const signalPrice = Number(quote.lastPrice);
+  const spreadPct = signalPrice > 0 ? +((spreadINR / signalPrice) * 100).toFixed(2) : 0;
+  const maxSpreadPct = tradingMode === 'SHADOW' ? SHADOW_MAX_BID_ASK_SPREAD_PCT : ABSOLUTE_MAX_BID_ASK_SPREAD_PCT;
+  if (spreadPct > maxSpreadPct) {
+    return reject(`Spread ${spreadPct}% exceeds ${tradingMode} limit of ${maxSpreadPct}% (P1 data gate).`);
+  }
+
   const fillPrice = depthFill(direction === 'BUY' ? quote?.depth?.sell : quote?.depth?.buy, quantity, direction);
   if (fillPrice === null) return reject('No full-quantity fill in verified depth.');
 
   return {
     approved: true,
     verificationStatus: 'VERIFIED_REAL_DEPTH',
-    reason: 'Fresh Zerodha quote, instrument, liquidity, and executable depth verified.',
+    reason: `Fresh ${tradingMode} quote, instrument, liquidity, and executable depth verified (spread ${spreadPct}% <= ${maxSpreadPct}%).`,
     fillPrice,
     bestBid,
     bestAsk,

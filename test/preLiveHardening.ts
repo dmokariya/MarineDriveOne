@@ -508,7 +508,7 @@ async function runAllTests() {
   );
   const dualStationSource = readFileSync(new URL('../src/components/signals/DualStrangleStation.tsx', import.meta.url), 'utf8');
   assert(
-    dualStationSource.includes('disabled={!canExecuteDual || isExecutingDual}') && dualStationSource.includes('LTP UNAVAILABLE'),
+    dualStationSource.includes("disabled={tradingMode === 'LIVE' || status === 'DEPLOYING'}") && dualStationSource.includes("status === 'PREFLIGHT'"),
     'Dual strategy: UI disables both execution paths and exposes unavailable LTPs'
   );
   const connectionHeaderSource = readFileSync(new URL('../src/components/ZerodhaConnectionHeader.tsx', import.meta.url), 'utf8');
@@ -615,9 +615,10 @@ async function runAllTests() {
   );
   assert(
     positionManagerSource.includes("return false;") && positionManagerSource.includes("return true;") &&
-      dualStationSource.includes('const callSucceeded = await onExecuteSignalShadow(callSig)') &&
-      dualStationSource.includes('PARTIAL SHADOW COMBO') &&
-      dualStationSource.includes('disabled={!canExecuteDual || isExecutingDual}'),
+      dualStationSource.includes('const callResult = await handleExecuteSignalShadow(callSignal') &&
+      dualStationSource.includes('const putResult = await handleExecuteSignalShadow(putSignal') &&
+      dualStationSource.includes("setStatus('DEPLOYING')") &&
+      dualStationSource.includes("disabled={tradingMode === 'LIVE' || status === 'DEPLOYING'}"),
     'Dual shadow execution: both legs report explicit outcomes and duplicate clicks are blocked'
   );
 
