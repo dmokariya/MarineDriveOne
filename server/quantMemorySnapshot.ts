@@ -52,37 +52,49 @@ export async function createQuantMemorySnapshot(): Promise<{ success: boolean; m
     const rejectedTrades = getStoredRejectedTrades();
     const auditLogs = getStoredAuditLogs();
 
-    // 2. Build Seed Empirical Memory Package
+    // 2. Build Seed Empirical Memory Package (US schema v3.0.0)
     const seedMemoryPackage = {
-      version: '2.0.0',
+      version: '3.0.0',
       exportedAt: new Date().toISOString(),
       architecture: 'BAYESIAN_BETA_BINOMIAL_CALIBRATOR',
+      marketProfile: 'US_EQUITIES_OPTIONS',
+      broker: 'ALPACA',
+      feed: 'OPRA',
+      calibrationGeneration: 'US_ALPACA_GEN_001',
       totalOutcomes: dbOutcomes.length,
       outcomes: dbOutcomes,
       summaryStats: {
         totalWins: dbOutcomes.filter(o => o.result === 'WIN').length,
         totalLosses: dbOutcomes.filter(o => o.result === 'LOSS').length,
-        totalGrossPnlINR: dbOutcomes.reduce((acc, o) => acc + (o.grossPnlINR || 0), 0),
-        totalNetPnlINR: dbOutcomes.reduce((acc, o) => acc + (o.netPnlINR || 0), 0)
+        totalGrossPnlUSD: dbOutcomes.reduce((acc, o) => acc + (o.grossPnlINR || 0), 0),
+        totalNetPnlUSD: dbOutcomes.reduce((acc, o) => acc + (o.netPnlINR || 0), 0)
       }
     };
 
     // Write to seed_empirical_memory.json
     fs.writeFileSync(SEED_MEMORY_PATH, JSON.stringify(seedMemoryPackage, null, 2), 'utf-8');
 
-    // 3. Build Seed Journal Archive
+    // 3. Build Seed Journal Archive (US schema v3.0.0)
     const seedJournalPackage = {
-      version: '2.0.0',
+      version: '3.0.0',
       exportedAt: new Date().toISOString(),
+      marketProfile: 'US_EQUITIES_OPTIONS',
+      broker: 'ALPACA',
+      feed: 'OPRA',
+      calibrationGeneration: 'US_ALPACA_GEN_001',
       totalEntries: journalRecords.length,
       entries: journalRecords
     };
     fs.writeFileSync(SEED_JOURNAL_PATH, JSON.stringify(seedJournalPackage, null, 2), 'utf-8');
 
-    // 4. Build Orders Archive
+    // 4. Build Orders Archive (US schema v3.0.0)
     const seedOrdersPackage = {
-      version: '2.0.0',
+      version: '3.0.0',
       exportedAt: new Date().toISOString(),
+      marketProfile: 'US_EQUITIES_OPTIONS',
+      broker: 'ALPACA',
+      feed: 'OPRA',
+      calibrationGeneration: 'US_ALPACA_GEN_001',
       liveOrdersCount: ordersLive.length,
       shadowOrdersCount: ordersShadow.length,
       liveOrders: ordersLive,
