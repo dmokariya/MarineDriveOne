@@ -46,5 +46,8 @@ market session) and record what you actually see.
 | GG-052 | SHARED | HIGH | [GG-052-portfolio-risk-governor.md](GG-052-portfolio-risk-governor.md) |
 | GG-053 | SHARED | HIGH | [GG-053-champion-challenger.md](GG-053-champion-challenger.md) |
 | GG-026 | SHARED | LOW | [GG-026-session-export.md](GG-026-session-export.md) |
+| GG-MD-WS-002 | SHARED | HIGH | [GG-MD-WS-002-alpaca-websocket-protocol.md](GG-MD-WS-002-alpaca-websocket-protocol.md) |
+| GG-MD-CLK-001 | SHARED | HIGH | [GG-MD-CLK-001-us-clock-calendar.md](GG-MD-CLK-001-us-clock-calendar.md) |
+| GG-MD-FEED-002 | SHARED | HIGH | [GG-MD-FEED-002-shared-trust-gate.md](GG-MD-FEED-002-shared-trust-gate.md) |
 
 There is also a blank [TEMPLATE.md](TEMPLATE.md) to reuse for any new or adopted item.

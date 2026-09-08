@@ -213,7 +213,7 @@ test('isTradableOptionContract: AAPL strike increment validation', () => {
   // AAPL < $50: 0.5
   let result = isTradableOptionContract({
     expirationDate: futureDate,
-    strikePrice: 145.5,
+    strikePrice: 45.5,
     optionType: 'call',
     rootSymbol: 'AAPL'
   });
@@ -221,7 +221,7 @@ test('isTradableOptionContract: AAPL strike increment validation', () => {
   
   result = isTradableOptionContract({
     expirationDate: futureDate,
-    strikePrice: 145.25,
+    strikePrice: 45.25,
     optionType: 'call',
     rootSymbol: 'AAPL'
   });

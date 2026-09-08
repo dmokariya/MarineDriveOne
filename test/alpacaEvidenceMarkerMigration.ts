@@ -5,18 +5,19 @@ import type { ActivePosition } from '../src/types.js';
 import type { EmpiricalTradeOutcome } from '../src/utils/probabilityCalibrator.js';
 
 function pos(over: Partial<ActivePosition> = {}): ActivePosition {
+  const now = Date.now();
   return {
     id: 'p1', orderId: 'o1', symbol: 'AAPL', tradingsymbol: 'AAPL', exchange: 'NASDAQ',
     direction: 'BUY', quantity: 10, entryPrice: 150, currentPrice: 151,
     highestPriceReached: 152, lowestPriceReached: 149,
     trailingStopLossPrice: 145, trailingDistancePct: 5, targetPrice: 160, stopLossPrice: 140,
-    unrealizedPnL: 10, unrealizedPnLPct: 1, timestamp: new Date().toLocaleTimeString(),
-    openedAtMs: Date.now() - 1000, status: 'OPEN', mode: 'SHADOW', isPaper: true, origin: 'AUTO',
+    unrealizedPnL: 10, unrealizedPnLPct: 1, timestamp: new Date(now).toLocaleTimeString(),
+    openedAtMs: now - 1000, status: 'OPEN', mode: 'SHADOW', isPaper: true, origin: 'AUTO',
     strategyVersion: 'VWAP_PULLBACK_V1',
     instrumentToken: 123, exitInstrumentToken: 123, lotSizeAtEntry: 1,
     bidPriceAtEntry: 149.9, askPriceAtEntry: 150.1, bidPriceAtExit: 150.9, askPriceAtExit: 151.1,
     executableDepthAtEntry: 100, executableDepthAtExit: 100,
-    entryQuoteTimestampMs: Date.now() - 1000, exitQuoteTimestampMs: Date.now() - 500,
+    entryQuoteTimestampMs: now - 1000, exitQuoteTimestampMs: now - 500,
     quoteSource: 'ALPACA_LIVE',
     ...over,
   } as ActivePosition;

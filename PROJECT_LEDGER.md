@@ -14,9 +14,9 @@ Compact source of truth for unfinished development work. Completed history lives
 
 - **Active priority:** GG-005 — representative verified Shadow sample (BLOCKED_MIGRATION)
 - **GG-MD-WS-002:** Alpaca WebSocket protocol correction (FIXED_UNVERIFIED; single NEXT)
-- **Touched TS errors:** 86 pre-existing, net −7 after batch, zero in changed files
-- **Build:** 79/79 suites pass; `npm run build` green; `npm run lint` 0 errors
-- **Next action:** GG-MD-WS-002 — Alpaca WebSocket protocol correction
+- **TS/lint:** `tsc --noEmit` 0 errors (earlier "86 pre-existing" note is stale)
+- **Build:** 81/81 suites pass; `npm run build` green; `npm run lint` 0 errors
+- **Next action:** GG-MD-WS-002 — runtime verification via live Alpaca Paper session
 
 ## Active items (one line each)
 
@@ -25,7 +25,7 @@ Compact source of truth for unfinished development work. Completed history lives
 | GG-005 | BLOCKED_MIGRATION | Small/regime-concentrated sample cannot establish repeatable edge |
 | GG-MD-WS-002 | FIXED_UNVERIFIED | WS layer: array-frame parsing, auth FSM, monotonic gap detection, bounded coalescing |
 | GG-MD-CLK-001 | FIXED_UNVERIFIED | Server clock: IST→ET seam, DST, US market hours, bounded 30-entry cache |
-| GG-MD-OPT-001 | NOT_STARTED | No OCC option parser; no Alpaca contract endpoint; display-vs-ID separation missing |
+| GG-MD-OPT-001 | FIXED_UNVERIFIED | OCC parser, contract/quote/chain endpoints, display-vs-ID separation done; test wired into runner; needs live options-feed runtime proof |
 | GG-MD-FEED-002 | FIXED_UNVERIFIED | Shared trust gate across HTTP/stream; INDICATIVE blocked on both transports |
 
 ## Deferred items (table)
