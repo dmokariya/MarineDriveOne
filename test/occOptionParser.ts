@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseOCCSymbol, buildOCCSymbol, isTradableOptionContract, US_OPTION_LOT_SIZE } from '../server/utils/occOptionParser.js';
+import { parseOCCSymbol, buildOCCSymbol, isTradableOptionContract, US_OPTION_LOT_SIZE } from '../src/utils/occOptionParser.js';
 
 test('parseOCCSymbol: valid call option', () => {
   const result = parseOCCSymbol('AAPL240920C00150000');

@@ -25,10 +25,13 @@ import { getTerminalAuthHeaders } from '../utils/authSession.js';
 import { reportWorker } from '../utils/automationHealth.js';
 import { useAlpacaStreamSync } from './useAlpacaStreamSync.js';
 import { toNormalizedQuote, AlpacaStreamQuote } from '../utils/alpacaStreamManager.js';
+import { listAlpacaPositions, listAlpacaOrders } from '../utils/alpacaOrderApi.js';
+import { mapAlpacaPosition, mapAlpacaOrder } from '../utils/alpacaReconciliation.js';
 
 export interface UseZerodhaKiteSyncProps {
   tradingMode: 'SHADOW' | 'LIVE';
   zerodhaCreds: ZerodhaApiCredentials;
+  activeBrokerKind?: 'ALPACA' | 'ZERODHA';
   autoSyncQuotes: boolean;
   positions: ActivePosition[];
   setPositions: React.Dispatch<React.SetStateAction<ActivePosition[]>>;
@@ -45,6 +48,7 @@ export interface UseZerodhaKiteSyncProps {
 export function useZerodhaKiteSync({
   tradingMode,
   zerodhaCreds,
+  activeBrokerKind = 'ZERODHA',
   autoSyncQuotes,
   positions,
   setPositions,
@@ -577,8 +581,55 @@ export function useZerodhaKiteSync({
     return () => { active = false; clearInterval(interval); };
   }, [zerodhaCreds.isConnected, zerodhaCreds.accessToken, tradingMode]);
 
+  // Sync Live Positions and Orders directly from Alpaca (US broker, server-env keys)
+  const handleSyncAlpacaPositionsAndOrders = async () => {
+    if (brokerSyncInFlightRef.current) return;
+    brokerSyncInFlightRef.current = true;
+    setIsSyncingZerodha(true);
+    addToast('INFO', 'Syncing with Alpaca', 'Querying live open positions and order history directly from Alpaca Paper API...');
+
+    try {
+      const [rawPositions, rawOrders] = await Promise.all([
+        listAlpacaPositions(),
+        listAlpacaOrders('all', 100)
+      ]);
+
+      const liveAlpacaPositions: ActivePosition[] = rawPositions
+        .map((p) => mapAlpacaPosition(p))
+        .filter((p): p is ActivePosition => p !== null);
+      const liveAlpacaOrders: TradeOrder[] = rawOrders.map((o) => mapAlpacaOrder(o));
+
+      setPositions((prev) => {
+        const shadowPositions = prev.filter((p) => p.mode === 'SHADOW' || p.isPaper || (p.orderId && p.orderId.startsWith('SHADOW-')));
+        const merged = [...liveAlpacaPositions, ...shadowPositions];
+        localStorage.setItem('marinedrive_positions', JSON.stringify(merged));
+        return merged;
+      });
+
+      setOrderHistory((prev) => {
+        const shadowOrders = prev.filter((o) => (o.id && String(o.id).startsWith('SHADOW-')) || (o as any).mode === 'SHADOW');
+        const merged = [...liveAlpacaOrders, ...shadowOrders];
+        localStorage.setItem('marinedrive_order_history', JSON.stringify(merged));
+        return merged;
+      });
+
+      triggerUserFeedback(`✓ Synced with Alpaca: ${liveAlpacaPositions.length} active position(s) found in Alpaca.`);
+      addToast('SUCCESS', 'Alpaca Portfolio Synced', `Found ${liveAlpacaPositions.length} active position(s) in your Alpaca account.`);
+      addLog('API_ACK', `Synced live portfolio with Alpaca: ${liveAlpacaPositions.length} open position(s).`);
+    } catch (err: any) {
+      triggerUserFeedback(`Alpaca Sync Error: ${err.message}`, true);
+      addToast('ERROR', 'Alpaca Gateway Error', err.message);
+    } finally {
+      brokerSyncInFlightRef.current = false;
+      setIsSyncingZerodha(false);
+    }
+  };
+
   // Sync Live Positions and Orders directly from Zerodha Kite OMS
   const handleSyncZerodhaPositionsAndOrders = async () => {
+    if (activeBrokerKind === 'ALPACA') {
+      return handleSyncAlpacaPositionsAndOrders();
+    }
     if (brokerSyncInFlightRef.current) return;
     const keyToUse = zerodhaCreds.apiKey || localStorage.getItem('zerodha_api_key') || '';
     const tokenToUse = zerodhaCreds.accessToken || sessionStorage.getItem('zerodha_access_token') || '';
@@ -709,6 +760,7 @@ export function useZerodhaKiteSync({
     reconciliationReport,
     wsStatus: streamStatus,
     handleFetchLiveQuotes,
-    handleSyncZerodhaPositionsAndOrders
+    handleSyncZerodhaPositionsAndOrders,
+    handleSyncAlpacaPositionsAndOrders
   };
 }

@@ -544,6 +544,8 @@ export interface LiveTradeSignal {
   status?: 'ACTIVE' | 'DISCARDED' | 'EXECUTED';
   discardReason?: string; // Reason why trade was discarded
   expiryOrStrike?: string;
+  /** Structured option expiry (YYYY-MM-DD) for broker-native (OCC) order mapping. */
+  expiryDate?: string;
   expectedTimeHorizon: string; // e.g. "12 - 25 Mins (Intraday Scalp)"
   laymanReason?: string; // One-liner simple explanation
   source: SignalProvenanceSource;

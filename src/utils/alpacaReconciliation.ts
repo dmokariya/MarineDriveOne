@@ -1,0 +1,74 @@
+// src/utils/alpacaReconciliation.ts
+// Pure mapping from raw Alpaca positions/orders into MarineDrive domain shapes.
+// Broker-synced positions are explicitly unverified (no entry/exit evidence), so
+// they never qualify as VERIFIED_SHADOW or trusted learning evidence on their own.
+
+import type { ActivePosition, TradeOrder } from '../types';
+
+const OCC_OPTION_RE = /\d{6}[CP]\d{8}/;
+
+export function isAlpacaOptionSymbol(symbol: string): boolean {
+  const s = String(symbol || '').toUpperCase();
+  return OCC_OPTION_RE.test(s) || s.includes('CE') || s.includes('PE');
+}
+
+export function mapAlpacaExchange(symbol: string, fallback?: string): ActivePosition['exchange'] {
+  if (isAlpacaOptionSymbol(symbol)) return 'CBOE';
+  const f = String(fallback || '').toUpperCase();
+  if (f === 'NASDAQ' || f === 'NYSE' || f === 'NYSE_ARCA' || f === 'IEX' || f === 'CBOE') {
+    return f as ActivePosition['exchange'];
+  }
+  return 'NASDAQ';
+}
+
+export function mapAlpacaPosition(p: Record<string, unknown>): ActivePosition | null {
+  const qty = Number(p.qty ?? 0);
+  if (!Number.isFinite(qty) || qty === 0) return null;
+  const symbol = String(p.symbol ?? '').toUpperCase();
+  if (!symbol) return null;
+  const avgP = Number(p.avg_entry_price ?? 0);
+  const curP = Number(p.current_price ?? avgP);
+  const pnl = Number(p.unrealized_pl ?? 0);
+  const quantity = Math.abs(qty);
+  return {
+    id: `pos-${symbol}`,
+    orderId: `ALPACA-${symbol}`,
+    symbol,
+    tradingsymbol: symbol,
+    exchange: mapAlpacaExchange(symbol, String(p.exchange ?? '')),
+    direction: String(p.side ?? '').toLowerCase() === 'short' ? 'SELL' : 'BUY',
+    quantity,
+    entryPrice: avgP,
+    currentPrice: curP,
+    unrealizedPnL: pnl,
+    unrealizedPnLPct: avgP > 0 ? (pnl / (avgP * quantity)) * 100 : 0,
+    timestamp: new Date().toLocaleTimeString(),
+    status: 'OPEN',
+    mode: 'LIVE',
+    isPaper: true,
+    expectedTimeHorizon: 'Broker-synced position (entry time and risk controls unverified)',
+    autoTimeStopEnabled: false,
+    autoTrailingStopEnabled: false
+  };
+}
+
+export function mapAlpacaOrder(o: Record<string, unknown>): TradeOrder {
+  const status = String(o.status ?? '').toLowerCase();
+  const type = String(o.type ?? '').toUpperCase();
+  const side = String(o.side ?? '').toLowerCase() === 'sell' ? 'SELL' : 'BUY';
+  return {
+    id: String(o.id ?? `ord-${Date.now()}`),
+    symbol: String(o.symbol ?? '').toUpperCase(),
+    side,
+    type: type.includes('LIMIT') ? 'LIMIT' : type.includes('STOP') ? 'SL_MARKET' : 'MARKET',
+    price: Number(o.filled_avg_price ?? o.limit_price ?? o.average_price ?? 0),
+    quantity: Number(o.filled_qty ?? o.qty ?? 0),
+    status: status === 'filled' ? 'FILLED' : status === 'canceled' ? 'CANCELLED' : status === 'rejected' ? 'REJECTED' : status === 'expired' ? 'EXPIRED' : 'PENDING',
+    timestamp: new Date().toLocaleTimeString(),
+    latencyMs: 85,
+    mode: 'LIVE',
+    origin: 'MANUAL',
+    strategyVersion: 'BROKER_SYNC',
+    verificationStatus: 'UNVERIFIED'
+  };
+}

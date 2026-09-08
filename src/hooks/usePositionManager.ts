@@ -12,6 +12,8 @@ import { syncEmpiricalOutcomesFromServer } from '../utils/probabilityCalibrator.
 import { registerClosedTradeForCounterfactual } from '../utils/opportunityReplay.js';
 import { getTerminalAuthHeaders } from '../utils/authSession.js';
 import { normalizeBrokerOrderStatus, resolveZerodhaEntryRequest } from '../utils/zerodhaOrderNormalization.js';
+import { executeAlpacaLiveEntry } from '../utils/alpacaEntryExecution.js';
+import { executeAlpacaLiveExit } from '../utils/alpacaExitExecution.js';
 import { shadowLifecycleTracker } from '../utils/shadowLifecycleTracker.js';
 import { resolveLinkedComboExits } from '../utils/dualLegComboExit.js';
 import { buildExceptionalManagementPolicy, classifyOpportunity } from '../utils/exceptionalOpportunity.js';
@@ -21,6 +23,7 @@ import { isEntryVerifiedShadowPosition } from '../utils/shadowEvidence.js';
 export interface UsePositionManagerProps {
   tradingMode: 'SHADOW' | 'LIVE';
   zerodhaCreds: ZerodhaApiCredentials;
+  activeBrokerKind?: 'ALPACA' | 'ZERODHA';
   quotes: Record<string, any>;
   positions: ActivePosition[];
   setPositions: React.Dispatch<React.SetStateAction<ActivePosition[]>>;
@@ -41,6 +44,7 @@ export interface UsePositionManagerProps {
 export function usePositionManager({
   tradingMode,
   zerodhaCreds,
+  activeBrokerKind = 'ZERODHA',
   quotes,
   positions,
   setPositions,
@@ -363,8 +367,37 @@ export function usePositionManager({
     return true;
   };
 
+  // Execute Order on Live Alpaca (US broker, server-env keys)
+  const handleExecuteSignalOnAlpaca = async (signal: LiveTradeSignal, origin: 'MANUAL' | 'AUTO' = 'MANUAL'): Promise<boolean> => {
+    const now = Date.now();
+    const exp = signal.expiresAtMs || ((signal.generatedAtMs || (now - 180000)) + 15 * 60000);
+    if (signal.status === 'DISCARDED' || now >= exp) {
+      triggerUserFeedback(`⛔ Execution Blocked (Fail-Closed): Trade setup for ${signal.symbol} is expired/discarded. Recalibrating fresh setup with current LTP...`, true);
+      addToast('WARNING', 'Expired Setup Blocked', `Setup for ${signal.symbol} is expired. Recalibrating fresh live quote...`);
+      handleDiscardAndRefreshTrade(signal.id, signal.symbol);
+      return false;
+    }
+    if (tradingMode === 'SHADOW') {
+      return handleExecuteSignalShadow(signal, origin);
+    }
+    return executeAlpacaLiveEntry(signal, origin, {
+      positions,
+      setPositions,
+      setOrderHistory,
+      setActiveOrderResult,
+      setIsOrderModalOpen,
+      setLastTradeTimestampMs,
+      addLog,
+      addToast,
+      triggerUserFeedback
+    });
+  };
+
   // Execute Order on Live Zerodha Kite
   const handleExecuteSignalOnZerodha = async (signal: LiveTradeSignal, origin: 'MANUAL' | 'AUTO' = 'MANUAL'): Promise<boolean> => {
+    if (activeBrokerKind === 'ALPACA') {
+      return handleExecuteSignalOnAlpaca(signal, origin);
+    }
     const now = Date.now();
     const exp = signal.expiresAtMs || ((signal.generatedAtMs || (now - 180000)) + 15 * 60000);
     if (signal.status === 'DISCARDED' || now >= exp) {
@@ -737,6 +770,27 @@ export function usePositionManager({
       return;
     }
 
+    if (activeBrokerKind === 'ALPACA') {
+      return executeAlpacaLiveExit(pos, customReasonText, {
+        setPositions,
+        setOrderHistory,
+        setRecentlyExitedSymbols,
+        addLog,
+        addToast,
+        triggerUserFeedback,
+        triggerLinkedExits: (linkedPos: ActivePosition, reason: string) => {
+          const linkedCombo = resolveLinkedComboExits(linkedPos, positions, reason);
+          for (const linked of linkedCombo.linkedPositionsToExit) {
+            if (!exitsInFlight.current.has(linked.id)) {
+              exitsInFlight.current.add(linked.id);
+              addLog('SIGNAL', `⛓️ [LINKED COMBO EXIT] Triggering paired Live exit for ${linked.symbol} due to ${linkedPos.symbol} exit`, linked.symbol);
+              setTimeout(() => { void handleExitPosition(linked, linkedCombo.reason); }, 250);
+            }
+          }
+        }
+      });
+    }
+
     // LIVE ZERODHA API EXIT HANDLER
     const exitDirection = pos.direction === 'BUY' ? 'SELL' : 'BUY';
     addLog('FILL_SELL', `Sending square-off order for ${pos.symbol} to Zerodha...`, pos.symbol);
@@ -917,6 +971,7 @@ const journalEvidence = emitEvidenceSafely('JOURNAL', () => recordClosedTradeToJ
   return {
     handleExecuteSignalShadow,
     handleExecuteSignalOnZerodha,
+    handleExecuteSignalOnAlpaca,
     handleExitPosition,
     handleForceRemovePosition
   };

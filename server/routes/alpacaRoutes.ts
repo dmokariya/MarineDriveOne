@@ -13,7 +13,7 @@ import { AlpacaServerAdapter } from '../adapters/alpacaAdapter.js';
 import { AlpacaStreamHub, computeSymbolLimit, classifyFeedProvenance, AlpacaFeedProvenance } from '../utils/alpacaStream.js';
 import { isQuoteTrusted } from '../utils/alpacaStreamProtocol.js';
 import { etDateKey, etMinutesOfDay, ET_TIMEZONE } from '../../src/utils/etClock.js';
-import { parseOCCSymbol, buildOCCSymbol, isTradableOptionContract, US_OPTION_LOT_SIZE } from '../utils/occOptionParser.js';
+import { parseOCCSymbol, buildOCCSymbol, isTradableOptionContract, US_OPTION_LOT_SIZE } from '../../src/utils/occOptionParser.js';
 
 // ---------------------------------------------------------------------------
 // Canonical API contracts (Issue 1) — single typed shape, no `any` hiding.

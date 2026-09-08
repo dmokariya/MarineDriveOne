@@ -83,6 +83,13 @@ Cross-app sharing documents: `/docs/CROSS_APP_LEARNING_PROTOCOL.md` defines what
 ## 5. Quantitative Engines (`src/utils/`) & Broker Adapters (`src/adapters/`)
 - `src/adapters/brokerAdapter.ts`: Canonical Broker Adapter interfaces (Quote, OrderRequest, OrderResult, Position, Margin).
 - `src/adapters/zerodhaAdapter.ts`: Zerodha Kite broker adapter implementation wrapping raw Kite Connect payloads into canonical domain shapes.
+- `src/utils/occOptionParser.ts`: Shared OCC option-symbol parser/builder (moved from `server/utils/`; pure). Used by the server option routes and the client execution path.
+- `src/utils/alpacaOrderApi.ts`: Thin typed client over the terminal-auth'd `/api/alpaca/*` order endpoints (server-env keys, never browser keys); pure status/side/type normalizers.
+- `src/utils/alpacaEntryResolution.ts`: Maps a `LiveTradeSignal` to a broker-native Alpaca order request (equity ticker or OCC option symbol); fails closed when option expiry/strike is incomplete.
+- `src/utils/alpacaEntryExecution.ts`: Live Alpaca entry core (resolve → portfolio-risk governor → place → poll → construct position); consumed by `usePositionManager` via a thin wrapper.
+- `src/utils/alpacaExitExecution.ts`: Live Alpaca square-off core (place → poll → journal → remove position); linked-combo recursion delegated back to the hook.
+- `src/utils/alpacaReconciliation.ts`: Pure mapping from raw Alpaca positions/orders into `ActivePosition`/`TradeOrder` (broker-synced positions stay unverified).
+- `src/hooks/useAlpacaAccountStatus.ts`: Lightweight Alpaca Paper connection status for the LIVE-mode gate (no browser keys).
 - `src/utils/quantEngine.ts`: Main barrel export for all quantitative models.
 - `src/config/tradingPhilosophy.ts`: Machine-readable MarineDrive constitution: survival-first objective, diagnostic-only win-rate/trade-count rules and learning autonomy boundaries.
 - `src/config/strategyMandates.ts`: Strategy mandate metadata helper for COMPOUNDER/ASYMMETRIC/EXCEPTIONAL/RESEARCH evaluation and outcome provenance without changing formulas.

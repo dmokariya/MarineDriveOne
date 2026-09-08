@@ -33,6 +33,7 @@ import { TerminalHeader } from './components/TerminalHeader';
 import { useZerodhaKiteSync } from './hooks/useZerodhaKiteSync';
 import { usePositionManager } from './hooks/usePositionManager';
 import { useAutoTraderEngine } from './hooks/useAutoTraderEngine';
+import { useAlpacaAccountStatus } from './hooks/useAlpacaAccountStatus';
 import { buildShadowCapacityReport } from './utils/autoTraderCapacityReport';import { useAutomaticEodSnapshot } from './hooks/useAutomaticEodSnapshot';
 import { readUiFlags, UiFlags } from './utils/terminalSettingsStore';
 import { ToastPosition, BlockedReasonMode } from './components/ToastContainer';
@@ -54,6 +55,9 @@ export default function App() {
     };
   }, []);
   // Zerodha API Credentials State
+  // Active US broker selection (Alpaca now, extensible to IBKR later; Zerodha is India-only).
+  const [activeBrokerKind, setActiveBrokerKind] = useState<'ALPACA' | 'ZERODHA'>('ALPACA');
+  const { isConnected: isAlpacaConnected } = useAlpacaAccountStatus();
   const [zerodhaCreds, setZerodhaCreds] = useState<ZerodhaApiCredentials>(() => {
     // Retire legacy persistent secrets; reconnect once instead of copying them indefinitely.
     localStorage.removeItem('zerodha_api_secret');
@@ -272,6 +276,7 @@ export default function App() {
   } = useZerodhaKiteSync({
     tradingMode,
     zerodhaCreds,
+    activeBrokerKind,
     autoSyncQuotes,
     positions,
     setPositions,
@@ -294,6 +299,7 @@ export default function App() {
   } = usePositionManager({
     tradingMode,
     zerodhaCreds,
+    activeBrokerKind,
     quotes,
     positions,
     setPositions,
@@ -476,11 +482,13 @@ export default function App() {
 
   const handleToggleTradingMode = (newMode: 'SHADOW' | 'LIVE') => {
     if (newMode === 'LIVE') {
-      // MD-EXEC-03: Live-mode switching gate — block if broker disconnected
-      if (!zerodhaCreds.isConnected || quoteSource !== 'ALPACA_LIVE') {
-        addLog('SYSTEM', '⛔ LIVE MODE BLOCKED: Broker not connected or live feed unavailable. Connect to Zerodha and ensure live feed before switching to LIVE mode.');
-        addToast('ERROR', 'Live Mode Blocked', 'Broker not connected or live feed unavailable. Connect to Zerodha and ensure live feed first.');
-        triggerUserFeedback('⛔ Cannot switch to LIVE mode: Broker connection required.', true);
+      // MD-EXEC-03: Live-mode switching gate — block if active broker disconnected
+      const brokerConnected = activeBrokerKind === 'ALPACA' ? isAlpacaConnected : zerodhaCreds.isConnected;
+      if (!brokerConnected || quoteSource !== 'ALPACA_LIVE') {
+        const brokerName = activeBrokerKind === 'ALPACA' ? 'Alpaca' : 'Zerodha';
+        addLog('SYSTEM', `⛔ LIVE MODE BLOCKED: ${brokerName} not connected or live feed unavailable. Connect ${brokerName} and ensure live feed before switching to LIVE mode.`);
+        addToast('ERROR', 'Live Mode Blocked', `${brokerName} not connected or live feed unavailable. Connect ${brokerName} and ensure live feed first.`);
+        triggerUserFeedback(`⛔ Cannot switch to LIVE mode: ${brokerName} connection required.`, true);
         return;
       }
     }
@@ -488,10 +496,11 @@ export default function App() {
     localStorage.setItem('marinedrive_trading_mode', newMode);
     if (newMode === 'SHADOW') {
       triggerUserFeedback('🟢 Switched to SHADOW MODE: Safe sandbox trading with live market prices. No real capital at risk.');
-      addToast('INFO', 'Shadow Sandbox Active', 'Orders will be simulated with real live quotes without touching your Zerodha account funds.');
+      addToast('INFO', 'Shadow Sandbox Active', 'Orders will be simulated with real live quotes without touching your broker account funds.');
     } else {
-      triggerUserFeedback('🔴 Switched to LIVE MODE: Real orders will be dispatched directly to your Zerodha Kite broker account.');
-      addToast('WARNING', 'Live Zerodha Mode Active', 'Real orders will execute on Zerodha Kite API with actual capital.');
+      const brokerName = activeBrokerKind === 'ALPACA' ? 'Alpaca' : 'Zerodha';
+      triggerUserFeedback(`🔴 Switched to LIVE MODE: Real orders will be dispatched directly to your ${brokerName} broker account.`);
+      addToast('WARNING', `Live ${brokerName} Mode Active`, `Real orders will execute on ${brokerName} API with actual capital.`);
     }
   };
 

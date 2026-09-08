@@ -233,6 +233,7 @@ export function scanGoldenFunnelUniverse(
       validDurationMins: 15,
       status: isSignalActive ? 'ACTIVE' : 'DISCARDED',
       expiryOrStrike: isOption ? (c.expiry ? `${c.expiry} | Strike ${c.strikePrice}` : `Strike ${c.strikePrice}`) : 'Intraday MIS',
+      expiryDate: isOption ? (c.expiry ? String(c.expiry).slice(0, 10) : undefined) : undefined,
       expectedTimeHorizon: isOption ? '10 - 25 Mins (Intraday Scalp)' : '30 - 90 Mins (Trend Drive)',
       laymanReason: evaluated.laymanReason || `Active ${c.symbol} setup with ${totalScore}/100 score.`,
       source: hasLiveQuote ? 'ALPACA_LIVE' : (effectivePrice > 0 ? 'SHADOW_SIMULATED' : 'INSUFFICIENT_DATA'),

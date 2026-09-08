@@ -1,0 +1,136 @@
+// src/utils/alpacaOrderApi.ts
+// Thin typed wrapper over the terminal-authenticated Alpaca order endpoints.
+// Keys live server-side only (see server/routes/alpacaRoutes.ts) — this client
+// never touches broker secrets. Reuses the canonical authenticatedFetch.
+
+import { authenticatedFetch } from './apiClient';
+
+export type AlpacaOrderSide = 'buy' | 'sell';
+export type AlpacaOrderType = 'market' | 'limit' | 'stop' | 'stop_limit';
+export type AlpacaTimeInForce = 'day' | 'gtc' | 'ioc' | 'fok';
+
+export interface AlpacaOrderRequest {
+  symbol: string;
+  qty: number;
+  side: AlpacaOrderSide;
+  type: AlpacaOrderType;
+  time_in_force?: AlpacaTimeInForce;
+  limit_price?: number;
+  stop_price?: number;
+  client_order_id?: string;
+}
+
+export type NormalizedOrderStatus =
+  | 'COMPLETE'
+  | 'OPEN'
+  | 'REJECTED'
+  | 'CANCELLED'
+  | 'EXPIRED'
+  | 'PENDING';
+
+export interface NormalizedOrderState {
+  status: NormalizedOrderStatus;
+  filledQuantity: number;
+  averagePrice: number;
+  statusMessage: string;
+}
+
+const ALPACA_STATUS_MAP: Record<string, NormalizedOrderStatus> = {
+  filled: 'COMPLETE',
+  partially_filled: 'OPEN',
+  canceled: 'CANCELLED',
+  rejected: 'REJECTED',
+  expired: 'EXPIRED',
+  done_for_day: 'EXPIRED',
+  stopped: 'REJECTED',
+  suspended: 'REJECTED',
+};
+
+/** Map a MarineDrive side to an Alpaca side. */
+export function toAlpacaSide(side: 'BUY' | 'SELL'): AlpacaOrderSide {
+  return side === 'BUY' ? 'buy' : 'sell';
+}
+
+/** Map a MarineDrive order type to an Alpaca type. */
+export function toAlpacaType(type: 'MARKET' | 'LIMIT' | 'SL_MARKET'): AlpacaOrderType {
+  if (type === 'LIMIT') return 'limit';
+  if (type === 'SL_MARKET') return 'stop';
+  return 'market';
+}
+
+/**
+ * Normalize an Alpaca order status payload into the canonical state the
+ * execution loop already consumes (status === 'COMPLETE' means filled).
+ * Non-terminal statuses collapse to 'OPEN' so callers keep polling.
+ */
+export function normalizeAlpacaOrderStatus(
+  raw: unknown,
+  fallbackQuantity: number,
+  fallbackPrice: number,
+  fallbackStatus: NormalizedOrderStatus = 'PENDING'
+): NormalizedOrderState {
+  const d = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const statusStr = String(d.status ?? fallbackStatus).toLowerCase();
+  const status = ALPACA_STATUS_MAP[statusStr] ?? 'OPEN';
+  const filledQuantity = Number(d.filled_qty ?? d.filledQuantity ?? fallbackQuantity);
+  const averagePrice = Number(d.filled_avg_price ?? d.averagePrice ?? fallbackPrice);
+  return {
+    status,
+    filledQuantity: Number.isFinite(filledQuantity) ? filledQuantity : fallbackQuantity,
+    averagePrice: Number.isFinite(averagePrice) && averagePrice > 0 ? averagePrice : fallbackPrice,
+    statusMessage: String(d.status ?? d.statusMessage ?? ''),
+  };
+}
+
+export interface AlpacaOrderApiResult {
+  ok: boolean;
+  orderId?: string;
+  order?: Record<string, unknown>;
+  error?: string;
+}
+
+/** Place a Paper order via the server (server-env keys, terminal auth). */
+export async function placeAlpacaOrder(req: AlpacaOrderRequest): Promise<AlpacaOrderApiResult> {
+  const result = await authenticatedFetch<{ ok: boolean; order?: Record<string, unknown>; error?: string }>(
+    '/api/alpaca/order',
+    {
+      method: 'POST',
+      body: JSON.stringify(req),
+      timeoutMs: 15000,
+    }
+  );
+  if (!result.ok || !result.data?.ok) {
+    return { ok: false, error: result.error || result.data?.error || 'Alpaca order rejected' };
+  }
+  const order = result.data.order ?? {};
+  return { ok: true, orderId: String(order.id ?? ''), order };
+}
+
+/** Fetch recent Alpaca orders (bounded). */
+export async function listAlpacaOrders(status = 'all', limit = 50): Promise<Record<string, unknown>[]> {
+  const bounded = Math.max(1, Math.min(500, limit));
+  const result = await authenticatedFetch<{ ok: boolean; orders?: Record<string, unknown>[] }>(
+    `/api/alpaca/orders?status=${encodeURIComponent(status)}&limit=${bounded}`,
+    { method: 'GET', timeoutMs: 15000 }
+  );
+  return result.ok && Array.isArray(result.data?.orders) ? result.data!.orders! : [];
+}
+
+/** Fetch current Alpaca positions (bounded). */
+export async function listAlpacaPositions(): Promise<Record<string, unknown>[]> {
+  const result = await authenticatedFetch<{ ok: boolean; positions?: Record<string, unknown>[] }>(
+    '/api/alpaca/positions',
+    { method: 'GET', timeoutMs: 15000 }
+  );
+  return result.ok && Array.isArray(result.data?.positions) ? result.data!.positions! : [];
+}
+
+/** Cancel a single Alpaca order. */
+export async function cancelAlpacaOrder(orderId: string): Promise<boolean> {
+  const result = await authenticatedFetch<{ ok: boolean; cancelled?: boolean }>('/api/alpaca/cancel', {
+    method: 'POST',
+    body: JSON.stringify({ orderId }),
+    timeoutMs: 15000,
+  });
+  return Boolean(result.ok && (result.data?.cancelled === true || result.data?.ok === true));
+}
