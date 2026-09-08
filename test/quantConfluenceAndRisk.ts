@@ -15,11 +15,6 @@ import {
   calculateCapitalRiskSizing
 } from '../src/utils/quant/positionRiskEngine';
 
-import {
-  getOptimizedAtmStrikeSubscriptions,
-  KiteTickerHeartbeatGuard,
-  parseKiteBinaryFrame
-} from '../src/utils/kiteTickerManager';
 import { buildComprehensiveQuotes } from '../server/liveMarketData';
 
 import {
@@ -137,59 +132,6 @@ test('Capital Risk Sizing: computes lot size bounded by account risk and lot con
   assert.equal(sizing.recommendedLots, 4); // 2000 / 500 = 4 lots
   assert.equal(sizing.recommendedQuantity, 100);
   assert.equal(sizing.capitalAtRiskINR, 2000);
-  passed += 1;
-});
-
-test('Kite Ticker Batching: generates deduplicated ATM ± 2 strikes for active underlyings', () => {
-  const subs = getOptimizedAtmStrikeSubscriptions(
-    ['NIFTY', 'BANKNIFTY'],
-    { NIFTY: 24820, BANKNIFTY: 51200 },
-    2
-  );
-  assert.ok(subs.length > 0);
-  // 5 strikes (ATM, +1, +2, -1, -2) * 2 options (CE/PE) * 2 underlyings = 20 contracts
-  assert.equal(subs.length, 20);
-  assert.ok(subs.some(s => s.startsWith('NIFTY') && s.endsWith('CE')));
-  assert.ok(subs.some(s => s.startsWith('BANKNIFTY') && s.endsWith('PE')));
-  passed += 1;
-});
-
-test('Ticker Heartbeat Guard: tracks latency and reports health status', () => {
-  const guard = new KiteTickerHeartbeatGuard();
-  guard.recordPing();
-  guard.recordPong();
-  const health = guard.getHealthState(20);
-  assert.equal(health.status, 'HEALTHY');
-  assert.equal(health.activeSubscriptionsCount, 20);
-  assert.ok(health.latencyMs >= 0);
-  passed += 1;
-});
-
-test('Kite full-mode binary parser preserves token, OI, volume, and executable depth', () => {
-  const frame = new ArrayBuffer(188);
-  const view = new DataView(frame);
-  const base = 4;
-  view.setUint16(0, 1);
-  view.setUint16(2, 184);
-  view.setUint32(base, 408065);
-  view.setInt32(base + 4, 12345);
-  view.setUint32(base + 16, 5000);
-  view.setUint32(base + 48, 7500);
-  view.setUint32(base + 60, 1_787_900_000);
-  view.setUint32(base + 64, 100);
-  view.setInt32(base + 68, 12340);
-  view.setUint16(base + 72, 2);
-  view.setUint32(base + 124, 80);
-  view.setInt32(base + 128, 12350);
-  view.setUint16(base + 132, 3);
-
-  const [tick] = parseKiteBinaryFrame(frame);
-  assert.equal(tick.instrumentToken, 408065);
-  assert.equal(tick.lastPrice, 123.45);
-  assert.equal(tick.volume, 5000);
-  assert.equal(tick.oi, 7500);
-  assert.equal(tick.depth?.buy[0].price, 123.4);
-  assert.equal(tick.depth?.sell[0].price, 123.5);
   passed += 1;
 });
 

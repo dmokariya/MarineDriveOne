@@ -18,8 +18,6 @@ import {
   ReconciliationReport,
   reconcileBrokerState
 } from '../utils/brokerReconciliation.js';
-import { KiteStreamTick, WebSocketConnectionStatus } from '../utils/kiteTickerManager.js';
-import { useKiteTickerSync } from './useKiteTickerSync.js';
 import { failedReconciliation, readReconciliationResponse } from '../utils/reconciliationHealth.js';
 import { getTerminalAuthHeaders } from '../utils/authSession.js';
 import { reportWorker } from '../utils/automationHealth.js';
@@ -79,90 +77,6 @@ export function useZerodhaKiteSync({
     marketStateRef.current = { positions, orderHistory, liveSignals, spotIndices };
   }, [positions, orderHistory, liveSignals, spotIndices]);
 
-  const mergeStreamTicks = useCallback((ticks: KiteStreamTick[]) => {
-    const nextQuotes = { ...quotesRef.current };
-    let changed = false;
-    const tickByToken = new Map<number, KiteStreamTick>();
-    for (const tick of ticks) tickByToken.set(tick.instrumentToken, tick);
-    for (const [key, existing] of Object.entries(nextQuotes)) {
-      const token = Number((existing as any)?.instrumentToken);
-      const tick = tickByToken.get(token);
-      if (!tick) continue;
-      nextQuotes[key] = {
-        ...(existing as any),
-        ...tick,
-        depth: tick.depth || (existing as any).depth,
-        source: 'ALPACA_LIVE',
-        isLtpAvailable: tick.lastPrice > 0
-      };
-      changed = true;
-    }
-    if (!changed) return;
-    quotesRef.current = nextQuotes;
-    setQuotes(nextQuotes);
-    setSpotIndices((previous) => {
-      const next = { ...previous };
-      const spotAliases: Record<string, string[]> = {
-        SPY: ['SPY'],
-        QQQ: ['QQQ'],
-        DIA: ['DIA'],
-        IWM: ['IWM'],
-        'VIX': ['VIX', 'INDIAVIX']
-      };
-      for (const [canonical, aliases] of Object.entries(spotAliases)) {
-        const quote = aliases.map(alias => nextQuotes[alias]).find(item => Number(item?.lastPrice) > 0);
-        if (quote) next[canonical] = quote.lastPrice;
-      }
-      return next;
-    });
-    setPositions((previous) => previous.map((position) => {
-      if (position.status !== 'OPEN') return position;
-      const quote = lookupLiveQuote(position.symbol, position.tradingsymbol, nextQuotes);
-      if (!quote || Number(quote.lastPrice) <= 0 || quote.isLtpAvailable === false) {
-        return { ...position, isLtpAvailable: false, isStale: true };
-      }
-      const quoteTimestampMs = Number(quote.timestampMs) || 0;
-      const metrics = calculateDynamicShadowMetrics({
-        direction: position.direction,
-        entryPrice: position.entryPrice,
-        quantity: position.quantity,
-        stopLossPrice: position.stopLossPrice,
-        targetPrice: position.targetPrice,
-        highestPriceReached: position.highestPriceReached,
-        lowestPriceReached: position.lowestPriceReached,
-        openedAtMs: position.openedAtMs
-      }, quote.lastPrice, quoteTimestampMs);
-      return {
-        ...position,
-        currentPrice: quote.lastPrice,
-        highestPriceReached: metrics.highestPriceReached,
-        lowestPriceReached: metrics.lowestPriceReached,
-        unrealizedPnL: metrics.unrealizedPnL,
-        unrealizedPnLPct: metrics.unrealizedPnLPct,
-        pnlInR: metrics.pnlInR,
-        mfe: metrics.mfe,
-        mae: metrics.mae,
-        distanceToSL: metrics.distanceToSL,
-        distanceToTarget: metrics.distanceToTarget,
-        durationFormatted: metrics.durationFormatted,
-        quoteTimestampMs,
-        isLtpAvailable: true,
-        isStale: Date.now() - quoteTimestampMs > 3_000
-      };
-    }));
-    setOrderHistory((previous) => previous.map((order) => {
-      const quote = lookupLiveQuote(order.symbol, order.tradingsymbol, nextQuotes);
-      if (!quote || Number(quote.lastPrice) <= 0) return order;
-      const pnl = calculateRealtimePnL(order.price, quote.lastPrice, order.quantity, order.side);
-      return { ...order, currentLtp: quote.lastPrice, unrealizedPnL: pnl.pnlVal, unrealizedPnLPct: pnl.pnlPct };
-    }));
-    setLastQuoteSyncTime(new Date().toLocaleTimeString());
-    updateReplayAndCounterfactualTicks(nextQuotes, {
-      source: 'ALPACA_LIVE',
-      receivedAtMs: Date.now()
-    });
-  }, [setPositions, setOrderHistory]);
-
   // Alpaca stream quotes merge (GG-MD-WS-001): overlays live stream prices/bid-ask
   // onto the HTTP snapshot quote store. Only trusted (fresh trade) quotes carry the
   // ALPACA_LIVE source; stale/unavailable entries never relabel the stored quote.
@@ -207,12 +121,6 @@ export function useZerodhaKiteSync({
     });
   }, [setPositions, setOrderHistory]);
 
-  const { wsStatus, updateSubscriptions, isWsHealthy } = useKiteTickerSync({
-    apiKey: zerodhaCreds.apiKey || (typeof localStorage !== 'undefined' ? localStorage.getItem('zerodha_api_key') || '' : ''),
-    accessToken: zerodhaCreds.accessToken || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('zerodha_access_token') || '' : ''),
-    onTicksReceived: mergeStreamTicks
-  });
-
   // Alpaca WebSocket stream subscriptions = core spots + open positions + live
   // signal symbols + order history (bounded to 250, matching the server cap).
   const streamProbeSymbols = [
@@ -232,7 +140,7 @@ export function useZerodhaKiteSync({
 
   // Fetch Live Quotes with rate limit protection
   const handleFetchLiveQuotes = async (isAuto = false) => {
-    if (isAuto && isWsHealthy && Date.now() - lastHttpQuoteFetchMsRef.current < 30_000) return;
+    if (isAuto && streamStatus === 'WS_CONNECTED' && Date.now() - lastHttpQuoteFetchMsRef.current < 30_000) return;
     if (quoteFetchInFlightRef.current) return;
     quoteFetchInFlightRef.current = true;
     if (!isAuto) setIsFetchingQuotes(true);

@@ -73,7 +73,7 @@ assert.ok(research.includes('switchRequiresExplicitApproval: true'), 'instrument
 const legacySelectorUsages = [
   ...read('src/hooks/usePositionManager.ts').matchAll(/selectBestInstrumentExpression/g),
   ...read('src/hooks/useAutoTraderEngine.ts').matchAll(/selectBestInstrumentExpression/g),
-  ...read('server/routes/zerodhaRoutes.ts').matchAll(/selectBestInstrumentExpression/g)
+  ...read('server/routes/alpacaRoutes.ts').matchAll(/selectBestInstrumentExpression/g)
 ];
 assert.equal(legacySelectorUsages.length, 0, 'legacy instrument-expression selector must not be wired to execution routes');
 

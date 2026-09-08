@@ -1,7 +1,7 @@
 import React, { useRef } from 'react';
 import { useStableInterval } from './useStableInterval.js';
 import { reportWorker } from '../utils/automationHealth.js';
-import { ActivePosition, TradeOrder, LiveTradeSignal, EvidenceVerificationStatus, ZerodhaApiCredentials, LogType } from '../types.js';
+import { ActivePosition, TradeOrder, LiveTradeSignal, EvidenceVerificationStatus, LogType } from '../types.js';
 import { lookupLiveQuote } from '../utils/quoteLookup.js';
 import { evaluateAllOpenPositionsRisk } from '../utils/positionRiskGuardian.js';
 import { prepareShadowPositionEntry, prepareShadowPositionExit } from '../utils/shadowExecutionPreparation.js';
@@ -11,7 +11,6 @@ import { emitEvidenceSafely } from '../utils/executionBoundary.js';
 import { syncEmpiricalOutcomesFromServer } from '../utils/probabilityCalibrator.js';
 import { registerClosedTradeForCounterfactual } from '../utils/opportunityReplay.js';
 import { getTerminalAuthHeaders } from '../utils/authSession.js';
-import { normalizeBrokerOrderStatus, resolveZerodhaEntryRequest } from '../utils/zerodhaOrderNormalization.js';
 import { executeAlpacaLiveEntry } from '../utils/alpacaEntryExecution.js';
 import { executeAlpacaLiveExit } from '../utils/alpacaExitExecution.js';
 import { shadowLifecycleTracker } from '../utils/shadowLifecycleTracker.js';
@@ -22,8 +21,6 @@ import { isEntryVerifiedShadowPosition } from '../utils/shadowEvidence.js';
 
 export interface UsePositionManagerProps {
   tradingMode: 'SHADOW' | 'LIVE';
-  zerodhaCreds: ZerodhaApiCredentials;
-  activeBrokerKind?: 'ALPACA' | 'ZERODHA';
   quotes: Record<string, any>;
   positions: ActivePosition[];
   setPositions: React.Dispatch<React.SetStateAction<ActivePosition[]>>;
@@ -43,8 +40,6 @@ export interface UsePositionManagerProps {
 
 export function usePositionManager({
   tradingMode,
-  zerodhaCreds,
-  activeBrokerKind = 'ZERODHA',
   quotes,
   positions,
   setPositions,
@@ -393,284 +388,10 @@ export function usePositionManager({
     });
   };
 
-  // Execute Order on Live Zerodha Kite
+  // Execute Order on Live (Alpaca, US broker). Single broker-aware entry point;
+  // Zerodha/India execution was removed in the US teardown.
   const handleExecuteSignalOnZerodha = async (signal: LiveTradeSignal, origin: 'MANUAL' | 'AUTO' = 'MANUAL'): Promise<boolean> => {
-    if (activeBrokerKind === 'ALPACA') {
-      return handleExecuteSignalOnAlpaca(signal, origin);
-    }
-    const now = Date.now();
-    const exp = signal.expiresAtMs || ((signal.generatedAtMs || (now - 180000)) + 15 * 60000);
-    if (signal.status === 'DISCARDED' || now >= exp) {
-      triggerUserFeedback(`⛔ Execution Blocked (Fail-Closed): Trade setup for ${signal.symbol} is expired/discarded. Recalibrating fresh setup with current LTP...`, true);
-      addToast('WARNING', 'Expired Setup Blocked', `Setup for ${signal.symbol} is expired. Recalibrating fresh live quote...`);
-      handleDiscardAndRefreshTrade(signal.id, signal.symbol);
-      return false;
-    }
-
-    const { lotSize, quantity: qty, tradingsymbol, exchange, transactionType, orderType, product } = resolveZerodhaEntryRequest(signal);
-
-    if (tradingMode === 'SHADOW') {
-      return handleExecuteSignalShadow(signal, origin);
-    }
-
-    const livePortfolioRisk = evaluatePortfolioRiskGovernor({
-      mode: 'LIVE',
-      activePositions: positions,
-      candidate: {
-        symbol: signal.symbol,
-        underlying: signal.underlyingSymbol,
-        direction: transactionType,
-        optionStyle: signal.optionStyle,
-        entryPrice: signal.entryPrice,
-        stopLossPrice: signal.stopLossPrice,
-        quantity: qty,
-        lotSize,
-        strategyVersion: signal.strategyVersion,
-        eventState: signal.eventState,
-        spreadPct: signal.spreadPct,
-        liquidityVerified: signal.executionVerdict === 'EXECUTE_ORDER'
-      }
-    });
-    if (!livePortfolioRisk.approved) {
-      triggerUserFeedback(`⛔ Live blocked by Portfolio Risk Governor: ${livePortfolioRisk.reasonCodes.join(', ')}`, true);
-      addToast('ERROR', 'Portfolio Risk Block', livePortfolioRisk.explanation);
-      addLog('SYSTEM', `LIVE ORDER BLOCKED BY PORTFOLIO RISK GOVERNOR: ${livePortfolioRisk.explanation}`, signal.symbol);
-      return false;
-    }
-    const liveQuantity = livePortfolioRisk.adjustedQuantity || qty;
-
-    const keyToUse = zerodhaCreds.apiKey || localStorage.getItem('zerodha_api_key') || '';
-    const tokenToUse = zerodhaCreds.accessToken || sessionStorage.getItem('zerodha_access_token') || '';
-
-    if (!keyToUse || !tokenToUse) {
-      const authError = "Order not sent: Zerodha Kite session is not connected. Please click 'LOG IN WITH ZERODHA KITE' in the top header or switch to 'SHADOW MODE' to paper trade.";
-      setActiveOrderResult({
-        symbol: signal.symbol,
-        direction: transactionType,
-        quantity: liveQuantity,
-        price: signal.entryPrice,
-        errorMsg: authError
-      });
-      setIsOrderModalOpen(true);
-      triggerUserFeedback(authError, true);
-      addToast('ERROR', 'Zerodha Session Required', authError);
-      addLog('SYSTEM', `ORDER BLOCKED: ${authError}`, signal.symbol);
-      return false;
-    }
-
-    addLog('FILL_BUY', `Routing ${transactionType} order for ${signal.symbol} (${liveQuantity} Qty, ${Math.round(liveQuantity / lotSize)} Lot${Math.round(liveQuantity / lotSize) > 1 ? 's' : ''}) to Zerodha...`, signal.symbol);
-    addToast('INFO', 'Order Routing Initiated', `Routing ${transactionType} ${liveQuantity} Qty (${Math.round(liveQuantity / lotSize)} Lot${Math.round(liveQuantity / lotSize) > 1 ? 's' : ''}) of ${signal.symbol} to Zerodha Kite API...`);
-
-    try {
-      const res = await fetch('/api/zerodha/execute-order', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() },
-        body: JSON.stringify({
-          apiKey: keyToUse,
-          accessToken: tokenToUse,
-          tradingsymbol,
-          exchange,
-          transaction_type: transactionType,
-          quantity: liveQuantity,
-          order_type: orderType,
-          product,
-          price: signal.entryPrice
-        })
-      });
-
-      let json: any;
-      try {
-        const text = await res.text();
-        json = JSON.parse(text);
-      } catch {
-        json = {
-          success: false,
-          message: `Gateway returned status ${res.status} ${res.statusText}. Please verify Kite session.`
-        };
-      }
-
-      if (json.success && json.orderId) {
-        const orderId = json.orderId;
-        setActiveOrderResult({
-          orderId,
-          symbol: signal.symbol,
-          direction: transactionType,
-          quantity: liveQuantity,
-          price: signal.entryPrice
-        });
-
-        const initialOrder: TradeOrder = {
-          id: orderId,
-          symbol: signal.symbol,
-          side: transactionType,
-          type: orderType,
-          price: signal.entryPrice,
-          quantity: liveQuantity,
-          status: 'PENDING',
-          timestamp: new Date().toLocaleTimeString(),
-          latencyMs: 120,
-          origin,
-          strategyVersion: signal.strategyVersion || 'ORB_BREAKOUT_V1',
-          verificationStatus: 'UNVERIFIED',
-          signalId: signal.id,
-          decisionId: `DEC_${Date.now()}`
-        };
-        setOrderHistory((prev) => [initialOrder, ...prev]);
-        addLog('API_ACK', `Order submitted to Zerodha (ID: ${orderId}). Status: PENDING execution confirmation.`, signal.symbol);
-
-        let pollCount = 0;
-        const maxPolls = 8;
-
-        const verifyBrokerExecution = async () => {
-          pollCount++;
-          try {
-            const statusRes = await fetch(`/api/zerodha/order-status?orderId=${orderId}&apiKey=${encodeURIComponent(keyToUse)}&accessToken=${encodeURIComponent(tokenToUse)}`);
-            const statusData = await statusRes.json();
-            
-            const { status: verifiedStatus, filledQuantity: filledQty, averagePrice: executedAvgPrice, statusMessage } =
-              normalizeBrokerOrderStatus(statusData, liveQuantity, signal.entryPrice);
-
-            if (verifiedStatus === 'COMPLETE') {
-              setOrderHistory((prev) =>
-                prev.map((ord) => ord.id === orderId ? { ...ord, status: 'FILLED', price: executedAvgPrice, quantity: filledQty, filledAt: new Date().toLocaleTimeString() } : ord)
-              );
-
-              fetch('/api/data-files/record-order', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() },
-                body: JSON.stringify({
-                  mode: 'LIVE',
-                  orderId,
-                  symbol: signal.symbol,
-                  tradingsymbol,
-                  exchange,
-                  direction: transactionType,
-                  quantity: filledQty,
-                  price: executedAvgPrice,
-                  orderType,
-                  product,
-                  status: 'FILLED',
-                  latencyMs: 120,
-                  signalSource: 'ALPACA_LIVE',
-                  winProbabilityPct: signal.winProbabilityPct,
-                  netExpectedValueINR: signal.netExpectedValueINR
-                })
-              }).catch((err: any) => {
-                console.warn('[PositionManager] log-order write failed:', err?.message || err);
-              });
-
-              const newPos = constructLivePosition({
-                orderId,
-                signal,
-                tradingsymbol,
-                exchange,
-                transactionType,
-                filledQty,
-                executedAvgPrice,
-                origin
-              });
-              Object.assign(newPos, {
-                portfolioRiskGovernor: livePortfolioRisk,
-                entryTimeContext: {
-                  ...newPos.entryTimeContext,
-                  portfolioRiskGovernor: livePortfolioRisk
-                }
-              });
-
-              setPositions((prev) => [newPos, ...prev.filter((p) => p.symbol !== signal.symbol)]);
-              const nowFillMs = Date.now();
-              setLastTradeTimestampMs(nowFillMs);
-              localStorage.setItem('marinedrive_last_trade_time_ms', nowFillMs.toString());
-
-              addLog('API_ACK', `ZERODHA ORDER FILLED! Order ID: ${orderId}. ${signal.symbol} (${filledQty} Qty @ $${executedAvgPrice})`, signal.symbol);
-              triggerUserFeedback(`✓ Order Executed: ${signal.symbol} (${filledQty} Qty @ $${executedAvgPrice}). Order ID: ${orderId}`);
-              addToast('SUCCESS', 'Order Filled on Zerodha', `Order ID: ${orderId}. ${signal.symbol} (${filledQty} Qty @ $${executedAvgPrice}) is now ACTIVE.`);
-            } else if (verifiedStatus === 'REJECTED' || verifiedStatus === 'CANCELLED') {
-              setOrderHistory((prev) =>
-                prev.map((ord) => ord.id === orderId ? { ...ord, status: 'REJECTED', rejectionReason: statusMessage || 'Broker rejected order' } : ord)
-              );
-              addLog('SYSTEM', `❌ ZERODHA ORDER ${verifiedStatus}: Order ${orderId} rejected by broker. ${statusMessage}`, signal.symbol);
-              triggerUserFeedback(`Order ${orderId} ${verifiedStatus}: ${statusMessage}`, true);
-              addToast('ERROR', `Order ${verifiedStatus}`, `Broker rejected Order ${orderId}: ${statusMessage || 'Order rejected by exchange.'}`);
-            } else if (pollCount < maxPolls) {
-              setTimeout(verifyBrokerExecution, 600);
-            }
-          } catch {
-            if (pollCount < maxPolls) {
-              setTimeout(verifyBrokerExecution, 800);
-            }
-          }
-        };
-
-        setTimeout(verifyBrokerExecution, 500);
-        return true;
-      } else {
-        const rejectionMsg = json.message || 'Zerodha rejection: Order could not be placed on Kite.';
-        const failedOrder: TradeOrder = {
-          id: `REJ_${Date.now()}`,
-          symbol: signal.symbol,
-          side: transactionType,
-          type: orderType,
-          price: signal.entryPrice,
-          quantity: liveQuantity,
-          status: 'REJECTED',
-          rejectionReason: rejectionMsg,
-          timestamp: new Date().toLocaleTimeString(),
-          mode: 'LIVE',
-          origin,
-          latencyMs: 0,
-          strategyVersion: signal.strategyVersion || 'ORB_BREAKOUT_V1',
-          verificationStatus: 'UNVERIFIED',
-          signalId: signal.id
-        };
-        setOrderHistory((prev) => [failedOrder, ...prev]);
-
-        setActiveOrderResult({
-          symbol: signal.symbol,
-          direction: transactionType,
-          quantity: liveQuantity,
-          price: signal.entryPrice,
-          errorMsg: rejectionMsg
-        });
-        triggerUserFeedback(`Order Failed: ${rejectionMsg}`, true);
-        addToast('ERROR', 'Order Execution Error', rejectionMsg);
-        addLog('SYSTEM', `ZERODHA REJECT: ${rejectionMsg}`, signal.symbol);
-        return false;
-      }
-    } catch (err: any) {
-      const errMsg = `Routing Error: ${err.message || 'Gateway unreachable'}`;
-      const failedOrder: TradeOrder = {
-        id: `ERR_${Date.now()}`,
-        symbol: signal.symbol,
-        side: transactionType,
-        type: orderType,
-        price: signal.entryPrice,
-        quantity: qty,
-        status: 'REJECTED',
-        rejectionReason: errMsg,
-        timestamp: new Date().toLocaleTimeString(),
-        mode: 'LIVE',
-        origin,
-        latencyMs: 0,
-        strategyVersion: signal.strategyVersion || 'ORB_BREAKOUT_V1',
-        verificationStatus: 'UNVERIFIED',
-        signalId: signal.id
-      };
-      setOrderHistory((prev) => [failedOrder, ...prev]);
-
-      setActiveOrderResult({
-        symbol: signal.symbol,
-        direction: transactionType,
-        quantity: qty,
-        price: signal.entryPrice,
-        errorMsg: errMsg
-      });
-      triggerUserFeedback(`Routing Error: ${err.message}`, true);
-      addToast('ERROR', 'Gateway Network Error', `Could not route order to Zerodha: ${err.message}`);
-      return false;
-    } finally {
-      setIsOrderModalOpen(true);
-    }
+    return handleExecuteSignalOnAlpaca(signal, origin);
   };
 
   // Exit Position
@@ -770,185 +491,24 @@ export function usePositionManager({
       return;
     }
 
-    if (activeBrokerKind === 'ALPACA') {
-      return executeAlpacaLiveExit(pos, customReasonText, {
-        setPositions,
-        setOrderHistory,
-        setRecentlyExitedSymbols,
-        addLog,
-        addToast,
-        triggerUserFeedback,
-        triggerLinkedExits: (linkedPos: ActivePosition, reason: string) => {
-          const linkedCombo = resolveLinkedComboExits(linkedPos, positions, reason);
-          for (const linked of linkedCombo.linkedPositionsToExit) {
-            if (!exitsInFlight.current.has(linked.id)) {
-              exitsInFlight.current.add(linked.id);
-              addLog('SIGNAL', `⛓️ [LINKED COMBO EXIT] Triggering paired Live exit for ${linked.symbol} due to ${linkedPos.symbol} exit`, linked.symbol);
-              setTimeout(() => { void handleExitPosition(linked, linkedCombo.reason); }, 250);
-            }
+    return executeAlpacaLiveExit(pos, customReasonText, {
+      setPositions,
+      setOrderHistory,
+      setRecentlyExitedSymbols,
+      addLog,
+      addToast,
+      triggerUserFeedback,
+      triggerLinkedExits: (linkedPos: ActivePosition, reason: string) => {
+        const linkedCombo = resolveLinkedComboExits(linkedPos, positions, reason);
+        for (const linked of linkedCombo.linkedPositionsToExit) {
+          if (!exitsInFlight.current.has(linked.id)) {
+            exitsInFlight.current.add(linked.id);
+            addLog('SIGNAL', `⛓️ [LINKED COMBO EXIT] Triggering paired Live exit for ${linked.symbol} due to ${linkedPos.symbol} exit`, linked.symbol);
+            setTimeout(() => { void handleExitPosition(linked, linkedCombo.reason); }, 250);
           }
         }
-      });
-    }
-
-    // LIVE ZERODHA API EXIT HANDLER
-    const exitDirection = pos.direction === 'BUY' ? 'SELL' : 'BUY';
-    addLog('FILL_SELL', `Sending square-off order for ${pos.symbol} to Zerodha...`, pos.symbol);
-    addToast('INFO', 'Square-Off Order Sent', `Closing position ${pos.symbol} (${pos.quantity} Qty @ $${pos.currentPrice})...`);
-
-    const keyToUse = zerodhaCreds.apiKey || localStorage.getItem('zerodha_api_key') || '';
-    const tokenToUse = zerodhaCreds.accessToken || sessionStorage.getItem('zerodha_access_token') || '';
-    const isOpt = pos.symbol.includes('CE') || pos.symbol.includes('PE') || pos.exchange === 'NFO' || pos.exchange === 'BFO';
-
-    try {
-      const res = await fetch('/api/zerodha/execute-order', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() },
-        body: JSON.stringify({
-          apiKey: keyToUse,
-          accessToken: tokenToUse,
-          tradingsymbol: pos.tradingsymbol,
-          exchange: pos.exchange,
-          transaction_type: exitDirection,
-          quantity: pos.quantity,
-          order_type: isOpt ? 'LIMIT' : 'MARKET',
-          product: isOpt ? 'NRML' : 'MIS',
-          price: pos.currentPrice
-        })
-      });
-
-      let json: any;
-      try {
-        const text = await res.text();
-        json = JSON.parse(text);
-      } catch {
-        json = {
-          success: false,
-          message: `Server returned non-JSON (${res.status} ${res.statusText}).`
-        };
       }
-
-      if (json.success && json.orderId) {
-        const exitOrderId = json.orderId;
-        let exitPollCount = 0;
-        const maxExitPolls = 8;
-
-        const verifyExitFill = async () => {
-          exitPollCount++;
-          try {
-            const statusRes = await fetch(
-              `/api/zerodha/order-status?orderId=${exitOrderId}&apiKey=${encodeURIComponent(keyToUse)}&accessToken=${encodeURIComponent(tokenToUse)}`
-            );
-            const statusData = await statusRes.json();
-            const { status: verifiedStatus, averagePrice: exitAvgPrice, filledQuantity: exitFilledQty } =
-              normalizeBrokerOrderStatus(statusData, pos.quantity, pos.currentPrice, 'OPEN');
-
-            if (verifiedStatus === 'COMPLETE') {
-              const exitReason = customReasonText || 'MANUAL_SQUAREOFF';
-              const posToRecord: ActivePosition = {
-                ...pos,
-                quantity: exitFilledQty,
-                currentPrice: exitAvgPrice
-              };
-const journalEvidence = emitEvidenceSafely('JOURNAL', () => recordClosedTradeToJournal(posToRecord, exitReason));
-      const closedRecord = journalEvidence.value ?? { realizedPnL: 0, realizedPnLPct: 0 };
-
-              setOrderHistory((prev) =>
-                prev.map((o) => {
-                  if (o.id === pos.orderId || (o.symbol === pos.symbol && o.status === 'FILLED')) {
-                    return {
-                      ...o,
-                      status: 'EXITED',
-                      exitPrice: exitAvgPrice,
-                      realizedPnL: closedRecord.realizedPnL,
-                      realizedPnLPct: closedRecord.realizedPnLPct,
-                      closedAtMs: Date.now(),
-                      exitReason
-                    };
-                  }
-                  return o;
-                })
-              );
-
-              fetch('/api/data-files/update-order-status', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() },
-                body: JSON.stringify({
-                  orderId: pos.orderId,
-                  symbol: pos.symbol,
-                  tradingMode: 'LIVE',
-                  status: 'EXITED',
-                  exitPrice: exitAvgPrice,
-                  realizedPnL: closedRecord.realizedPnL,
-                  realizedPnLPct: closedRecord.realizedPnLPct,
-                  exitReason,
-                  closedAtMs: Date.now()
-                })
-              }).catch((err: any) => {
-                console.warn('[PositionManager] log-order write (live) failed:', err?.message || err);
-              });
-
-              setRecentlyExitedSymbols((prev) => ({
-                ...prev,
-                [pos.symbol]: {
-                  exitPrice: exitAvgPrice,
-                  reason: exitReason,
-                  exitedAt: new Date().toLocaleTimeString(),
-                  exitedAtMs: Date.now()
-                }
-              }));
-
-              if (exitFilledQty >= pos.quantity) {
-                setPositions((prev) => prev.filter((p) => p.id !== pos.id));
-
-                // GG-025: Linked Combo Auto-Exit for paired live legs
-                const linkedCombo = resolveLinkedComboExits(pos, positions, exitReason);
-                if (linkedCombo.linkedPositionsToExit.length > 0) {
-                  for (const linkedPos of linkedCombo.linkedPositionsToExit) {
-                    if (!exitsInFlight.current.has(linkedPos.id)) {
-                      exitsInFlight.current.add(linkedPos.id);
-                      addLog('SIGNAL', `⛓️ [LINKED COMBO EXIT] Triggering paired Live exit for ${linkedPos.symbol} due to ${pos.symbol} exit`, linkedPos.symbol);
-                      setTimeout(() => {
-                        void handleExitPosition(linkedPos, linkedCombo.reason);
-                      }, 250);
-                    }
-                  }
-                }
-              } else {
-                setPositions((prev) =>
-                  prev.map((p) =>
-                    p.id === pos.id ? { ...p, quantity: p.quantity - exitFilledQty } : p
-                  )
-                );
-              }
-
-              addLog('API_ACK', `POSITION EXITED ON ZERODHA! ${pos.symbol} (${exitFilledQty} Qty @ $${exitAvgPrice}). Net Realized P&L: $${closedRecord.realizedPnL.toFixed(2)}`, pos.symbol);
-              triggerUserFeedback(`✓ Position Exited: ${pos.symbol} confirmed filled on Zerodha @ $${exitAvgPrice}. Net Realized P&L: $${closedRecord.realizedPnL.toFixed(2)}`);
-              addToast(
-                closedRecord.realizedPnL >= 0 ? 'SUCCESS' : 'WARNING',
-                'Position Squared Off Confirmed',
-                `Exited ${pos.symbol} (${exitFilledQty} Qty @ $${exitAvgPrice}). Net P&L: $${closedRecord.realizedPnL.toFixed(2)} (${exitReason}).`
-              );
-            } else if (exitPollCount < maxExitPolls) {
-              setTimeout(verifyExitFill, 600);
-            }
-          } catch {
-            if (exitPollCount < maxExitPolls) {
-              setTimeout(verifyExitFill, 800);
-            }
-          }
-        };
-
-        setTimeout(verifyExitFill, 500);
-      } else {
-        triggerUserFeedback(`Exit Order Failed: ${json.message || 'Zerodha rejection'}`, true);
-        addToast('ERROR', 'Square-Off Rejection', json.message || 'Zerodha rejected exit order.');
-      }
-    } catch (err: any) {
-      addLog('SYSTEM', `Exit Order Error: ${err.message}`, pos.symbol);
-      triggerUserFeedback(`Exit Order Error: ${err.message}`, true);
-      addToast('ERROR', 'Exit Order Network Error', err.message);
-    }
+    });
   };
 
   const handleForceRemovePosition = (pos: ActivePosition) => {

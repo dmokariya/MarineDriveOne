@@ -17,7 +17,6 @@ import { registerTradeEvidenceRoutes } from "./server/routes/tradeEvidenceRoutes
 import { registerRegimeMatrixRoutes } from "./server/routes/regimeMatrixRoutes.js";
 import { registerPersistenceRoutes } from "./server/routes/persistenceRoutes.js";
 import { registerAiRoutes } from "./server/routes/aiRoutes.js";
-import { registerZerodhaRoutes } from "./server/routes/zerodhaRoutes.js";
 import { registerAlpacaRoutes } from "./server/routes/alpacaRoutes.js";
 import { registerDataFileRoutes } from "./server/routes/dataFileRoutes.js";
 import { registerObservabilityRoutes } from "./server/routes/observabilityRoutes.js";
@@ -137,7 +136,6 @@ async function startServer() {
   registerShadowSampleRoutes(app, requireTerminalAuth);
   registerLearningPipelineRoutes(app, requireTerminalAuth);
   registerAiRoutes(app, requireTerminalAuth, getGeminiClient);
-  registerZerodhaRoutes(app, requireTerminalAuth);
   registerAlpacaRoutes(app, requireTerminalAuth);
   registerDataFileRoutes(app, requireTerminalAuth);
   registerObservabilityRoutes(app, requireTerminalAuth);

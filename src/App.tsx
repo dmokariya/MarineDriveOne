@@ -298,8 +298,6 @@ export default function App() {
     handleForceRemovePosition
   } = usePositionManager({
     tradingMode,
-    zerodhaCreds,
-    activeBrokerKind,
     quotes,
     positions,
     setPositions,

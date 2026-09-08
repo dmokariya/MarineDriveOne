@@ -511,10 +511,10 @@ async function runAllTests() {
     dualStationSource.includes("disabled={tradingMode === 'LIVE' || status === 'DEPLOYING'}") && dualStationSource.includes("status === 'PREFLIGHT'"),
     'Dual strategy: UI disables both execution paths and exposes unavailable LTPs'
   );
-  const connectionHeaderSource = readFileSync(new URL('../src/components/ZerodhaConnectionHeader.tsx', import.meta.url), 'utf8');
+  const connectionHeaderSource = readFileSync(new URL('../src/components/AlpacaConnectionHeader.tsx', import.meta.url), 'utf8');
   assert(
-    connectionHeaderSource.includes("fetch('/api/zerodha/ip')") && !connectionHeaderSource.includes("fetch('/api/server-info')"),
-    'Zerodha connection: frontend uses the registered server IP route'
+    connectionHeaderSource.includes("fetch('/api/alpaca/account'") && connectionHeaderSource.includes('getTerminalAuthHeaders()'),
+    'Alpaca connection: frontend fetches account via terminal-auth (no browser keys)'
   );
   assert(
     kiteSyncSource.includes('getOpportunityReplays()') && kiteSyncSource.includes('getCounterfactualExits()') && kiteSyncSource.includes('...observationSymbols'),

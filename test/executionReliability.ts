@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { evaluateExecutionQuoteEligibility, type ExecutionQuoteInput } from '../src/utils/executionEligibility';
-import { normalizeBrokerOrderStatus, resolveZerodhaEntryRequest } from '../src/utils/zerodhaOrderNormalization';
 
 const NOW = 2_000_000;
 const baseQuote: ExecutionQuoteInput = {
@@ -208,29 +207,6 @@ test('broker reconciliation: phantom local position disables trading for safety'
   assert.equal(rep.isReconciliationClean, false);
   assert.equal(rep.tradingAllowed, false);
   assert.equal(rep.discrepancies[0].type, 'PHANTOM_LOCAL_POSITION');
-});
-
-test('Zerodha entry normalization preserves lot multiples and exchange routing', () => {
-  const request = resolveZerodhaEntryRequest({
-    id: 'normalization-test', symbol: 'BANKNIFTY 52000 CE', direction: 'BUY', entryPrice: 100,
-    zerodhaPayload: { quantity: 16 }
-  } as any);
-  assert.equal(request.lotSize, 100);
-  assert.equal(request.quantity, 100);
-  assert.equal(request.exchange, 'NFO');
-  assert.equal(request.orderType, 'LIMIT');
-  assert.equal(request.product, 'NRML');
-});
-
-test('broker status normalization handles nested Kite payloads and explicit fallbacks', () => {
-  assert.deepEqual(
-    normalizeBrokerOrderStatus({ order: { status: 'complete', filled_quantity: 15, average_price: 123.45, status_message: 'ok' } }, 15, 120),
-    { status: 'COMPLETE', filledQuantity: 15, averagePrice: 123.45, statusMessage: 'ok' }
-  );
-  assert.deepEqual(
-    normalizeBrokerOrderStatus({}, 65, 100, 'OPEN'),
-    { status: 'OPEN', filledQuantity: 65, averagePrice: 100, statusMessage: '' }
-  );
 });
 
 console.log(`Execution reliability: ${passed} tests passed, 0 failed, 0 skipped.`);

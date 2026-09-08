@@ -46,10 +46,6 @@ import {
   calculateCapitalRiskSizing
 } from './quant/positionRiskEngine';
 import {
-  getOptimizedAtmStrikeSubscriptions,
-  KiteTickerHeartbeatGuard
-} from './kiteTickerManager';
-import {
   emitLearningOutcomeEvent,
   subscribeToLearningOutcomes
 } from './learningEventBus';
@@ -80,8 +76,6 @@ export {
   evaluateIvContext,
   calculateTrailingStopLoss,
   calculateCapitalRiskSizing,
-  getOptimizedAtmStrikeSubscriptions,
-  KiteTickerHeartbeatGuard,
   emitLearningOutcomeEvent,
   subscribeToLearningOutcomes
 };
