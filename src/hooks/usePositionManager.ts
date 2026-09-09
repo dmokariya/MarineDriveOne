@@ -390,7 +390,7 @@ export function usePositionManager({
 
   // Execute Order on Live (Alpaca, US broker). Single broker-aware entry point;
   // Zerodha/India execution was removed in the US teardown.
-  const handleExecuteSignalOnZerodha = async (signal: LiveTradeSignal, origin: 'MANUAL' | 'AUTO' = 'MANUAL'): Promise<boolean> => {
+  const handleExecuteSignal = async (signal: LiveTradeSignal, origin: 'MANUAL' | 'AUTO' = 'MANUAL'): Promise<boolean> => {
     return handleExecuteSignalOnAlpaca(signal, origin);
   };
 
@@ -530,7 +530,7 @@ export function usePositionManager({
 
   return {
     handleExecuteSignalShadow,
-    handleExecuteSignalOnZerodha,
+    handleExecuteSignal,
     handleExecuteSignalOnAlpaca,
     handleExitPosition,
     handleForceRemovePosition

@@ -27,7 +27,7 @@ import { dispatchPendingSquareOffs } from '../utils/pendingSquareOffDispatch.js'
 export interface UseAutoTraderEngineProps {
   isAutoTrading: boolean;
   tradingMode: 'SHADOW' | 'LIVE';
-  zerodhaCreds: { isConnected: boolean; apiKey: string; accessToken: string };
+  isAlpacaConnected: boolean;
   quoteSource: string;
   reconciliationReport: ReconciliationReport | null;
   quotes: Record<string, any>;
@@ -46,13 +46,13 @@ export interface UseAutoTraderEngineProps {
   addLog: (type: LogType, message: string, symbol?: string) => void;
   addToast: (type: 'SUCCESS' | 'ERROR' | 'INFO' | 'WARNING', title: string, message: string) => void;
   handleExecuteSignalShadow: (signal: LiveTradeSignal, origin: 'MANUAL' | 'AUTO') => Promise<boolean>;
-  handleExecuteSignalOnZerodha: (signal: LiveTradeSignal, origin: 'MANUAL' | 'AUTO') => Promise<boolean>;
+  handleExecuteSignal: (signal: LiveTradeSignal, origin: 'MANUAL' | 'AUTO') => Promise<boolean>;
 }
 
 export function useAutoTraderEngine({
   isAutoTrading,
   tradingMode,
-  zerodhaCreds,
+  isAlpacaConnected,
   quoteSource,
   reconciliationReport,
   quotes,
@@ -71,7 +71,7 @@ export function useAutoTraderEngine({
   addLog,
   addToast,
   handleExecuteSignalShadow,
-  handleExecuteSignalOnZerodha
+  handleExecuteSignal
 }: UseAutoTraderEngineProps) {
   const lastAutoScannerRunRef = useRef<number>(0);
   const inFlightSymbolsRef = useRef<Set<string>>(new Set());
@@ -103,7 +103,7 @@ export function useAutoTraderEngine({
       const wasDirty = prevReconciliationCleanRef.current === false;
       if (currentlyClean && wasDirty) {
         // Reconciliation just became clean — dispatch pending square-offs
-        dispatchPendingSquareOffs(handleExecuteSignalOnZerodha, addLog, addToast)
+        dispatchPendingSquareOffs(handleExecuteSignal, addLog, addToast)
           .then(result => {
             if (result.dispatched > 0 || result.failed > 0) {
               addLog('SYSTEM', `🔄 PENDING SQUARE-OFF RECONNECT: Dispatched ${result.dispatched}, Failed ${result.failed}`);
@@ -115,7 +115,7 @@ export function useAutoTraderEngine({
       }
       prevReconciliationCleanRef.current = currentlyClean;
     }
-  }, [tradingMode, reconciliationReport, addLog, addToast, handleExecuteSignalOnZerodha]);
+  }, [tradingMode, reconciliationReport, addLog, addToast, handleExecuteSignal]);
 
   useStableInterval(() => {
       // Emergency latch gate: block all auto-trading if latch is active
@@ -140,9 +140,9 @@ export function useAutoTraderEngine({
         addToast('INFO', 'Target Trade Quota Reached', `Auto-Trader completed ${targetSessionTrades} trades and paused cleanly.`);
         return;
       }
-      // In LIVE real-money mode, require Zerodha connection
-      if (tradingMode === 'LIVE' && (!zerodhaCreds.isConnected || quoteSource !== 'ALPACA_LIVE')) {
-        addLog('SYSTEM', '⛔ AUTO-TRADER PAUSED: Real-Money Live Trading requires active Zerodha connection with Live Feed.');
+      // In LIVE real-money mode, require Alpaca connection
+      if (tradingMode === 'LIVE' && (!isAlpacaConnected || quoteSource !== 'ALPACA_LIVE')) {
+        addLog('SYSTEM', '⛔ AUTO-TRADER PAUSED: Real-Money Live Trading requires active Alpaca connection with Live Feed.');
         return;
       }
 
@@ -352,7 +352,7 @@ export function useAutoTraderEngine({
             addToast('INFO', 'Auto-Trader Rotation Entry', `Auto-Trader triggered qualified setup: ${topSig.symbol} (Score: ${topSig.goldenGateScore}/100, ${topSig.strategyVersion}).`);
             const execution = tradingMode === 'SHADOW'
               ? handleExecuteSignalShadow(topSig, 'AUTO')
-              : handleExecuteSignalOnZerodha(topSig, 'AUTO');
+              : handleExecuteSignal(topSig, 'AUTO');
             void Promise.resolve(execution)
               .catch((err: any) => {
                 console.warn('[AutoTrader] Entry execution failed:', err?.message || err);

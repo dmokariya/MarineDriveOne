@@ -30,7 +30,7 @@ import { TerminalModalHost } from './components/TerminalModalHost';
 import { TerminalHeader } from './components/TerminalHeader';
 
 // Extracted Architectural Hooks
-import { useZerodhaKiteSync } from './hooks/useZerodhaKiteSync';
+import { useAlpacaHttpSync } from './hooks/useAlpacaHttpSync';
 import { usePositionManager } from './hooks/usePositionManager';
 import { useAutoTraderEngine } from './hooks/useAutoTraderEngine';
 import { useAlpacaAccountStatus } from './hooks/useAlpacaAccountStatus';
@@ -261,22 +261,20 @@ export default function App() {
     addLog('SYSTEM', `🔄 RE-CALIBRATED TRADE: Discarded stale setup for ${symbol} and generated fresh trade signal with updated prices (Entry: $${freshSignal.entryPrice}, Target: $${freshSignal.targetPrice}, SL: $${freshSignal.stopLossPrice}, LTP: $${freshSignal.currentLtp}) & new 15-min window.`, symbol);
   };
 
-  // 1. Phase 3 Hook: Zerodha Kite WebSocket / Quotes & Broker Sync Engine
+  // 1. Alpaca HTTP quote polling + stream merge + broker sync engine
   const {
     quotes,
     spotIndices,
     quoteSource,
     lastQuoteSyncTime,
     isFetchingQuotes,
-    isSyncingZerodha,
+    isSyncingBroker,
     reconciliationReport,
     wsStatus,
     handleFetchLiveQuotes,
-    handleSyncZerodhaPositionsAndOrders
-  } = useZerodhaKiteSync({
+    handleSyncPositionsAndOrders
+  } = useAlpacaHttpSync({
     tradingMode,
-    zerodhaCreds,
-    activeBrokerKind,
     autoSyncQuotes,
     positions,
     setPositions,
@@ -293,7 +291,7 @@ export default function App() {
   // 2. Phase 2 Hook: Position Manager & Order Execution Engine
   const {
     handleExecuteSignalShadow,
-    handleExecuteSignalOnZerodha,
+    handleExecuteSignal,
     handleExitPosition,
     handleForceRemovePosition
   } = usePositionManager({
@@ -319,7 +317,7 @@ export default function App() {
   useAutoTraderEngine({
     isAutoTrading,
     tradingMode,
-    zerodhaCreds,
+    isAlpacaConnected,
     quoteSource,
     reconciliationReport,
     quotes,
@@ -338,7 +336,7 @@ export default function App() {
     addLog,
     addToast,
     handleExecuteSignalShadow,
-    handleExecuteSignalOnZerodha
+    handleExecuteSignal
   });
 
   // Initial Startup & Regression Capture Setup
@@ -728,7 +726,7 @@ export default function App() {
             triggerUserFeedback={triggerUserFeedback}
             handleAiReadSignals={handleAiReadSignals}
             handleFetchLiveQuotes={handleFetchLiveQuotes}
-            handleExecuteSignalOnZerodha={handleExecuteSignalOnZerodha}
+            handleExecuteSignal={handleExecuteSignal}
             handleExecuteSignalShadow={handleExecuteSignalShadow}
             setSelectedModalSignal={setSelectedSignalForOrder}
             setIsTradeDetailsModalOpen={setIsTradeDetailsModalOpen}
@@ -745,13 +743,13 @@ export default function App() {
             orderHistory={orderHistory}
             quotes={quotes}
             isFetchingQuotes={isFetchingQuotes}
-            isSyncingZerodha={isSyncingZerodha}
+            isSyncingBroker={isSyncingBroker}
             triggerUserFeedback={triggerUserFeedback}
             addToast={addToast}
             handleExitPosition={handleExitPosition}
             handleForceRemovePosition={handleForceRemovePosition}
             handleFetchLiveQuotes={handleFetchLiveQuotes}
-            handleSyncZerodhaPositionsAndOrders={handleSyncZerodhaPositionsAndOrders}
+            handleSyncPositionsAndOrders={handleSyncPositionsAndOrders}
           />
         )}
 
@@ -858,7 +856,7 @@ export default function App() {
         addToast={addToast}
         addLog={addLog}
         handleExecuteEmergencyKillSwitch={handleExecuteEmergencyKillSwitch}
-        handleExecuteSignalOnZerodha={handleExecuteSignalOnZerodha}
+        handleExecuteSignal={handleExecuteSignal}
       />
 
       {/* ⚠️ CAUTION INDICATOR */}

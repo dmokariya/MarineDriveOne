@@ -113,7 +113,7 @@ interface TerminalModalHostProps {
   addToast: (type: ToastNotification['type'], title: string, message: string) => void;
   addLog: (type: LogType, message: string, symbol?: string) => void;
   handleExecuteEmergencyKillSwitch: () => void;
-  handleExecuteSignalOnZerodha: (signal: LiveTradeSignal) => void;
+  handleExecuteSignal: (signal: LiveTradeSignal) => void;
 }
 
 export function TerminalModalHost({
@@ -168,7 +168,7 @@ export function TerminalModalHost({
   addToast,
   addLog,
   handleExecuteEmergencyKillSwitch,
-  handleExecuteSignalOnZerodha,
+  handleExecuteSignal,
 }: TerminalModalHostProps) {
   return (
     <>
@@ -249,7 +249,7 @@ export function TerminalModalHost({
                   price: customPrice
                 }
               };
-              handleExecuteSignalOnZerodha(updatedSig);
+              handleExecuteSignal(updatedSig);
             }}
           />
         </Suspense>
@@ -378,7 +378,7 @@ export function TerminalModalHost({
                   price: entryPrice
                 }
               };
-              handleExecuteSignalOnZerodha(testSignal);
+              handleExecuteSignal(testSignal);
               triggerUserFeedback(`Executed test shadow sandbox trade for rejected candidate: ${trade.symbol}`);
             }}
           />

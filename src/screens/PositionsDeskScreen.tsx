@@ -11,13 +11,13 @@ interface PositionsDeskScreenProps {
   orderHistory: TradeOrder[];
   quotes: Record<string, any>;
   isFetchingQuotes: boolean;
-  isSyncingZerodha: boolean;
+  isSyncingBroker: boolean;
   triggerUserFeedback: (msg: string) => void;
   addToast: (type: ToastNotification['type'], title: string, message: string) => void;
   handleExitPosition: (pos: ActivePosition, customReason?: string) => Promise<void>;
   handleForceRemovePosition: (pos: ActivePosition) => void;
   handleFetchLiveQuotes: (silent?: boolean) => Promise<void>;
-  handleSyncZerodhaPositionsAndOrders: () => Promise<void>;
+  handleSyncPositionsAndOrders: () => Promise<void>;
 }
 
 export const PositionsDeskScreen: React.FC<PositionsDeskScreenProps> = ({
@@ -26,13 +26,13 @@ export const PositionsDeskScreen: React.FC<PositionsDeskScreenProps> = ({
   orderHistory,
   quotes,
   isFetchingQuotes,
-  isSyncingZerodha,
+  isSyncingBroker,
   triggerUserFeedback,
   addToast,
   handleExitPosition,
   handleForceRemovePosition,
   handleFetchLiveQuotes,
-  handleSyncZerodhaPositionsAndOrders,
+  handleSyncPositionsAndOrders,
 }) => {
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
@@ -53,8 +53,8 @@ export const PositionsDeskScreen: React.FC<PositionsDeskScreenProps> = ({
         onForceRemovePosition={handleForceRemovePosition}
         onRefreshQuotes={() => handleFetchLiveQuotes(false)}
         isFetchingQuotes={isFetchingQuotes}
-        onSyncZerodhaPositions={handleSyncZerodhaPositionsAndOrders}
-        isSyncingZerodha={isSyncingZerodha}
+        onSyncZerodhaPositions={handleSyncPositionsAndOrders}
+        isSyncingBroker={isSyncingBroker}
         onUpdatePositionParams={(posId, updates) => {
           setPositions((prev) => prev.map((p) => (p.id === posId ? { ...p, ...updates } : p)));
           triggerUserFeedback(`Updated position risk parameters.`);

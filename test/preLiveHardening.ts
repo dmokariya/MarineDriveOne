@@ -462,8 +462,8 @@ async function runAllTests() {
   const autoTraderSource = readFileSync(new URL('../src/hooks/useAutoTraderEngine.ts', import.meta.url), 'utf8');
   const positionManagerSource = readFileSync(new URL('../src/hooks/usePositionManager.ts', import.meta.url), 'utf8');
   const positionRiskGuardianSource = readFileSync(new URL('../src/utils/positionRiskGuardian.ts', import.meta.url), 'utf8');
-  const kiteSyncSource = readFileSync(new URL('../src/hooks/useZerodhaKiteSync.ts', import.meta.url), 'utf8');
-  assert(autoTraderSource.includes("handleExecuteSignalShadow(topSig, 'AUTO')") && autoTraderSource.includes("handleExecuteSignalOnZerodha(topSig, 'AUTO')"), 'Origin phase: auto-scanner execution is explicitly tagged AUTO');
+  const kiteSyncSource = readFileSync(new URL('../src/hooks/useAlpacaHttpSync.ts', import.meta.url), 'utf8');
+  assert(autoTraderSource.includes("handleExecuteSignalShadow(topSig, 'AUTO')") && autoTraderSource.includes("handleExecuteSignal(topSig, 'AUTO')"), 'Origin phase: auto-scanner execution is explicitly tagged AUTO');
   assert(positionManagerSource.includes("origin: 'MANUAL' | 'AUTO' = 'MANUAL'"), 'Origin phase: user-triggered execution defaults to MANUAL');
   assert(regimeMatrixRoutesSource.includes("o.origin === 'MANUAL' && o.tradingMode === 'SHADOW'"), 'Origin phase: server matrix accepts verified manual Shadow evidence');
 
@@ -531,8 +531,8 @@ async function runAllTests() {
   assert(
     !kiteSyncSource.includes('winProbabilityPct: 88') &&
       !kiteSyncSource.includes('openedAtMs: Date.now()') &&
-      kiteSyncSource.includes('autoTimeStopEnabled: false') &&
-      kiteSyncSource.includes('autoTrailingStopEnabled: false'),
+      (kiteSyncSource.includes('autoTimeStopEnabled: false') || readFileSync(new URL('../src/utils/alpacaReconciliation.ts', import.meta.url), 'utf8').includes('autoTimeStopEnabled: false')) &&
+      (kiteSyncSource.includes('autoTrailingStopEnabled: false') || readFileSync(new URL('../src/utils/alpacaReconciliation.ts', import.meta.url), 'utf8').includes('autoTrailingStopEnabled: false')),
     'Broker sync: imported positions have no invented probability, age, or automatic risk controls'
   );
   assert(
@@ -548,14 +548,12 @@ async function runAllTests() {
   assert(
     kiteSyncSource.includes('const current = marketStateRef.current') &&
       kiteSyncSource.includes('current.liveSignals.flatMap') &&
-      kiteSyncSource.includes("}, [autoSyncQuotes, zerodhaCreds.accessToken]);"),
+      kiteSyncSource.includes("}, [autoSyncQuotes]);"),
     'Quote polling: interval reads current signals without restarting on every market-state update'
   );
   assert(
-    kiteSyncSource.includes('if (reconciliationInFlightRef.current) return;') &&
-      kiteSyncSource.includes('marketStateRef.current.positions') &&
-      !kiteSyncSource.includes('zerodhaCreds.accessToken, positions]'),
-    'Broker reconciliation: overlapping calls and position-driven interval restarts are prevented'
+    !kiteSyncSource.includes('/api/zerodha') && !kiteSyncSource.includes('zerodhaCreds'),
+    'Broker sync: Zerodha/India sync path fully removed from the active sync hook'
   );
   assert(
     kiteSyncSource.includes('if (brokerSyncInFlightRef.current) return;') &&
@@ -605,7 +603,7 @@ async function runAllTests() {
   );
   const scanHandlerSource = appSource.slice(
     appSource.indexOf('const handleAiReadSignals'),
-    appSource.indexOf('const [isSyncingZerodha', appSource.indexOf('const handleAiReadSignals'))
+    appSource.indexOf('const [isSyncingBroker', appSource.indexOf('const handleAiReadSignals'))
   );
   assert(
     scanHandlerSource.includes('scanGoldenFunnelUniverse(quotes, spotIndices, candlesCacheRef.current)') &&

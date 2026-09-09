@@ -29,7 +29,7 @@ interface SniperHubScreenProps {
   triggerUserFeedback: (msg: string) => void;
   handleAiReadSignals: (symbol: string, cat?: string) => Promise<void>;
   handleFetchLiveQuotes: (silent?: boolean) => Promise<void>;
-  handleExecuteSignalOnZerodha: (signal: LiveTradeSignal) => void;
+  handleExecuteSignal: (signal: LiveTradeSignal) => void;
   handleExecuteSignalShadow: (signal: LiveTradeSignal) => void;
   setSelectedModalSignal: (signal: LiveTradeSignal | null) => void;
   setIsTradeDetailsModalOpen: (open: boolean) => void;
@@ -59,7 +59,7 @@ export const SniperHubScreen: React.FC<SniperHubScreenProps> = ({
   triggerUserFeedback,
   handleAiReadSignals,
   handleFetchLiveQuotes,
-  handleExecuteSignalOnZerodha,
+  handleExecuteSignal,
   handleExecuteSignalShadow,
   setSelectedModalSignal,
   setIsTradeDetailsModalOpen,
@@ -283,7 +283,7 @@ export const SniperHubScreen: React.FC<SniperHubScreenProps> = ({
                 setSelectedContractSymbol('');
                 triggerUserFeedback('Cleared contract filter; showing all market signals.');
               }}
-              onExecuteSignalZerodha={handleExecuteSignalOnZerodha}
+              onExecuteSignalZerodha={handleExecuteSignal}
               onExecuteSignalShadow={handleExecuteSignalShadow}
               onOpenModalForSignal={(sig) => {
                 setSelectedModalSignal(sig);
@@ -366,7 +366,7 @@ export const SniperHubScreen: React.FC<SniperHubScreenProps> = ({
                 setSelectedContractSymbol('');
                 triggerUserFeedback('Cleared contract filter; showing all market signals.');
               }}
-              onExecuteSignalZerodha={handleExecuteSignalOnZerodha}
+              onExecuteSignalZerodha={handleExecuteSignal}
               onExecuteSignalShadow={handleExecuteSignalShadow}
               onOpenModalForSignal={(sig) => {
                 setSelectedModalSignal(sig);
@@ -421,7 +421,7 @@ export const SniperHubScreen: React.FC<SniperHubScreenProps> = ({
               setSelectedContractSymbol('');
               triggerUserFeedback('Cleared contract filter; showing all market signals.');
             }}
-            onExecuteSignalZerodha={handleExecuteSignalOnZerodha}
+            onExecuteSignalZerodha={handleExecuteSignal}
             onExecuteSignalShadow={handleExecuteSignalShadow}
             onOpenModalForSignal={(sig) => {
               setSelectedModalSignal(sig);

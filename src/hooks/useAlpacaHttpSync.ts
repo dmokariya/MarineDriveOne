@@ -3,7 +3,6 @@ import {
   ActivePosition,
   TradeOrder,
   LiveTradeSignal,
-  ZerodhaApiCredentials,
   LogType
 } from '../types.js';
 import { lookupLiveQuote, calculateRealtimePnL, calculateDynamicShadowMetrics } from '../utils/quoteLookup.js';
@@ -15,21 +14,16 @@ import { getCounterfactualExits, getOpportunityReplays, updateReplayAndCounterfa
 import { getDynamicTradeableContracts } from '../data/contracts.js';
 import { generateDualStranglePair } from '../utils/optionEngine.js';
 import {
-  ReconciliationReport,
-  reconcileBrokerState
+  ReconciliationReport
 } from '../utils/brokerReconciliation.js';
-import { failedReconciliation, readReconciliationResponse } from '../utils/reconciliationHealth.js';
 import { getTerminalAuthHeaders } from '../utils/authSession.js';
-import { reportWorker } from '../utils/automationHealth.js';
 import { useAlpacaStreamSync } from './useAlpacaStreamSync.js';
 import { toNormalizedQuote, AlpacaStreamQuote } from '../utils/alpacaStreamManager.js';
 import { listAlpacaPositions, listAlpacaOrders } from '../utils/alpacaOrderApi.js';
 import { mapAlpacaPosition, mapAlpacaOrder } from '../utils/alpacaReconciliation.js';
 
-export interface UseZerodhaKiteSyncProps {
+export interface UseAlpacaHttpSyncProps {
   tradingMode: 'SHADOW' | 'LIVE';
-  zerodhaCreds: ZerodhaApiCredentials;
-  activeBrokerKind?: 'ALPACA' | 'ZERODHA';
   autoSyncQuotes: boolean;
   positions: ActivePosition[];
   setPositions: React.Dispatch<React.SetStateAction<ActivePosition[]>>;
@@ -43,10 +37,8 @@ export interface UseZerodhaKiteSyncProps {
   triggerUserFeedback: (msg: string, isError?: boolean) => void;
 }
 
-export function useZerodhaKiteSync({
+export function useAlpacaHttpSync({
   tradingMode,
-  zerodhaCreds,
-  activeBrokerKind = 'ZERODHA',
   autoSyncQuotes,
   positions,
   setPositions,
@@ -58,16 +50,15 @@ export function useZerodhaKiteSync({
   addLog,
   addToast,
   triggerUserFeedback
-}: UseZerodhaKiteSyncProps) {
+}: UseAlpacaHttpSyncProps) {
   const [quotes, setQuotes] = useState<Record<string, any>>({});
   const [spotIndices, setSpotIndices] = useState<Record<string, number>>({});
   const [quoteSource, setQuoteSource] = useState<string>('CONNECTING');
   const [lastQuoteSyncTime, setLastQuoteSyncTime] = useState<string>('');
   const [isFetchingQuotes, setIsFetchingQuotes] = useState<boolean>(false);
-  const [isSyncingZerodha, setIsSyncingZerodha] = useState<boolean>(false);
+  const [isSyncingBroker, setIsSyncingBroker] = useState<boolean>(false);
   const [reconciliationReport, setReconciliationReport] = useState<ReconciliationReport | null>(null);
   const quoteFetchInFlightRef = useRef(false);
-  const reconciliationInFlightRef = useRef(false);
   const brokerSyncInFlightRef = useRef(false);
   const lastHttpQuoteFetchMsRef = useRef(0);
   const quotesRef = useRef<Record<string, any>>({});
@@ -413,87 +404,13 @@ export function useZerodhaKiteSync({
     }, 3000);
 
     return () => clearInterval(interval);
-  }, [autoSyncQuotes, zerodhaCreds.accessToken]);
-
-  // Periodic Zerodha broker state reconciliation every 15s
-  useEffect(() => {
-    let active = true;
-    setReconciliationReport(null);
-    if (!zerodhaCreds.isConnected || !zerodhaCreds.accessToken) return;
-
-    const reconcile = async () => {
-      if (reconciliationInFlightRef.current) return;
-      reconciliationInFlightRef.current = true;
-      try {
-        const res = await fetch('/api/zerodha/reconcile', {
-          method: 'POST',
-          signal: AbortSignal.timeout(12_000),
-          headers: { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() },
-          body: JSON.stringify({
-            apiKey: zerodhaCreds.apiKey,
-            accessToken: zerodhaCreds.accessToken
-          })
-        });
-        const data = await readReconciliationResponse(res);
-        if (!active) return;
-        if (data.success) {
-          const brokerPositions = (data.positions || []).map((p: any) => ({
-            tradingsymbol: p.tradingsymbol,
-            exchange: p.exchange || 'NFO',
-            quantity: Number(p.quantity) || 0,
-            buy_quantity: Number(p.buy_quantity) || 0,
-            sell_quantity: Number(p.sell_quantity) || 0,
-            average_price: Number(p.average_price) || 0,
-            pnl: Number(p.pnl) || 0,
-            product: p.product || 'NRML'
-          }));
-
-          const brokerOrders = (data.orders || []).map((o: any) => ({
-            order_id: o.order_id,
-            tradingsymbol: o.tradingsymbol,
-            exchange: o.exchange || 'NFO',
-            transaction_type: o.transaction_type,
-            quantity: Number(o.quantity) || 0,
-            filled_quantity: Number(o.filled_quantity) || 0,
-            pending_quantity: Number(o.pending_quantity) || 0,
-            status: o.status,
-            price: Number(o.price) || 0,
-            average_price: Number(o.average_price) || 0,
-            order_timestamp: o.order_timestamp
-          }));
-
-          const localLivePosList = marketStateRef.current.positions
-            .filter((p) => p.status === 'OPEN' && p.mode === 'LIVE')
-            .map((p) => ({ symbol: p.tradingsymbol || p.symbol, quantity: p.direction === 'SELL' ? -p.quantity : p.quantity, mode: 'LIVE' as const }));
-
-          const report = reconcileBrokerState(localLivePosList, brokerPositions, brokerOrders);
-          setReconciliationReport(report);
-          reportWorker('reconciliation', report.summary);
-
-          if (!report.isReconciliationClean && tradingMode === 'LIVE') {
-            addLog('SYSTEM', `⚠️ BROKER RECONCILIATION DISCREPANCY: ${report.summary}`);
-          }
-        }
-      } catch (err: any) {
-        if (!active) return;
-        setReconciliationReport(failedReconciliation());
-        reportWorker('reconciliation', 'UNKNOWN — reconciliation request failed; inspect API routing/session');
-        console.warn('Broker reconciliation error:', err.message);
-      } finally {
-        reconciliationInFlightRef.current = false;
-      }
-    };
-
-    reconcile();
-    const interval = setInterval(reconcile, 15000);
-    return () => { active = false; clearInterval(interval); };
-  }, [zerodhaCreds.isConnected, zerodhaCreds.accessToken, tradingMode]);
+  }, [autoSyncQuotes]);
 
   // Sync Live Positions and Orders directly from Alpaca (US broker, server-env keys)
   const handleSyncAlpacaPositionsAndOrders = async () => {
     if (brokerSyncInFlightRef.current) return;
     brokerSyncInFlightRef.current = true;
-    setIsSyncingZerodha(true);
+    setIsSyncingBroker(true);
     addToast('INFO', 'Syncing with Alpaca', 'Querying live open positions and order history directly from Alpaca Paper API...');
 
     try {
@@ -529,133 +446,13 @@ export function useZerodhaKiteSync({
       addToast('ERROR', 'Alpaca Gateway Error', err.message);
     } finally {
       brokerSyncInFlightRef.current = false;
-      setIsSyncingZerodha(false);
+      setIsSyncingBroker(false);
     }
   };
 
-  // Sync Live Positions and Orders directly from Zerodha Kite OMS
-  const handleSyncZerodhaPositionsAndOrders = async () => {
-    if (activeBrokerKind === 'ALPACA') {
-      return handleSyncAlpacaPositionsAndOrders();
-    }
-    if (brokerSyncInFlightRef.current) return;
-    const keyToUse = zerodhaCreds.apiKey || localStorage.getItem('zerodha_api_key') || '';
-    const tokenToUse = zerodhaCreds.accessToken || sessionStorage.getItem('zerodha_access_token') || '';
-
-    if (!keyToUse || !tokenToUse) {
-      triggerUserFeedback("Cannot sync: Please click 'LOG IN WITH ZERODHA KITE' to authenticate your session first.", true);
-      addToast('WARNING', 'Zerodha Session Disconnected', "Please authenticate with Zerodha Kite in the top bar.");
-      return;
-    }
-
-    brokerSyncInFlightRef.current = true;
-    setIsSyncingZerodha(true);
-    addToast('INFO', 'Syncing with Zerodha Kite', 'Querying live open positions and order history directly from Zerodha Kite API...');
-
-    try {
-      const [posRes, ordRes] = await Promise.all([
-        fetch('/api/zerodha/positions', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ apiKey: keyToUse, accessToken: tokenToUse })
-        }),
-        fetch('/api/zerodha/orders', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ apiKey: keyToUse, accessToken: tokenToUse })
-        })
-      ]);
-
-      let posJson: any = { success: false, net: [] };
-      let ordJson: any = { success: false, orders: [] };
-      try {
-        const posText = await posRes.text();
-        posJson = JSON.parse(posText);
-      } catch {
-        posJson = { success: false, net: [] };
-      }
-      try {
-        const ordText = await ordRes.text();
-        ordJson = JSON.parse(ordText);
-      } catch {
-        ordJson = { success: false, orders: [] };
-      }
-
-      if (posJson.success && Array.isArray(posJson.net)) {
-        const liveKitePositions: ActivePosition[] = posJson.net
-          .filter((p: any) => p.quantity !== 0)
-          .map((p: any) => {
-            const isBuy = p.quantity > 0;
-            const avgP = p.average_price || p.buy_price || p.last_price || 0;
-            const currentP = p.last_price || avgP;
-            const pnl = p.pnl || p.m2m || ((currentP - avgP) * p.quantity);
-            const pnlPct = avgP > 0 ? (pnl / (avgP * Math.abs(p.quantity))) * 100 : 0;
-
-            return {
-              id: `pos-${p.tradingsymbol}`,
-              orderId: `KITE-${p.instrument_token || Date.now()}`,
-              symbol: p.tradingsymbol,
-              tradingsymbol: p.tradingsymbol,
-              exchange: p.exchange || 'NFO',
-              direction: isBuy ? 'BUY' : 'SELL',
-              quantity: Math.abs(p.quantity),
-              entryPrice: avgP,
-              currentPrice: currentP,
-              unrealizedPnL: pnl,
-              unrealizedPnLPct: pnlPct,
-              timestamp: new Date().toLocaleTimeString(),
-              status: 'OPEN',
-              mode: 'LIVE' as const,
-              isPaper: false,
-              expectedTimeHorizon: 'Broker-synced position (entry time and risk controls unverified)',
-              autoTimeStopEnabled: false,
-              autoTrailingStopEnabled: false
-            };
-          });
-
-        setPositions((prev) => {
-          const shadowPositions = prev.filter((p) => p.mode === 'SHADOW' || p.isPaper || (p.orderId && p.orderId.startsWith('SHADOW-')));
-          const merged = [...liveKitePositions, ...shadowPositions];
-          localStorage.setItem('marinedrive_positions', JSON.stringify(merged));
-          return merged;
-        });
-
-        if (ordJson.success && Array.isArray(ordJson.orders)) {
-          const liveOrders: TradeOrder[] = ordJson.orders.map((o: any) => ({
-            id: o.order_id,
-            symbol: o.tradingsymbol,
-            side: o.transaction_type,
-            type: o.order_type,
-            price: o.price || o.average_price || 0,
-            quantity: o.quantity,
-            status: o.status === 'COMPLETE' ? 'FILLED' : o.status === 'REJECTED' ? 'REJECTED' : 'PENDING',
-            timestamp: o.order_timestamp ? new Date(o.order_timestamp).toLocaleTimeString() : new Date().toLocaleTimeString(),
-            latencyMs: 85,
-            mode: 'LIVE' as const
-          }));
-          
-          setOrderHistory((prev) => {
-            const shadowOrders = prev.filter((o) => (o.id && String(o.id).startsWith('SHADOW-')) || (o as any).mode === 'SHADOW');
-            const merged = [...liveOrders, ...shadowOrders];
-            localStorage.setItem('marinedrive_order_history', JSON.stringify(merged));
-            return merged;
-          });
-        }
-
-        triggerUserFeedback(`✓ Synced with Zerodha: ${liveKitePositions.length} active position(s) found in Zerodha.`);
-        addToast('SUCCESS', 'Zerodha Portfolio Synced', `Found ${liveKitePositions.length} active position(s) in your Zerodha account.`);
-        addLog('API_ACK', `Synced live portfolio with Zerodha Kite: ${liveKitePositions.length} open position(s).`);
-      } else {
-        triggerUserFeedback(`Sync error: ${posJson.message || 'Could not fetch positions'}`, true);
-        addToast('ERROR', 'Zerodha Sync Rejection', posJson.message || 'Failed to fetch positions.');
-      }
-    } catch (err: any) {
-      triggerUserFeedback(`Zerodha Sync Error: ${err.message}`, true);
-      addToast('ERROR', 'Zerodha Gateway Error', err.message);
-    } finally {
-      brokerSyncInFlightRef.current = false;
-      setIsSyncingZerodha(false);
-    }
+  // Sync Live Positions and Orders directly from Alpaca (US broker, server-env keys)
+  const handleSyncPositionsAndOrders = async () => {
+    return handleSyncAlpacaPositionsAndOrders();
   };
 
   return {
@@ -664,11 +461,11 @@ export function useZerodhaKiteSync({
     quoteSource,
     lastQuoteSyncTime,
     isFetchingQuotes,
-    isSyncingZerodha,
+    isSyncingBroker,
     reconciliationReport,
     wsStatus: streamStatus,
     handleFetchLiveQuotes,
-    handleSyncZerodhaPositionsAndOrders,
+    handleSyncPositionsAndOrders,
     handleSyncAlpacaPositionsAndOrders
   };
 }

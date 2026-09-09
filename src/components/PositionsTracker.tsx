@@ -20,7 +20,7 @@ interface PositionsTrackerProps {
   onUpdatePositionParams?: (posId: string, updates: Partial<ActivePosition>) => void;
   onClearAllPositions?: () => void;
   onSyncZerodhaPositions?: () => void;
-  isSyncingZerodha?: boolean;
+  isSyncingBroker?: boolean;
 }
 
 export const PositionsTracker: React.FC<PositionsTrackerProps> = ({
@@ -34,7 +34,7 @@ export const PositionsTracker: React.FC<PositionsTrackerProps> = ({
   onUpdatePositionParams,
   onClearAllPositions,
   onSyncZerodhaPositions,
-  isSyncingZerodha = false
+  isSyncingBroker = false
 }) => {
   const [activeTab, setActiveTab] = useState<'POSITIONS' | 'ORDER_HISTORY'>('POSITIONS');
   const [bookFilter, setBookFilter] = useState<'ALL' | 'REAL_KITE' | 'SHADOW_QUANT'>('ALL');
@@ -166,12 +166,12 @@ export const PositionsTracker: React.FC<PositionsTrackerProps> = ({
           {onSyncZerodhaPositions && (
             <button
               onClick={onSyncZerodhaPositions}
-              disabled={isSyncingZerodha}
+              disabled={isSyncingBroker}
               className="px-2.5 py-1.5 bg-emerald-950/40 hover:bg-emerald-900/60 border border-emerald-500/40 rounded text-[11px] text-emerald-300 flex items-center space-x-1.5 transition-colors font-bold"
               title="Query Alpaca API for live open positions and orders"
             >
-              <Zap className={`w-3.5 h-3.5 text-emerald-400 ${isSyncingZerodha ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">{isSyncingZerodha ? 'SYNCING...' : 'SYNC WITH ZERODHA'}</span>
+              <Zap className={`w-3.5 h-3.5 text-emerald-400 ${isSyncingBroker ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">{isSyncingBroker ? 'SYNCING...' : 'SYNC WITH ZERODHA'}</span>
             </button>
           )}
 
