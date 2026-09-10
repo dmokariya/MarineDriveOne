@@ -4,6 +4,8 @@
  * exchange formats (NFO:, NSE:, BFO:), compact/spaced option contracts, and robust SL/Target tracking.
  */
 
+import { calculateUSFnoTransactionCosts } from './usTransactionCosts';
+
 export interface NormalizedQuote {
   lastPrice: number;
   changePct: number;
@@ -612,7 +614,8 @@ export function evaluateCombinedStranglePortfolio(
       pnlPct: legPnLPct
     };
 
-    if (pos.legRoleTag === 'STRANGLE_CALL_LEG' || pos.symbol.includes('CE')) {
+    const symUpper = pos.symbol.toUpperCase();
+    if (pos.legRoleTag === 'STRANGLE_CALL_LEG' || symUpper.includes('CE') || symUpper.includes('CALL')) {
       groups[gId].callLeg = legData;
     } else {
       groups[gId].putLeg = legData;
@@ -625,9 +628,19 @@ export function evaluateCombinedStranglePortfolio(
 
   for (const [gId, g] of Object.entries(groups)) {
     g.isAtomicBothLegsFilled = Boolean(g.callLeg && g.putLeg);
-    g.combinedNetPnL = +(g.combinedGrossPnL - 100).toFixed(2); // Est. $100 2-leg roundtrip statutory friction
-    g.combinedPnLPct = g.combinedEntryPremium > 0 ? +((g.combinedGrossPnL / (g.combinedEntryPremium * (g.callLeg?.quantity || 50))) * 100).toFixed(2) : 0;
-    g.totalBreakEvenMoveRequiredPct = +(g.combinedEntryPremium > 0 ? (g.combinedEntryPremium / 24000) * 100 : 1.2).toFixed(2);
+    // GGMD-28: per-leg US statutory costs (SEC/TAF/OCC, $0 commission) instead
+    // of a fixed friction stub. Priced entry -> current mark; an estimated
+    // (not yet realized) cost basis for open legs.
+    const callCosts = g.callLeg
+      ? calculateUSFnoTransactionCosts(g.callLeg.entryPrice, g.callLeg.currentPrice, g.callLeg.quantity, 'OPTION', 'OPRA').totalCostUSD
+      : 0;
+    const putCosts = g.putLeg
+      ? calculateUSFnoTransactionCosts(g.putLeg.entryPrice, g.putLeg.currentPrice, g.putLeg.quantity, 'OPTION', 'OPRA').totalCostUSD
+      : 0;
+    const roundTripCosts = +(callCosts + putCosts).toFixed(2);
+    g.combinedNetPnL = +(g.combinedGrossPnL - roundTripCosts).toFixed(2);
+    g.combinedPnLPct = g.combinedEntryPremium > 0 ? +((g.combinedGrossPnL / (g.combinedEntryPremium * (g.callLeg?.quantity || g.putLeg?.quantity || 1))) * 100).toFixed(2) : 0;
+    g.totalBreakEvenMoveRequiredPct = g.combinedEntryPremium > 0 ? +((roundTripCosts / g.combinedEntryPremium) * 100).toFixed(2) : 0;
 
     // Combined Stop Loss: If net total premium drops by > 20%, trigger atomic combo exit
     if (g.combinedPnLPct <= -20.0) {

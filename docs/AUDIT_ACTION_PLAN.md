@@ -25,7 +25,7 @@ Linked from `PROJECT_LEDGER.md`, which remains the status and NEXT-item authorit
 
 ## User decisions — preserve during every phase
 
-1. Keep one chosen terminal password until the user wants to change it; do not introduce rotation or change authentication now. Source fallback is a separate, explicitly deferred concern (GG-029), not a reason to alter this preference.
+1. ~~Keep one chosen terminal password until the user wants to change it; do not introduce rotation or change authentication now.~~ SUPERSEDED 2026-09-10 by GG-029: user directed Google-only terminal auth; default password and password login removed, server fails closed without configured secrets.
 2. Make Quick Strike Ribbon use genuine live data; do not solve its demo prices by hiding the ribbon.
 3. Preserve current signal-card detail/layout; the user likes it. Correct misleading values/labels without compacting the cards. Broader card redesign is deferred.
 4. Retain Top Alpha, 75% WIN and AUDITED badges, but qualify each with evidence and show insufficient/unverified evidence honestly.

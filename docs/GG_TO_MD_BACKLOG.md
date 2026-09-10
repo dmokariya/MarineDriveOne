@@ -103,11 +103,11 @@ Start with 01–08 for identity, admission, exits and recovery. Address 09–12 
 <a id="ggmd-02"></a>
 ## GGMD-02 — Remove default terminal credentials and introduce revocable sessions
 
-**Adoption:** MISSING / DIVERGED. **Work status:** NOT_STARTED. **Dependencies:** GGMD-01.
+**Adoption:** DIVERGED (password removed; full upstream identity/role/revocation contract NOT ported). **Work status:** FIXED_UNVERIFIED (2026-09-10, MarineDrive GG-029).
 
 **GoldenGate changes:** Upstream removed the built-in password, introduced identity/role-bearing signed sessions and Google login, added admin logout-all using an issuance cutoff, and hardened the loopback-only development login. Later commits revise the earlier auth approach.
 
-**MarineDrive now:** MarineDrive still declares DEFAULT_TERMINAL_PASSWORD and uses the older expiry/signature token without the upstream identity, role or revocation contract. Its current ledger explicitly defers default-password removal.
+**MarineDrive now:** MarineDrive has no built-in password and mints terminal sessions only from a Google-verified ID token for an allowlisted operator (`server/terminalAuth.ts`, `server/utils/googleIdToken.ts`); it still uses the older expiry/signature session token without the upstream identity, role or revocation contract.
 
 **What MarineDrive should do:** 1. Configure required server secret/identity settings and fail closed when absent. 2. Port the final session schema and validation coherently across server and client; expire old sessions deliberately. 3. Add identity-based authorization and explicit logout-all semantics. 4. Store revocation state under the isolated configured data directory and make persistence failure visible. 5. Verify production dev-login denial independently of how assets are served.
 
@@ -397,7 +397,7 @@ Start with 01–08 for identity, admission, exits and recovery. Address 09–12 
 <a id="ggmd-16"></a>
 ## GGMD-16 — Honest microstructure and actual-versus-expected execution metrics
 
-**Adoption:** MISSING. **Work status:** NOT_STARTED. **Dependencies:** GGMD-14.
+**Adoption:** PARTIAL — ACTUALS-NULLABLE ADOPTED. **Work status:** FIXED_UNVERIFIED (2026-09-11: unobserved actuals null + UNVERIFIED bucket, measured-only aggregates, legacy rows normalize to unmeasured; `test/microstructureTruthfulness.ts` green).
 
 **GoldenGate changes:** GoldenGate removes fabricated depth/metric defaults, guards invalid divisions, introduces a measured snapshot shape and leaves actual execution costs/fills null until actual evidence exists.
 
@@ -607,7 +607,7 @@ Start with 01–08 for identity, admission, exits and recovery. Address 09–12 
 <a id="ggmd-26"></a>
 ## GGMD-26 — Honest regime discovery and per-symbol classification state
 
-**Adoption:** MISSING / DIVERGED. **Work status:** NOT_STARTED. **Dependencies:** GGMD-17; approval before scoring changes.
+**Adoption:** PARTIAL — NULL-HANDLING ADOPTED (small phase). **Work status:** FIXED_UNVERIFIED (2026-09-11: INSUFFICIENT_DATA state, no-trade-ZONE routing; scoring/hysteresis still separate approved phase).
 
 **GoldenGate changes:** GoldenGate replaces fabricated insufficient-data values with unknown states, separates directional/volatility/confidence dimensions, uses per-symbol hysteresis and repairs nullable display/runtime paths. It also changes persistence scoring and labels an RSI slope correctly.
 
@@ -628,7 +628,7 @@ Start with 01–08 for identity, admission, exits and recovery. Address 09–12 
 <a id="ggmd-27"></a>
 ## GGMD-27 — Option-chain honesty and null-safe rendering
 
-**Adoption:** PARTIAL — UPSTREAM FIXES MISSING. **Work status:** NOT_STARTED. **Dependencies:** GGMD-14.
+**Adoption:** PARTIAL — MD CHAIN NOW ALPACA-SOURCED. **Work status:** FIXED_UNVERIFIED (2026-09-11: view rewired to `/api/alpaca/options/chain` + batch quotes, null-safe rendering, CALL/PUT labels; live-feed proof still required).
 
 **GoldenGate changes:** GoldenGate improves contract/quote sourcing and removes misleading option-chain fallbacks, then guards missing Greeks, price, IV, PCR and max-pain values against rendering crashes.
 
@@ -649,7 +649,7 @@ Start with 01–08 for identity, admission, exits and recovery. Address 09–12 
 <a id="ggmd-28"></a>
 ## GGMD-28 — Accurate net P&L, audit badges and fee attribution
 
-**Adoption:** PARTIAL — REVIEW REMAINING CONSUMERS. **Work status:** NOT_STARTED. **Dependencies:** GGMD-05, GGMD-16; external fee verification at implementation.
+**Adoption:** PARTIAL — DISPLAY STUBS REMOVED. **Work status:** FIXED_UNVERIFIED (2026-09-11: $100 stub → per-leg US costs, CALL classification, honest breakeven %; research-engine Indian-cost call sites out of scope, recorded follow-up).
 
 **GoldenGate changes:** GoldenGate aligns net-cash P&L signs/percentages, replaces a fixed basket-friction stub with per-leg costs, clarifies time-stop wording and distinguishes audited from unverified results.
 
@@ -792,7 +792,7 @@ Start with 01–08 for identity, admission, exits and recovery. Address 09–12 
 <a id="ggmd-35"></a>
 ## GGMD-35 — Smaller UI fixes and compatibility changes without a bulk overwrite
 
-**Adoption:** MIXED — REVIEW BY OWNER. **Work status:** NOT_STARTED. **Dependencies:** None.
+**Adoption:** MIXED — REVIEWED 2026-09-11. **Work status:** REVIEWED — no crash hazards or India-label remnants in the listed files; no changes made (review-only, as prescribed).
 
 **GoldenGate changes:** Upstream also changes table/detail presentation, contract/feed status, terminal layout, build identity, error boundaries and entry notifications. These smaller patches are retained in the commit/file appendix rather than omitted behind the major features.
 

@@ -56,7 +56,7 @@ export function calculateTrailingStopLoss(params: TrailingStopParams): TrailingS
     highestPriceReached,
     initialStopLoss,
     targetPrice,
-    estimatedFrictionPerUnit = 0.85, // Standard friction buffer per share for Indian options
+    estimatedFrictionPerUnit = 0, // GGMD-28: no tuned default; callers must supply US per-unit costs (was an India-specific 0.85)
     isLong = true
   } = params;
 

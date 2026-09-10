@@ -34,7 +34,11 @@ export interface ExecutionEstimate {
 /**
  * Records execution quality evidence for learning purposes.
  * Tracks expected vs realized costs for each trade.
- * Only records when both expected and realized data are available.
+ *
+ * GGMD-16 honesty contract: unobserved actuals are NULL (never mirrored from
+ * expectations), and liquidity is UNVERIFIED until measured. Aggregates must
+ * use measured records only — legacy stored records without the
+ * `hasMeasuredActuals` flag are treated as unmeasured on read.
  */
 export interface ExecutionQualityRecord {
   id: string;
@@ -42,17 +46,19 @@ export interface ExecutionQualityRecord {
   symbol: string;
   direction: 'BUY' | 'SELL';
   expectedSpreadPct: number; // At entry time
-  actualSpreadPct: number; // At exit/realization time
+  actualSpreadPct: number | null; // At exit/realization time; null = unobserved
   expectedSlippagePct: number; // At entry time
-  actualSlippagePct: number; // At exit/realization time
+  actualSlippagePct: number | null; // At exit/realization time; null = unobserved
   expectedTransactionCostINR: number; // At entry time
-  actualTransactionCostINR: number; // At exit/realization time
+  actualTransactionCostINR: number | null; // At exit/realization time; null = unobserved
   expectedFillPrice: number; // At entry time
-  actualFillPrice: number; // At exit/realization time
+  actualFillPrice: number | null; // At exit/realization time; null = unobserved
   entryTimestampMs: number;
   exitTimestampMs?: number;
-  fillQualityDeltaPct: number; // actual - expected (positive = worse than expected)
-  liquidityBucket: 'EXCELLENT' | 'GOOD' | 'FAIR' | 'POOR'; // Based on spread and depth
+  /** True only when every actual was observed (not defaulted). */
+  hasMeasuredActuals: boolean;
+  fillQualityDeltaPct: number | null; // actual - expected; null = unobserved
+  liquidityBucket: 'EXCELLENT' | 'GOOD' | 'FAIR' | 'POOR' | 'UNVERIFIED'; // Based on measured spread and depth
   regimeAtEntry: string;
   regimeAtExit?: string;
   canonicalEligible: boolean; // Only recorded when canonical evidence eligibility is satisfied
@@ -64,11 +70,17 @@ const EXECUTION_QUALITY_KEY = 'marinedrive_execution_quality_store';
 /** Maximum number of quality records to retain */
 const MAX_EXECUTION_QUALITY_RECORDS = 200;
 
-/** Retrieve stored execution quality records */
+/** Retrieve stored execution quality records (legacy rows normalize to unmeasured) */
 export function getExecutionQualityRecords(): ExecutionQualityRecord[] {
   try {
     const raw = localStorage.getItem(EXECUTION_QUALITY_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const list = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(list)) return [];
+    return list.map((r: Record<string, unknown>) => ({
+      ...r,
+      hasMeasuredActuals: r.hasMeasuredActuals === true &&
+        typeof r.actualSlippagePct === 'number' && typeof r.actualFillPrice === 'number'
+    })) as ExecutionQualityRecord[];
   } catch (e) {
     return [];
   }
@@ -105,29 +117,35 @@ export function trackExecutionQuality(
   actualTransactionCostINR?: number,
   actualFillPrice?: number,
   exitTimestampMs?: number,
-  liquidityBucket?: 'EXCELLENT' | 'GOOD' | 'FAIR' | 'POOR',
+  liquidityBucket?: 'EXCELLENT' | 'GOOD' | 'FAIR' | 'POOR' | 'UNVERIFIED',
   regimeAtEntry?: string,
   regimeAtExit?: string,
   canonicalEligible: boolean = false
 ): ExecutionQualityRecord {
   const id = `EQ_${tradeId}_${Date.now()}`;
+  const hasMeasuredActuals =
+    typeof actualSpreadPct === 'number' && typeof actualSlippagePct === 'number' &&
+    typeof actualTransactionCostINR === 'number' && typeof actualFillPrice === 'number';
   const record: ExecutionQualityRecord = {
     id,
     tradeId,
     symbol,
     direction,
     expectedSpreadPct,
-    actualSpreadPct: actualSpreadPct ?? expectedSpreadPct,
+    actualSpreadPct: hasMeasuredActuals ? (actualSpreadPct as number) : null,
     expectedSlippagePct,
-    actualSlippagePct: actualSlippagePct ?? expectedSlippagePct,
+    actualSlippagePct: hasMeasuredActuals ? (actualSlippagePct as number) : null,
     expectedTransactionCostINR,
-    actualTransactionCostINR: actualTransactionCostINR ?? expectedTransactionCostINR,
+    actualTransactionCostINR: hasMeasuredActuals ? (actualTransactionCostINR as number) : null,
     expectedFillPrice,
-    actualFillPrice: actualFillPrice ?? expectedFillPrice,
+    actualFillPrice: hasMeasuredActuals ? (actualFillPrice as number) : null,
     entryTimestampMs,
     exitTimestampMs,
-    fillQualityDeltaPct: (actualSlippagePct ?? expectedSlippagePct) - (expectedSlippagePct ?? expectedSlippagePct),
-    liquidityBucket: liquidityBucket ?? 'FAIR',
+    hasMeasuredActuals,
+    fillQualityDeltaPct: hasMeasuredActuals
+      ? +((actualSlippagePct as number) - expectedSlippagePct).toFixed(2)
+      : null,
+    liquidityBucket: liquidityBucket ?? (hasMeasuredActuals ? 'FAIR' : 'UNVERIFIED'),
     regimeAtEntry: regimeAtEntry || 'UNKNOWN',
     regimeAtExit: regimeAtExit || undefined,
     canonicalEligible
@@ -136,31 +154,34 @@ export function trackExecutionQuality(
   return record;
 }
 
-/** Compute execution quality learning metrics from stored records */
+/** Compute execution quality learning metrics — measured records ONLY (GGMD-16) */
 export function computeExecutionQualityLearning(): {
   totalRecords: number;
+  measuredRecords: number;
   canonicalEligibleCount: number;
-  avgFillQualityDeltaPct: number;
+  avgFillQualityDeltaPct: number | null;
   winRateByLiquidity: Record<string, number>;
   costDegradationByRegime: Record<string, number>;
   instrumentCostRanking: Array<{ instrument: string; avgDeltaPct: number; recordCount: number }>;
 } {
   const records = getExecutionQualityRecords();
-  const canonicalRecords = records.filter(r => r.canonicalEligible);
-  
-  if (records.length === 0) {
+  const measured = records.filter(r => r.hasMeasuredActuals && typeof r.fillQualityDeltaPct === 'number');
+  const canonicalRecords = measured.filter(r => r.canonicalEligible);
+
+  if (measured.length === 0) {
     return {
-      totalRecords: 0,
+      totalRecords: records.length,
+      measuredRecords: 0,
       canonicalEligibleCount: 0,
-      avgFillQualityDeltaPct: 0,
+      avgFillQualityDeltaPct: null,
       winRateByLiquidity: {},
       costDegradationByRegime: {},
       instrumentCostRanking: []
     };
   }
-  
+
   // Average fill quality delta (positive = costs worse than expected)
-  const avgDelta = +(records.reduce((acc, r) => acc + r.fillQualityDeltaPct, 0) / records.length).toFixed(2);
+  const avgDelta = +(measured.reduce((acc, r) => acc + (r.fillQualityDeltaPct as number), 0) / measured.length).toFixed(2);
   
   // Win rate by liquidity bucket
   const winRateByLiquidity: Record<string, number> = {};
@@ -183,15 +204,15 @@ export function computeExecutionQualityLearning(): {
   for (const r of canonicalRecords) {
     const regime = r.regimeAtEntry;
     if (!costDegradationByRegime[regime]) costDegradationByRegime[regime] = 0;
-    costDegradationByRegime[regime] += r.fillQualityDeltaPct;
+    costDegradationByRegime[regime] += (r.fillQualityDeltaPct as number);
   }
-  
+
   // Instrument cost ranking
   const instrumentCosts: Record<string, { totalDelta: number; count: number }> = {};
   for (const r of canonicalRecords) {
     const instr = r.symbol;
     if (!instrumentCosts[instr]) instrumentCosts[instr] = { totalDelta: 0, count: 0 };
-    instrumentCosts[instr].totalDelta += r.fillQualityDeltaPct;
+    instrumentCosts[instr].totalDelta += (r.fillQualityDeltaPct as number);
     instrumentCosts[instr].count++;
   }
   
@@ -205,6 +226,7 @@ export function computeExecutionQualityLearning(): {
   
   return {
     totalRecords: records.length,
+    measuredRecords: measured.length,
     canonicalEligibleCount: canonicalRecords.length,
     avgFillQualityDeltaPct: +avgDelta,
     winRateByLiquidity,

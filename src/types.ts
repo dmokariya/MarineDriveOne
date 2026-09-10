@@ -1163,7 +1163,7 @@ export interface TrendPersistenceProfile {
   kaufmanEfficiencyRatio: number; // 0.00 (Random/Noise) to 1.00 (Pure Directional Line)
   hurstProxy: number; // >0.55 Persistent, ~0.50 Random, <0.45 Anti-persistent/Mean Reverting
   persistenceScore: number; // 0 to 100
-  persistenceRegime: 'STRONG_INSTITUTIONAL_PERSISTENCE' | 'MODERATE_TREND' | 'RANDOM_WALK_NOISE' | 'MEAN_REVERTING_CHOP';
+  persistenceRegime: 'STRONG_INSTITUTIONAL_PERSISTENCE' | 'MODERATE_TREND' | 'RANDOM_WALK_NOISE' | 'MEAN_REVERTING_CHOP' | 'INSUFFICIENT_DATA';
   adxSlope: number; // Momentum inertia
   summary: string;
 }

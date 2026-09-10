@@ -43,13 +43,15 @@ import { calculateIndianFnoTransactionCosts } from './riskGate';
  */
 export function calculateTrendPersistence(candles: CandleData[], period: number = 20): TrendPersistenceProfile {
   if (candles.length < period + 2) {
+    // GGMD-26: insufficient data yields an explicit unknown state — never an
+    // invented moderate-trend output (which downstream would route to TREND_EXPANSION).
     return {
-      kaufmanEfficiencyRatio: 0.50,
-      hurstProxy: 0.52,
-      persistenceScore: 55,
-      persistenceRegime: 'MODERATE_TREND',
-      adxSlope: 0.5,
-      summary: 'Trend Persistence: Moderate momentum inertia (ER: 0.50, Hurst: 0.52).'
+      kaufmanEfficiencyRatio: 0,
+      hurstProxy: 0,
+      persistenceScore: 0,
+      persistenceRegime: 'INSUFFICIENT_DATA',
+      adxSlope: 0,
+      summary: `Trend Persistence: INSUFFICIENT DATA (${candles.length}/${period + 2} candles) — no persistence inference.`
     };
   }
 
@@ -219,6 +221,25 @@ export function classifyAndRouteRegime(
   let regime: MarketRegimeArchetype = 'TREND_EXPANSION';
   let regimeConfidencePct = 80;
   let regimeRationale = '';
+
+  // GGMD-26: insufficient persistence input fails closed to capital
+  // preservation — never routed to trend expansion on invented data.
+  if (persistence.persistenceRegime === 'INSUFFICIENT_DATA') {
+    return {
+      regime: 'MEAN_REVERTING_CHOP',
+      regimeConfidencePct: 0,
+      regimeRationale: 'Insufficient candle data for regime inference — capital preservation enforced.',
+      recommendedStrategy: 'NO_TRADE_CAPITAL_PRESERVATION',
+      strategyName: 'No-Trade Capital Preservation (Insufficient Data)',
+      strategyDescription: 'Regime cannot be inferred from the available candles. No directional exposure until sufficient data arrives.',
+      requiredConditions: [
+        { name: 'Sufficient Candle Data', met: false, currentValue: 'INSUFFICIENT_DATA', threshold: 'Full persistence window' }
+      ],
+      isAllConditionsMet: false,
+      executionReadiness: 'NO_TRADE_ZONE',
+      riskMultiplier: 0.0
+    };
+  }
 
   if (trap.trapDetected) {
     regime = 'FAILED_BREAKOUT_TRAP';

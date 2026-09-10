@@ -14,16 +14,22 @@ import {
   Radio
 } from 'lucide-react';
 import { getTerminalAuthHeaders } from '../utils/authSession';
+import {
+  selectChainExpiration,
+  buildChainMatrix,
+  fmtChainNum,
+  type AlpacaChainContract,
+  type AlpacaChainQuote
+} from '../utils/alpacaChainMatrix';
 
 interface OptionChainViewProps {
   currentSpotPrices: {
     SPY?: number;
     QQQ?: number;
     DIA?: number;
-    MIDCPNIFTY?: number;
-    SENSEX?: number;
+    IWM?: number;
   };
-  onSelectStrike?: (symbol: string, strike: number, type: 'CE' | 'PE', price: number) => void;
+  onSelectStrike?: (symbol: string, strike: number, type: 'CE' | 'PE' | 'CALL' | 'PUT', price: number) => void;
 }
 
 export const OptionChainView: React.FC<OptionChainViewProps> = ({
@@ -36,50 +42,125 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'ALL' | 'GREEKS' | 'OI'>('ALL');
+  const [expiration, setExpiration] = useState<string | null>(null);
+  const [contracts, setContracts] = useState<{ calls: AlpacaChainContract[]; puts: AlpacaChainContract[] }>({ calls: [], puts: [] });
+  const [feedNote, setFeedNote] = useState<string | null>(null);
 
-  const spot = currentSpotPrices[selectedUnderlying] || 
+  const spot = currentSpotPrices[selectedUnderlying] ||
     (selectedUnderlying === 'DIA' ? 440 : (selectedUnderlying === 'QQQ' ? 520 : (selectedUnderlying === 'IWM' ? 220 : 580)));
 
-  const fetchOptionChain = async () => {
-    setIsLoading(true);
-    setErrorMsg(null);
+  // GGMD-27: chain renders ONLY real Alpaca contracts/snapshots. Heavy chain
+  // load runs on underlying change; the 4s refresh re-quotes the visible
+  // window only (free-tier friendly).
+  const loadChain = async (): Promise<{ calls: AlpacaChainContract[]; puts: AlpacaChainContract[]; expiration: string | null } | null> => {
+    const res = await fetch(`/api/alpaca/options/chain?underlying=${selectedUnderlying}`, {
+      headers: { ...getTerminalAuthHeaders() }
+    });
+    if (!res.ok) {
+      setErrorMsg(`Option chain unavailable (HTTP ${res.status}). Connect Alpaca Paper with options entitlement for live OPRA data.`);
+      setChainData(null);
+      return null;
+    }
+    const json = await res.json();
+    if (!json.ok || (!Array.isArray(json.calls) && !Array.isArray(json.puts))) {
+      setErrorMsg(json.error || 'Alpaca option chain returned no contracts for this underlying.');
+      setChainData(null);
+      return null;
+    }
+    const calls = (json.calls || []) as AlpacaChainContract[];
+    const puts = (json.puts || []) as AlpacaChainContract[];
+    const exp = selectChainExpiration(calls, puts);
+    if (!exp) {
+      setErrorMsg(`No tradable ${selectedUnderlying} expiration found on Alpaca.`);
+      setChainData(null);
+      setContracts({ calls: [], puts: [] });
+      setExpiration(null);
+      return null;
+    }
+    setContracts({ calls, puts });
+    setExpiration(exp);
+    return { calls, puts, expiration: exp };
+  };
+
+  const refreshQuotes = async (
+    calls: AlpacaChainContract[],
+    puts: AlpacaChainContract[],
+    exp: string
+  ) => {
     try {
-      const res = await fetch(`/api/zerodha/option-chain`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...getTerminalAuthHeaders()
-        },
-        body: JSON.stringify({
-          underlying: selectedUnderlying,
-          spotPrice: spot,
-          strikesCount: strikesRange
-        })
-      });
-      if (!res.ok) {
-        setErrorMsg(`Failed to fetch option chain (HTTP ${res.status}: ${res.statusText})`);
+      const expCalls = calls.filter((c) => c.expirationDate === exp && c.tradable);
+      const expPuts = puts.filter((c) => c.expirationDate === exp && c.tradable);
+      const strikeSet = Array.from(new Set(
+        [...expCalls, ...expPuts].map((c) => c.strikePrice).filter((s) => Number.isFinite(s) && s > 0)
+      )).sort((a, b) => a - b);
+      if (strikeSet.length === 0) {
+        setErrorMsg(`Alpaca returned no strikes for ${selectedUnderlying} ${exp}.`);
         setChainData(null);
         return;
       }
-      const json = await res.json();
-      if (json.success && json.data) {
-        setChainData(json.data);
-      } else {
-        setErrorMsg(json.message || 'LTP & Greeks UNAVAILABLE: Connect active Zerodha Kite broker session.');
-        setChainData(null);
+      let atmIdx = 0;
+      for (let i = 0; i < strikeSet.length; i += 1) {
+        if (Math.abs(strikeSet[i] - spot) < Math.abs(strikeSet[atmIdx] - spot)) atmIdx = i;
       }
+      const half = Math.floor(strikesRange / 2);
+      const start = Math.min(Math.max(atmIdx - half, 0), Math.max(strikeSet.length - strikesRange, 0));
+      const window = strikeSet.slice(start, start + strikesRange);
+      const wanted = new Set<string>();
+      for (const s of window) {
+        const c = expCalls.find((x) => x.strikePrice === s);
+        const p = expPuts.find((x) => x.strikePrice === s);
+        if (c) wanted.add(c.id.toUpperCase());
+        if (p) wanted.add(p.id.toUpperCase());
+      }
+      const quotesBySymbol = new Map<string, AlpacaChainQuote>();
+      let note: string | null = null;
+      if (wanted.size > 0) {
+        const qres = await fetch('/api/alpaca/options/quotes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() },
+          body: JSON.stringify({ symbols: Array.from(wanted) })
+        });
+        if (qres.ok) {
+          const qjson = await qres.json();
+          for (const q of (qjson.quotes || []) as AlpacaChainQuote[]) {
+            quotesBySymbol.set(String(q.symbol).toUpperCase(), q);
+          }
+          const first = (qjson.quotes || [])[0] as AlpacaChainQuote | undefined;
+          if (first && (first as { feedProvenance?: string }).feedProvenance === 'INDICATIVE') {
+            note = 'Options entitlement absent: quotes are INDICATIVE, not executable evidence.';
+          }
+        }
+      }
+      setFeedNote(note);
+      setErrorMsg(null);
+      setChainData(buildChainMatrix(selectedUnderlying, spot, exp, calls, puts, quotesBySymbol, strikesRange));
     } catch (err: any) {
-      setErrorMsg(err.message || 'Error communicating with option chain API');
+      setErrorMsg(err?.message || 'Error communicating with Alpaca option-chain API');
       setChainData(null);
+    }
+  };
+
+  const fetchOptionChain = async (reloadContracts = false) => {
+    setIsLoading(true);
+    setErrorMsg(null);
+    try {
+      if (reloadContracts || contracts.calls.length === 0) {
+        const loaded = await loadChain();
+        if (!loaded || !loaded.expiration) return;
+        await refreshQuotes(loaded.calls, loaded.puts, loaded.expiration);
+      } else if (expiration) {
+        await refreshQuotes(contracts.calls, contracts.puts, expiration);
+      }
     } finally {
       setIsLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchOptionChain();
-    const interval = setInterval(fetchOptionChain, 4000);
+    fetchOptionChain(true);
+    const interval = setInterval(() => fetchOptionChain(false), 4000);
     return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedUnderlying, strikesRange, spot]);
 
   const pcr = chainData?.pcrRatio || 0;
@@ -119,6 +200,7 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
             </h2>
             <p className="text-xs text-slate-400">
               Live Greeks, Open Interest (OI) distribution, ATM Dynamic Range & Max Pain
+              {expiration ? <span className="text-cyan-400 font-mono"> · Expiry {expiration}</span> : null}
             </p>
           </div>
         </div>
@@ -167,7 +249,7 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
           {/* Refresh Button */}
           <button
             id="btn-refresh-option-chain"
-            onClick={fetchOptionChain}
+            onClick={() => fetchOptionChain(false)}
             disabled={isLoading}
             className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition disabled:opacity-50"
             title="Refresh Option Chain"
@@ -184,6 +266,11 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
           <span>{errorMsg}</span>
         </div>
       )}
+      {feedNote && (
+        <div className="p-3 bg-sky-500/10 border border-sky-500/30 rounded-xl text-sky-300 text-xs">
+          {feedNote}
+        </div>
+      )}
 
       {/* Metrics Summary Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
@@ -193,7 +280,7 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
         </div>
         <div className="p-3 bg-slate-900/60 border border-slate-800/80 rounded-lg">
           <span className="text-[11px] font-medium text-slate-400 block uppercase tracking-wider">ATM Strike</span>
-          <span className="text-base font-bold text-amber-400 font-mono">${chainData?.atmStrike.toLocaleString('en-US') || '—'}</span>
+          <span className="text-base font-bold text-amber-400 font-mono">${chainData ? fmtChainNum(chainData.atmStrike) : '—'}</span>
         </div>
         <div className="p-3 bg-slate-900/60 border border-slate-800/80 rounded-lg">
           <span className="text-[11px] font-medium text-slate-400 block uppercase tracking-wider">Put-Call Ratio (PCR)</span>
@@ -204,7 +291,7 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
         <div className="p-3 bg-slate-900/60 border border-slate-800/80 rounded-lg">
           <span className="text-[11px] font-medium text-slate-400 block uppercase tracking-wider">Max Pain Strike</span>
           <span className="text-base font-bold text-purple-400 font-mono">
-            {isLive && (chainData?.totalCeOi || 0) > 0 ? `$${chainData?.maxPainStrike.toLocaleString('en-US')}` : 'UNAVAILABLE'}
+            {isLive && (chainData?.totalCeOi || 0) > 0 ? `$${chainData ? fmtChainNum(chainData.maxPainStrike) : '—'}` : 'UNAVAILABLE'}
           </span>
         </div>
         <div className="p-3 bg-slate-900/60 border border-slate-800/80 rounded-lg">
@@ -228,13 +315,13 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
             {/* Master Header */}
             <tr className="bg-slate-900 border-b border-slate-800 text-slate-300 text-center font-sans">
               <th colSpan={viewMode === 'GREEKS' ? 4 : viewMode === 'OI' ? 4 : 5} className="py-2 px-3 bg-rose-950/20 text-rose-400 font-bold border-r border-slate-800">
-                CALL OPTIONS (CE)
+                CALL OPTIONS
               </th>
               <th className="py-2 px-4 bg-slate-900 text-amber-400 font-extrabold border-r border-slate-800">
                 STRIKE
               </th>
               <th colSpan={viewMode === 'GREEKS' ? 4 : viewMode === 'OI' ? 4 : 5} className="py-2 px-3 bg-emerald-950/20 text-emerald-400 font-bold">
-                PUT OPTIONS (PE)
+                PUT OPTIONS
               </th>
             </tr>
             {/* Column Sub-headers */}
@@ -310,7 +397,7 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
                     {ceLive ? `${row.ce.ivPct}%` : '—'}
                   </td>
                   <td 
-                    onClick={() => ceLive && onSelectStrike && onSelectStrike(row.ce.tradingsymbol || row.ce.symbol, row.strike, 'CE', row.ce.ltp)}
+                    onClick={() => ceLive && onSelectStrike && onSelectStrike(row.ce.tradingsymbol || row.ce.symbol, row.strike, 'CALL', row.ce.ltp)}
                     className={`py-2 px-2 text-right font-bold border-r border-slate-800 ${
                       ceLive 
                         ? 'text-rose-300 cursor-pointer hover:bg-rose-500/20' 
@@ -333,7 +420,7 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
 
                   {/* PE Side */}
                   <td 
-                    onClick={() => peLive && onSelectStrike && onSelectStrike(row.pe.tradingsymbol || row.pe.symbol, row.strike, 'PE', row.pe.ltp)}
+                    onClick={() => peLive && onSelectStrike && onSelectStrike(row.pe.tradingsymbol || row.pe.symbol, row.strike, 'PUT', row.pe.ltp)}
                     className={`py-2 px-2 text-left font-bold border-r border-slate-800 ${
                       peLive 
                         ? 'text-emerald-300 cursor-pointer hover:bg-emerald-500/20' 
