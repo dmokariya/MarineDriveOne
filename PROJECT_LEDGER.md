@@ -14,9 +14,9 @@ Compact source of truth for unfinished development work. Completed history lives
 
 - **Active priority:** GG-005 — representative verified Shadow sample (BLOCKED_MIGRATION)
 - **GG-MD-WS-002:** Alpaca WebSocket protocol correction (FIXED_UNVERIFIED; single NEXT)
-- **TS/lint:** `tsc --noEmit` 0 errors (earlier "86 pre-existing" note is stale)
-- **Build:** 81/81 suites pass; `npm run build` green; `npm run lint` 0 errors
-- **Next action:** GG-MD-WS-002 — runtime verification via live Alpaca Paper session
+- **TS/lint:** `tsc --noEmit` 0 errors; `npm run build` green
+- **Build:** 93/93 suites pass; `npm run lint` 0 errors
+- **Next action:** runtime readiness — all live Alpaca/Paper gates are BLOCKED on missing `.env` secrets + a stale `:3000` server; see `docs/verification/RUNTIME_READINESS_2026-09-11.md` (operator: set secrets, rebuild+restart, re-run)
 
 ## Active items (one line each)
 

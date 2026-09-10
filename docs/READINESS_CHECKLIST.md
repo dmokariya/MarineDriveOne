@@ -2,24 +2,24 @@
 
 ## Capability readiness matrix (split, never one merged flag)
 
-Each capability has its own independent state. Status is one of: `PENDING` | `CODE_FIXED_UNVERIFIED` | `RUNTIME_VERIFIED` | `N/A`. Update rows only when their named runtime evidence is recorded (see record template below).
+Each capability has its own independent state. Status is one of: `PENDING` | `CODE_FIXED_UNVERIFIED` | `RUNTIME_VERIFIED` | `BLOCKED` (missing live prerequisite — see record for the exact reason) | `N/A`. Update rows only when their named runtime evidence is recorded (see record template below).
 
 | Capability | Status | Owning item | Runtime evidence needed |
 |---|---|---|---|
-| Build / type safety | — | GG-MD-TS-001 | `tsc` 0 errors, `npm run build` both bundles, clean `npm ci` |
-| Authentication (terminal + broker) | — | GG-MD-SEC-004 | Alpaca Paper auth success; terminal auth on every route |
-| Account inspection | — | GG-ORD | `/api/alpaca/account` shows ACTIVE Paper, buying power, gates |
-| US calendar / session (ET clock) | — | GG-MD-CLK-001 | `/v2/clock` + holidays/early-close observed |
-| Equity HTTP data | — | FEED-001 | Snapshot quotes fresh, provenance correct, off-hours labelled |
-| Equity WebSocket data | — | **GG-MD-WS-002 (NEXT)** | Stream authenticates, acks symbols, timestamps advance |
-| Option contracts (discovery) | — | GG-MD-OPT-001 | Broker OCC contracts fetch, real strikes/expiries |
-| Option market data | — | GG-MD-FEED-002 | OPRA vs INDICATIVE distinguished; fail-closed when unentitled |
-| Shadow execution | — | GG-MD-WS-002 | Genuine entry/exit evidence only; exposed only when WS+HTTP gates pass |
-| Alpaca Paper orders | — | GG-MD-ORD-001 | Controlled Paper order round-trip, reconciled, flat exit |
-| Reconciliation | — | GG-MD-ORD-001 | No orphan/phantom/qty/fill mismatch across restart |
-| Learning eligibility | — | GG-MD-DATA-002 | Fresh US generation, feed cohorts, envelope-required, zero India rows |
-| Deployment | — | GG-MD-RUN-001 | Correct commit, Node version, no secrets logged |
-| Live trading | — | GG-MD-GATE-001 | Stays DISABLED until explicit operator activation after all gates |
+| Build / type safety | CODE_FIXED_UNVERIFIED | GG-MD-TS-001 | `tsc` 0 errors, `npm run build` both bundles, clean `npm ci` |
+| Authentication (terminal + broker) | BLOCKED | GG-MD-SEC-004 | No TERMINAL_MASTER_HASH/TERMINAL_PASSWORD/MARINEDRIVE_OPERATOR_ALLOWLIST; Alpaca Paper auth success; terminal auth on every route |
+| Account inspection | BLOCKED | GG-ORD | No ALPACA_API_KEY/ALPACA_API_SECRET; `/api/alpaca/account` shows ACTIVE Paper, buying power, gates |
+| US calendar / session (ET clock) | CODE_FIXED_UNVERIFIED | GG-MD-CLK-001 | Pure ET/DST/holiday/cache verified; live `/v2/clock` match still unobserved |
+| Equity HTTP data | BLOCKED | FEED-001 | No Alpaca creds; snapshot quotes fresh, provenance correct, off-hours labelled |
+| Equity WebSocket data | BLOCKED | GG-MD-WS-002 | No Alpaca creds; stream authenticates, acks symbols, timestamps advance |
+| Option contracts (discovery) | CODE_FIXED_UNVERIFIED | GG-MD-OPT-001 | OCC parser verified; live contract fetch unobserved (no creds) |
+| Option market data | BLOCKED | GG-MD-FEED-002 | No Alpaca creds; OPRA vs INDICATIVE distinguished; fail-closed when unentitled |
+| Shadow execution | BLOCKED | GG-MD-WS-002 | Blocked by WS+HTTP gates (no creds); genuine entry/exit evidence only |
+| Alpaca Paper orders | BLOCKED | GG-MD-ORD-001 | No Alpaca creds + operator action; controlled Paper round-trip, reconciled, flat exit |
+| Reconciliation | BLOCKED | GG-MD-ORD-001 | No live order; no orphan/phantom/qty/fill mismatch across restart |
+| Learning eligibility | CODE_FIXED_UNVERIFIED | GG-MD-DATA-002 | Trusted-counter purity verified (GGMD-05 auto-verified); fresh US generation + Firestore continuity need live session |
+| Deployment | BLOCKED | GG-MD-RUN-001 | No `.env`; running `:3000` server is stale (predates `/api/auth/status`) — must rebuild + restart |
+| Live trading | VERIFIED_DISABLED | GG-MD-GATE-001 | Stays DISABLED (paper-only, no ALPACA_ENV=LIVE) — confirmed structurally |
 
 ## Runtime evidence record (required per check)
 
