@@ -96,6 +96,22 @@ export function createTerminalAuth(
     app.post('/api/auth/validate-token', (req, res) => {
       res.json({ valid: validateToken(req.body?.token) });
     });
+    // Read-only, unauthenticated diagnostic (GG-029 operational barrier). Exposes
+    // booleans/counts only — never secrets or operator emails.
+    app.get('/api/auth/status', (_req, res) => {
+      const allowlistCount = getOperatorAllowlist().length;
+      res.json({
+        ok: true,
+        configured,
+        operatorAllowlistConfigured: allowlistCount > 0,
+        operatorAllowlistCount: allowlistCount,
+        message: !configured
+          ? 'Terminal credentials not configured (TERMINAL_MASTER_HASH / TERMINAL_PASSWORD).'
+          : (allowlistCount === 0
+            ? 'Terminal configured but MARINEDRIVE_OPERATOR_ALLOWLIST is empty.'
+            : 'Terminal auth ready.')
+      });
+    });
   }
   return { configured, requireTerminalAuth, registerRoutes, validateToken };
 }

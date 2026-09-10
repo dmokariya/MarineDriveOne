@@ -28,6 +28,38 @@ export function parseContractSymbol(symbol: string): ParsedContractSymbol {
   const cleanSym = symbol.trim().toUpperCase().replace(/\s+/g, '');
   const rawUpper = symbol.trim().toUpperCase();
 
+  // GG-MD-SYM-001: US OCC symbol first (SPY250228C00580000). Root + YYMMDD + C/P
+  // + 8-digit strike (strike*1000). Parsed to the same canonical fields as the
+  // legacy display format so every downstream consumer stays correct.
+  const occ = cleanSym.match(/^([A-Z]{1,6})(\d{6})([CP])(\d{8})$/);
+  if (occ) {
+    const root = occ[1];
+    const strike = parseInt(occ[4], 10) / 1000;
+    const isCE = occ[3] === 'C';
+    const isQqq = root.includes('QQQ');
+    const isDia = root.includes('DIA');
+    const isIwm = root.includes('IWM');
+    const isXlk = root.includes('XLK');
+    const isSpy = !isQqq && !isDia && !isIwm && !isXlk && root.includes('SPY');
+    return {
+      cleanSym,
+      underlying: isSpy ? 'SPY' : isQqq ? 'QQQ' : isDia ? 'DIA' : isIwm ? 'IWM' : isXlk ? 'XLK' : root,
+      strike,
+      optionType: isCE ? 'CE' : 'PE',
+      isOption: true,
+      isSpy,
+      isQqq,
+      isDia,
+      isIwm,
+      isXlk,
+      isNifty: isSpy,
+      isBankNifty: isQqq,
+      isFinNifty: isDia,
+      isMidcpNifty: isXlk,
+      isSensex: isIwm
+    };
+  }
+
   const isCE = cleanSym.endsWith('CE') || rawUpper.includes(' CE');
   const isPE = cleanSym.endsWith('PE') || rawUpper.includes(' PE');
   const isOption = isCE || isPE;

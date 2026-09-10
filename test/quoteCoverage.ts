@@ -14,8 +14,8 @@ for (const fam of ['SPY', 'QQQ', 'DIA', 'IWM', 'XLK', 'XLF']) {
   assert.ok(count >= 10, `${fam} options covered (got ${count})`);
 }
 
-// 2. Stock options AND equities are covered.
-const hasStockOption = universe.some(c => c.symbol.startsWith('AAPL') && c.symbol.endsWith('CE'));
+// 2. Stock options AND equities are covered (options now use OCC symbols).
+const hasStockOption = universe.some(c => c.symbol.startsWith('AAPL') && /C\d{8}$/.test(c.symbol));
 const hasEquity = universe.some(c => c.symbol === 'AAPL' && c.category === 'EQUITY_INTRADAY');
 assert.ok(hasStockOption, 'AAPL stock option present');
 assert.ok(hasEquity, 'AAPL equity present');

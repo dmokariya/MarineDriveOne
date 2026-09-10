@@ -45,9 +45,28 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
   const [expiration, setExpiration] = useState<string | null>(null);
   const [contracts, setContracts] = useState<{ calls: AlpacaChainContract[]; puts: AlpacaChainContract[] }>({ calls: [], puts: [] });
   const [feedNote, setFeedNote] = useState<string | null>(null);
+  const [entitlement, setEntitlement] = useState<'OPRA' | 'NONE' | 'UNKNOWN' | null>(null);
 
   const spot = currentSpotPrices[selectedUnderlying] ||
     (selectedUnderlying === 'DIA' ? 440 : (selectedUnderlying === 'QQQ' ? 520 : (selectedUnderlying === 'IWM' ? 220 : 580)));
+
+  // GGMD-27 + GG-MD-FEED-002: surface options market-data entitlement so the
+  // operator knows WHY option signals are silent (empty chain / unentitled feed).
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/alpaca/config', { headers: { ...getTerminalAuthHeaders() } });
+        if (res.ok) {
+          const json = await res.json();
+          if (!cancelled && json && typeof json.optionEntitlement === 'string') {
+            setEntitlement(json.optionEntitlement);
+          }
+        }
+      } catch { /* leave entitlement null */ }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   // GGMD-27: chain renders ONLY real Alpaca contracts/snapshots. Heavy chain
   // load runs on underlying change; the 4s refresh re-quotes the visible
@@ -269,6 +288,16 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
       {feedNote && (
         <div className="p-3 bg-sky-500/10 border border-sky-500/30 rounded-xl text-sky-300 text-xs">
           {feedNote}
+        </div>
+      )}
+      {entitlement === 'NONE' && (
+        <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl text-amber-300 text-xs">
+          Options Market Data: <b>Unentitled</b>. Your Alpaca key lacks OPRA options data — the chain will be empty and option signals will stay silent. Enable an options market-data subscription.
+        </div>
+      )}
+      {entitlement === 'UNKNOWN' && (
+        <div className="p-3 bg-slate-500/10 border border-slate-500/30 rounded-xl text-slate-300 text-xs">
+          Options Market Data: <b>entitlement unknown</b>. Could not confirm OPRA access — chain data may be INDICATIVE or empty.
         </div>
       )}
 

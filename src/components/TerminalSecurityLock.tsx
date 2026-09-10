@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ShieldCheck, Lock, AlertCircle, Scale } from 'lucide-react';
 import { setTerminalAuthToken, isSessionAuthenticated } from '../utils/authSession';
 import { signInWithGoogle } from '../services/firebase';
@@ -15,6 +15,28 @@ export function TerminalSecurityLock({ onAuthenticated }: TerminalSecurityLockPr
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [showLegalModal, setShowLegalModal] = useState(false);
+  const [authStatus, setAuthStatus] = useState<{ configured: boolean; operatorAllowlistConfigured: boolean; message: string } | null>(null);
+
+  // GG-029 runbook: surface the fail-closed barrier BEFORE sign-in so an offline/
+  // misconfigured environment shows the exact fix instead of a generic error.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/auth/status');
+        const json = await res.json();
+        if (!cancelled && json && typeof json === 'object') setAuthStatus(json);
+      } catch {
+        if (!cancelled) setAuthStatus({ configured: false, operatorAllowlistConfigured: false, message: 'Could not reach /api/auth/status — is the latest server build running?' });
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  const parseJson = async (res: Response): Promise<any> => {
+    const text = await res.text();
+    try { return JSON.parse(text); } catch { return null; }
+  };
 
   const handleGoogleSignIn = async () => {
     setErrorMsg(null);
@@ -30,7 +52,11 @@ export function TerminalSecurityLock({ onAuthenticated }: TerminalSecurityLockPr
         body: JSON.stringify({ idToken })
       });
 
-      const data = await res.json();
+      const data = await parseJson(res);
+      if (!data) {
+        setErrorMsg('Server returned a non-JSON response. The running server is likely an older build — rebuild and restart it, then retry Google sign-in.');
+        return;
+      }
       if (res.ok && data.success && data.token) {
         setTerminalAuthToken(data.token, data.expiresAt);
         onAuthenticated();
@@ -87,6 +113,17 @@ export function TerminalSecurityLock({ onAuthenticated }: TerminalSecurityLockPr
             <div className="p-3 mb-4 bg-red-950/60 border border-red-500/40 rounded-xl flex items-center gap-2 text-xs text-red-300">
               <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
               <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {authStatus && !authStatus.configured && (
+            <div className="p-3 mb-4 bg-amber-500/10 border border-amber-500/30 rounded-xl text-xs text-amber-300">
+              {authStatus.message || 'Terminal credentials are not configured.'}
+            </div>
+          )}
+          {authStatus && authStatus.configured && !authStatus.operatorAllowlistConfigured && (
+            <div className="p-3 mb-4 bg-amber-500/10 border border-amber-500/30 rounded-xl text-xs text-amber-300">
+              MARINEDRIVE_OPERATOR_ALLOWLIST is empty — no Google account can sign in.
             </div>
           )}
 

@@ -10,8 +10,8 @@ test('Stock F&O: generates symmetric CE and PE option ladders for liquid equitie
   const relianceLadder = generateDynamicOptionLadder('AAPL', 220);
   assert.ok(relianceLadder.length >= 6, 'Should generate at least 6 strikes for AAPL ladder');
 
-  const peContracts = relianceLadder.filter(c => c.symbol.endsWith('PE'));
-  const ceContracts = relianceLadder.filter(c => c.symbol.endsWith('CE'));
+  const peContracts = relianceLadder.filter(c => /P\d{8}$/.test(c.symbol));
+  const ceContracts = relianceLadder.filter(c => /C\d{8}$/.test(c.symbol));
   assert.ok(peContracts.length > 0, 'Should generate PE contracts');
   assert.ok(ceContracts.length > 0, 'Should generate CE contracts');
   assert.equal(peContracts.length, ceContracts.length, 'PE and CE contracts should be symmetric');
@@ -172,8 +172,8 @@ test('Master Catalog: includes generated stock option contracts alongside index 
   const stockFnoContracts = allContracts.filter(c => c.category === 'STOCK_FNO');
   assert.ok(stockFnoContracts.length >= 40, `Expected at least 40 stock F&O contracts, found ${stockFnoContracts.length}`);
 
-  const hasReliancePE = stockFnoContracts.some(c => c.symbol.startsWith('AAPL') && c.symbol.endsWith('PE'));
-  const hasRelianceCE = stockFnoContracts.some(c => c.symbol.startsWith('AAPL') && c.symbol.endsWith('CE'));
+  const hasReliancePE = stockFnoContracts.some(c => c.symbol.startsWith('AAPL') && /P\d{8}$/.test(c.symbol));
+  const hasRelianceCE = stockFnoContracts.some(c => c.symbol.startsWith('AAPL') && /C\d{8}$/.test(c.symbol));
   assert.ok(hasReliancePE, 'Catalog should contain AAPL PE contract');
   assert.ok(hasRelianceCE, 'Catalog should contain AAPL CE contract');
 });

@@ -8,21 +8,22 @@ import {
   StrikeSelectionResult,
   TimeOfDayBucket
 } from '../types';
+import { buildOCCSymbol } from './occOptionParser';
 
 export interface StrikeStepConfig {
   underlying: string;
   stepSize: number;
-  exchange: 'NFO' | 'BFO' | 'NSE';
+  exchange: 'CBOE' | 'NASDAQ' | 'NYSE';
   lotSize: number;
 }
 
 export const UNDERLYING_CONFIGS: Record<string, StrikeStepConfig> = {
-  SPY: { underlying: 'SPY', stepSize: 1, exchange: 'NFO', lotSize: 100 },
-  QQQ: { underlying: 'QQQ', stepSize: 1, exchange: 'NFO', lotSize: 100 },
-  DIA: { underlying: 'DIA', stepSize: 1, exchange: 'NFO', lotSize: 100 },
-  IWM: { underlying: 'IWM', stepSize: 1, exchange: 'NFO', lotSize: 100 },
-  XLK: { underlying: 'XLK', stepSize: 1, exchange: 'NFO', lotSize: 100 },
-  XLF: { underlying: 'XLF', stepSize: 1, exchange: 'NFO', lotSize: 100 }
+  SPY: { underlying: 'SPY', stepSize: 1, exchange: 'CBOE', lotSize: 100 },
+  QQQ: { underlying: 'QQQ', stepSize: 1, exchange: 'CBOE', lotSize: 100 },
+  DIA: { underlying: 'DIA', stepSize: 1, exchange: 'CBOE', lotSize: 100 },
+  IWM: { underlying: 'IWM', stepSize: 1, exchange: 'CBOE', lotSize: 100 },
+  XLK: { underlying: 'XLK', stepSize: 1, exchange: 'CBOE', lotSize: 100 },
+  XLF: { underlying: 'XLF', stepSize: 1, exchange: 'CBOE', lotSize: 100 }
 };
 
 export interface ExpiryDetails {
@@ -132,12 +133,21 @@ export function getNearestMonthlyExpiry(underlying: string = 'SPY', referenceDat
 export function buildOptionTradingSymbol(
   underlying: string,
   strike: number,
-  optionType: 'CE' | 'PE',
+  optionType: 'CE' | 'PE' | 'CALL' | 'PUT',
   expiryInfo?: ExpiryDetails
 ): string {
   const norm = underlying.toUpperCase().trim();
   const info = expiryInfo || getNearestWeeklyExpiry(norm);
-  return `${norm}${info.symbolMonthStr}${strike}${optionType}`;
+  const type: 'call' | 'put' = (optionType === 'PE' || optionType === 'PUT') ? 'put' : 'call';
+  // GG-MD-SYM-001: emit a standard US OCC symbol (e.g. SPY250228C00580000), not
+  // a legacy Indian-style string (SPY25FEB580CE). Construct a UTC expiry date
+  // from the already-correct YYYY-MM-DD string so the OCC builder's UTC getters
+  // match the intended expiry day.
+  try {
+    return buildOCCSymbol(norm, new Date(`${info.expiryDateStr}T16:00:00Z`), type, strike);
+  } catch {
+    return `${norm}${info.symbolMonthStr}${strike}${optionType}`;
+  }
 }
 
 export function calculateDynamicAtmStrike(
