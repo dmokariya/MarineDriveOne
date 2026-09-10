@@ -91,25 +91,65 @@ export function checkRollOrphanTimeout(state: StrangleRollState): StrangleRollSt
   const now = Date.now();
   const newState = { ...state };
 
+  // GGMD-06: a timeout NEVER fabricates a fill. A SUBMITTED leg whose deadline
+  // elapsed is marked TIMEOUT and escalates to orphan recovery; only a later
+  // confirmed broker state (fill/cancel/reject) advances it.
   if (newState.callLeg && newState.callLeg.status === 'SUBMITTED' && now - newState.callLeg.timestamp > OPEN_ORPHAN_TIMEOUT_MS) {
-    if (!newState.putLeg || newState.putLeg.status !== 'FILLED') {
-      newState.phase = 'ORPHAN_RECOVERY';
-      newState.orphanLeg = 'CALL';
-      newState.orphanReason = 'ORPHAN_UNWIND_TRIGGERED: Call leg filled, put leg timeout/reject';
-      newState.callLeg = { ...newState.callLeg, status: 'FILLED' }; // Mark as filled to trigger unwind
-    }
+    newState.phase = 'ORPHAN_RECOVERY';
+    newState.orphanLeg = 'CALL';
+    newState.orphanReason = 'ORPHAN_TIMEOUT: Call leg submitted but unconfirmed at deadline — broker state must be probed.';
+    newState.callLeg = { ...newState.callLeg, status: 'TIMEOUT' };
   }
 
   if (newState.putLeg && newState.putLeg.status === 'SUBMITTED' && now - newState.putLeg.timestamp > OPEN_ORPHAN_TIMEOUT_MS) {
-    if (!newState.callLeg || newState.callLeg.status !== 'FILLED') {
-      newState.phase = 'ORPHAN_RECOVERY';
-      newState.orphanLeg = 'PUT';
-      newState.orphanReason = 'ORPHAN_UNWIND_SIBLING_REJECTED: Put leg filled, call leg timeout/reject';
-      newState.putLeg = { ...newState.putLeg, status: 'FILLED' };
-    }
+    newState.phase = 'ORPHAN_RECOVERY';
+    newState.orphanLeg = 'PUT';
+    newState.orphanReason = 'ORPHAN_TIMEOUT: Put leg submitted but unconfirmed at deadline — broker state must be probed.';
+    newState.putLeg = { ...newState.putLeg, status: 'TIMEOUT' };
   }
 
   return newState;
+}
+
+/**
+ * GGMD-06: normalize a raw Alpaca order status into a typed broker leg state.
+ * Unknown or partial status is NOT a completed fill.
+ */
+export type BrokerLegState = 'UNKNOWN' | 'PENDING' | 'FILLED' | 'CANCELLED' | 'REJECTED';
+
+export function normalizeBrokerLegState(raw: unknown): BrokerLegState {
+  if (typeof raw !== 'string') return 'UNKNOWN';
+  const s = raw.trim().toUpperCase();
+  if (s === 'FILLED' || s === 'FILL' || s === 'EXECUTED') return 'FILLED';
+  if (s === 'CANCELED' || s === 'CANCELLED') return 'CANCELLED';
+  if (s === 'REJECTED' || s === 'REJECT') return 'REJECTED';
+  if (['NEW', 'ACCEPTED', 'ACCEPTED_FOR_BIDDING', 'PENDING_NEW', 'PARTIALLY_FILLED', 'SUBMITTED', 'PENDING', 'HELD'].includes(s)) return 'PENDING';
+  return 'UNKNOWN';
+}
+
+export interface RollRecoveryDecision {
+  action: 'COMPLETE' | 'UNWIND' | 'ESCALATE' | 'NONE';
+  reason: string;
+}
+
+/**
+ * GGMD-06: resolve an orphaned leg against CONFIRMED sibling broker state.
+ *  - sibling FILLED  -> the pair reconciled; no unwind.
+ *  - sibling CANCELLED/REJECTED -> safe to unwind the (actually filled) orphan leg.
+ *  - sibling PENDING/UNKNOWN -> escalate; never act on a guessed state.
+ */
+export function resolveRollRecoveryFromBrokerState(
+  state: StrangleRollState,
+  siblingState: BrokerLegState
+): RollRecoveryDecision {
+  if (state.phase !== 'ORPHAN_RECOVERY') return { action: 'NONE', reason: 'No orphan recovery in progress.' };
+  if (siblingState === 'FILLED') {
+    return { action: 'COMPLETE', reason: 'Sibling fill confirmed — pair reconciled, no unwind required.' };
+  }
+  if (siblingState === 'CANCELLED' || siblingState === 'REJECTED') {
+    return { action: 'UNWIND', reason: 'Sibling confirmed cancelled/rejected — safe to flatten the filled orphan leg.' };
+  }
+  return { action: 'ESCALATE', reason: 'Sibling state unconfirmed — escalate for manual review, do not fabricate a fill.' };
 }
 
 export function createOrphanUnwindOrder(state: StrangleRollState): RollOrder | null {

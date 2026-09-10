@@ -14,6 +14,7 @@ import { AlpacaStreamHub, computeSymbolLimit, classifyFeedProvenance, AlpacaFeed
 import { isQuoteTrusted } from '../utils/alpacaStreamProtocol.js';
 import { etDateKey, etMinutesOfDay, ET_TIMEZONE } from '../../src/utils/etClock.js';
 import { getMarketSessionET } from '../utils/usMarketSession.js';
+import { evaluateServerRiskAdmission } from '../riskEnforcement.js';
 import { parseOCCSymbol, buildOCCSymbol, isTradableOptionContract, US_OPTION_LOT_SIZE } from '../../src/utils/occOptionParser.js';
 
 // ---------------------------------------------------------------------------
@@ -417,6 +418,15 @@ export function registerAlpacaRoutes(
       const gate = adapter.accountGate(acct as Parameters<AlpacaServerAdapter['accountGate']>[0]);
       if (!gate.allowed) {
         return res.status(403).json({ ok: false, error: 'Account gate blocked order', reasons: gate.reasons });
+      }
+      // GGMD-03: server-side risk admission is the final authority before any
+      // broker call. A reduce-only close/cancel flattens exposure even under a
+      // halt; new exposure is blocked on kill switch / loss limits.
+      const userId = String((req.headers['x-user-id'] as string) || (req.headers['x-client-uid'] as string) || '').trim() || 'default_user';
+      const reduceOnly = body.reduceOnly === true;
+      const admission = evaluateServerRiskAdmission({ userId, isRiskReducing: reduceOnly });
+      if (!admission.allowed) {
+        return res.status(403).json({ ok: false, error: admission.reason, riskState: admission.riskState });
       }
       const typed = body as { symbol: string; qty: string | number; side: 'buy' | 'sell'; type: string; time_in_force?: string; limit_price?: string | number; stop_price?: string | number; client_order_id?: string };
       const effectiveClientId = typed.client_order_id && String(typed.client_order_id).trim()

@@ -2,6 +2,18 @@ import { ActivePosition, LiveTradeSignal } from '../types.js';
 import { normalizeQuantityToLot } from './shadowEvidence.js';
 import { evaluateExecutionQuoteEligibility } from './executionEligibility.js';
 import { validEntryLevels } from './signalActionLevels.js';
+import { parseOCCSymbol } from './occOptionParser.js';
+
+/**
+ * US option detection (GGMD-05): OCC parser first, CE/PE suffix as a legacy
+ * fallback. Never guesses option-ness from an arbitrary symbol.
+ */
+function isOptionSymbolLabel(symbol: string | undefined): boolean {
+  const s = (symbol || '').replace(/\s+/g, '');
+  if (!s) return false;
+  if (parseOCCSymbol(s).isValid) return true;
+  return /(?:CE|PE)$/i.test(s);
+}
 
 export interface PreparedShadowEntry {
   approved: boolean;
@@ -36,7 +48,7 @@ export function prepareShadowPositionEntry(
     ? (normalizeQuantityToLot(requestedQuantity, resolvedLotSize) || resolvedLotSize)
     : (Number.isInteger(requestedQuantity) && requestedQuantity > 0 ? requestedQuantity : 1);
 
-  const isOption = signal.optionStyle === 'CALL' || signal.optionStyle === 'PUT' || /(?:CE|PE)$/i.test((signal.zerodhaPayload?.tradingsymbol || signal.symbol).replace(/\s+/g, ''));
+  const isOption = signal.optionStyle === 'CALL' || signal.optionStyle === 'PUT' || isOptionSymbolLabel(signal.zerodhaPayload?.tradingsymbol || signal.symbol);
   
   const eligibility = evaluateExecutionQuoteEligibility({
     quote,
@@ -87,7 +99,12 @@ export function prepareShadowPositionEntry(
 }
 
 export interface PreparedShadowExit {
+  /** true only when a fresh, matching, executable opposite-side quote exists */
+  approved: boolean;
+  /** set when approved=false — why the exit was deferred */
+  blockReason?: string;
   hasVerifiedExitEvidence: boolean;
+  /** 0 when blocked — no invented close price */
   executableExitPrice: number;
   exitReason: string;
   exitInstrumentToken?: string | number;
@@ -108,7 +125,7 @@ export function prepareShadowPositionExit(
   const exitQuoteTimestampMs = Number(quote?.timestampMs) || 0;
   const exitInstrumentToken = quote?.instrumentToken;
   const exitDirection = pos.direction === 'BUY' ? 'SELL' : 'BUY';
-  const isOption = /(?:CE|PE)$/i.test((pos.tradingsymbol || pos.symbol).replace(/\s+/g, ''));
+  const isOption = isOptionSymbolLabel(pos.tradingsymbol || pos.symbol);
 
   const exitEligibility = evaluateExecutionQuoteEligibility({
     quote,
@@ -118,23 +135,43 @@ export function prepareShadowPositionExit(
     nowMs
   });
 
-  const hasVerifiedExitEvidence =
-    exitEligibility.approved &&
+  const tokenMatches =
     Boolean(exitInstrumentToken) &&
     String(exitInstrumentToken) === String(pos.instrumentToken);
 
-  const executableExitPrice = hasVerifiedExitEvidence ? exitEligibility.fillPrice : pos.currentPrice;
+  const hasVerifiedExitEvidence = exitEligibility.approved && tokenMatches;
   const resolvedReason = customReasonText || 'MANUAL_SQUAREOFF';
-  const exitReason = hasVerifiedExitEvidence ? resolvedReason : `${resolvedReason} [EXECUTION_UNVERIFIED]`;
+
+  // GGMD-05: an unverified exit is a blocked/deferred exit, NOT a fallback
+  // close at pos.currentPrice. No price is invented; the caller must keep the
+  // position open and retry when a fresh executable quote arrives.
+  if (!hasVerifiedExitEvidence) {
+    const blockReason = !exitEligibility.approved
+      ? (exitEligibility.reason || 'No fresh executable quote for exit')
+      : 'Quote instrument token does not match the position token.';
+    return {
+      approved: false,
+      blockReason,
+      hasVerifiedExitEvidence: false,
+      executableExitPrice: 0,
+      exitReason: `${resolvedReason} [EXECUTION_DEFERRED]`,
+      exitInstrumentToken,
+      bidPriceAtExit: Number(bestBid) > 0 ? Number(bestBid) : undefined,
+      askPriceAtExit: Number(bestAsk) > 0 ? Number(bestAsk) : undefined,
+      executableDepthAtExit: 0,
+      exitQuoteTimestampMs
+    };
+  }
 
   return {
-    hasVerifiedExitEvidence,
-    executableExitPrice,
-    exitReason,
+    approved: true,
+    hasVerifiedExitEvidence: true,
+    executableExitPrice: exitEligibility.fillPrice,
+    exitReason: resolvedReason,
     exitInstrumentToken,
     bidPriceAtExit: Number(bestBid) > 0 ? Number(bestBid) : undefined,
     askPriceAtExit: Number(bestAsk) > 0 ? Number(bestAsk) : undefined,
-    executableDepthAtExit: hasVerifiedExitEvidence ? exitEligibility.executableDepth : 0,
+    executableDepthAtExit: exitEligibility.executableDepth,
     exitQuoteTimestampMs
   };
 }

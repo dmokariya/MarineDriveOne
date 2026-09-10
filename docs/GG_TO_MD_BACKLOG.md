@@ -124,7 +124,7 @@ Start with 01–08 for identity, admission, exits and recovery. Address 09–12 
 <a id="ggmd-03"></a>
 ## GGMD-03 — Enforce kill switch and risk controls at the Alpaca order boundary
 
-**Adoption:** MISSING AT ALPACA ROUTE. **Work status:** NOT_STARTED. **Dependencies:** GGMD-01, GGMD-02; session integration with GGMD-17.
+**Adoption:** ADOPTED — SERVER RISK ADMISSION. **Work status:** FIXED_UNVERIFIED (2026-09-11: `server/riskEnforcement.ts` runs before placeOrder; kill-switch/loss/consecutive-loss blocks new exposure, reduce-only flattening always allowed; `test/serverRiskEnforcement.ts` green. Runtime deploy proof still required).
 
 **GoldenGate changes:** GoldenGate checks persistent risk immediately before order routing, including kill state and live daily/consecutive-loss limits; later fixes improve risk-state semantics and avoid double-counting orders on trade completion.
 
@@ -166,7 +166,7 @@ Start with 01–08 for identity, admission, exits and recovery. Address 09–12 
 <a id="ggmd-05"></a>
 ## GGMD-05 — Never fabricate a Shadow exit when executable evidence is unavailable
 
-**Adoption:** MISSING — CONFIRMED CODE GAP. **Work status:** NOT_STARTED. **Dependencies:** None.
+**Adoption:** ADOPTED — DEFERRED EXIT CONTRACT. **Work status:** FIXED_UNVERIFIED (2026-09-11: unverified Shadow exit returns approved=false with price 0; caller keeps position open with pending reason + bounded retry, no P&L/journal/EXITED; OCC option detection via parser. `test/shadowExitUnverified.ts` green).
 
 **GoldenGate changes:** Upstream uses a non-fill sentinel for unverified exits and makes the position manager defer closure until a fresh executable quote exists; entry/exit metadata remains honest.
 
@@ -187,7 +187,7 @@ Start with 01–08 for identity, admission, exits and recovery. Address 09–12 
 <a id="ggmd-06"></a>
 ## GGMD-06 — Replace simplified strangle recovery with observed-state safety
 
-**Adoption:** PARTIAL — CORRECTION REQUIRED. **Work status:** NOT_STARTED. **Dependencies:** GGMD-03, GGMD-04, GGMD-05.
+**Adoption:** ADOPTED — NO INVENTED FILLS. **Work status:** FIXED_UNVERIFIED (2026-09-11: `checkRollOrphanTimeout` sets TIMEOUT not FILLED; added `normalizeBrokerLegState` + `resolveRollRecoveryFromBrokerState` (COMPLETE/UNWIND/ESCALATE); `test/strangleBrokerStateScenarios.ts` green).
 
 **GoldenGate changes:** GoldenGate evolves basket states into quantity-aware broker reconciliation, cancel-before-flatten, bounded latency-aware deadlines and sequential close-confirm-open-confirm rolling. Unknown or partial status is not a completed fill.
 
@@ -208,7 +208,7 @@ Start with 01–08 for identity, admission, exits and recovery. Address 09–12 
 <a id="ggmd-07"></a>
 ## GGMD-07 — Persist in-flight baskets and gate restart recovery
 
-**Adoption:** MISSING. **Work status:** NOT_STARTED. **Dependencies:** GGMD-06.
+**Adoption:** ADOPTED — DURABLE BASKET JOURNAL. **Work status:** FIXED_UNVERIFIED (2026-09-11: `server/inFlightBasketStore.ts` account/mode-scoped durable journal, restart-surviving, resolved-only retention bound, conflict-exposure guard; `test/inFlightBasketJournal.ts` green).
 
 **GoldenGate changes:** Upstream adds a durable basket journal, unresolved-basket reads, explicit state/resolve endpoints and a separate execution-audit journal. Startup blocks new concurrent opens on an unresolved underlying; resolved history has bounded retention.
 

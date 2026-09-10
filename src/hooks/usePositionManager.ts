@@ -59,6 +59,7 @@ export function usePositionManager({
 
   // Continuous Risk Guardian Loop (SL, TSL, Target, Time-Stop)
   const exitsInFlight = useRef(new Set<string>());
+  const pendingExitRetries = useRef(new Set<string>());
   const latestQuotes = useRef(quotes);
   latestQuotes.current = quotes;
   useStableInterval(() => {
@@ -400,6 +401,24 @@ export function usePositionManager({
     if (tradingMode === 'SHADOW' || (pos.orderId && pos.orderId.startsWith('SHADOW-')) || (pos.orderId && pos.orderId.startsWith('SHD_'))) {
       const quote = lookupLiveQuote(pos.symbol, pos.tradingsymbol, quotes);
       const prepExit = prepareShadowPositionExit(pos, quote, customReasonText);
+
+      // GGMD-05: never fabricate a Shadow exit. Without a fresh, matching,
+      // executable opposite-side quote the position stays OPEN — no realized
+      // P&L, no journal outcome, no EXITED state, no counterfactual.
+      if (!prepExit.approved) {
+        const reason = prepExit.blockReason || 'No fresh executable exit quote.';
+        addLog('SYSTEM', `[SHADOW EXIT DEFERRED] ${reason}`, pos.symbol);
+        addToast('WARNING', 'Shadow Exit Deferred', `${pos.symbol}: ${reason} Position remains open pending a fresh executable quote.`);
+        triggerUserFeedback(`⏸ [SHADOW] Exit for ${pos.symbol} deferred: ${reason}`);
+        if (!pendingExitRetries.current.has(pos.id)) {
+          pendingExitRetries.current.add(pos.id);
+          setTimeout(() => {
+            pendingExitRetries.current.delete(pos.id);
+            void handleExitPosition(pos, customReasonText);
+          }, 15_000);
+        }
+        return;
+      }
 
       const posToRecord: ActivePosition = {
         ...pos,

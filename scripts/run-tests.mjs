@@ -90,7 +90,11 @@ const suites = [
   "test/microstructureTruthfulness.ts",
   "test/combinedStrangleNetPnl.ts",
   "test/regimeInsufficientData.ts",
-  "test/clientAlertBridge.ts"
+  "test/clientAlertBridge.ts",
+  "test/shadowExitUnverified.ts",
+  "test/strangleBrokerStateScenarios.ts",
+  "test/inFlightBasketJournal.ts",
+  "test/serverRiskEnforcement.ts"
 ];
 const root = mkdtempSync(path.join(tmpdir(), 'marinedrive-tests-'));
 const tsxBin = path.join(process.cwd(), 'node_modules', '.bin', process.platform === 'win32' ? 'tsx.cmd' : 'tsx');
