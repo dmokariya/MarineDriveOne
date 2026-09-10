@@ -44,6 +44,7 @@ Cross-app sharing documents: `/docs/CROSS_APP_LEARNING_PROTOCOL.md` defines what
 - `server/inFlightBasketStore.ts`: GGMD-07 durable account/mode-scoped in-flight basket journal (restart-surviving, resolved-only retention bound).
 - `src/utils/clientAlertBridge.ts`: GGMD-30 bounded, non-blocking alert bridge (dedupe/rate-limit, swallow-safe sink) wired to Alpaca transport status.
 - `src/utils/shadowExecutionPreparation.ts`: GGMD-05 — unverified Shadow exit returns `approved:false` (price 0), caller keeps position open; OCC-based option detection.
+- `server/verification/` (GG-VERIFY): typed verification recipes + crash-safe engine + authoritative store + passive evidence log. `server/routes/verificationRoutes.ts` exposes read-only `GET /api/verification`, operator `POST /api/verification/run` (Run due checks) and `POST /api/verification/signoff`; `src/components/RuntimeVerificationPanel.tsx` renders the read-only panel. Observational only — never enables Live, places orders, relaxes risk, or synthesizes evidence.
 - `server/adapters/alpacaAdapter.ts`: `AlpacaServerAdapter` (server-env crypto secrets only), data-feed resolution (`ALPACA_DATA_FEED` IEX default), and FailSoft `getEntitlements()` (`GET /v2/{feed}/entitlements`, 5-min bounded cache, null on error) feeding feed-tier/OPRA classification (GG-MD-FEED-001).
 - `src/main.tsx`: React DOM mount point.
 - `server.ts`: Express API server, Zerodha Kite proxy & WebSocket bridge.

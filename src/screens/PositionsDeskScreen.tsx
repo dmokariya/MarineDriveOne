@@ -4,6 +4,7 @@ import { PositionsTracker } from '../components/PositionsTracker.js';
 import { ActivePosition, TradeOrder } from '../types.js';
 import { ToastNotification } from '../components/ToastContainer.js';
 import { AutomationHealthPanel } from '../components/AutomationHealthPanel.js';
+import { RuntimeVerificationPanel } from '../components/RuntimeVerificationPanel.js';
 
 interface PositionsDeskScreenProps {
   positions: ActivePosition[];
@@ -37,6 +38,7 @@ export const PositionsDeskScreen: React.FC<PositionsDeskScreenProps> = ({
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
       <AutomationHealthPanel positions={positions} />
+      <RuntimeVerificationPanel />
       {/* Trading Performance & Realized P&L Summary */}
       <TradingPerformanceSummary
         positions={positions}

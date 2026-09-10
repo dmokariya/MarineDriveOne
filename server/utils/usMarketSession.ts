@@ -78,3 +78,8 @@ export function getMarketSessionET(now: Date = new Date()): USMarketSession {
   pruneCalendarCache();
   return result;
 }
+
+/** Read-only cache size for verification (bounded 30-entry calendar cache). */
+export function getMarketSessionCacheSize(): number {
+  return calendarCache.size;
+}
