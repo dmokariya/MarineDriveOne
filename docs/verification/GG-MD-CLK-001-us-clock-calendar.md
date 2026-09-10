@@ -21,7 +21,9 @@ Key files: `src/utils/etClock.ts`, `src/utils/marketCalendar.ts`,
 
 Observed evidence:
 ```
-lint: 0 errors; build: exit 0; npm test: 81/81 passed.
+lint: 0 errors; build: exit 0; npm test: 82/82 passed.
+fix (2026-09-10): ET session extracted to shared server/utils/usMarketSession.ts;
+risk-state serves ET; getISTMarketSession now dead code (no callers).
 ```
 
 ## 2. Runtime / deployment checks

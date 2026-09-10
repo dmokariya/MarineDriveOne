@@ -27,8 +27,6 @@ const PROTECTED_KEYS = new Set([
   'alpaca_api_key',
   'alpaca_api_secret',
   'alpaca_environment',
-  'marinedrive_master_password',
-  'marinedrive_master_password',
   'marinedrive_auth_token',
   'marinedrive_trading_mode',
   'marinedrive_trading_mode',
@@ -114,7 +112,7 @@ export function getDetailedStorageReport(): StorageUsageReport {
 
 /**
  * Performs a safe prune of disposable caches and excess historical logs
- * while guaranteeing broker credentials, trading modes, and master PINs remain intact.
+  * while guaranteeing broker credentials and trading modes remain intact.
  */
 export function performManualStoragePrune(): PruneResult {
   if (typeof window === 'undefined' || !window.localStorage) {

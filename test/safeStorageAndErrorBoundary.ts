@@ -84,7 +84,7 @@ async function runTests() {
     assert.ok(pruneResult.freedKB > 0, 'Should have freed storage');
     assert.strictEqual(mockStorage.getItem('zerodha_api_key'), 'test_key_12345', 'zerodha_api_key must be preserved');
     assert.strictEqual(mockStorage.getItem('zerodha_api_secret'), 'test_secret_67890', 'zerodha_api_secret must be preserved');
-    assert.strictEqual(mockStorage.getItem('marinedrive_master_password'), 'secret_pin_9999', 'master password must be preserved');
+    assert.ok(!pruneResult.preservedKeys.includes('marinedrive_master_password'), 'GG-029: master password key is no longer protected');
     assert.strictEqual(mockStorage.getItem('marinedrive_opportunity_replays_2026'), null, 'disposable replays must be deleted');
     assert.strictEqual(mockStorage.getItem('marinedrive_execution_logs_2026'), null, 'disposable logs must be deleted');
     console.log(`✓ Test 3 Passed: Pruning freed ${pruneResult.freedKB} KB and preserved all credentials`);

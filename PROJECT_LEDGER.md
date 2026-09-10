@@ -25,7 +25,7 @@ Compact source of truth for unfinished development work. Completed history lives
 | GG-005 | BLOCKED_MIGRATION | Small/regime-concentrated sample cannot establish repeatable edge |
 | GG-MD-WS-002 | FIXED_UNVERIFIED | WS layer: array-frame parsing, auth FSM, monotonic gap detection, bounded coalescing |
 | GG-MD-ORD-001 | FIXED_UNVERIFIED | Alpaca order execution (entry/exit/reconciliation) wired into usePositionManager/useZerodhaKiteSync, gated by activeBrokerKind; needs live Paper round-trip proof |
-| GG-MD-CLK-001 | FIXED_UNVERIFIED | Server clock: IST→ET seam, DST, US market hours, bounded 30-entry cache |
+| GG-MD-CLK-001 | FIXED_UNVERIFIED | Server clock: ET session extracted to shared server/utils/usMarketSession.ts, risk-state serves ET (IST shim dead); needs /v2/clock live proof |
 | GG-MD-OPT-001 | FIXED_UNVERIFIED | OCC parser, contract/quote/chain endpoints, display-vs-ID separation done; test wired into runner; needs live options-feed runtime proof |
 | GG-MD-FEED-002 | FIXED_UNVERIFIED | Shared trust gate across HTTP/stream; INDICATIVE blocked on both transports |
 
@@ -43,7 +43,8 @@ Compact source of truth for unfinished development work. Completed history lives
 - GG-055: shadow exploration buckets; allocates into CORE/EXPLORATION/CHALLENGER
 - GG-056: observability expansion; funnel metrics monitoring-independent
 - GG-026: session CSV/JSON export; research-only, summary over verified outcomes only
-- GG-029: default-password fallback: `DEFERRED` pending Cloud secrets migration
+- GG-029: Google-only terminal auth implemented (default password + password route removed, tokeninfo-verified Google mint, allowlist-gated); `FIXED_UNVERIFIED` pending deploy proof
+- GG-REG-01: `test/shadowLifecycle.ts` midnight flake fixed test-side (pinned mid-day IST clock; protected source untouched); full suite 82/82 green 2026-09-10
 - GG-007: static IPv4 broker egress IP: deferred during Shadow phase
 - GG-008: live broker fills: blocked until ≥30 verified Shadow trades + pilot sign-off
 - GG-FUT-01: futures execution: intentionally deferred; discovery/reporting remains

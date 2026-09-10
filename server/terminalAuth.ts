@@ -1,28 +1,39 @@
 import crypto from 'node:crypto';
 import type { Express, RequestHandler, Response } from 'express';
+import { verifyGoogleIdToken } from './utils/googleIdToken.js';
+import { isOperatorAllowed, getOperatorAllowlist } from './operatorAuth.js';
 
 const DEFAULT_SALT = 'REPLACE_WITH_A_RANDOM_32_BYTE_SALT';
-export const DEFAULT_TERMINAL_PASSWORD = 'Goldengate@Quant2026!';
 
 /**
- * Creates the terminal-authentication factory for broker mutation, evidence,
+ * Google-only terminal authentication (GG-029) for broker mutation, evidence,
  * telemetry, snapshot, and reset endpoints.
  *
  * Threat model / contract:
- *  - HMAC-SHA256 session tokens are stateless (`<expiryEpochMs>.<hexSignature>`),
- *    12-hour validity, validated with a constant-time compare.
- *  - Credential precedence: TERMINAL_MASTER_HASH (hex) > TERMINAL_PASSWORD > default.
- *  - Fail-closed: an absent/blank/invalid credential yields `configured: false`,
- *    so every protected route 503s rather than defaulting to an unsafe allow.
- *  - Never logs or returns the raw password/secret.
+ *  - There is NO built-in password. The server fails closed (`configured:
+ *    false`, every protected route 503s) unless a session-signing secret is
+ *    set via TERMINAL_MASTER_HASH (64-char hex, preferred) or
+ *    TERMINAL_PASSWORD (server secret, never a default).
+ *  - The ONLY way to mint a session is POST /api/auth/google with a
+ *    Google-signed Firebase ID token. The token is verified with Google on
+ *    every exchange (signature + expiry + verified email) and the email must
+ *    be on MARINEDRIVE_OPERATOR_ALLOWLIST. An empty allowlist denies everyone.
+ *  - Minted sessions are stateless HMAC-SHA256 tokens
+ *    (`<expiryEpochMs>.<hexSignature>`), 12-hour validity, constant-time
+ *    compare. Never logs or returns secrets.
  */
-export function createTerminalAuth(env: NodeJS.ProcessEnv = process.env) {
+export function createTerminalAuth(
+  env: NodeJS.ProcessEnv = process.env,
+  deps: { verifyIdToken?: typeof verifyGoogleIdToken } = {}
+) {
+  const verifyIdToken = deps.verifyIdToken || verifyGoogleIdToken;
   const salt = env.TERMINAL_SALT || DEFAULT_SALT;
   const configuredHash = env.TERMINAL_MASTER_HASH;
-  const rawPassword = env.TERMINAL_PASSWORD !== undefined ? env.TERMINAL_PASSWORD : DEFAULT_TERMINAL_PASSWORD;
-  const password = (rawPassword === 'ChangeMeToStrongMasterSecret123!' || rawPassword === '' || rawPassword === null)
-    ? null
-    : rawPassword;
+  const rawPassword = env.TERMINAL_PASSWORD;
+  const password = (typeof rawPassword === 'string' && rawPassword !== '' &&
+    rawPassword !== 'ChangeMeToStrongMasterSecret123!' && rawPassword !== 'Goldengate@Quant2026!')
+    ? rawPassword
+    : null;
 
   const masterHash = configuredHash
     ? (/^[a-f0-9]{64}$/i.test(configuredHash) ? configuredHash.toLowerCase() : null)
@@ -32,6 +43,10 @@ export function createTerminalAuth(env: NodeJS.ProcessEnv = process.env) {
     && crypto.timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));
   const sign = (expiry: number) => crypto.createHmac('sha256', masterHash!)
     .update(`${expiry}_marinedrive_session`).digest('hex');
+  const mintSession = () => {
+    const expiry = Date.now() + 12 * 60 * 60 * 1000;
+    return { token: `${expiry}.${sign(expiry)}`, expiresAt: expiry };
+  };
 
   function validateToken(token: unknown, now = Date.now()): boolean {
     if (!masterHash || typeof token !== 'string' || !/^\d{13}\.[a-f0-9]{64}$/i.test(token)) return false;
@@ -41,7 +56,7 @@ export function createTerminalAuth(env: NodeJS.ProcessEnv = process.env) {
   }
   const unavailable = (res: Response) => res.status(503).json({
     success: false, errorType: 'TERMINAL_AUTH_NOT_CONFIGURED',
-    message: 'Terminal credentials are not configured. Set TERMINAL_PASSWORD or TERMINAL_MASTER_HASH on the server.'
+    message: 'Terminal credentials are not configured. Set TERMINAL_MASTER_HASH (or TERMINAL_PASSWORD) and MARINEDRIVE_OPERATOR_ALLOWLIST on the server.'
   });
   const requireTerminalAuth: RequestHandler = (req, res, next) => {
     if (!configured) { unavailable(res); return; }
@@ -54,18 +69,29 @@ export function createTerminalAuth(env: NodeJS.ProcessEnv = process.env) {
     next();
   };
   function registerRoutes(app: Express) {
-    app.post('/api/auth/verify', (req, res) => {
+    app.post('/api/auth/google', async (req, res) => {
       if (!configured) { unavailable(res); return; }
-      const supplied = req.body?.password;
-      if (typeof supplied !== 'string' || !supplied) {
-        res.status(400).json({ success: false, error: 'Password required' }); return;
+      const idToken = req.body?.idToken;
+      if (typeof idToken !== 'string' || !idToken) {
+        res.status(400).json({ success: false, error: 'Google ID token required' }); return;
       }
-      const inputHash = crypto.createHash('sha256').update(supplied + salt).digest('hex');
-      if (!equalHex(inputHash, masterHash!)) {
-        res.status(401).json({ success: false, error: 'Invalid security credentials' }); return;
+      const expectedAudience = env.FIREBASE_PROJECT_ID || env.GOOGLE_CLIENT_ID || undefined;
+      const verification = await verifyIdToken(idToken, { expectedAudience });
+      if (!verification.ok || !verification.email) {
+        res.status(401).json({ success: false, error: verification.error || 'Google sign-in verification failed' }); return;
       }
-      const expiry = Date.now() + 12 * 60 * 60 * 1000;
-      res.json({ success: true, token: `${expiry}.${sign(expiry)}`, expiresAt: expiry, message: 'Authenticated successfully' });
+      if (!isOperatorAllowed(verification.email)) {
+        const allowlistEmpty = getOperatorAllowlist().length === 0;
+        res.status(403).json({
+          success: false,
+          error: allowlistEmpty
+            ? 'No operators configured. Set MARINEDRIVE_OPERATOR_ALLOWLIST on the server.'
+            : `Operator not authorized: ${verification.email}`
+        });
+        return;
+      }
+      const session = mintSession();
+      res.json({ success: true, ...session, email: verification.email, message: 'Authenticated successfully' });
     });
     app.post('/api/auth/validate-token', (req, res) => {
       res.json({ valid: validateToken(req.body?.token) });

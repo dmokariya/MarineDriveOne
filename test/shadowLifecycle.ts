@@ -14,7 +14,11 @@ const storage = new Map<string, string>();
 
 shadowLifecycleTracker.clearForTesting();
 
-const now = Date.now();
+// Pinned mid-day IST clock (GG-REG-01): the orphan gate compares IST calendar
+// days, so a wall-clock run within 5 min after IST midnight straddles the date
+// boundary and flakes. All freshness math in this file is fixture-relative, so
+// pinning is behavior-preserving.
+const now = new Date('2026-09-10T06:00:00Z').getTime(); // 11:30 IST, Thursday
 const testPosition: ActivePosition = {
   id: 'pos_shadow_001',
   orderId: 'SHD_ORD_001',

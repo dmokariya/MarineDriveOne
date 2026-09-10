@@ -1,6 +1,6 @@
 import type { Express, RequestHandler } from 'express';
 import { evaluateMarketCalendar } from '../../src/utils/marketCalendar.js';
-import { getISTMarketSession } from '../marketSession.js';
+import { getMarketSessionET } from '../utils/usMarketSession.js';
 import {
   getRiskState,
   recordTradeResult,
@@ -65,7 +65,7 @@ export function registerRiskRoutes(app: Express, requireTerminalAuth: RequestHan
     res.json({
       success: true,
       riskState: getRiskState(userId),
-      marketSession: getISTMarketSession()
+      marketSession: getMarketSessionET()
     });
   });
 

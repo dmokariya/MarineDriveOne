@@ -21,10 +21,12 @@ function loadOperatorAllowlist(): void {
 loadOperatorAllowlist();
 
 export function getOperatorAllowlist(): string[] {
+  loadOperatorAllowlist();
   return [...operatorAllowlist];
 }
 
 export function isOperatorAllowed(email: string): boolean {
+  loadOperatorAllowlist();
   return operatorAllowlist.includes(email.toLowerCase());
 }
 
