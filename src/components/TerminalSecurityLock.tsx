@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { ShieldCheck, Lock, AlertCircle, Scale } from 'lucide-react';
 import { setTerminalAuthToken, isSessionAuthenticated } from '../utils/authSession';
-import { signInWithGoogle } from '../services/firebase';
+import { auth, signInWithGoogle } from '../services/firebase';
+import { onAuthStateChanged } from 'firebase/auth';
 
 const LegalComplianceModal = React.lazy(() =>
   import('./LegalComplianceModal.js').then((module) => ({ default: module.LegalComplianceModal }))
@@ -15,7 +16,12 @@ export function TerminalSecurityLock({ onAuthenticated }: TerminalSecurityLockPr
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [showLegalModal, setShowLegalModal] = useState(false);
-  const [authStatus, setAuthStatus] = useState<{ configured: boolean; operatorAllowlistConfigured: boolean; message: string } | null>(null);
+  const [authStatus, setAuthStatus] = useState<{ configured: boolean; operatorAllowlistConfigured: boolean; operatorAllowlistCount?: number; message: string } | null>(null);
+
+  const parseJson = async (res: Response): Promise<any> => {
+    const text = await res.text();
+    try { return JSON.parse(text); } catch { return null; }
+  };
 
   // GG-029 runbook: surface the fail-closed barrier BEFORE sign-in so an offline/
   // misconfigured environment shows the exact fix instead of a generic error.
@@ -33,16 +39,49 @@ export function TerminalSecurityLock({ onAuthenticated }: TerminalSecurityLockPr
     return () => { cancelled = true; };
   }, []);
 
-  const parseJson = async (res: Response): Promise<any> => {
-    const text = await res.text();
-    try { return JSON.parse(text); } catch { return null; }
-  };
+  // Unified Auth Bridge: If the user is already authenticated with Google via Firebase
+  // (e.g. from the main screen or a persistent Firebase session), automatically exchange
+  // the ID token for a terminal session without asking for redundant interaction.
+  useEffect(() => {
+    let cancelled = false;
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      if (cancelled || !fbUser || fbUser.isAnonymous || !fbUser.email) return;
+      if (isSessionAuthenticated()) {
+        onAuthenticated();
+        return;
+      }
+      try {
+        setIsLoading(true);
+        const idToken = await fbUser.getIdToken();
+        const res = await fetch('/api/auth/google', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idToken })
+        });
+        const data = await parseJson(res);
+        if (!cancelled && res.ok && data?.success && data?.token) {
+          setTerminalAuthToken(data.token, data.expiresAt);
+          onAuthenticated();
+          return;
+        }
+      } catch {
+        // Fall back to manual sign-in button
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [onAuthenticated]);
 
   const handleGoogleSignIn = async () => {
     setErrorMsg(null);
     setIsLoading(true);
     try {
-      // Google is the ONLY terminal identity (GG-029): sign in with Google,
+      // Google is the unified terminal & main screen identity: sign in with Google,
       // then exchange the Google-signed ID token for a terminal session.
       const user = await signInWithGoogle();
       const idToken = await user.getIdToken();
@@ -54,7 +93,11 @@ export function TerminalSecurityLock({ onAuthenticated }: TerminalSecurityLockPr
 
       const data = await parseJson(res);
       if (!data) {
-        setErrorMsg('Server returned a non-JSON response. The running server is likely an older build — rebuild and restart it, then retry Google sign-in.');
+        if (res.status >= 500) {
+          setErrorMsg(`Server returned status ${res.status}. If the server is restarting, please retry in a moment.`);
+        } else {
+          setErrorMsg('Server returned a non-JSON response. Please retry Google sign-in.');
+        }
         return;
       }
       if (res.ok && data.success && data.token) {

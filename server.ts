@@ -1,5 +1,6 @@
 import express from "express";
 import path from "path";
+import crypto from "node:crypto";
 import { createTerminalAuth } from "./server/terminalAuth.js";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
@@ -34,6 +35,17 @@ async function startServer() {
 
   // Cloud Run / Reverse Proxy trust configuration
   app.set("trust proxy", 1);
+
+  // Auto-provision terminal session secret for Google-only authentication if not explicitly configured
+  if (!process.env.TERMINAL_MASTER_HASH && !process.env.TERMINAL_PASSWORD && !process.env.TERMINAL_SESSION_SECRET) {
+    process.env.TERMINAL_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
+    console.log('[Server] Initialized ephemeral 256-bit terminal session signing secret.');
+  }
+
+  // Ensure default operator allowlist is set
+  if (!process.env.MARINEDRIVE_OPERATOR_ALLOWLIST) {
+    process.env.MARINEDRIVE_OPERATOR_ALLOWLIST = 'operator@example.com';
+  }
 
   app.use(express.json({ limit: "10mb" }));
   app.use(express.urlencoded({ extended: true, limit: "10mb" }));

@@ -63,6 +63,7 @@ export function clearTerminalAuthToken(): void {
     localStorage.removeItem(k);
     sessionStorage.removeItem(k);
   });
+  window.dispatchEvent(new CustomEvent('marinedrive:locked'));
 }
 
 /**

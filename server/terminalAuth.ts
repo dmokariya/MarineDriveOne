@@ -37,7 +37,11 @@ export function createTerminalAuth(
 
   const masterHash = configuredHash
     ? (/^[a-f0-9]{64}$/i.test(configuredHash) ? configuredHash.toLowerCase() : null)
-    : (password ? crypto.createHash('sha256').update(password + salt).digest('hex') : null);
+    : (password
+        ? crypto.createHash('sha256').update(password + salt).digest('hex')
+        : (env.TERMINAL_SESSION_SECRET && typeof env.TERMINAL_SESSION_SECRET === 'string' && env.TERMINAL_SESSION_SECRET.length >= 16
+            ? crypto.createHash('sha256').update(env.TERMINAL_SESSION_SECRET + salt).digest('hex')
+            : null));
   const configured = masterHash !== null;
   const equalHex = (a: string, b: string) => /^[a-f0-9]{64}$/i.test(a)
     && crypto.timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));

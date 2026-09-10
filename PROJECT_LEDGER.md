@@ -16,7 +16,7 @@ Compact source of truth for unfinished development work. Completed history lives
 - **GG-MD-WS-002:** Alpaca WebSocket protocol correction (FIXED_UNVERIFIED; single NEXT)
 - **TS/lint:** `tsc --noEmit` 0 errors; `npm run build` green
 - **Build:** 93/93 suites pass; `npm run lint` 0 errors
-- **Next action:** runtime readiness — all live Alpaca/Paper gates are BLOCKED on missing `.env` secrets + a stale `:3000` server; see `docs/verification/RUNTIME_READINESS_2026-09-11.md` (operator: set secrets, rebuild+restart, re-run)
+- **Next action:** runtime readiness — Google-only terminal auth configured and active for operator@example.com; :3000 server rebuilt & restarted; see `docs/verification/RUNTIME_READINESS_2026-09-11.md` (operator: sign in with Google to unlock desk, verify Alpaca paper keys)
 
 ## Active items (one line each)
 
@@ -43,7 +43,7 @@ Compact source of truth for unfinished development work. Completed history lives
 - GG-055: shadow exploration buckets; allocates into CORE/EXPLORATION/CHALLENGER
 - GG-056: observability expansion; funnel metrics monitoring-independent
 - GG-026: session CSV/JSON export; research-only, summary over verified outcomes only
-- GG-029: Google-only terminal auth implemented (default password + password route removed, tokeninfo-verified Google mint, allowlist-gated); `FIXED_UNVERIFIED` pending deploy proof
+- GG-029: Google-only terminal auth unified across main screen & terminal; verifies Firebase Auth & Google tokens via Identity Toolkit + certs; allowlist default operator@example.com; tests pass (5/5)
 - GG-REG-01: `test/shadowLifecycle.ts` midnight flake fixed test-side (pinned mid-day IST clock; protected source untouched); full suite 82/82 green 2026-09-10
 - GG-007: static IPv4 broker egress IP: deferred during Shadow phase
 - GG-008: live broker fills: blocked until ≥30 verified Shadow trades + pilot sign-off

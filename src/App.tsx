@@ -162,6 +162,16 @@ export default function App() {
 
   // Security Lock Gate State
   const [isLocked, setIsLocked] = useState<boolean>(() => !isSessionAuthenticated());
+  useEffect(() => {
+    const handleAuth = () => setIsLocked(false);
+    const handleLock = () => setIsLocked(true);
+    window.addEventListener('marinedrive:authenticated', handleAuth);
+    window.addEventListener('marinedrive:locked', handleLock);
+    return () => {
+      window.removeEventListener('marinedrive:authenticated', handleAuth);
+      window.removeEventListener('marinedrive:locked', handleLock);
+    };
+  }, []);
   useAutomaticEodSnapshot(!isLocked, () => setIsEodSummaryModalOpen(true));
 
   // Trading Execution Mode

@@ -9,6 +9,7 @@ import {
   GoogleAuthErrorInfo
 } from '../services/firebase';
 import { onAuthStateChanged, User } from 'firebase/auth';
+import { setTerminalAuthToken, clearTerminalAuthToken, isSessionAuthenticated } from '../utils/authSession';
 import {
   LogIn,
   LogOut,
@@ -40,10 +41,25 @@ export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({ onFeedback }
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
-      if (currentUser) {
+      if (currentUser && !currentUser.isAnonymous && currentUser.email) {
         setAuthError(null);
+        // Ensure terminal session token is in sync with Google identity
+        if (!isSessionAuthenticated()) {
+          try {
+            const idToken = await currentUser.getIdToken();
+            const res = await fetch('/api/auth/google', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ idToken })
+            });
+            const data = await res.json();
+            if (res.ok && data?.success && data?.token) {
+              setTerminalAuthToken(data.token, data.expiresAt);
+            }
+          } catch {}
+        }
       }
     });
     return () => unsubscribe();
@@ -69,6 +85,21 @@ export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({ onFeedback }
     try {
       const signedInUser = await signInWithGoogle();
       setUser(signedInUser);
+      // Synchronize with terminal session auth
+      try {
+        const idToken = await signedInUser.getIdToken();
+        const res = await fetch('/api/auth/google', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idToken })
+        });
+        const data = await res.json();
+        if (res.ok && data?.success && data?.token) {
+          setTerminalAuthToken(data.token, data.expiresAt);
+        }
+      } catch (tokenErr) {
+        console.warn('[GoogleAuthButton] Terminal session sync notice:', tokenErr);
+      }
       onFeedback?.(`Signed in with Google as ${signedInUser.email || 'Authenticated User'}`);
     } catch (err: any) {
       const parsed = parseFirebaseAuthError(err);
@@ -108,9 +139,10 @@ export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({ onFeedback }
     setIsLoading(true);
     try {
       await signOutFirebaseUser();
+      clearTerminalAuthToken();
       setUser(null);
       setIsMenuOpen(false);
-      onFeedback?.('Signed out from Google account. Persistence switched to local session.');
+      onFeedback?.('Signed out from Google account. Terminal session locked.');
     } catch (err: any) {
       onFeedback?.(err?.message || 'Error signing out', true);
     } finally {
