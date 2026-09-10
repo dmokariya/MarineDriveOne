@@ -1,0 +1,375 @@
+import React, { useMemo, useState, useEffect } from 'react';
+import { Shield, Trophy, Swords, CheckSquare, XSquare, Lock, Info, Activity } from 'lucide-react';
+import { InfoTooltip } from './InfoTooltip';
+import { getStoredEmpiricalOutcomes } from '../utils/probabilityCalibrator';
+import { isTrustedLearningOutcome } from '../utils/shadowEvidence';
+import { subscribeToLearningOutcomes } from '../utils/learningEventBus';
+import { evaluateChallengerPromotion, type ChallengerPromotionEvidence } from '../utils/championEvaluation';
+import { computeEffectiveSampleSize } from '../utils/effectiveSampleSize';
+
+interface StrategyEvidence {
+  strategyVersion: string;
+  sampleSizeN: number;
+  effectiveN: number;
+  uniqueTradingDays: number;
+  calendarSpanDays: number;
+  maxSingleDayContributionPct: number;
+  netExpectancyR: number;
+  netProfitUSD: number;
+  winRatePct: number;
+  avgRMultiple: number;
+  profitFactor: number | null;
+  maxDrawdownPct: number;
+  rocPerHour: number | null;
+  hasOutOfSampleConfirmation: boolean;
+}
+
+interface Accumulator {
+  strategyVersion: string;
+  rSum: number;
+  pnl: number;
+  wins: number;
+  losses: number;
+  days: Set<string>;
+  daysByDate: Map<string, number>;
+  outcomes: Array<{ r: number; pnl: number; ts: number }>;
+}
+
+const REFRESH_INTERVAL_MS = 60_000;
+
+function emptyAccumulator(key: string): Accumulator {
+  return {
+    strategyVersion: key,
+    rSum: 0,
+    pnl: 0,
+    wins: 0,
+    losses: 0,
+    days: new Set(),
+    daysByDate: new Map(),
+    outcomes: []
+  };
+}
+
+export const ChampionChallengerPanel: React.FC = () => {
+  const [localVotes, setLocalVotes] = useState<Record<string, 'APPROVED' | 'REJECTED'>>({});
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    const unsub = subscribeToLearningOutcomes(() => setTick(t => t + 1));
+    const interval = setInterval(() => setTick(t => t + 1), REFRESH_INTERVAL_MS);
+    return () => { unsub(); clearInterval(interval); };
+  }, []);
+
+  const evidence = useMemo((): StrategyEvidence[] => {
+    const trusted = getStoredEmpiricalOutcomes().filter((o) => isTrustedLearningOutcome(o));
+    const byStrategy = new Map<string, Accumulator>();
+    for (const o of trusted) {
+      const key = o.strategyVersion || 'UNKNOWN';
+      const entry = byStrategy.get(key) ?? emptyAccumulator(key);
+      const r = Number(o.rMultiple) || 0;
+      entry.rSum += r;
+      entry.pnl += Number(o.netPnlINR) || 0;
+      if (r > 0) entry.wins++;
+      else if (r < 0) entry.losses++;
+      if (o.timestampMs) {
+        const day = new Date(Number(o.timestampMs)).toISOString().slice(0, 10);
+        entry.days.add(day);
+        entry.daysByDate.set(day, (entry.daysByDate.get(day) || 0) + 1);
+        entry.outcomes.push({ r, pnl: Number(o.netPnlINR) || 0, ts: Number(o.timestampMs) });
+      }
+      byStrategy.set(key, entry);
+    }
+    const out: StrategyEvidence[] = [];
+    for (const e of byStrategy.values()) {
+      const days = Array.from(e.days);
+      const perDay = Array.from(e.daysByDate.values());
+      const n = perDay.reduce((s, v) => s + v, 0);
+      const span = days.length > 0
+        ? Math.max(1, Math.round((new Date(days[days.length - 1]).getTime() - new Date(days[0]).getTime()) / 86400000) + 1)
+        : 0;
+
+      const effResult = computeEffectiveSampleSize(
+        getStoredEmpiricalOutcomes().filter(o => isTrustedLearningOutcome(o) && (o.strategyVersion || 'UNKNOWN') === e.strategyVersion)
+      );
+
+      const gw = e.outcomes.filter(o => o.r > 0).reduce((s, o) => s + o.r, 0);
+      const gl = Math.abs(e.outcomes.filter(o => o.r < 0).reduce((s, o) => s + o.r, 0));
+      const pf = gl > 0 ? gw / gl : gw > 0 ? Infinity : null;
+
+      let peakR = 0, cumR = 0, maxDD = 0;
+      for (const o of e.outcomes) {
+        cumR += o.r;
+        if (cumR > peakR) peakR = cumR;
+        const dd = peakR - cumR;
+        if (dd > maxDD) maxDD = dd;
+      }
+
+      let minTs = Infinity, maxTs = -Infinity;
+      for (const o of e.outcomes) {
+        if (o.ts < minTs) minTs = o.ts;
+        if (o.ts > maxTs) maxTs = o.ts;
+      }
+      const spanMs = maxTs - minTs;
+      const spanHrs = spanMs > 0 ? spanMs / 3_600_000 : 1;
+      const roc = spanHrs > 0 ? e.pnl / spanHrs : null;
+
+      const trustedOutcomes = getStoredEmpiricalOutcomes().filter(o => isTrustedLearningOutcome(o) && (o.strategyVersion || 'UNKNOWN') === e.strategyVersion);
+      const oosConfirmed = trustedOutcomes.some(o => Boolean((o as any).outOfSampleConfirmed));
+
+      out.push({
+        strategyVersion: e.strategyVersion,
+        sampleSizeN: n,
+        effectiveN: effResult.effectiveClusters,
+        uniqueTradingDays: e.days.size,
+        calendarSpanDays: span,
+        maxSingleDayContributionPct: n > 0 && perDay.length > 0
+          ? +((Math.max(...perDay) / n) * 100).toFixed(1)
+          : 0,
+        netExpectancyR: n > 0 ? +(e.rSum / n).toFixed(3) : 0,
+        netProfitUSD: +e.pnl.toFixed(2),
+        winRatePct: n > 0 ? +((e.wins / n) * 100).toFixed(1) : 0,
+        avgRMultiple: n > 0 ? +(e.rSum / n).toFixed(3) : 0,
+        profitFactor: pf !== null && isFinite(pf) ? +pf.toFixed(2) : null,
+        maxDrawdownPct: maxDD > 0 ? +maxDD.toFixed(2) : 0,
+        rocPerHour: roc !== null && isFinite(roc) ? +roc.toFixed(2) : null,
+        hasOutOfSampleConfirmation: oosConfirmed
+      });
+    }
+    return out;
+  }, [tick]);
+
+  if (evidence.length === 0) {
+    return (
+      <div className="p-4 bg-slate-950/60 border border-slate-800 rounded-xl space-y-4">
+        <PanelHeader />
+        <div className="p-4 bg-slate-900/70 border border-slate-800 rounded-lg text-center space-y-1 text-xs text-slate-400">
+          <Lock size={16} className="mx-auto text-amber-400" />
+          <p className="font-bold text-amber-300">INSUFFICIENT_TRUSTED_SAMPLE</p>
+          <p className="text-[11px]">
+            No verified AUTO/manual-Shadow outcomes recorded yet. Research ranking cannot be
+            compared honestly with zero trusted evidence.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const sorted = [...evidence].sort((a, b) => b.netExpectancyR - a.netExpectancyR);
+  const champion = sorted[0];
+  const challengers = sorted.slice(1);
+
+  return (
+    <div className="p-4 bg-slate-950/60 border border-slate-800 rounded-xl space-y-4">
+      <PanelHeader />
+
+      <div className="flex items-center space-x-2 text-[10px] text-emerald-400 justify-end">
+        <Shield size={12} />
+        <span>researchOnly · mayAlterTrading:false · promotion is NEVER auto-persisted</span>
+      </div>
+
+      {/* Champion highlight */}
+      <div className="p-3 bg-amber-950/20 border border-amber-800/40 rounded-lg flex items-start space-x-2">
+        <Trophy size={14} className="text-amber-400 mt-0.5 shrink-0" />
+        <div className="text-[11px] text-slate-300 space-y-0.5">
+          <p className="font-black text-amber-300 text-xs">Current research-leader: {champion.strategyVersion}</p>
+          <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] font-mono text-slate-400">
+            <span>N={champion.sampleSizeN}</span>
+            <span>eff={champion.effectiveN}</span>
+            <span className="text-emerald-300">R{champion.netExpectancyR}</span>
+            {champion.profitFactor !== null && (
+              <span className={champion.profitFactor >= 1 ? 'text-emerald-300' : 'text-rose-300'}>PF={champion.profitFactor}</span>
+            )}
+            <span>Win {champion.winRatePct}%</span>
+            <span className={champion.netProfitUSD >= 0 ? 'text-emerald-300' : 'text-rose-300'}>${champion.netProfitUSD}</span>
+            {champion.rocPerHour !== null && <span>ROC/hr=${champion.rocPerHour}</span>}
+            <span>DD={champion.maxDrawdownPct}R</span>
+            <span className={champion.hasOutOfSampleConfirmation ? 'text-emerald-300' : 'text-amber-300'}>OOS:{champion.hasOutOfSampleConfirmation ? '✓' : '✗'}</span>
+          </div>
+          <p className="text-[10px] text-slate-500">Champion status is a research readout, not a persisted promotion.</p>
+        </div>
+      </div>
+
+      {/* Comparison table */}
+      {challengers.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full text-[10px] font-mono">
+            <thead>
+              <tr className="text-slate-500 border-b border-slate-800">
+                <th className="text-left py-1 px-2">Strategy</th>
+                <th className="text-right py-1 px-2">N</th>
+                <th className="text-right py-1 px-2">Eff N</th>
+                <th className="text-right py-1 px-2">Net R</th>
+                <th className="text-right py-1 px-2">PF</th>
+                <th className="text-right py-1 px-2">Avg R</th>
+                <th className="text-right py-1 px-2">Win%</th>
+                <th className="text-right py-1 px-2">ROC/hr</th>
+                <th className="text-right py-1 px-2">Max DD</th>
+                <th className="text-right py-1 px-2">OOS</th>
+                <th className="text-right py-1 px-2">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {challengers.map((c) => {
+                const ev: ChallengerPromotionEvidence = {
+                  modelId: c.strategyVersion,
+                  name: c.strategyVersion,
+                  sampleSizeN: c.sampleSizeN,
+                  uniqueTradingDays: c.uniqueTradingDays,
+                  calendarSpanDays: c.calendarSpanDays,
+                  maxSingleDayContributionPct: c.maxSingleDayContributionPct,
+                  netExpectancyR: c.netExpectancyR,
+                  netProfitINR: c.netProfitUSD,
+                  hasOutOfSampleConfirmation: c.hasOutOfSampleConfirmation,
+                  championNetExpectancyR: champion.netExpectancyR
+                };
+                const decision = evaluateChallengerPromotion(ev, 1);
+                const eligible = decision.decision === 'CHALLENGER_ELIGIBLE_FOR_APPROVAL';
+                return (
+                  <tr key={c.strategyVersion} className="border-b border-slate-800/50">
+                    <td className="py-1 px-2 text-slate-300 flex items-center space-x-1">
+                      <Swords size={10} className="text-purple-400" />
+                      <span>{c.strategyVersion}</span>
+                    </td>
+                    <td className="text-right py-1 px-2">{c.sampleSizeN}</td>
+                    <td className="text-right py-1 px-2">{c.effectiveN}</td>
+                    <td className={`text-right py-1 px-2 ${c.netExpectancyR >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>{c.netExpectancyR}</td>
+                    <td className={`text-right py-1 px-2 ${c.profitFactor !== null && c.profitFactor >= 1 ? 'text-emerald-300' : 'text-rose-300'}`}>
+                      {c.profitFactor !== null ? c.profitFactor : '—'}
+                    </td>
+                    <td className="text-right py-1 px-2">{c.avgRMultiple}</td>
+                    <td className="text-right py-1 px-2">{c.winRatePct}%</td>
+                    <td className="text-right py-1 px-2">{c.rocPerHour !== null ? `$${c.rocPerHour}` : '—'}</td>
+                    <td className={`text-right py-1 px-2 ${c.maxDrawdownPct > 5 ? 'text-rose-300' : ''}`}>{c.maxDrawdownPct}R</td>
+                    <td className={`text-right py-1 px-2 ${c.hasOutOfSampleConfirmation ? 'text-emerald-300' : 'text-amber-300'}`}>
+                      {c.hasOutOfSampleConfirmation ? '✓' : '✗'}
+                    </td>
+                    <td className="text-right py-1 px-2">
+                      <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                        eligible ? 'bg-emerald-950/40 text-emerald-300 border border-emerald-800/50' : 'bg-slate-800/60 text-slate-400 border border-slate-700'
+                      }`}>
+                        {eligible ? 'ELIGIBLE' : 'RETAIN'}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Per-challenger detail with checklist */}
+      <div className="space-y-2">
+        {challengers.length === 0 && (
+          <p className="text-[11px] text-slate-400">
+            No challenger strategy has trusted evidence yet. Explore other strategies in Shadow to
+            accumulate comparable samples.
+          </p>
+        )}
+        {challengers.map((c) => {
+          const ev: ChallengerPromotionEvidence = {
+            modelId: c.strategyVersion,
+            name: c.strategyVersion,
+            sampleSizeN: c.sampleSizeN,
+            uniqueTradingDays: c.uniqueTradingDays,
+            calendarSpanDays: c.calendarSpanDays,
+            maxSingleDayContributionPct: c.maxSingleDayContributionPct,
+            netExpectancyR: c.netExpectancyR,
+            netProfitINR: c.netProfitUSD,
+            hasOutOfSampleConfirmation: c.hasOutOfSampleConfirmation,
+            championNetExpectancyR: champion.netExpectancyR
+          };
+          const decision = evaluateChallengerPromotion(ev, 1);
+          const vote = localVotes[c.strategyVersion];
+          return (
+            <div key={c.strategyVersion} className="p-3 bg-slate-900/80 border border-slate-800 rounded-lg space-y-2">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div className="flex items-center space-x-2">
+                  <Swords size={14} className="text-purple-400" />
+                  <span className="text-xs font-black text-slate-200">{c.strategyVersion}</span>
+                </div>
+                <span
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                    decision.decision === 'CHALLENGER_ELIGIBLE_FOR_APPROVAL'
+                      ? 'bg-emerald-950/40 text-emerald-300 border-emerald-800/50'
+                      : 'bg-slate-800/60 text-slate-300 border-slate-700'
+                  }`}
+                >
+                  {decision.decision === 'CHALLENGER_ELIGIBLE_FOR_APPROVAL' ? 'ELIGIBLE_FOR_APPROVAL' : 'RETAIN_CHAMPION'}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {(Object.entries(decision.checklist) as [string, boolean][]).map(([key, passed]) => (
+                  <span
+                    key={key}
+                    className={`px-2 py-0.5 rounded text-[10px] font-mono ${
+                      key === 'overallEligibleForApproval'
+                        ? passed
+                          ? 'bg-emerald-900/40 text-emerald-200 border border-emerald-700/50'
+                          : 'bg-rose-950/40 text-rose-300 border border-rose-800/50'
+                        : passed
+                          ? 'bg-slate-800 text-emerald-300'
+                          : 'bg-slate-900 text-slate-500 line-through'
+                    }`}
+                  >
+                    {passed ? '✓' : '✗'} {key}
+                  </span>
+                ))}
+              </div>
+
+              <div className="flex items-center space-x-2 pt-1">
+                <button
+                  onClick={() => setLocalVotes({ ...localVotes, [c.strategyVersion]: 'APPROVED' })}
+                  disabled={decision.decision !== 'CHALLENGER_ELIGIBLE_FOR_APPROVAL'}
+                  className="px-3 py-1 rounded-md bg-emerald-700/50 hover:bg-emerald-600/60 text-emerald-100 text-[10px] font-bold border border-emerald-700/50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center space-x-1"
+                >
+                  <CheckSquare size={12} />
+                  <span>{vote === 'APPROVED' ? 'Recorded (local only)' : 'Approve for review'}</span>
+                </button>
+                <button
+                  onClick={() => setLocalVotes({ ...localVotes, [c.strategyVersion]: 'REJECTED' })}
+                  className="px-3 py-1 rounded-md bg-rose-700/40 hover:bg-rose-600/50 text-rose-100 text-[10px] font-bold border border-rose-800/50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center space-x-1"
+                >
+                  <XSquare size={12} />
+                  <span>{vote === 'REJECTED' ? 'Recorded (local only)' : 'Reject'}</span>
+                </button>
+                <span className="text-[9px] text-slate-500">
+                  UI state only — nothing is promoted or persisted here.
+                </span>
+              </div>
+              {decision.reasons.length > 0 && (
+                <ul className="text-[10px] text-slate-400 list-disc pl-4 space-y-0.5">
+                  {decision.reasons.map((r) => (
+                    <li key={r}>{r}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+function PanelHeader() {
+  return (
+    <div className="flex items-center justify-between flex-wrap gap-2">
+      <div className="flex items-center space-x-2">
+        <Trophy size={16} className="text-purple-400" />
+        <h3 className="text-xs font-black text-slate-200 uppercase tracking-wider">
+          Champion vs Challenger — Is Challenger Better?
+        </h3>
+      </div>
+      <div className="flex items-center space-x-2">
+        <Info size={12} className="text-slate-500" />
+        <InfoTooltip
+          title="Champion/Challenger Research"
+          content="Read-only evaluation of trusted (verified, AUTO/manual-Shadow) outcomes. The checklist mirrors the promotion-gate thresholds. Compares N, effective N, net expectancy, profit factor, avg R, ROC/hour, max drawdown, and OOS status. Approve/Reject here only records a local UI vote; it never promotes a challenger to live."
+          actionRecommendation="Let Shadow autotrade more strategies so challengers accumulate comparable trusted samples before any approval discussion."
+        />
+      </div>
+    </div>
+  );
+}

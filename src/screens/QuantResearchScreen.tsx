@@ -19,6 +19,12 @@ const OpportunityReplayView = React.lazy(() =>
 const StrategyResearchLab = React.lazy(() =>
   import('../components/StrategyResearchLab.js').then((m) => ({ default: m.StrategyResearchLab }))
 );
+const LearningDashboard = React.lazy(() =>
+  import('../components/LearningDashboard.js').then((m) => ({ default: m.LearningDashboard }))
+);
+const ChampionChallengerPanel = React.lazy(() =>
+  import('../components/ChampionChallengerPanel.js').then((m) => ({ default: m.ChampionChallengerPanel }))
+);
 const ExecutionLogs = React.lazy(() =>
   import('../components/ExecutionLogs.js').then((m) => ({ default: m.ExecutionLogs }))
 );
@@ -138,6 +144,19 @@ export const QuantResearchScreen: React.FC<QuantResearchScreenProps> = ({
           <StrategyResearchLab
             onTriggerFeedback={triggerUserFeedback}
           />
+        </Suspense>
+      </div>
+    );
+  }
+
+  if (activeTab === 'QUANT_LEARNING') {
+    return (
+      <div className="space-y-5 animate-in fade-in duration-200">
+        <Suspense fallback={<LazyLoadingFallback label="Loading Learning Dashboard..." />}>
+          <LearningDashboard />
+        </Suspense>
+        <Suspense fallback={<LazyLoadingFallback label="Loading Champion/Challenger Research..." />}>
+          <ChampionChallengerPanel />
         </Suspense>
       </div>
     );

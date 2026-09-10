@@ -29,6 +29,7 @@ export type TerminalActiveTab =
   | 'MICROSTRUCTURE'
   | 'OPPORTUNITY_REPLAY'
   | 'QUANT_LAB'
+  | 'QUANT_LEARNING'
   | 'JOURNAL_LOGS'
   | 'ROLLING_STRANGLE'
   | 'DUAL_STRANGLE';
@@ -115,6 +116,7 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
     'MICROSTRUCTURE',
     'OPPORTUNITY_REPLAY',
     'QUANT_LAB',
+    'QUANT_LEARNING',
     'ROLLING_STRANGLE',
     'DUAL_STRANGLE'
   ].includes(activeTab);
@@ -131,6 +133,8 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
         return '⏪ OPPORTUNITY REPLAY';
       case 'QUANT_LAB':
         return '🧪 QUANT STRATEGY LAB';
+      case 'QUANT_LEARNING':
+        return '🧠 LEARNING DASHBOARD';
       case 'ROLLING_STRANGLE':
         return '⚡ ROLLING STRANGLE';
       case 'DUAL_STRANGLE':
@@ -304,6 +308,24 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
                   <div>
                     <div className="font-extrabold text-white">Strategy Research & Factors</div>
                     <div className="text-[10px] text-gray-400">Monte Carlo, Factor Attribution & Confluence</div>
+                  </div>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setActiveTab('QUANT_LEARNING');
+                    setIsResearchMenuOpen(false);
+                  }}
+                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold flex items-center space-x-2.5 transition-colors ${
+                    activeTab === 'QUANT_LEARNING'
+                      ? 'bg-emerald-900/80 text-white border border-emerald-400/50'
+                      : 'text-gray-300 hover:bg-gray-800 hover:text-emerald-300'
+                  }`}
+                >
+                  <Brain className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <div>
+                    <div className="font-extrabold text-white">Learning Dashboard</div>
+                    <div className="text-[10px] text-gray-400">Trusted Evidence, Regime & Champion/Challenger</div>
                   </div>
                 </button>
 
