@@ -89,7 +89,8 @@ const suites = [
   "test/alpacaChainMatrix.ts",
   "test/microstructureTruthfulness.ts",
   "test/combinedStrangleNetPnl.ts",
-  "test/regimeInsufficientData.ts"
+  "test/regimeInsufficientData.ts",
+  "test/clientAlertBridge.ts"
 ];
 const root = mkdtempSync(path.join(tmpdir(), 'marinedrive-tests-'));
 const tsxBin = path.join(process.cwd(), 'node_modules', '.bin', process.platform === 'win32' ? 'tsx.cmd' : 'tsx');

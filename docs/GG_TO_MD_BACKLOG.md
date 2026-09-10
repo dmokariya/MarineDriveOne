@@ -313,7 +313,7 @@ Start with 01–08 for identity, admission, exits and recovery. Address 09–12 
 <a id="ggmd-12"></a>
 ## GGMD-12 — Canonical EOD report, revisions, exports and honest health
 
-**Adoption:** PARTIAL — CANONICAL REPORT MISSING. **Work status:** NOT_STARTED. **Dependencies:** GGMD-09, GGMD-10, GGMD-17.
+**Adoption:** PARTIAL — CANONICAL REPORT MISSING. **Work status:** DEFERRED (2026-09-11: deps GGMD-09/10/17 not met; large new reporting subsystem — do not half-implement).
 
 **GoldenGate changes:** Upstream adds per-session canonical EOD reports with SAVED/PARTIAL/FAILED status, revisions, verified CSV/JSON export, cloud readback and health that distinguishes working storage from permanent storage.
 
@@ -481,7 +481,7 @@ Start with 01–08 for identity, admission, exits and recovery. Address 09–12 
 <a id="ggmd-20"></a>
 ## GGMD-20 — Complete rolling-strangle Shadow lifecycle and typed preflight
 
-**Adoption:** PARTIAL — UI/HELPERS NOT EQUIVALENT. **Work status:** NOT_STARTED. **Dependencies:** GGMD-05, GGMD-06, GGMD-07, GGMD-14, GGMD-17.
+**Adoption:** PARTIAL — UI/HELPERS NOT EQUIVALENT. **Work status:** DEFERRED (2026-09-11: deps GGMD-05/06/07/14/17 unmet; autonomous deployment explicitly out of scope until authorized).
 
 **GoldenGate changes:** Upstream adds skew-aware balancing, lifecycle evaluation, projection, namespace guards, verified Shadow roll/exit, serialized actions and contract-selection/deploy flow. Later changes support autonomous Shadow deployment.
 
@@ -670,7 +670,7 @@ Start with 01–08 for identity, admission, exits and recovery. Address 09–12 
 <a id="ggmd-29"></a>
 ## GGMD-29 — Bootstrap crash recovery, diagnostics and deployment packaging
 
-**Adoption:** PARTIAL — BASIC ERROR BOUNDARY ONLY. **Work status:** NOT_STARTED. **Dependencies:** GGMD-02.
+**Adoption:** PARTIAL — BASIC ERROR BOUNDARY ONLY. **Work status:** DEFERRED (2026-09-11: packaging/lockfile changes touch index.html/vite.config/server.ts; large + release-risk, not attempted in honesty batch).
 
 **GoldenGate changes:** Upstream progresses from React/Vite stabilization to pre-mount exception UI, stage-aware watchdog, bounded crash recording and static asset/API fallback guards. The dynamic App import was reverted. Latest HEAD serves dist whenever present, superseding earlier runtime-mode implementation details.
 
@@ -691,7 +691,7 @@ Start with 01–08 for identity, admission, exits and recovery. Address 09–12 
 <a id="ggmd-30"></a>
 ## GGMD-30 — Operational alerts and bounded user feedback
 
-**Adoption:** MISSING / PARTIAL UI. **Work status:** NOT_STARTED. **Dependencies:** None.
+**Adoption:** PARTIAL — BRIDGE ADDED. **Work status:** FIXED_UNVERIFIED (2026-09-11: `clientAlertBridge.ts` bounded dedupe/rate-limit + injectable swallow-safe sink, wired to Alpaca transport status; `test/clientAlertBridge.ts` green. No external alert service — needs operator config before any outbound messages).
 
 **GoldenGate changes:** GoldenGate adds a client/server alert bridge, bounded alert delivery, optional ntfy integration, grouped toasts and a setting for automatic-entry toast visibility.
 
@@ -712,7 +712,7 @@ Start with 01–08 for identity, admission, exits and recovery. Address 09–12 
 <a id="ggmd-31"></a>
 ## GGMD-31 — Operator readiness, safe resume and clearer action feedback
 
-**Adoption:** PARTIAL — ADAPT UI BEHAVIOR. **Work status:** NOT_STARTED. **Dependencies:** GGMD-03, GGMD-04, GGMD-08.
+**Adoption:** PARTIAL — EXISTING GATES VERIFIED. **Work status:** DEFERRED (2026-09-11: stale/disconnected Live-mode block + kill latch + reconciliation already satisfy "startup never dispatches"; OperatorReadinessPanel/benchmarkKeepalive/auto-resume need explicit user choice per boundary — not implemented).
 
 **GoldenGate changes:** Upstream hardens start-path checks, makes recalibration feedback describe actual fresh-signal results, keeps background research alive during UI inactivity, and adds operator mode/risk readiness plus optional saved autotrader state.
 

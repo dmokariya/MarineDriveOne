@@ -21,6 +21,7 @@ import { useAlpacaStreamSync } from './useAlpacaStreamSync.js';
 import { toNormalizedQuote, AlpacaStreamQuote } from '../utils/alpacaStreamManager.js';
 import { listAlpacaPositions, listAlpacaOrders } from '../utils/alpacaOrderApi.js';
 import { mapAlpacaPosition, mapAlpacaOrder } from '../utils/alpacaReconciliation.js';
+import { createClientAlertBridge, classifyTransportAlert } from '../utils/clientAlertBridge.js';
 
 export interface UseAlpacaHttpSyncProps {
   tradingMode: 'SHADOW' | 'LIVE';
@@ -128,6 +129,23 @@ export function useAlpacaHttpSync({
     getAuthHeaders: getTerminalAuthHeaders,
     onQuotes: applyAlpacaStreamQuotes
   });
+
+  // GGMD-30: surface transport status as bounded, non-blocking alerts. The sink
+  // is addToast; a sink failure is swallowed inside the bridge, never affecting
+  // quote fetching or execution.
+  const alertBridgeRef = useRef<ReturnType<typeof createClientAlertBridge> | null>(null);
+  if (!alertBridgeRef.current) {
+    alertBridgeRef.current = createClientAlertBridge({
+      sink: (event) => addToast(event.severity === 'ERROR' ? 'ERROR' : event.severity === 'WARNING' ? 'WARNING' : 'INFO', event.title, event.message)
+    });
+  }
+  const lastStreamStatusRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (streamStatus === lastStreamStatusRef.current) return;
+    lastStreamStatusRef.current = streamStatus;
+    const alert = classifyTransportAlert(streamStatus);
+    if (alert) alertBridgeRef.current?.emit(alert);
+  }, [streamStatus]);
 
   // Fetch Live Quotes with rate limit protection
   const handleFetchLiveQuotes = async (isAuto = false) => {
