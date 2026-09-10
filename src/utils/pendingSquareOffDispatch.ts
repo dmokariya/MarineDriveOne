@@ -1,7 +1,7 @@
 // src/utils/pendingSquareOffDispatch.ts
 // Dispatch pending square-off orders on broker reconnect
 
-import { getPendingSquareOffs, clearPendingSquareOff } from '../../server/pendingSquareOffManifest.js';
+import { getTerminalAuthHeaders } from './authSession.js';
 
 export interface PendingSquareOffEntry {
   symbol: string;
@@ -18,12 +18,41 @@ export interface PendingSquareOffEntry {
   reason: 'EMERGENCY_STOP' | 'DISCONNECT' | 'MANUAL' | 'RECONCILIATION_MISMATCH';
 }
 
+async function fetchPendingSquareOffs(): Promise<PendingSquareOffEntry[]> {
+  try {
+    const res = await fetch('/api/pending-squareoff', {
+      headers: { ...getTerminalAuthHeaders() }
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data?.entries) ? data.entries : [];
+  } catch {
+    return [];
+  }
+}
+
+async function deletePendingSquareOff(positionId: string): Promise<boolean> {
+  try {
+    const res = await fetch('/api/pending-squareoff', {
+      method: 'DELETE',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getTerminalAuthHeaders()
+      },
+      body: JSON.stringify({ positionId })
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function dispatchPendingSquareOffs(
   placeOrderFn: (signal: any, origin?: 'MANUAL' | 'AUTO') => Promise<boolean>,
   addLog: (type: string, message: string, symbol?: string) => void,
   addToast: (type: 'SUCCESS' | 'ERROR' | 'INFO' | 'WARNING', title: string, message: string) => void
 ): Promise<{ dispatched: number; failed: number }> {
-  const entries = getPendingSquareOffs();
+  const entries = await fetchPendingSquareOffs();
   if (entries.length === 0) return { dispatched: 0, failed: 0 };
 
   let dispatched = 0;
@@ -55,7 +84,7 @@ export async function dispatchPendingSquareOffs(
       const result = await placeOrderFn(squareOffSignal);
       if (result) {
         dispatched++;
-        clearPendingSquareOff(entry.positionId || entry.symbol);
+        await deletePendingSquareOff(entry.positionId || entry.symbol);
         addLog('SYSTEM', `🔄 PENDING SQUARE-OFF DISPATCHED: ${entry.tradingsymbol} ${entry.side.toUpperCase()} x${entry.quantity} (${entry.reason})`, entry.symbol);
         addToast('SUCCESS', 'Square-Off Dispatched', `${entry.tradingsymbol} ${entry.side} x${entry.quantity}`);
       } else {
