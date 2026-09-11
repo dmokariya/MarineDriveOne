@@ -15,9 +15,11 @@ Compact source of truth for unfinished development work. Completed history lives
 - **Active priority:** GG-005 — representative verified Shadow sample (BLOCKED_MIGRATION)
 - **GG-MD-WS-002:** Alpaca WebSocket protocol correction (FIXED_UNVERIFIED; single NEXT)
 - **TS/lint:** `tsc --noEmit` 0 errors; `npm run build` green
-- **Build:** 109/109 suites pass; `npm run lint` 0 errors
-- **New this week:** GG-MD-RSK-001 option 100× multiplier risk fix (shares unit, greeks ×100, REDUCE in contracts) — suite 109/109
-- **New this week (2):** GG-MD-EXP-001 Shadow expiry-class breadth — WEEKLY/MONTHLY classified from contract's own OCC expiry; monthly SPY/QQQ candidates confirmed in Shadow pool; test `shadowExpiryBreadth` added
+- **Build:** 100/100 suites pass; `npm run lint` 0 errors
+- **New this week:** GG-MD-RSK-001 option 100× multiplier risk fix (shares unit, greeks ×100, REDUCE in contracts)
+- **New this week (2):** GG-MD-EXP-001 Shadow expiry-class breadth — WEEKLY/MONTHLY classified from contract's own OCC expiry; monthly SPY/QQQ candidates confirmed in Shadow pool
+- **GG-MD-PORT-001 (2026-09-11):** golden ports from GoldenGate: GG-070 counterfactualExitBenchmarks, GG-071 profitGivebackLearning, GG-072 exitRoutinePolicy, G5b effectiveSampleSize (test only), GG-LR-08 learningProvenance registry — read-only/research-only, USD/US labels; suite 100/100, tsc/lint/build green; pushed auto (commit 51c02ce)
+- **Known divergence:** ported giveback metadata not yet persisted in tradeEvidenceStore DDL (no column); `exitLearningResearch.ts` (protected) lacks GG's `suggestedExitRoutine` — flagged, not added
 - **Next action:** runtime readiness — Google-only terminal auth configured and active for operator@example.com; :3000 server rebuilt & restarted; see `docs/verification/RUNTIME_READINESS_2026-09-11.md` (operator: sign in with Google to unlock desk, verify Alpaca paper keys)
 
 ## Active items (one line each)
