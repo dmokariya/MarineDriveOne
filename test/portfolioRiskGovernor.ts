@@ -6,14 +6,14 @@ function position(overrides: Partial<ActivePosition>): ActivePosition {
   return {
     id: `p-${Math.random()}`,
     orderId: `o-${Math.random()}`,
-    symbol: 'NIFTY26SEP24800CE',
-    tradingsymbol: 'NIFTY26SEP24800CE',
-    exchange: 'NFO',
+    symbol: 'SPY250306C00580000',
+    tradingsymbol: 'SPY250306C00580000',
+    exchange: 'CBOE',
     direction: 'BUY',
-    quantity: 50,
-    entryPrice: 100,
-    currentPrice: 100,
-    stopLossPrice: 90,
+    quantity: 1,
+    entryPrice: 5.80,
+    currentPrice: 5.80,
+    stopLossPrice: 5.20,
     unrealizedPnL: 0,
     unrealizedPnLPct: 0,
     timestamp: '09:30:00',
@@ -26,14 +26,14 @@ function position(overrides: Partial<ActivePosition>): ActivePosition {
 
 function candidate(overrides: Record<string, unknown> = {}) {
   return {
-    symbol: 'NIFTY26SEP24900CE',
-    underlying: 'NIFTY',
+    symbol: 'SPY250306C00590000',
+    underlying: 'SPY',
     direction: 'BUY' as const,
     optionStyle: 'CALL' as const,
-    entryPrice: 100,
-    stopLossPrice: 90,
-    quantity: 50,
-    lotSize: 50,
+    entryPrice: 5.80,
+    stopLossPrice: 5.20,
+    quantity: 1,
+    lotSize: 100,
     strategyVersion: 'ORB_BREAKOUT_V1',
     spreadPct: 0.3,
     liquidityVerified: true,
@@ -46,8 +46,8 @@ function testCorrelatedPositionsTightenRisk() {
     mode: 'LIVE',
     accountEquityINR: 100000,
     activePositions: [
-      position({ symbol: 'NIFTY26SEP24800CE', tradingsymbol: 'NIFTY26SEP24800CE' }),
-      position({ symbol: 'NIFTY26SEP24900CE', tradingsymbol: 'NIFTY26SEP24900CE' })
+      position({ symbol: 'SPY250306C00580000', tradingsymbol: 'SPY250306C00580000' }),
+      position({ symbol: 'SPY250306C00590000', tradingsymbol: 'SPY250306C00590000' })
     ],
     candidate: candidate()
   });
@@ -60,9 +60,9 @@ function testExcessivePortfolioHeatBlocks() {
     mode: 'LIVE',
     accountEquityINR: 100000,
     activePositions: [
-      position({ symbol: 'BANKNIFTY26SEP51000CE', tradingsymbol: 'BANKNIFTY26SEP51000CE', quantity: 75, stopLossPrice: 80 })
+      position({ symbol: 'SPY250306C00580000', tradingsymbol: 'SPY250306C00580000', quantity: 1, entryPrice: 30, stopLossPrice: 25 })
     ],
-    candidate: candidate({ quantity: 100, stopLossPrice: 70 })
+    candidate: candidate({ quantity: 1, entryPrice: 30, stopLossPrice: 10 })
   });
   assert.equal(result.approved, false);
   assert.ok(result.reasonCodes.includes('PORTFOLIO_HEAT_LIMIT_EXCEEDED'));
@@ -73,9 +73,9 @@ function testDiversifiedExposureStillWorks() {
     mode: 'LIVE',
     accountEquityINR: 200000,
     activePositions: [
-      position({ symbol: 'RELIANCE', tradingsymbol: 'RELIANCE', exchange: 'NSE', quantity: 10, stopLossPrice: 95, strategyVersion: 'VWAP_PULLBACK_V1' })
+      position({ symbol: 'SPY', tradingsymbol: 'SPY', exchange: 'NASDAQ', quantity: 100, entryPrice: 580, stopLossPrice: 570, strategyVersion: 'VWAP_PULLBACK_V1' })
     ],
-    candidate: candidate({ symbol: 'BANKNIFTY26SEP51000PE', underlying: 'BANKNIFTY', optionStyle: 'PUT', quantity: 15, lotSize: 15 })
+    candidate: candidate({ symbol: 'QQQ260306P00530000', underlying: 'QQQ', optionStyle: 'PUT', entryPrice: 3.0, stopLossPrice: 2.6, quantity: 1, lotSize: 100 })
   });
   assert.equal(result.approved, true);
   assert.equal(result.decision, 'ALLOW');
@@ -99,8 +99,8 @@ function testLearningCannotOverrideGovernor() {
     accountEquityINR: 100000,
     learningOverrideRequested: true,
     activePositions: [
-      position({ symbol: 'NIFTY26SEP24800CE', tradingsymbol: 'NIFTY26SEP24800CE' }),
-      position({ symbol: 'NIFTY26SEP24900CE', tradingsymbol: 'NIFTY26SEP24900CE' })
+      position({ symbol: 'SPY250306C00580000', tradingsymbol: 'SPY250306C00580000' }),
+      position({ symbol: 'SPY250306C00590000', tradingsymbol: 'SPY250306C00590000' })
     ],
     candidate: candidate()
   });
@@ -114,19 +114,19 @@ function testGreekDirectionalExposureIsMeasured() {
     mode: 'LIVE',
     accountEquityINR: 100000,
     activePositions: [
-      position({ symbol: 'BANKNIFTY26SEP51000CE', tradingsymbol: 'BANKNIFTY26SEP51000CE' }),
-      position({ symbol: 'BANKNIFTY26SEP51100CE', tradingsymbol: 'BANKNIFTY26SEP51100CE' }),
-      position({ symbol: 'FINNIFTY26SEP23000CE', tradingsymbol: 'FINNIFTY26SEP23000CE' }),
-      position({ symbol: 'FINNIFTY26SEP23100CE', tradingsymbol: 'FINNIFTY26SEP23100CE' }),
-      position({ symbol: 'MIDCPNIFTY26SEP13000CE', tradingsymbol: 'MIDCPNIFTY26SEP13000CE' }),
-      position({ symbol: 'SENSEX26SEP82000CE', tradingsymbol: 'SENSEX26SEP82000CE' })
+      position({ symbol: 'SPY250306C00580000', tradingsymbol: 'SPY250306C00580000' }),
+      position({ symbol: 'SPY250306C00600000', tradingsymbol: 'SPY250306C00600000' }),
+      position({ symbol: 'SPY250306C00620000', tradingsymbol: 'SPY250306C00620000' }),
+      position({ symbol: 'SPY250306C00640000', tradingsymbol: 'SPY250306C00640000' }),
+      position({ symbol: 'SPY250306C00660000', tradingsymbol: 'SPY250306C00660000' }),
+      position({ symbol: 'SPY250306C00680000', tradingsymbol: 'SPY250306C00680000' })
     ],
-    candidate: candidate({ symbol: 'NIFTY26SEP24900CE', underlying: 'NIFTY' })
+    candidate: candidate({ symbol: 'SPY250306C00700000' })
   });
   assert.ok(result.portfolioGreeks, 'governor exposes measured portfolio greeks');
   assert.ok(
-    Math.abs(result.portfolioGreeks.netDelta) > 3.0,
-    `directional greeks exposure should accumulate > 3.0, got ${result.portfolioGreeks.netDelta}`
+    Math.abs(result.portfolioGreeks.netDelta) > 300.0,
+    `directional greeks exposure should exceed threshold in share-equivalent delta, got ${result.portfolioGreeks.netDelta}`
   );
   assert.ok(
     result.reasonCodes.includes('NET_GREEK_EXPOSURE_HIGH'),
@@ -139,9 +139,9 @@ function testDiverseGreeksPortfolioStaysApproved() {
     mode: 'LIVE',
     accountEquityINR: 200000,
     activePositions: [
-      position({ symbol: 'RELIANCE', tradingsymbol: 'RELIANCE', exchange: 'NSE', quantity: 10, stopLossPrice: 95, strategyVersion: 'VWAP_PULLBACK_V1' })
+      position({ symbol: 'SPY', tradingsymbol: 'SPY', exchange: 'NASDAQ', quantity: 100, entryPrice: 580, stopLossPrice: 570, strategyVersion: 'VWAP_PULLBACK_V1' })
     ],
-    candidate: candidate({ symbol: 'BANKNIFTY26SEP51000PE', underlying: 'BANKNIFTY', optionStyle: 'PUT', quantity: 15, lotSize: 15 })
+    candidate: candidate({ symbol: 'QQQ260306P00530000', underlying: 'QQQ', optionStyle: 'PUT', entryPrice: 3.0, stopLossPrice: 2.6, quantity: 1, lotSize: 100 })
   });
   assert.ok(result.portfolioGreeks, 'governor always exposes measured portfolio greeks');
   assert.equal(result.approved, true);

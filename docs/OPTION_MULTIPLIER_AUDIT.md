@@ -19,6 +19,16 @@ Audit date: 2026-09-11. Scope: every option sizing/risk/margin hook.
 
 ## Needs a dedicated, careful fix (NOT changed in this pass — unit semantics entangled)
 
+> STATUS 2026-09-11: **All three items below are now FIXED and covered by
+> `test/optionMultiplierRisk.ts` + the updated `test/portfolioRiskGovernor.ts`
+> (suite 109/109).** Shares are the single internal unit in the governor;
+> option contract quantity is converted ×100 at the risk boundary and reduced
+> quantities are returned as whole contracts for the Alpaca order qty. Net-delta
+> gate thresholds were rescaled to honest share-equivalent units
+> (`LIVE_MAX_ABS_NET_DELTA` 3.0→300.0, `SHADOW_MAX_ABS_NET_DELTA` 6.0→600.0,
+> ≈6/12 half-delta contracts), which strictly tightens the option gate and leaves
+> equity/ETF behavior unchanged.
+
 1. `src/utils/portfolioRiskGovernor.ts`:
    - `candidateRiskINR` (line 87) = `|entry − stop| × qty` and
      `positionRiskINR` (line 79) = `|entry − stop| × qty`. `qty` is in
@@ -49,4 +59,4 @@ Fix `#1` first (it is the real live/Shadow risk gap): adopt shares as the single
 unit in `evaluatePortfolioRiskGovernor`, convert option `quantity` (contracts) to
 shares at the call site, and add a `test/optionMultiplierRisk.ts` asserting
 `candidateRiskINR` and `positionRiskINR` reflect `premium_distance × contracts × 100`.
-Then fix `#2` and `#3`. None were changed in this pass to avoid a risk regression.
+Then fix `#2` and `#3`. All done in this pass (see status note above).

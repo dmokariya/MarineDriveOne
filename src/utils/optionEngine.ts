@@ -8,6 +8,7 @@ import {
   StrikeSelectionResult,
   TimeOfDayBucket
 } from '../types';
+import { isOptionSymbol, occOptionChar, US_OPTION_LOT_SIZE } from './occOptionParser.js';
 import { buildOCCSymbol } from './occOptionParser';
 
 export interface StrikeStepConfig {
@@ -261,19 +262,23 @@ export function calculatePortfolioGreeks(
     if (pos.quantity === 0) continue;
     const qty = pos.quantity;
     const price = pos.currentPrice || 100;
-    const isOption = pos.tradingsymbol.includes('CE') || pos.tradingsymbol.includes('PE');
-    
-    const delta = pos.delta !== undefined ? pos.delta : (pos.tradingsymbol.includes('PE') ? -0.5 : 0.5);
+    const isOption = isOptionSymbol(pos.tradingsymbol);
+    // US options quote quantity in contracts (1 contract = 100 shares). Normalize
+    // every position to share-equivalent units so delta/exposure are truthful.
+    const shares = qty * (isOption ? US_OPTION_LOT_SIZE : 1);
+    const occType = occOptionChar(pos.tradingsymbol);
+
+    const delta = pos.delta !== undefined ? pos.delta : (occType === 'P' || pos.tradingsymbol.includes('PE') ? -0.5 : (isOption ? 0.5 : 1.0));
     const gamma = pos.gamma || 0.002;
     const theta = pos.theta || -12.0;
     const vega = pos.vega || 6.5;
 
-    netDelta += delta * (qty / 50);
-    netGamma += gamma * Math.abs(qty / 50);
-    netThetaINR += theta * (qty / 50);
-    netVegaINR += vega * (qty / 50);
+    netDelta += delta * shares;
+    netGamma += gamma * Math.abs(shares);
+    netThetaINR += theta * shares;
+    netVegaINR += vega * shares;
 
-    const positionValue = Math.abs(qty * price);
+    const positionValue = Math.abs(shares * price);
     totalExposureINR += positionValue;
     if (isOption && qty > 0) {
       totalPremiumAtRiskINR += positionValue;
@@ -371,7 +376,7 @@ export function calculateOptionSellingParameters(
   
   const targetPrice = +(entryPremium * 0.20).toFixed(2); // Capture 80% premium decay
   const targetProfitINR = +((entryPremium - targetPrice) * quantity).toFixed(2);
-  const dailyThetaGainINR = +(Math.abs(theta) * lots * 50).toFixed(2);
+  const dailyThetaGainINR = +(Math.abs(theta) * lots * US_OPTION_LOT_SIZE).toFixed(2);
 
   return {
     symbol,

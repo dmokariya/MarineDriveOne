@@ -166,3 +166,22 @@ export const US_OPTION_LOT_SIZE = 100;
 export function getOptionContractMultiplier(): number {
   return US_OPTION_LOT_SIZE;
 }
+
+/**
+ * True when the symbol is an option contract: a US OCC symbol
+ * (SPY260918C00580000) or a legacy CE/PE-suffixed symbol. Used to apply the
+ * 100-share US contract multiplier in risk/sizing math.
+ */
+export function isOptionSymbol(symbol?: string): boolean {
+  const s = String(symbol || '').trim().toUpperCase();
+  if (!s) return false;
+  if (OCC_SYMBOL_REGEX.test(s)) return true;
+  return /(?:CE|PE)$/i.test(s);
+}
+
+/** Option type char for an OCC symbol, or undefined when not OCC. */
+export function occOptionChar(symbol?: string): 'C' | 'P' | undefined {
+  const s = String(symbol || '').trim().toUpperCase();
+  const m = s.match(OCC_SYMBOL_REGEX);
+  return m ? (m[3] as 'C' | 'P') : undefined;
+}

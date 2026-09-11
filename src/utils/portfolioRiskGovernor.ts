@@ -2,6 +2,7 @@ import type { ActivePosition, LiveTradeSignal } from '../types.js';
 import { inferStrategyMandate, type StrategyMandateMetadata } from '../config/strategyMandates.js';
 import { LIVE_DAILY_LOSS_LIMIT_PCT } from '../config/riskPolicy.js';
 import { calculatePortfolioGreeks } from './optionEngine.js';
+import { isOptionSymbol, occOptionChar, US_OPTION_LOT_SIZE } from './occOptionParser.js';
 
 export type PortfolioRiskDecision = 'ALLOW' | 'REDUCE' | 'BLOCK';
 
@@ -60,9 +61,23 @@ const SHADOW_MAX_SAME_DIRECTION = 12;
 // Greeks dimension: measure momentum-of-risk beyond position count. A heavily
 // directional cumulative delta, or a gamma/vega footprint large relative to the
 // account, tightens approval even when the simple position count is below limits.
-const LIVE_MAX_ABS_NET_DELTA = 3.0;
-const SHADOW_MAX_ABS_NET_DELTA = 6.0;
+// Units: share-equivalent delta (1 SPY call at 0.5 delta = 50). Thresholds then
+// bound the directional book to ~6 (live) / ~12 (shadow) half-delta contracts.
+const LIVE_MAX_ABS_NET_DELTA = 300.0;
+const SHADOW_MAX_ABS_NET_DELTA = 600.0;
 const MAX_GREEKS_EXPOSURE_TO_EQUITY = 0.5;
+
+function isOptionItem(item: { optionStyle?: string; tradingsymbol?: string; symbol?: string }): boolean {
+  if (item.optionStyle === 'CALL' || item.optionStyle === 'PUT') return true;
+  return isOptionSymbol(item.tradingsymbol) || isOptionSymbol(item.symbol);
+}
+
+function optionStyleOf(item: { tradingsymbol?: string; symbol?: string }): 'CALL' | 'PUT' | 'EQUITY' {
+  const occ = occOptionChar(item.tradingsymbol || item.symbol);
+  if (occ === 'P' || /PE$/i.test(item.tradingsymbol || '')) return 'PUT';
+  if (occ === 'C' || /CE$/i.test(item.tradingsymbol || '')) return 'CALL';
+  return 'EQUITY';
+}
 
 function normalizeUnderlying(symbol: string, fallback?: string): string {
   const raw = String(fallback || symbol || '').toUpperCase().replace(/^(NFO:|NSE:|BSE:|BFO:)/, '');
@@ -81,7 +96,8 @@ function positionRiskINR(pos: ActivePosition): number {
   const entry = Math.max(0, Number(pos.entryPrice) || 0);
   const stop = Number(pos.stopLossPrice || pos.initialStopLossPrice);
   if (!qty || !entry || !Number.isFinite(stop) || stop <= 0) return 0;
-  return +(Math.abs(entry - stop) * qty).toFixed(2);
+  const shares = qty * (isOptionItem(pos) ? US_OPTION_LOT_SIZE : 1);
+  return +(Math.abs(entry - stop) * shares).toFixed(2);
 }
 
 function candidateRiskINR(candidate: PortfolioRiskCandidate, quantity = candidate.quantity): number {
@@ -89,7 +105,8 @@ function candidateRiskINR(candidate: PortfolioRiskCandidate, quantity = candidat
   const entry = Math.max(0, Number(candidate.entryPrice) || 0);
   const stop = Number(candidate.stopLossPrice);
   if (!qty || !entry || !Number.isFinite(stop) || stop <= 0) return 0;
-  return +(Math.abs(entry - stop) * qty).toFixed(2);
+  const shares = qty * (isOptionItem(candidate) ? US_OPTION_LOT_SIZE : 1);
+  return +(Math.abs(entry - stop) * shares).toFixed(2);
 }
 
 function reduceToHeatLimit(candidate: PortfolioRiskCandidate, accountEquity: number, existingRisk: number, limitPct: number): number {
@@ -97,6 +114,11 @@ function reduceToHeatLimit(candidate: PortfolioRiskCandidate, accountEquity: num
   const perUnitRisk = Math.abs(Number(candidate.entryPrice) - Number(candidate.stopLossPrice));
   if (!Number.isFinite(perUnitRisk) || perUnitRisk <= 0) return 0;
   const remainingRisk = Math.max(0, accountEquity * (limitPct / 100) - existingRisk);
+  // Option quantity is contract-denominated (1 contract = 100 shares) and the
+  // returned adjustedQuantity must stay in contracts for the Alpaca order qty.
+  if (isOptionItem(candidate)) {
+    return Math.max(0, Math.floor(remainingRisk / (perUnitRisk * US_OPTION_LOT_SIZE)));
+  }
   const rawQty = Math.floor(remainingRisk / perUnitRisk);
   return Math.floor(rawQty / lot) * lot;
 }
@@ -122,14 +144,14 @@ export function evaluatePortfolioRiskGovernor(input: PortfolioRiskGovernorInput)
   const sameUnderlyingCount = open.filter((p) => normalizeUnderlying(p.symbol, (p as any).underlyingSymbol) === candidateUnderlying).length;
   const sameDirectionCount = open.filter((p) => directionalSide({
     direction: p.direction,
-    optionStyle: p.tradingsymbol?.includes('PE') ? 'PUT' : p.tradingsymbol?.includes('CE') ? 'CALL' : 'EQUITY'
+    optionStyle: optionStyleOf(p)
   }) === candidateSide).length;
   const sameStrategyMandateCount = open.filter((p) => {
     const mandate = (p as any).strategyMandate || inferStrategyMandate(p.strategyVersion).mandate;
     return mandate === candidateMandate;
   }).length;
   const eventExposureCount = open.filter((p) => (p as any).eventState === 'EVENT_ACTIVE' || p.entryTimeContext?.eventState === 'EVENT_ACTIVE').length;
-  const leveragedOptionsCount = open.filter((p) => /(?:CE|PE)$/i.test(p.tradingsymbol || p.symbol)).length;
+  const leveragedOptionsCount = open.filter((p) => isOptionSymbol(p.tradingsymbol || p.symbol)).length;
 
   const greeksPositions = [
     ...open.map((p) => ({
@@ -140,7 +162,7 @@ export function evaluatePortfolioRiskGovernor(input: PortfolioRiskGovernorInput)
     {
       tradingsymbol: input.candidate.symbol || String(input.candidate.underlying || ''),
       quantity: Number(input.candidate.quantity) || 0,
-      delta: input.candidate.optionStyle === 'PUT' ? -0.5 : 0.5,
+      delta: input.candidate.optionStyle === 'PUT' ? -0.5 : input.candidate.optionStyle === 'CALL' ? 0.5 : 1.0,
       currentPrice: Number(input.candidate.entryPrice) || 100
     }
   ];

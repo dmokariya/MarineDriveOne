@@ -15,7 +15,8 @@ Compact source of truth for unfinished development work. Completed history lives
 - **Active priority:** GG-005 — representative verified Shadow sample (BLOCKED_MIGRATION)
 - **GG-MD-WS-002:** Alpaca WebSocket protocol correction (FIXED_UNVERIFIED; single NEXT)
 - **TS/lint:** `tsc --noEmit` 0 errors; `npm run build` green
-- **Build:** 93/93 suites pass; `npm run lint` 0 errors
+- **Build:** 109/109 suites pass; `npm run lint` 0 errors
+- **New this week:** GG-MD-RSK-001 option 100× multiplier risk fix (shares unit, greeks ×100, REDUCE in contracts) — suite 109/109
 - **Next action:** runtime readiness — Google-only terminal auth configured and active for operator@example.com; :3000 server rebuilt & restarted; see `docs/verification/RUNTIME_READINESS_2026-09-11.md` (operator: sign in with Google to unlock desk, verify Alpaca paper keys)
 
 ## Active items (one line each)
@@ -28,6 +29,7 @@ Compact source of truth for unfinished development work. Completed history lives
 | GG-MD-CLK-001 | FIXED_UNVERIFIED | Server clock: ET session extracted to shared server/utils/usMarketSession.ts, risk-state serves ET (IST shim dead); needs /v2/clock live proof |
 | GG-MD-OPT-001 | FIXED_UNVERIFIED | OCC parser, contract/quote/chain endpoints, display-vs-ID separation done; test wired into runner; needs live options-feed runtime proof |
 | GG-MD-FEED-002 | FIXED_UNVERIFIED | Shared trust gate across HTTP/stream; INDICATIVE blocked on both transports |
+| GG-MD-RSK-001 | FIXED_UNVERIFIED | Option 100× multiplier: risk/greeks in share-equivalents, REDUCE returns whole contracts; option detection OCC-aware; net-delta gates rescaled to 300/600 |
 
 ## Deferred items (table)
 

@@ -24,6 +24,7 @@ const suites = [
   "test/sessionExport.ts",
   "test/exceptionalOpportunity.ts",
   "test/portfolioRiskGovernor.ts",
+  "test/optionMultiplierRisk.ts",
   "test/durableBounds.ts",
   "test/openTelemetryObservability.ts",
   "test/telemetryAuth.ts",
