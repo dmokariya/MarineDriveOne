@@ -84,9 +84,14 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
 
   useEffect(() => {
     fetchStatus();
+    const handleAuth = () => fetchStatus(true);
+    window.addEventListener('marinedrive:authenticated', handleAuth);
     // Poll account status every 30 seconds
     const timer = setInterval(() => fetchStatus(false), 30000);
-    return () => clearInterval(timer);
+    return () => {
+      window.removeEventListener('marinedrive:authenticated', handleAuth);
+      clearInterval(timer);
+    };
   }, [fetchStatus]);
 
   const isConnected = account && account.status === 'ACTIVE';

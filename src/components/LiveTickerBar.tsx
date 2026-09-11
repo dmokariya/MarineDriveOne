@@ -3,6 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import type { MarketDataTransportStatus } from '../utils/marketDataTransport';
 import { canonicalMarketSymbol, liveIndexQuote, freshMarketQuote } from '../utils/liveMarketPresentation';
 import { CURRENT_MARKET_PROFILE, getMarketSessionState } from '../config/marketProfile';
+import { isSessionAuthenticated } from '../utils/authSession';
 
 interface QuoteTickerValue {
   lastPrice?: number;
@@ -59,11 +60,20 @@ export const LiveTickerBar: React.FC<LiveTickerBarProps> = ({
     }));
 
   const [sessionInfo, setSessionInfo] = useState(() => getMarketSessionState());
+  const [isAuthenticated, setIsAuthenticated] = useState(() => isSessionAuthenticated());
 
   useEffect(() => {
     const updateSession = () => setSessionInfo(getMarketSessionState());
     const interval = setInterval(updateSession, 10000);
-    return () => clearInterval(interval);
+    const onAuth = () => setIsAuthenticated(true);
+    const onLock = () => setIsAuthenticated(false);
+    window.addEventListener('marinedrive:authenticated', onAuth);
+    window.addEventListener('marinedrive:locked', onLock);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('marinedrive:authenticated', onAuth);
+      window.removeEventListener('marinedrive:locked', onLock);
+    };
   }, []);
 
   const tickerItems = [...indexItems, ...quoteItems];
@@ -86,14 +96,21 @@ export const LiveTickerBar: React.FC<LiveTickerBarProps> = ({
     title: ''
   };
 
-  if (isWsConnected) {
+  if (!isAuthenticated) {
+    statusConfig = {
+      label: 'WS: LOCKED (LOGIN REQD)',
+      color: 'text-amber-400 border-amber-500/40 bg-amber-950/20',
+      dot: 'bg-amber-400',
+      title: 'Alpaca credentials are active on server. Sign in with Google (operator@example.com) to unlock quote streaming.'
+    };
+  } else if (isWsConnected) {
     statusConfig = {
       label: isOffHours ? 'WS: CONNECTED (OFF-HOURS)' : 'WS: CONNECTED',
       color: 'text-emerald-400 border-emerald-500/30',
       dot: isOffHours ? 'bg-emerald-400' : 'bg-emerald-400 animate-pulse',
       title: isOffHours
-        ? 'WebSocket connected & authenticated. Regular market hours closed.'
-        : 'WebSocket live and actively streaming market quotes.'
+        ? `WebSocket connected & authenticated. US market is currently closed (${sessionInfo.marketTimeStr}; 09:30–16:00 ET). Quote streaming is idle.`
+        : 'WebSocket live and actively streaming market quotes from Alpaca.'
     };
   } else if (isDegraded) {
     if (isOffHours) {
@@ -118,14 +135,16 @@ export const LiveTickerBar: React.FC<LiveTickerBarProps> = ({
       label: 'HTTP FALLBACK',
       color: 'text-blue-300 border-blue-500/40',
       dot: 'bg-blue-400',
-      title: 'Streaming unavailable; using periodic REST snapshots.'
+      title: 'Streaming unavailable; using periodic REST snapshots from Alpaca.'
     };
   } else if (displayStatus === 'DISCONNECTED') {
     statusConfig = {
-      label: 'DISCONNECTED',
-      color: 'text-rose-400 border-rose-500/40',
-      dot: 'bg-rose-400',
-      title: 'WebSocket disconnected from Alpaca streaming server.'
+      label: isOffHours ? 'WS: IDLE (OFF-HOURS)' : 'WS: DISCONNECTED',
+      color: isOffHours ? 'text-slate-400 border-slate-600/50' : 'text-rose-400 border-rose-500/40',
+      dot: isOffHours ? 'bg-slate-400' : 'bg-rose-400',
+      title: isOffHours
+        ? `Alpaca Paper API configured. US market is currently closed (${sessionInfo.marketTimeStr}; 09:30–16:00 ET). Streaming is idle.`
+        : 'Alpaca Paper API configured. Quote stream disconnected. Click refresh to poll quotes.'
     };
   }
 
@@ -181,7 +200,8 @@ export const LiveTickerBar: React.FC<LiveTickerBarProps> = ({
       </div>
 
       <div
-        className={`flex shrink-0 items-center gap-1.5 rounded border bg-[#0B132B] px-2 py-1 text-[9px] font-bold uppercase tracking-wide ${statusConfig.color}`}
+        id="alpaca-transport-status-badge"
+        className={`flex shrink-0 items-center gap-1.5 rounded border bg-[#0B132B] px-2.5 py-1 text-[9px] font-bold uppercase tracking-wide transition-colors ${statusConfig.color}`}
         title={statusConfig.title}
       >
         <span className={`h-2 w-2 rounded-full ${statusConfig.dot}`} />

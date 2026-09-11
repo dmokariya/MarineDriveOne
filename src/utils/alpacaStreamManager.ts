@@ -148,7 +148,7 @@ export class AlpacaStreamClient {
     if (this.controller) { this.controller.abort(); this.controller = null; }
   }
 
-  private restart(): void {
+  public restart(): void {
     if (this.controller) this.controller.abort();
     this.controller = null;
     this.inflight = false;

@@ -52,6 +52,16 @@ export function useAlpacaStreamSync(options: UseAlpacaStreamSyncOptions): { stre
   }, [enabled, symbolKey]);
 
   useEffect(() => {
+    const handleAuth = () => {
+      if (clientRef.current) {
+        clientRef.current.restart();
+      }
+    };
+    window.addEventListener('marinedrive:authenticated', handleAuth);
+    return () => window.removeEventListener('marinedrive:authenticated', handleAuth);
+  }, []);
+
+  useEffect(() => {
     return () => {
       if (clientRef.current) { clientRef.current.disconnect(); clientRef.current = null; }
     };
