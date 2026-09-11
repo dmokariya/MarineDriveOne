@@ -147,7 +147,7 @@ export function registerTradeEvidenceRoutes(app: Express, requireTerminalAuth: R
       
       res.json({
         success: true,
-        message: `EOD Snapshot and Learning Digest archived successfully: ${result.totalTrades} trades, ₹${result.netPnlINR} Net PnL.`,
+        message: `EOD Snapshot and Learning Digest archived successfully: ${result.totalTrades} trades, $${result.netPnlINR} Net PnL.`,
         data: result,
         digest: digestResult.report
       });
@@ -184,7 +184,7 @@ export function registerTradeEvidenceRoutes(app: Express, requireTerminalAuth: R
       const dbCleared = clearOutcomesDb();
       res.json({
         success: true,
-        message: '✓ System successfully reset to Day 1. Realized PnL: ₹0.00, consecutive losses: 0, trade evidence cleared.',
+        message: '✓ System successfully reset to Day 1. Realized PnL: $0.00, consecutive losses: 0, trade evidence cleared.',
         riskState,
         dbCleared
       });

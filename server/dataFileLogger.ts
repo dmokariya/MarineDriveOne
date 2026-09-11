@@ -513,7 +513,7 @@ export function generateAiMarkdownReport(): string {
 | **Winning Trades** | ${journal.liveStats.wins} | ${journal.shadowStats.wins} | ${journal.liveStats.wins + journal.shadowStats.wins} |
 | **Losing Trades** | ${journal.liveStats.losses} | ${journal.shadowStats.losses} | ${journal.liveStats.losses + journal.shadowStats.losses} |
 | **Win Rate** | **${journal.liveStats.winRatePct}%** | **${journal.shadowStats.winRatePct}%** | **${journal.entries.length > 0 ? ((journal.entries.filter(e => e.result === 'WIN').length / journal.entries.length) * 100).toFixed(1) : 0}%** |
-| **Realized P&L** | **₹${journal.liveStats.totalPnL.toFixed(2)}** | **₹${journal.shadowStats.totalPnL.toFixed(2)}** | **₹${(journal.liveStats.totalPnL + journal.shadowStats.totalPnL).toFixed(2)}** |
+| **Realized P&L** | **$${journal.liveStats.totalPnL.toFixed(2)}** | **$${journal.shadowStats.totalPnL.toFixed(2)}** | **$${(journal.liveStats.totalPnL + journal.shadowStats.totalPnL).toFixed(2)}** |
 
 ---
 
@@ -526,7 +526,7 @@ export function generateAiMarkdownReport(): string {
     md += `*No orders recorded yet.*\n\n`;
   } else {
     orders.allOrders.slice(0, 50).forEach(o => {
-      md += `| ${o.timestamp} | \`${o.tradingMode}\` | **${o.symbol}** | ${o.direction} | ${o.quantity} | ₹${o.entryPrice.toFixed(2)} | ${o.exitPrice ? `₹${o.exitPrice.toFixed(2)}` : '-'} | ${o.status} | ${o.realizedPnL !== undefined ? `₹${o.realizedPnL.toFixed(2)} (${o.realizedPnLPct}%)` : '-'} | ${o.latencyMs ? `${o.latencyMs}ms` : '-'} | ${o.exitReason || '-'} |\n`;
+      md += `| ${o.timestamp} | \`${o.tradingMode}\` | **${o.symbol}** | ${o.direction} | ${o.quantity} | $${o.entryPrice.toFixed(2)} | ${o.exitPrice ? `$${o.exitPrice.toFixed(2)}` : '-'} | ${o.status} | ${o.realizedPnL !== undefined ? `$${o.realizedPnL.toFixed(2)} (${o.realizedPnLPct}%)` : '-'} | ${o.latencyMs ? `${o.latencyMs}ms` : '-'} | ${o.exitReason || '-'} |\n`;
     });
     md += `\n`;
   }
@@ -541,8 +541,8 @@ export function generateAiMarkdownReport(): string {
   } else {
     journal.entries.slice(0, 30).forEach(j => {
       md += `### • ${j.symbol} (${j.tradingMode}) — ${j.result === 'WIN' ? '✅ WIN' : '❌ LOSS'}
-- **P&L:** ₹${j.realizedPnL.toFixed(2)} (${j.realizedPnLPct > 0 ? '+' : ''}${j.realizedPnLPct.toFixed(2)}%)
-- **Entry Price:** ₹${j.entryPrice.toFixed(2)} | **Exit Price:** ₹${j.exitPrice.toFixed(2)} | **Holding Duration:** ${j.holdingTimeMins} mins
+- **P&L:** $${j.realizedPnL.toFixed(2)} (${j.realizedPnLPct > 0 ? '+' : ''}${j.realizedPnLPct.toFixed(2)}%)
+- **Entry Price:** $${j.entryPrice.toFixed(2)} | **Exit Price:** $${j.exitPrice.toFixed(2)} | **Holding Duration:** ${j.holdingTimeMins} mins
 - **Exit Trigger:** ${j.exitReason}
 - **Quant Win Probability at Entry:** ${j.winProbabilityPctAtEntry}%
 - **Lesson Learned:** *${j.lessonLearned}*

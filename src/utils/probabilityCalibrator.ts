@@ -386,7 +386,7 @@ export function runMonteCarloBootstrap(
 
   const simDrawdowns: number[] = [];
   const simWinRates: number[] = [];
-  let ruinCount = 0; // Drawdown exceeding ₹10,000 / 10% of 100k
+  let ruinCount = 0; // Drawdown exceeding $10,000 / 10% of 100k
 
   for (let iter = 0; iter < iterations; iter++) {
     let equity = 100000;

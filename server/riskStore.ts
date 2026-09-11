@@ -363,10 +363,10 @@ export function recordTradeResult(pnlINR: number, userId?: string): PersistentRi
 
   if (pnlINR < 0) {
     state.consecutiveLossCount += 1;
-    console.warn(`[Risk Store] Loss recorded for ${uid}: -₹${Math.abs(pnlINR)}. Consecutive loss count: ${state.consecutiveLossCount}`);
+    console.warn(`[Risk Store] Loss recorded for ${uid}: -$${Math.abs(pnlINR)}. Consecutive loss count: ${state.consecutiveLossCount}`);
   } else if (pnlINR > 0) {
     state.consecutiveLossCount = 0;
-    console.log(`[Risk Store] Profit recorded for ${uid}: +₹${pnlINR}. Consecutive loss count reset to 0.`);
+    console.log(`[Risk Store] Profit recorded for ${uid}: +$${pnlINR}. Consecutive loss count reset to 0.`);
   }
 
   state.updatedAt = new Date().toISOString();

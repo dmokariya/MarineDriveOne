@@ -19,9 +19,9 @@ export function registerAiRoutes(
       const prompt = `You are a quantitative trading desk assistant. Write a concise, 1-2 sentence professional analytical summary of why this mathematically calculated trade was flagged:
 Symbol: ${signal.symbol} (${signal.category})
 Direction: ${signal.direction}
-Entry Price: ₹${signal.entryPrice}, Target: ₹${signal.targetPrice}, Stop Loss: ₹${signal.stopLossPrice}
+Entry Price: $${signal.entryPrice}, Target: $${signal.targetPrice}, Stop Loss: $${signal.stopLossPrice}
 Win Probability: ${signal.winProbabilityPct}%
-Expected Value: ₹${signal.likelihoodCalculation?.expectedValueINR ?? 'N/A'}
+Expected Value: $${signal.likelihoodCalculation?.expectedValueINR ?? 'N/A'}
 Delta: ${signal.greeks?.delta ?? 'N/A'}, Relative Theta Decay: ${signal.greeks?.thetaDecayPctPerDay ?? 0}%/day
 Indicator Confluence: ${(signal.indicatorConfluence || []).join(', ')}
 Bad Trade Warning: ${signal.isBadTradeWarning ? 'YES (' + signal.badTradeReason + ')' : 'NO'}
