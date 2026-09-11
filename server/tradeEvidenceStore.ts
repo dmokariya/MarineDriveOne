@@ -791,7 +791,7 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
       console.warn('[Trade Evidence] Mirror write warning:', mirrorErr.message);
     }
     if (!opts.silent) {
-      console.log(`[Trade Evidence SQLite] Recorded verified trade outcome: ${outcome.symbol} (${outcome.result}, Mode: ${outcome.tradingMode || 'SHADOW'}, Net: ₹${outcome.netPnlINR})`);
+      console.log(`[Trade Evidence SQLite] Recorded verified trade outcome: ${outcome.symbol} (${outcome.result}, Mode: ${outcome.tradingMode || 'SHADOW'}, Net: $${outcome.netPnlINR})`);
     }
     return { success: true, id: outcome.id };
   } catch (err: any) {
@@ -973,7 +973,7 @@ export function generateEodArchiveSnapshot(customDate?: string): { success: bool
     };
 
     fs.writeFileSync(archivePath, JSON.stringify(summary, null, 2), 'utf-8');
-    console.log(`[EOD Archiver] Successfully saved daily snapshot for ${dateStr} to ${archivePath} (${outcomes.length} trades, ₹${totalPnl.toFixed(2)} Net PnL)`);
+    console.log(`[EOD Archiver] Successfully saved daily snapshot for ${dateStr} to ${archivePath} (${outcomes.length} trades, $${totalPnl.toFixed(2)} Net PnL)`);
 
     return {
       success: true,
