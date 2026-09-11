@@ -295,7 +295,7 @@ export function validateLiquidityThresholds(
   if (!isOption) {
     // Equities: min volume 5,000 shares
     if (volume < 5000) {
-      return { passed: false, reason: `Low cash volume (${volume.toLocaleString('en-IN')} shares < 5,000 min).` };
+      return { passed: false, reason: `Low cash volume (${volume.toLocaleString('en-US')} shares < 5,000 min).` };
     }
     return { passed: true };
   }
@@ -306,7 +306,7 @@ export function validateLiquidityThresholds(
   if (volume < 2500 && openInterest < 15000) {
     return {
       passed: false,
-      reason: `Illiquid option strike: Volume (${volume.toLocaleString('en-IN')}) & OI (${openInterest.toLocaleString('en-IN')}) fall below institutional liquidity thresholds.`
+      reason: `Illiquid option strike: Volume (${volume.toLocaleString('en-US')}) & OI (${openInterest.toLocaleString('en-US')}) fall below institutional liquidity thresholds.`
     };
   }
 

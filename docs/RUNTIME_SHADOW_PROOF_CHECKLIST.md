@@ -26,11 +26,11 @@ For each configured executable class, capture whether the app has:
 - instrument token;
 - correct expiry classification.
 
-Classes to inspect: NIFTY, BANKNIFTY, FINNIFTY, SENSEX, MIDCPNIFTY, BANKEX, stock options, equity intraday and any explicitly enabled futures.
+Classes to inspect: major US equity indices (SPY, QQQ, DIA, IWM), US equities, US index/equity options (OCC symbols), and any explicitly enabled futures.
 
 Suggested method:
 
-1. Connect Zerodha during market hours.
+1. Connect Alpaca during US market hours.
 2. Fetch/refresh live quotes.
 3. Open AutoTrader diagnostics/capacity.
 4. For each class, record `PASS`, `FAIL` or `NOT ENABLED`.
@@ -76,7 +76,7 @@ MARKET SESSION: OPEN / MIDDAY / AFTERNOON / CLOSE
 DEPLOYED COMMIT:
 GOOGLE SIGN-IN: PASS / FAIL
 TERMINAL AUTH: PASS / FAIL
-ZERODHA CONNECTED: PASS / FAIL
+ALPACA CONNECTED: PASS / FAIL
 WEBSOCKET/QUOTE HEALTH:
 FIRESTORE CONTINUITY:
 AUTOTRADER MODE: SHADOW ONLY
