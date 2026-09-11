@@ -708,6 +708,7 @@ export interface ActivePosition {
   product?: string;
   strategyVersion?: string;
   entryTimeContext?: {
+    targetPlan?: import('./utils/targetReachability').TargetPlan;
     predictionVersion?: string;
     explorationRole?: 'CORE' | 'EXPLORATION' | 'CHALLENGER' | 'LEGACY';
     marketRegime?: string;
