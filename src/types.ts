@@ -546,6 +546,8 @@ export interface LiveTradeSignal {
   expiryOrStrike?: string;
   /** Structured option expiry (YYYY-MM-DD) for broker-native (OCC) order mapping. */
   expiryDate?: string;
+  /** Expiry class for broad Shadow exploration: WEEKLY / MONTHLY / UNKNOWN (options) or NA (equity). */
+  expiryClass?: 'WEEKLY' | 'MONTHLY' | 'UNKNOWN' | 'NA';
   expectedTimeHorizon: string; // e.g. "12 - 25 Mins (Intraday Scalp)"
   laymanReason?: string; // One-liner simple explanation
   source: SignalProvenanceSource;

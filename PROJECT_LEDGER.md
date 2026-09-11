@@ -17,6 +17,7 @@ Compact source of truth for unfinished development work. Completed history lives
 - **TS/lint:** `tsc --noEmit` 0 errors; `npm run build` green
 - **Build:** 109/109 suites pass; `npm run lint` 0 errors
 - **New this week:** GG-MD-RSK-001 option 100× multiplier risk fix (shares unit, greeks ×100, REDUCE in contracts) — suite 109/109
+- **New this week (2):** GG-MD-EXP-001 Shadow expiry-class breadth — WEEKLY/MONTHLY classified from contract's own OCC expiry; monthly SPY/QQQ candidates confirmed in Shadow pool; test `shadowExpiryBreadth` added
 - **Next action:** runtime readiness — Google-only terminal auth configured and active for operator@example.com; :3000 server rebuilt & restarted; see `docs/verification/RUNTIME_READINESS_2026-09-11.md` (operator: sign in with Google to unlock desk, verify Alpaca paper keys)
 
 ## Active items (one line each)
@@ -30,6 +31,7 @@ Compact source of truth for unfinished development work. Completed history lives
 | GG-MD-OPT-001 | FIXED_UNVERIFIED | OCC parser, contract/quote/chain endpoints, display-vs-ID separation done; test wired into runner; needs live options-feed runtime proof |
 | GG-MD-FEED-002 | FIXED_UNVERIFIED | Shared trust gate across HTTP/stream; INDICATIVE blocked on both transports |
 | GG-MD-RSK-001 | FIXED_UNVERIFIED | Option 100× multiplier: risk/greeks in share-equivalents, REDUCE returns whole contracts; option detection OCC-aware; net-delta gates rescaled to 300/600 |
+| GG-MD-EXP-001 | FIXED_UNVERIFIED | expiryClass stamped from OCC embedded expiry (weekly vs monthly) across scanner/evaluator/signals; monthly ladders confirmed in Shadow pool; needs live options-feed proof |
 
 ## Deferred items (table)
 

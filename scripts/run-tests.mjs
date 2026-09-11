@@ -35,6 +35,7 @@ const suites = [
   "test/keyMarketLevels.ts",
   "test/autoTraderCandidatePolicy.ts",
   "test/autoTraderShadowRotation.ts",
+  "test/shadowExpiryBreadth.ts",
   "test/autoTraderQuota.ts",
   "test/brokerOrderTimeoutRecovery.ts",
   "test/brokerRestartRecovery.ts",

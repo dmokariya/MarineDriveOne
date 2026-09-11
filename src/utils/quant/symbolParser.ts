@@ -8,6 +8,8 @@ export interface ParsedContractSymbol {
   strike: number;
   optionType: 'CE' | 'PE' | 'EQ';
   isOption: boolean;
+  /** ISO date (YYYY-MM-DD) extracted from a US OCC symbol when present. */
+  expirationDate?: string;
   isSpy: boolean;
   isQqq: boolean;
   isDia: boolean;
@@ -41,12 +43,15 @@ export function parseContractSymbol(symbol: string): ParsedContractSymbol {
     const isIwm = root.includes('IWM');
     const isXlk = root.includes('XLK');
     const isSpy = !isQqq && !isDia && !isIwm && !isXlk && root.includes('SPY');
+    const yymmdd = occ[2];
+    const expirationDate = yymmdd ? `20${yymmdd.slice(0, 2)}-${yymmdd.slice(2, 4)}-${yymmdd.slice(4, 6)}` : undefined;
     return {
       cleanSym,
       underlying: isSpy ? 'SPY' : isQqq ? 'QQQ' : isDia ? 'DIA' : isIwm ? 'IWM' : isXlk ? 'XLK' : root,
       strike,
       optionType: isCE ? 'CE' : 'PE',
       isOption: true,
+      expirationDate,
       isSpy,
       isQqq,
       isDia,

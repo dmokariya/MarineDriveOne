@@ -4,8 +4,9 @@ import {
   CandleData,
   StrategyAttribution
 } from '../../types';
-import { UNDERLYING_CONFIGS, getNearestWeeklyExpiry } from '../optionEngine';
+import { UNDERLYING_CONFIGS, getNearestWeeklyExpiry, getNearestMonthlyExpiry } from '../optionEngine';
 import { parseContractSymbol, type ParsedContractSymbol } from './symbolParser';
+import { classifyExpirySeries, type ExpirySeriesType } from './candidateUniverse';
 import { calculateBlackScholes, solveImpliedVolatility } from './blackScholes';
 import { calculateUnderlyingTechnicals, deriveMarketRegime } from './technicalIndicators';
 import { calculateIndianFnoTransactionCosts } from '../riskGate';
@@ -326,6 +327,17 @@ export function evaluateContractQuantMetrics(
   const timeToExpiryYears = +(dteDays / 365.25).toFixed(4);
   const riskFreeRate = 0.065; // RBI 91-day T-bill benchmark (6.5%)
 
+  // Expiry-class breadth for broad Shadow exploration: classify the CONTRACT'S OWN
+  // expiry (from the OCC symbol) against the active weekly+monthly expiry set.
+  const contractExpiryISO = parsed.expirationDate || expiryInfo.expiryDateStr;
+  const activeExpirySet = Array.from(new Set([
+    expiryInfo.expiryDateStr,
+    getNearestMonthlyExpiry(underlying).expiryDateStr
+  ]));
+  const expiryClass: ExpirySeriesType | 'NA' = isOption
+    ? classifyExpirySeries(contractExpiryISO, activeExpirySet)
+    : 'NA';
+
   // Accurate Implied Volatility via Inversion
   const actualIV = solveImpliedVolatility(effectivePrice, spotPrice, strikePrice, timeToExpiryYears, riskFreeRate, isCE);
 
@@ -576,6 +588,8 @@ export function evaluateContractQuantMetrics(
     isCounterTrend,
     counterTrendWarning: isCounterTrend ? `⚠️ COUNTER-TREND WARNING: Market regime is ${marketRegime}. Buying ${isCE ? 'Calls' : 'Puts'} carries lower directional probability.` : undefined,
     optionStyle: isPE ? ('PUT' as const) : ('CALL' as const),
+    expiryDate: contractExpiryISO,
+    expiryClass,
     spotPriceUsed: spotPrice,
     underlyingSymbol: underlying,
     timeToExpiryYears,

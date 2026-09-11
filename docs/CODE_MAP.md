@@ -121,6 +121,7 @@ Cross-app sharing documents: `/docs/CROSS_APP_LEARNING_PROTOCOL.md` defines what
 - `src/utils/quant/orderFlowDepth.ts`: Top-5 bid/ask depth volume imbalance, institutional absorption & flow bias calculation.
 - `src/utils/quant/multiTimeframeConfluence.ts`: Multi-Timeframe (MTF) trend confluence engine resampling 1m candles to 5m/15m views.
 - `src/utils/quant/candidateUniverse.ts`: Canonical instrument universe representation (all 11 categories), bounded quotas & official weekly/monthly expiry classification.
+- `src/utils/quant/symbolParser.ts`: OCC-aware contract symbol parser; `parseContractSymbol` exposes `expirationDate` (ISO) for OCC symbols. `src/utils/quant/contractEvaluator.ts` stamps each option signal's `expiryClass` (WEEKLY/MONTHLY/UNKNOWN) from the contract's own expiry via `classifyExpirySeries`. Test: `test/shadowExpiryBreadth.ts`.
 - `src/utils/kiteTickerManager.ts`: Kite v3 full-mode WebSocket client, binary depth/OI parser, bounded subscriptions, batched ticks, reconnect and heartbeat guard.
 - `src/utils/zerodhaOrderNormalization.ts`: Pure Zerodha entry-request and broker order-status normalization used by position management.
 - `src/utils/learningEventBus.ts`: Cross-module real-time empirical learning event bus.
