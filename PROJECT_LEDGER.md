@@ -20,6 +20,7 @@ Compact source of truth for unfinished development work. Completed history lives
 - **New this week (2):** GG-MD-EXP-001 Shadow expiry-class breadth — WEEKLY/MONTHLY classified from contract's own OCC expiry; monthly SPY/QQQ candidates confirmed in Shadow pool
 - **GG-MD-PORT-001 (2026-09-11):** golden ports from GoldenGate: GG-070 counterfactualExitBenchmarks, GG-071 profitGivebackLearning, GG-072 exitRoutinePolicy, G5b effectiveSampleSize (test only), GG-LR-08 learningProvenance registry — read-only/research-only, USD/US labels; suite 100/100, tsc/lint/build green; pushed auto (commit 51c02ce)
 - **Known divergence:** ported giveback metadata not yet persisted in tradeEvidenceStore DDL (no column); `exitLearningResearch.ts` (protected) lacks GG's `suggestedExitRoutine` — flagged, not added
+- **GGMD reconciliation (2026-09-16):** doc-only review vs GG HEAD `2d69da9` at `docs/GOLDENGATE_TO_MARINEDRIVE_SYNC_2026-09.md` — 44 tasks classified (12 done, 17 partial, 3 GGMD-005/011/013/015/021/024/036..039 gaps, 2 deferred); new GGMD-045..047 research TODOs; GGMD-048..051 N/A/deferred. Top coded gaps: operator token signature verify, IST date bucketing on trusted evidence, EOD revisioning, strangle roll wire-up
 - **Next action:** runtime readiness — Google-only terminal auth configured and active for operator@example.com; :3000 server rebuilt & restarted; see `docs/verification/RUNTIME_READINESS_2026-09-11.md` (operator: sign in with Google to unlock desk, verify Alpaca paper keys)
 
 ## Active items (one line each)
