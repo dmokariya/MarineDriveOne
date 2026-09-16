@@ -1,5 +1,10 @@
 // server/instrumentMaster.ts
-// Live Zerodha Instrument Master Cache & Dynamic Resolver
+// LEGACY (India / Zerodha-Kite) instrument resolver — NOT wired into the US app.
+//
+// MarineDrive US resolves instruments and option contracts from the Alpaca API
+// (server/adapters/alpacaAdapter.ts). This module is retained only for the legacy
+// India-specific resolver tests; it performs NO startup or periodic network
+// fetch and must not be re-enabled for US trading.
 
 export interface KiteInstrument {
   token: string;
@@ -134,13 +139,6 @@ export async function fetchAndIndexInstruments(): Promise<void> {
     isFetching = false;
   }
 }
-
-// Auto-refresh periodically (every 6 hours). Do not keep short-lived test/CLI
-// processes alive solely for this background maintenance timer.
-const instrumentRefreshTimer = setInterval(() => {
-  fetchAndIndexInstruments();
-}, 6 * 60 * 60 * 1000);
-instrumentRefreshTimer.unref?.();
 
 export function getInstrumentsStatus(): { count: number; lastFetchedAt: number; isReady: boolean } {
   return {

@@ -5,7 +5,6 @@ import { createTerminalAuth } from "./server/terminalAuth.js";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import { getServerBuildIdentity } from "./src/buildIdentity.js";
-import { fetchAndIndexInstruments } from "./server/instrumentMaster.js";
 import { initRiskStore } from "./server/riskStore.js";
 import { initTelemetryStore } from "./server/telemetryStore.js";
 import { initDataFileLogger } from "./server/dataFileLogger.js";
@@ -73,10 +72,9 @@ async function startServer() {
   initTelemetryStore();
   initDataFileLogger();
 
-  // Initialize live Zerodha Instrument Master index
-  fetchAndIndexInstruments().catch(err => {
-    console.warn('[Instrument Master] Initial fetch error:', err.message);
-  });
+  // US/Alpaca instrument + option-contract data is resolved from the Alpaca API
+  // (server/adapters/alpacaAdapter.ts). The legacy India (NSE/BSE/NFO) instrument
+  // master is intentionally NOT loaded here — see server/instrumentMaster.ts.
 
   // Lazy Gemini API Client Initialization
   let aiClient: GoogleGenAI | null = null;

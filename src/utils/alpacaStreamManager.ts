@@ -81,6 +81,7 @@ export function toNormalizedQuote(
     close: Number(prev.close ?? q.close ?? lastPrice),
     volume: Number(prev.volume ?? q.volume ?? 0),
     source: lastPrice > 0 && q.source === 'ALPACA_LIVE' ? 'ALPACA_LIVE' : 'UNAVAILABLE',
+    instrumentToken: q.tradingsymbol || q.symbol,
     foundKey: q.tradingsymbol || q.symbol,
     timestampMs: q.timestampMs,
     isLtpAvailable: lastPrice > 0,

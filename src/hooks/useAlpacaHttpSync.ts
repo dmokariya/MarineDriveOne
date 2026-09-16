@@ -235,10 +235,16 @@ export function useAlpacaHttpSync({
             // Ensure quote has fields expected by lookupLiveQuote
             quotesRecord[key] = {
               ...q,
-              instrumentToken: undefined, // Alpaca uses symbol, not numeric token
+              instrumentToken: key, // Alpaca identifies instruments by symbol (OCC for options)
               lotSize: q.lotSize || (q.optionType ? 100 : 1),
               isLtpAvailable: q.source === 'ALPACA_LIVE' && q.lastPrice > 0,
-              timestampMs: q.timestampMs ?? (q.timestamp ? Date.parse(q.timestamp) : undefined)
+              timestampMs: q.timestampMs ?? (q.timestamp ? Date.parse(q.timestamp) : undefined),
+              // Derive executable depth from the best bid/ask so the execution-eligibility
+              // gate sees the same two-sided depth the stream path provides.
+              depth: q.depth || {
+                buy: q.bid !== null && q.bid !== undefined ? [{ price: q.bid, quantity: q.bidSize ?? 0, orders: 1 }] : undefined,
+                sell: q.ask !== null && q.ask !== undefined ? [{ price: q.ask, quantity: q.askSize ?? 0, orders: 1 }] : undefined
+              }
             };
 
             // Derive spot indices for core symbols

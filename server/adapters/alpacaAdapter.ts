@@ -8,6 +8,7 @@
 //   3. Orders fail closed: no client_order_id gaps, no trading while blocked.
 
 import crypto from 'node:crypto';
+import { parseOCCSymbol } from '../../src/utils/occOptionParser.js';
 
 export interface AlpacaServerConfig {
   apiKey?: string;
@@ -73,6 +74,12 @@ readonly wsUrl: string;
   readonly feedTier: AlpacaFeedTier;
   private entitlementsCache: AlpacaEntitlements | null = null;
   private entitlementsFetchedAtMs = 0;
+  // Open interest is a daily metric: cache it per OCC symbol with a long TTL and
+  // an explicit size bound so the option quote path can satisfy the OI evidence
+  // gate without refetching the contract list on every poll.
+  private readonly oiCache = new Map<string, { oi: number; atMs: number }>();
+  private static readonly OI_TTL_MS = 6 * 60 * 60 * 1000;
+  private static readonly OI_CACHE_MAX = 4000;
 
   constructor(config?: Partial<AlpacaServerConfig>) {
     this.apiKey = (config?.apiKey || process.env.ALPACA_API_KEY || '').trim();
@@ -368,6 +375,66 @@ readonly wsUrl: string;
       throw new Error(err.message || `Failed to fetch option contract: HTTP ${res.status}`);
     }
     return res.json();
+  }
+
+  /**
+   * Resolve open interest for the given OCC symbols. Alpaca option *snapshots*
+   * do not carry OI, so it is read from the option-contracts list (grouped by
+   * underlying, bounded pagination) and cached per symbol. Fail-soft: symbols
+   * with no resolvable OI are simply omitted so the caller's OI gate stays
+   * fail-closed rather than trusting a missing value.
+   */
+  async getOpenInterest(symbols: string[]): Promise<Record<string, number>> {
+    const now = Date.now();
+    const wanted = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean))];
+    const out: Record<string, number> = {};
+    const stale: string[] = [];
+    for (const occ of wanted) {
+      const hit = this.oiCache.get(occ);
+      if (hit && now - hit.atMs < AlpacaServerAdapter.OI_TTL_MS) out[occ] = hit.oi;
+      else stale.push(occ);
+    }
+    if (stale.length === 0 || !this.hasCredentials()) return out;
+
+    const roots = new Set<string>();
+    for (const occ of stale) {
+      const parsed = parseOCCSymbol(occ);
+      if (parsed.isValid) roots.add(parsed.rootSymbol);
+    }
+
+    for (const root of [...roots].slice(0, 25)) {
+      try {
+        let pageToken: string | undefined;
+        for (let page = 0; page < 3; page += 1) {
+          const res = await this.getOptionContracts({ underlyingSymbols: [root], status: 'active', limit: 1000, pageToken });
+          for (const c of res.contracts) {
+            const sym = String(c.symbol || '').toUpperCase();
+            const oi = Number(c.open_interest);
+            if (sym && Number.isFinite(oi) && oi >= 0) this.oiCache.set(sym, { oi, atMs: now });
+          }
+          if (!res.nextPageToken) break;
+          pageToken = res.nextPageToken;
+        }
+      } catch {
+        // fail-soft: leave OI unresolved for this underlying
+      }
+    }
+
+    if (this.oiCache.size > AlpacaServerAdapter.OI_CACHE_MAX) {
+      const excess = this.oiCache.size - AlpacaServerAdapter.OI_CACHE_MAX;
+      let removed = 0;
+      for (const key of this.oiCache.keys()) {
+        if (removed >= excess) break;
+        this.oiCache.delete(key);
+        removed += 1;
+      }
+    }
+
+    for (const occ of stale) {
+      const hit = this.oiCache.get(occ);
+      if (hit) out[occ] = hit.oi;
+    }
+    return out;
   }
 
   /**

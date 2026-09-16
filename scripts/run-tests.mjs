@@ -95,6 +95,8 @@ const suites = [
   "test/alpacaEntryResolution.ts",
   "test/alpacaReconciliation.ts",
   "test/alpacaChainMatrix.ts",
+  "test/alpacaEquityShadowLearning.ts",
+  "test/alpacaOptionOpenInterest.ts",
   "test/microstructureTruthfulness.ts",
   "test/combinedStrangleNetPnl.ts",
   "test/regimeInsufficientData.ts",

@@ -139,6 +139,7 @@ export interface AlpacaOptionSnapshotOut {
   isStale: boolean;
   source: 'ALPACA_LIVE' | 'UNAVAILABLE';
   lotSize: number;
+  oi?: number;
   greeks?: {
     delta?: number;
     gamma?: number;
@@ -381,7 +382,8 @@ export function registerAlpacaRoutes(
       const optionEntitled = entitlements?.options === true;
       if (isOptionSymbol(symbol)) {
         const snap = await adapter.getOptionSnapshot(symbol);
-        return res.json({ ok: true, quote: mapOptionSnapshot(symbol, snap, adapter.dataFeed, optionEntitled) });
+        const oi = optionEntitled ? (await adapter.getOpenInterest([symbol]))[symbol] : undefined;
+        return res.json({ ok: true, quote: mapOptionSnapshot(symbol, snap, adapter.dataFeed, optionEntitled, oi) });
       }
       const snap = await adapter.getStockSnapshot(symbol);
       res.json({ ok: true, quote: mapSnapshot(symbol, snap, adapter.dataFeed, optionEntitled) });
@@ -408,16 +410,24 @@ export function registerAlpacaRoutes(
 
       const equityMap = equitySymbols.length > 0 ? await adapter.getStockSnapshots(equitySymbols) : {};
       let optionMap: Record<string, unknown> = {};
+      let optionOiMap: Record<string, number> = {};
       if (optionSymbols.length > 0) {
         try {
           optionMap = await adapter.getOptionSnapshots(optionSymbols.slice(0, MAX_OPTION_SNAPSHOT_SYMBOLS));
         } catch {
           optionMap = {};
         }
+        if (optionEntitled) {
+          try {
+            optionOiMap = await adapter.getOpenInterest(optionSymbols);
+          } catch {
+            optionOiMap = {};
+          }
+        }
       }
       const quotes: Array<AlpacaQuoteOut | AlpacaOptionSnapshotOut> = [];
       for (const s of equitySymbols) quotes.push(mapSnapshot(s, (equityMap as Record<string, unknown>)[s], adapter.dataFeed, optionEntitled));
-      for (const s of optionSymbols) quotes.push(mapOptionSnapshot(s, optionMap[s], adapter.dataFeed, optionEntitled));
+      for (const s of optionSymbols) quotes.push(mapOptionSnapshot(s, optionMap[s], adapter.dataFeed, optionEntitled, optionOiMap[s]));
       res.json({ ok: true, quotes });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Alpaca snapshots fetch failed';
@@ -589,7 +599,7 @@ export function registerAlpacaRoutes(
     };
   }
 
-  function mapOptionSnapshot(symbol: string, data: unknown, feed: 'IEX' | 'SIP', optionEntitlement = false): AlpacaOptionSnapshotOut {
+  function mapOptionSnapshot(symbol: string, data: unknown, feed: 'IEX' | 'SIP', optionEntitlement = false, openInterest?: number): AlpacaOptionSnapshotOut {
     const d = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
     const latestTrade = (d.latestTrade && typeof d.latestTrade === 'object' ? d.latestTrade : {}) as Record<string, unknown>;
     const latestQuote = (d.latestQuote && typeof d.latestQuote === 'object' ? d.latestQuote : {}) as Record<string, unknown>;
@@ -662,6 +672,7 @@ export function registerAlpacaRoutes(
       isStale,
       source: (provenance === 'TRADE' && !isStale && bid !== null && ask !== null && optionEntitlement) ? 'ALPACA_LIVE' : 'UNAVAILABLE',
       lotSize: US_OPTION_LOT_SIZE,
+      oi: typeof openInterest === 'number' && Number.isFinite(openInterest) ? openInterest : undefined,
       greeks: {
         delta: typeof greeks.delta === 'number' ? greeks.delta : undefined,
         gamma: typeof greeks.gamma === 'number' ? greeks.gamma : undefined,
@@ -772,7 +783,8 @@ export function registerAlpacaRoutes(
       const snap = await adapter.getOptionSnapshot(occSymbol);
       if (!snap) return res.status(404).json({ ok: false, error: 'Option snapshot not found' });
 
-      res.json({ ok: true, quote: mapOptionSnapshot(occSymbol, snap, adapter.dataFeed, optionEntitled) });
+      const oi = optionEntitled ? (await adapter.getOpenInterest([occSymbol]))[occSymbol] : undefined;
+      res.json({ ok: true, quote: mapOptionSnapshot(occSymbol, snap, adapter.dataFeed, optionEntitled, oi) });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Option quote fetch failed';
       res.status(502).json({ ok: false, error: msg });
@@ -794,7 +806,15 @@ export function registerAlpacaRoutes(
       if (symbols.length > MAX_OPTION_SNAPSHOT_SYMBOLS) return res.status(400).json({ ok: false, error: `symbols[] exceeds ${MAX_OPTION_SNAPSHOT_SYMBOLS}` });
 
       const snapshotMap = await adapter.getOptionSnapshots(symbols);
-      const quotes: AlpacaOptionSnapshotOut[] = symbols.map((s) => mapOptionSnapshot(s, (snapshotMap as Record<string, unknown>)[s], adapter.dataFeed, optionEntitled));
+      let oiMap: Record<string, number> = {};
+      if (optionEntitled) {
+        try {
+          oiMap = await adapter.getOpenInterest(symbols);
+        } catch {
+          oiMap = {};
+        }
+      }
+      const quotes: AlpacaOptionSnapshotOut[] = symbols.map((s) => mapOptionSnapshot(s, (snapshotMap as Record<string, unknown>)[s], adapter.dataFeed, optionEntitled, oiMap[s]));
       res.json({ ok: true, quotes });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Option snapshots fetch failed';
