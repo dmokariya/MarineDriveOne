@@ -4,6 +4,7 @@
 
 import type { Request, Response, NextFunction, RequestHandler } from 'express';
 import { getTerminalAuthHeaders } from '../src/utils/authSession.js';
+import { verifyGoogleIdToken } from './utils/googleIdToken.js';
 
 const OPERATOR_ALLOWLIST_ENV = 'MARINEDRIVE_OPERATOR_ALLOWLIST';
 const GOOGLE_ID_TOKEN_HEADER = 'x-google-id-token';
@@ -39,47 +40,64 @@ export function isOperatorAllowed(email: string): boolean {
   return operatorAllowlist.includes(email.toLowerCase());
 }
 
-export function requireOperatorAuth(req: Request, res: Response, next: NextFunction): void {
-  // Skip operator auth in test environment
-  if (process.env.NODE_ENV === 'test') {
-    return next();
-  }
+/**
+ * Operator identity middleware (GGMD-035a). The Google ID token is verified
+ * through the SAME trust chain that mints terminal sessions
+ * (`verifyGoogleIdToken`): Google signature, expiry, verified email, and
+ * audience. A forged `x-google-id-token` payload can no longer reach
+ * operator-only actions (kill switch, verification sign-off) — the previous
+ * implementation base64-decoded the JWT claims without any signature check.
+ *
+ * Fail-closed: a verifier error yields 503, never a pass-through. Test
+ * harnesses that mount the full app may keep the legacy skip via
+ * `skipInTest: true` (the default instance does).
+ */
+export function createRequireOperatorAuth(deps: {
+  verifyIdToken?: typeof verifyGoogleIdToken;
+  isAllowed?: (email: string) => boolean;
+  skipInTest?: boolean;
+} = {}): RequestHandler {
+  const verifyIdToken = deps.verifyIdToken || verifyGoogleIdToken;
+  const isAllowed = deps.isAllowed || isOperatorAllowed;
+  const skipInTest = deps.skipInTest !== false;
+  const expectedAudience = process.env.FIREBASE_PROJECT_ID || process.env.GOOGLE_CLIENT_ID || undefined;
 
-  const idToken = req.headers[GOOGLE_ID_TOKEN_HEADER] as string | undefined;
-  if (!idToken) {
-    res.status(401).json({ ok: false, error: 'Missing Google ID token (x-google-id-token header required)' });
-    return;
-  }
-
-  // Verify the ID token with Google's public keys
-  // For production, use google-auth-library. Here we do minimal validation.
-  // In production, you MUST use the proper verification.
-  try {
-    const payload = JSON.parse(Buffer.from(idToken.split('.')[1], 'base64').toString());
-    const email = (payload.email || '').toLowerCase();
-    const aud = payload.aud;
-    const exp = payload.exp;
-
-    if (!email) {
-      res.status(401).json({ ok: false, error: 'Invalid ID token: no email claim' });
+  return async function requireOperatorAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
+    if (skipInTest && process.env.NODE_ENV === 'test') {
+      next();
       return;
     }
-    if (exp && Date.now() >= exp * 1000) {
-      res.status(401).json({ ok: false, error: 'ID token expired' });
+
+    const idToken = req.headers[GOOGLE_ID_TOKEN_HEADER] as string | undefined;
+    if (typeof idToken !== 'string' || !idToken) {
+      res.status(401).json({ ok: false, error: 'Missing Google ID token (x-google-id-token header required)' });
       return;
     }
-    if (!isOperatorAllowed(email)) {
+
+    let verification: Awaited<ReturnType<typeof verifyGoogleIdToken>>;
+    try {
+      verification = await verifyIdToken(idToken, { expectedAudience });
+    } catch {
+      // Fail closed: never fall back to trusting an unverified payload.
+      res.status(503).json({ ok: false, error: 'Operator identity verification unavailable' });
+      return;
+    }
+    if (!verification.ok || !verification.email) {
+      res.status(401).json({ ok: false, error: 'Invalid or expired Google ID token' });
+      return;
+    }
+    const email = verification.email.toLowerCase();
+    if (!isAllowed(email)) {
       res.status(403).json({ ok: false, error: `Operator not authorized: ${email}` });
       return;
     }
 
     (req as any).operatorEmail = email;
     next();
-  } catch (err: any) {
-    res.status(401).json({ ok: false, error: 'Invalid ID token format' });
-    return;
-  }
+  };
 }
+
+export const requireOperatorAuth: RequestHandler = createRequireOperatorAuth();
 
 // Combined middleware: terminal auth + operator auth
 // Uses the provided terminal auth middleware for validation

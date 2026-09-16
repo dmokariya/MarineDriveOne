@@ -13,7 +13,7 @@ Compact source of truth for unfinished development work. Completed history lives
 ## Current state snapshot (5 lines)
 
 - **Active priority:** GG-005 — representative verified Shadow sample (BLOCKED_MIGRATION)
-- **GG-MD-WS-002:** Alpaca WebSocket protocol correction (FIXED_UNVERIFIED; single NEXT)
+- **GG-MD-WS-002:** Alpaca WebSocket protocol correction (FIXED_UNVERIFIED; single NEXT) — liveness honesty landed: pre-first-data stall detection (`isStreamStalled`), status `lastDataAgeMs`/`ackedSubscriptionsCount`/`symbolLimit`/`symbolsTruncated`, client resets reconnect budget on healthy open, capped indefinite retry + SSE watchdog, and HTTP auto-poll now throttled only when the stream delivered a trusted tick in the last 5s. Needs US-market-hours live proof.
 - **TS/lint:** `tsc --noEmit` 0 errors; `npm run build` green
 - **Build:** 100/100 suites pass; `npm run lint` 0 errors
 - **New this week:** GG-MD-RSK-001 option 100× multiplier risk fix (shares unit, greeks ×100, REDUCE in contracts)
@@ -28,7 +28,7 @@ Compact source of truth for unfinished development work. Completed history lives
 | ID | Status | Problem summary |
 |---|---|---|
 | GG-005 | BLOCKED_MIGRATION | Small/regime-concentrated sample cannot establish repeatable edge |
-| GG-MD-WS-002 | FIXED_UNVERIFIED | WS layer: array-frame parsing, auth FSM, monotonic gap detection, bounded coalescing |
+| GG-MD-WS-002 | FIXED_UNVERIFIED | WS layer: array-frame parsing, auth FSM, monotonic gap detection, bounded coalescing; liveness honesty (pre-data stall, status fields, reconnect budget reset, capped indefinite retry, SSE watchdog); needs live market-hours proof |
 | GG-MD-ORD-001 | FIXED_UNVERIFIED | Alpaca order execution (entry/exit/reconciliation) wired into usePositionManager/useZerodhaKiteSync, gated by activeBrokerKind; needs live Paper round-trip proof |
 | GG-MD-CLK-001 | FIXED_UNVERIFIED | Server clock: ET session extracted to shared server/utils/usMarketSession.ts, risk-state serves ET (IST shim dead); needs /v2/clock live proof |
 | GG-MD-OPT-001 | FIXED_UNVERIFIED | OCC parser, contract/quote/chain endpoints, display-vs-ID separation done; test wired into runner; needs live options-feed runtime proof |
@@ -43,6 +43,7 @@ Compact source of truth for unfinished development work. Completed history lives
 
 ## Fixed-unverified items (list)
 
+- GGMD-035(a): operator token now cryptographically verified via `verifyGoogleIdToken` (`createRequireOperatorAuth`), fail-closed 503 on verifier outage, `test/operatorAuthSignature.ts` 6/6; live Google round-trip pending
 - GG-047: `tradingPhilosophy.ts` survival-first objective wired; runtime enforcement pending
 - GG-049: `strategyMandates.ts` versioned metadata attached; no formula changes
 - GG-053 Unit 1: champion/challenger lifecycle committed; runtime proof pending

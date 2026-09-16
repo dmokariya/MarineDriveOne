@@ -113,6 +113,35 @@ export function isUsableBidAsk(bid: unknown, ask: unknown): boolean {
 }
 
 /**
+ * Liveness/stall decision for a STREAMING hub (GG-MD-WS-002 liveness honesty).
+ * Distinguishes three cases so a "connected" badge can never outlive real data:
+ *   - not STREAMING: never stalled (handshake in progress is not a stall).
+ *   - STREAMING but no data has ever arrived: stalled once the grace window since
+ *     the subscription ack elapses. A subscription that never yields a tick is a
+ *     stall, not a healthy connection.
+ *   - STREAMING with data seen: stalled when the newest trade/quote is older than
+ *     `dataStallMs`, or when NOTHING inbound (not even keep-alive) has arrived for
+ *     twice that window (half-open TCP).
+ */
+export function isStreamStalled(input: {
+  phase: string;
+  sawDataSinceConnect: boolean;
+  streamingSinceMs: number;
+  lastDataAtMs: number;
+  lastInboundMs: number;
+  nowMs: number;
+  dataStallMs: number;
+}): boolean {
+  const { phase, sawDataSinceConnect, streamingSinceMs, lastDataAtMs, lastInboundMs, nowMs, dataStallMs } = input;
+  if (phase !== 'STREAMING') return false;
+  if (!sawDataSinceConnect) {
+    return streamingSinceMs > 0 && nowMs - streamingSinceMs > dataStallMs;
+  }
+  if (lastDataAtMs > 0 && nowMs - lastDataAtMs > dataStallMs) return true;
+  return lastInboundMs > 0 && nowMs - lastInboundMs > dataStallMs * 2;
+}
+
+/**
  * Bounded flush of the per-symbol pending map: coalescing (latest write per symbol
  * wins) plus an explicit size cap so a burst can never grow memory without bound.
  * Returns the flushed batch and a NEW map holding the leftover entries.

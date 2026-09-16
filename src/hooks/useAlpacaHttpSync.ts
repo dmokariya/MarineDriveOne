@@ -22,6 +22,12 @@ import { toNormalizedQuote, AlpacaStreamQuote } from '../utils/alpacaStreamManag
 import { listAlpacaPositions, listAlpacaOrders } from '../utils/alpacaOrderApi.js';
 import { mapAlpacaPosition, mapAlpacaOrder } from '../utils/alpacaReconciliation.js';
 import { createClientAlertBridge, classifyTransportAlert } from '../utils/clientAlertBridge.js';
+import type { MarketDataTransportStatus } from '../utils/marketDataTransport.js';
+
+// HTTP auto-poll is throttled ONLY while the stream is genuinely delivering fresh
+// quotes; a "connected" but silent stream must never suppress the REST fallback
+// that actually populates quotes for symbols the feed cannot stream (GG-MD-WS-002).
+const STREAM_FRESH_MS = 5_000;
 
 export interface UseAlpacaHttpSyncProps {
   tradingMode: 'SHADOW' | 'LIVE';
@@ -62,6 +68,8 @@ export function useAlpacaHttpSync({
   const quoteFetchInFlightRef = useRef(false);
   const brokerSyncInFlightRef = useRef(false);
   const lastHttpQuoteFetchMsRef = useRef(0);
+  const lastStreamQuoteMsRef = useRef(0);
+  const streamStatusRef = useRef<MarketDataTransportStatus>('DISCONNECTED');
   const quotesRef = useRef<Record<string, any>>({});
   const marketStateRef = useRef({ positions, orderHistory, liveSignals, spotIndices });
 
@@ -76,6 +84,7 @@ export function useAlpacaHttpSync({
     if (!streamQuotes || streamQuotes.length === 0) return;
     const nextQuotes = { ...quotesRef.current };
     let changed = false;
+    let liveChanged = false;
     const spotAliases: Record<string, string[]> = {
       SPY: ['SPY'],
       QQQ: ['QQQ'],
@@ -93,9 +102,13 @@ export function useAlpacaHttpSync({
         timestampMs: q.timestampMs ?? (existing?.timestampMs as number | undefined) ?? undefined,
         isLtpAvailable: !q.isStale
       };
+      // Only a genuine trusted tick counts as "the stream is delivering"; degraded
+      // UNAVAILABLE placeholders must NOT suppress the HTTP fallback.
+      if (q.source === 'ALPACA_LIVE' && !q.isStale) liveChanged = true;
       changed = true;
     }
     if (!changed) return;
+    if (liveChanged) lastStreamQuoteMsRef.current = Date.now();
     quotesRef.current = nextQuotes;
     setQuotes(nextQuotes);
     setSpotIndices((previous) => {
@@ -129,6 +142,8 @@ export function useAlpacaHttpSync({
     getAuthHeaders: getTerminalAuthHeaders,
     onQuotes: applyAlpacaStreamQuotes
   });
+  // Read through a ref so the 3s poll interval never closes over a stale status.
+  streamStatusRef.current = streamStatus;
 
   // GGMD-30: surface transport status as bounded, non-blocking alerts. The sink
   // is addToast; a sink failure is swallowed inside the bridge, never affecting
@@ -149,7 +164,8 @@ export function useAlpacaHttpSync({
 
   // Fetch Live Quotes with rate limit protection
   const handleFetchLiveQuotes = async (isAuto = false) => {
-    if (isAuto && streamStatus === 'WS_CONNECTED' && Date.now() - lastHttpQuoteFetchMsRef.current < 30_000) return;
+    const streamFresh = streamStatusRef.current === 'WS_CONNECTED' && Date.now() - lastStreamQuoteMsRef.current < STREAM_FRESH_MS;
+    if (isAuto && streamFresh && Date.now() - lastHttpQuoteFetchMsRef.current < 30_000) return;
     if (quoteFetchInFlightRef.current) return;
     quoteFetchInFlightRef.current = true;
     if (!isAuto) setIsFetchingQuotes(true);

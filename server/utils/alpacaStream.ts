@@ -23,7 +23,9 @@ import {
   parseStreamMessages,
   classifyStreamAck,
   classifyStreamError,
+  computeSubscriptionAck,
   isNewerStreamData,
+  isStreamStalled,
   isUsableBidAsk,
   flushPendingBounded,
   PENDING_BATCH_CAP,
@@ -38,6 +40,7 @@ export {
   classifyStreamError,
   computeSubscriptionAck,
   isNewerStreamData,
+  isStreamStalled,
   isUsableBidAsk,
   isQuoteTrusted,
   flushPendingBounded,
@@ -251,6 +254,8 @@ export class AlpacaStreamHub {
   private lastDataAtMs = 0;
   private lastInboundMs = 0;
   private sawDataSinceConnect = false;
+  private streamingSinceMs = 0;
+  private ackedSymbols: string[] = [];
   private degradedBroadcastAtMs = 0;
   private optionEntitled = false;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -276,6 +281,15 @@ export class AlpacaStreamHub {
       if (union.size >= limit) break;
     }
     return Array.from(union).slice(0, limit);
+  }
+
+  /** Total unique symbols requested across clients BEFORE the feed cap is applied. */
+  private requestedSymbolCount(): number {
+    const union = new Set<string>();
+    for (const client of this.clients.values()) {
+      for (const s of client.symbols) union.add(s);
+    }
+    return union.size;
   }
 
   attach(res: Response, symbols: string[]): void {
@@ -338,12 +352,24 @@ export class AlpacaStreamHub {
   }
 
   private broadcastStatus(only: Response | null): void {
+    const symbolLimit = computeSymbolLimit(this.adapter.dataFeed);
+    const requested = this.requestedSymbolCount();
     const payload = JSON.stringify({
       status: this.status,
       feedTier: this.adapter.feedTier,
       optionEntitlement: this.optionEntitled ? 'OPRA' : 'NONE',
       latencyMs: this.sawDataSinceConnect ? Date.now() - this.lastDataAtMs : 0,
+      // Honesty: null means "no tick has ever been observed on this connection",
+      // which is materially different from "data is fresh" (0ms). Never report 0
+      // for a stream that has not delivered anything yet.
+      lastDataAgeMs: this.lastDataAtMs > 0 ? Date.now() - this.lastDataAtMs : null,
       activeSubscriptionsCount: this.unionSymbols().length,
+      ackedSubscriptionsCount: this.ackedSymbols.length,
+      // Honesty: the feed caps streamed symbols (IEX 30 / SIP 250). Surface the cap
+      // and truncation so the client knows non-streamed symbols must come from HTTP.
+      symbolLimit,
+      requestedSymbolsCount: requested,
+      symbolsTruncated: requested > symbolLimit,
     });
     if (only) {
       this.writeTo(only, 'status', payload);
@@ -371,6 +397,8 @@ export class AlpacaStreamHub {
     this.attempts = 0;
     this.phase = 'CLOSED';
     this.sawDataSinceConnect = false;
+    this.streamingSinceMs = 0;
+    this.ackedSymbols = [];
     this.retryBlocked = false;
     this.setStatus('DISCONNECTED');
   }
@@ -429,9 +457,15 @@ export class AlpacaStreamHub {
    * are treated as a stall so a half-open TCP connection fails closed.
    */
   private hasStalled(now: number): boolean {
-    if (this.phase !== 'STREAMING' || !this.sawDataSinceConnect) return false;
-    return now - this.lastDataAtMs > STREAM_DEGRADED_AFTER_MS ||
-      now - this.lastInboundMs > STREAM_DEGRADED_AFTER_MS * 2;
+    return isStreamStalled({
+      phase: this.phase,
+      sawDataSinceConnect: this.sawDataSinceConnect,
+      streamingSinceMs: this.streamingSinceMs,
+      lastDataAtMs: this.lastDataAtMs,
+      lastInboundMs: this.lastInboundMs,
+      nowMs: now,
+      dataStallMs: STREAM_DEGRADED_AFTER_MS,
+    });
   }
 
   /** Fail-closed freeze: emit UNAVAILABLE quotes so downstream risk/honesty gates stop trusting the stream. */
@@ -496,8 +530,12 @@ export class AlpacaStreamHub {
           if (this.phase !== 'AUTH_OK') break;
           this.phase = 'STREAMING';
           this.sawDataSinceConnect = false;
-          this.lastDataAtMs = now;
+          // No tick has arrived yet: leave lastDataAtMs at 0 so status honestly
+          // reports lastDataAgeMs: null until real data lands.
+          this.lastDataAtMs = 0;
           this.lastInboundMs = now;
+          this.streamingSinceMs = now;
+          this.ackedSymbols = computeSubscriptionAck(msg, desired).acked;
           this.degradedBroadcastAtMs = 0;
           this.setStatus('WS_CONNECTED');
           break;
@@ -576,6 +614,8 @@ export class AlpacaStreamHub {
     this.pendingBySymbol.clear();
     this.socket = null;
     this.sawDataSinceConnect = false;
+    this.streamingSinceMs = 0;
+    this.ackedSymbols = [];
     this.phase = 'CLOSED';
     // Credential exhaustion keeps a distinct blocked (WS_DEGRADED) state so the UI
     // can distinguish "reconnect in backoff" from "operator config action required".

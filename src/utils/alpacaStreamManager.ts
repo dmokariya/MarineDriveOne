@@ -16,6 +16,10 @@ export const ALPACA_STREAM_PATH = '/api/alpaca/stream';
 export const STREAM_MAX_RETRIES = 5;
 export const STREAM_RETRY_BASE_MS = 1_000;
 export const STREAM_RETRY_MAX_MS = 30_000;
+// A healthy SSE bridge sends a `status` event every 3s and a comment keepalive
+// every 25s. No bytes at all for this long means the TCP/SSE path is half-open
+// and must be torn down so the bounded reconnect can recover it.
+export const STREAM_WATCHDOG_MS = 60_000;
 
 export interface AlpacaStreamQuote {
   symbol: string;
@@ -47,6 +51,11 @@ export interface AlpacaStreamStatusEvent {
   status: MarketDataTransportStatus;
   latencyMs?: number;
   activeSubscriptionsCount?: number;
+  ackedSubscriptionsCount?: number;
+  lastDataAgeMs?: number | null;
+  symbolLimit?: number;
+  requestedSymbolsCount?: number;
+  symbolsTruncated?: boolean;
   feedTier?: 'IEX_FREE' | 'SIP_CORE';
   optionEntitlement?: 'OPRA' | 'NONE';
 }
@@ -181,9 +190,12 @@ export class AlpacaStreamClient {
         }
         if (!res.body) throw new Error('Alpaca stream body missing');
         this.configStall = false;
+        // A healthy open resets the reconnect budget so repeated transient drops
+        // over a long session can never exhaust it permanently.
+        this.attempts = 0;
         return res.body.getReader();
       })
-      .then((reader) => this.consume(reader))
+      .then((reader) => this.consume(reader, controller))
       .catch((err: unknown) => {
         if (this.stopped || (err instanceof DOMException && err.name === 'AbortError')) return;
         this.inflight = false;
@@ -191,14 +203,24 @@ export class AlpacaStreamClient {
       });
   }
 
-  private async consume(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<void> {
+  private async consume(reader: ReadableStreamDefaultReader<Uint8Array>, controller: AbortController): Promise<void> {
     const decoder = new TextDecoder();
     let buffer = '';
     let frameLines: string[] = [];
+    // Liveness watchdog: if the SSE path stops delivering bytes entirely (half-open
+    // TCP / silently dead upstream), tear this connection down so the bounded
+    // reconnect loop can rebuild it instead of showing a frozen "connected" badge.
+    let lastByteAt = Date.now();
+    const watchdog = setInterval(() => {
+      if (Date.now() - lastByteAt > STREAM_WATCHDOG_MS) {
+        try { controller.abort(); } catch { /* already aborted */ }
+      }
+    }, Math.max(1_000, Math.floor(STREAM_WATCHDOG_MS / 4)));
     try {
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
+        lastByteAt = Date.now();
         buffer += decoder.decode(value, { stream: true });
         const parts = buffer.split('\n');
         buffer = parts.pop() ?? '';
@@ -213,6 +235,7 @@ export class AlpacaStreamClient {
         }
       }
     } finally {
+      clearInterval(watchdog);
       this.inflight = false;
       if (!this.stopped) this.scheduleRetry();
     }
@@ -235,14 +258,15 @@ export class AlpacaStreamClient {
 
   private scheduleRetry(): void {
     if (this.stopped || this.retryTimer || this.inflight) return;
+    // Exhausting the bounded burst surfaces the degraded transport but must NOT
+    // stop recovery: keep retrying at the capped cadence so a server restart or
+    // platform SSE timeout reconnects on its own. A healthy open resets attempts.
     if (this.attempts >= STREAM_MAX_RETRIES) {
-      this.attempts = 0;
       this.onStatus(this.configStall ? 'HTTP_FALLBACK' : 'DISCONNECTED');
-      this.configStall = false;
-      return;
     }
-    const delay = Math.min(STREAM_RETRY_MAX_MS, STREAM_RETRY_BASE_MS * Math.pow(2, this.attempts));
-    this.attempts += 1;
+    const exponent = Math.min(this.attempts, 5);
+    const delay = Math.min(STREAM_RETRY_MAX_MS, STREAM_RETRY_BASE_MS * Math.pow(2, exponent));
+    this.attempts = Math.min(this.attempts + 1, STREAM_MAX_RETRIES);
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
       this.open();

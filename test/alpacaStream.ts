@@ -11,6 +11,7 @@ import {
   classifyStreamError,
   computeSubscriptionAck,
   isNewerStreamData,
+  isStreamStalled,
   isUsableBidAsk,
   isQuoteTrusted,
   flushPendingBounded,
@@ -25,7 +26,8 @@ import {
   toNormalizedQuote,
   STREAM_MAX_RETRIES,
   STREAM_RETRY_MAX_MS,
-  STREAM_RETRY_BASE_MS
+  STREAM_RETRY_BASE_MS,
+  STREAM_WATCHDOG_MS
 } from '../src/utils/alpacaStreamManager';
 
 // GG-MD-WS-001 (Alpaca WebSocket streaming engine): pure-logic invariants of the
@@ -293,3 +295,27 @@ const httpIndicative = isQuoteTrusted({ provenance:'TRADE', isStale:false, lastP
 assert.strictEqual(httpIndicative, false, 'INDICATIVE blocked on HTTP snapshot path');
 assert.strictEqual(isQuoteTrusted({ provenance:'TRADE', isStale:false, lastPrice:580.25, bid:580.2, ask:580.3, timestampMs:Date.now()-1000, feedProvenance:'IEX' }), true, 'IEX trade still trusted');
 assert.strictEqual(isQuoteTrusted({ provenance:'TRADE', isStale:false, lastPrice:580.25, bid:580.2, ask:580.3, timestampMs:Date.now()-1000, feedProvenance:'OPRA' }), true, 'OPRA trade still trusted');
+
+// 35. (GG-MD-WS-002 liveness) A STREAMING hub that has NEVER received data is
+// stalled once the grace window since the subscription ack elapses, so a
+// "connected" badge can never outlive real data. Handshake phases are not stalls.
+const STALL = 15_000;
+const noData = { phase: 'STREAMING', sawDataSinceConnect: false, streamingSinceMs: 1_000, lastDataAtMs: 0, lastInboundMs: 1_000, dataStallMs: STALL };
+assert.strictEqual(isStreamStalled({ ...noData, nowMs: 1_000 + STALL }), false, 'exactly at grace boundary is not yet stalled');
+assert.strictEqual(isStreamStalled({ ...noData, nowMs: 1_000 + STALL + 1 }), true, 'no data after grace => stalled');
+assert.strictEqual(isStreamStalled({ ...noData, phase: 'AUTH_SENT', nowMs: 999_999 }), false, 'handshake in progress is never a stall');
+assert.strictEqual(isStreamStalled({ ...noData, phase: 'AUTH_OK', nowMs: 999_999 }), false, 'awaiting subscription ack is never a stall');
+assert.strictEqual(isStreamStalled({ ...noData, streamingSinceMs: 0, nowMs: 999_999 }), false, 'no subscription-ack timestamp => not yet stalled');
+
+// 36. (GG-MD-WS-002 liveness) With data seen, a stall is the newest tick being
+// older than the window OR nothing inbound (not even keep-alive) for 2x the window.
+const withData = { phase: 'STREAMING', sawDataSinceConnect: true, streamingSinceMs: 1_000, dataStallMs: STALL };
+assert.strictEqual(isStreamStalled({ ...withData, lastDataAtMs: 100_000, lastInboundMs: 100_000, nowMs: 100_000 + STALL }), false, 'fresh data + fresh inbound not stalled');
+assert.strictEqual(isStreamStalled({ ...withData, lastDataAtMs: 100_000, lastInboundMs: 100_000, nowMs: 100_000 + STALL + 1 }), true, 'stale data => stalled');
+assert.strictEqual(isStreamStalled({ ...withData, lastDataAtMs: 100_000 + STALL * 2, lastInboundMs: 100_000, nowMs: 100_000 + STALL * 2 + 1 }), true, 'no inbound for 2x window => stalled even with fresh data (half-open TCP)');
+assert.strictEqual(isStreamStalled({ ...withData, lastDataAtMs: 0, lastInboundMs: 100_000, nowMs: 100_000 + STALL }), false, 'no data marker but fresh inbound not stalled');
+
+// 37. (GG-MD-WS-002 liveness) The client SSE watchdog is bounded and strictly
+// longer than the server keepalive, so it can never fire on an alive-but-idle bridge.
+assert.ok(STREAM_WATCHDOG_MS >= 30_000 && STREAM_WATCHDOG_MS <= 120_000, 'watchdog window sane');
+assert.ok(STREAM_WATCHDOG_MS > STREAM_SSE_HEARTBEAT_MS, 'watchdog outlasts the server SSE keepalive');
