@@ -20,6 +20,9 @@ export const STREAM_RETRY_MAX_MS = 30_000;
 // every 25s. No bytes at all for this long means the TCP/SSE path is half-open
 // and must be torn down so the bounded reconnect can recover it.
 export const STREAM_WATCHDOG_MS = 60_000;
+// Symbol sets churn as signals/positions change; coalesce changes and reconnect
+// once stable instead of restarting the SSE connection on every change.
+export const STREAM_SYMBOL_DEBOUNCE_MS = 6_000;
 
 export interface AlpacaStreamQuote {
   symbol: string;
@@ -120,6 +123,7 @@ export class AlpacaStreamClient {
   private symbols: string[];
   private controller: AbortController | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private symbolDebounce: ReturnType<typeof setTimeout> | null = null;
   private attempts = 0;
   private stopped = false;
   private inflight = false;
@@ -147,18 +151,25 @@ export class AlpacaStreamClient {
     this.symbols = next;
     if (same) return;
     if (this.stopped || this.fatalAuth) { this.start(); return; }
-    if (this.inflight) this.restart();
+    if (!this.inflight) { this.open(); return; }
+    if (this.symbolDebounce) clearTimeout(this.symbolDebounce);
+    this.symbolDebounce = setTimeout(() => {
+      this.symbolDebounce = null;
+      if (!this.stopped && this.inflight) this.restart();
+    }, STREAM_SYMBOL_DEBOUNCE_MS);
   }
 
   disconnect(): void {
     this.stopped = true;
     if (this.retryTimer) { clearTimeout(this.retryTimer); this.retryTimer = null; }
+    if (this.symbolDebounce) { clearTimeout(this.symbolDebounce); this.symbolDebounce = null; }
     this.attempts = 0;
     this.inflight = false;
     if (this.controller) { this.controller.abort(); this.controller = null; }
   }
 
   public restart(): void {
+    if (this.symbolDebounce) { clearTimeout(this.symbolDebounce); this.symbolDebounce = null; }
     if (this.controller) this.controller.abort();
     this.controller = null;
     this.inflight = false;

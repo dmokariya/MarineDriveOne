@@ -28,6 +28,8 @@ data/empirical_outcomes_durable_mirror.json
 data/signal_performance_telemetry.json
 data/trade_journal.json
 data/free_tier_quota_errors.json
+data/verification_evidence.json
+data/verification_store.json
 
 # Retain only seed fixtures
 !data/seed_*.json

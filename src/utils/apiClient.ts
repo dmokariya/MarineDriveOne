@@ -61,8 +61,10 @@ export async function authenticatedFetch<T = any>(
       lastStatus = response.status;
 
       if (response.status === 401) {
-        // Session expired or invalid master credentials
-        console.warn(`[authenticatedFetch] Received 401 Unauthorized for ${url}`);
+        // Session expired OR invalidated by a server restart. Clear the stale
+        // token so the lock screen reappears and the operator can re-authenticate.
+        console.warn(`[authenticatedFetch] Received 401 Unauthorized for ${url} — clearing stale terminal session`);
+        clearTerminalAuthToken();
         return {
           ok: false,
           status: 401,

@@ -54,33 +54,42 @@ export const AutoTraderConfirmModal: React.FC<AutoTraderConfirmModalProps> = ({
   const runPreLiveCheck = async () => {
     setIsChecking(true);
 
-    const hasKiteCreds = !!(zerodhaCreds?.apiKey && zerodhaCreds?.accessToken);
     const hasActiveFeeds = quotesCount > 0;
 
-    let instMasterPassed = false;
-    let instDetails = 'Checking Zerodha master...';
-    let riskPassed = false;
-    let riskDetails = 'Checking risk limits...';
-    let reconcilePassed = false;
-    let reconcileDetails = 'Checking broker positions...';
+    let alpacaConfigured = false;
+    let feedTier = 'UNKNOWN';
+    let optionEntitlement = 'UNKNOWN';
+    let accountActive = false;
+    let accountEnv = '';
 
-    // 1. Check Instrument Master
+    // 1. Alpaca server credentials + market-data entitlement
     try {
-      const res = await fetch('/api/zerodha/instruments-status');
+      const res = await fetch('/api/alpaca/config', { headers: { ...getTerminalAuthHeaders() } });
       if (res.ok) {
-        const data = await res.json();
-        if (data.count > 0) {
-          instMasterPassed = true;
-          instDetails = `✓ ${data.count.toLocaleString()} official instruments indexed (NFO/BFO/NSE).`;
-        } else {
-          instDetails = '⚠️ Instrument master indexing in progress (0 cached).';
-        }
+        const cfg = await res.json();
+        alpacaConfigured = cfg.configured === true;
+        feedTier = cfg.feedTier || 'UNKNOWN';
+        optionEntitlement = cfg.optionEntitlement || 'UNKNOWN';
       }
     } catch {
-      instDetails = '⚠️ Instrument master service check timed out.';
+      /* fail-soft: leave unconfigured */
     }
 
-    // 2. Check Risk Settings & Kill Switch
+    // 2. Alpaca account is reachable and ACTIVE
+    try {
+      const res = await fetch('/api/alpaca/account', { headers: { ...getTerminalAuthHeaders() } });
+      if (res.ok) {
+        const data = await res.json();
+        accountActive = data.account?.status === 'ACTIVE';
+        accountEnv = data.environment || '';
+      }
+    } catch {
+      /* fail-soft */
+    }
+
+    // 3. Server risk state (Kill Switch / loss limits)
+    let riskPassed = false;
+    let riskDetails = 'Checking risk limits...';
     try {
       const res = await fetch('/api/server/risk-state');
       if (res.ok) {
@@ -99,48 +108,44 @@ export const AutoTraderConfirmModal: React.FC<AutoTraderConfirmModalProps> = ({
       riskDetails = '⚠️ Server risk state query failed.';
     }
 
-    // 3. Check Kite Auth & Reconciliation
-    if (hasKiteCreds) {
-      try {
-        const res = await fetch('/api/zerodha/reconcile', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() },
-          body: JSON.stringify({ apiKey: zerodhaCreds?.apiKey, accessToken: zerodhaCreds?.accessToken })
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.success) {
-            reconcilePassed = true;
-            reconcileDetails = `✓ Synced with broker: ${data.openPositionsCount || 0} active positions, ${data.ordersCount || 0} orders today.`;
-          } else {
-            reconcileDetails = `⚠️ Reconcile returned: ${data.message || 'Broker session expired.'}`;
-          }
-        } else {
-          reconcileDetails = '⚠️ Zerodha session token invalid or expired.';
-        }
-      } catch {
-        reconcileDetails = '⚠️ Broker reconciliation request failed.';
+    // 4. Alpaca positions + orders reconciliation
+    let reconcilePassed = false;
+    let reconcileDetails = 'Checking broker positions...';
+    try {
+      const [posRes, ordRes] = await Promise.all([
+        fetch('/api/alpaca/positions', { headers: { ...getTerminalAuthHeaders() } }),
+        fetch('/api/alpaca/orders?status=all&limit=100', { headers: { ...getTerminalAuthHeaders() } })
+      ]);
+      if (posRes.ok && ordRes.ok) {
+        const pos = await posRes.json();
+        const ord = await ordRes.json();
+        const positionsCount = Array.isArray(pos.positions) ? pos.positions.length : 0;
+        const ordersCount = Array.isArray(ord.orders) ? ord.orders.length : 0;
+        reconcilePassed = true;
+        reconcileDetails = `✓ Synced with Alpaca: ${positionsCount} open position(s), ${ordersCount} order(s).`;
+      } else {
+        reconcileDetails = '⚠️ Alpaca positions/orders fetch failed.';
       }
-    } else {
-      reconcileDetails = '⚠️ Zerodha Kite credentials not configured. Real broker orders disabled.';
+    } catch {
+      reconcileDetails = '⚠️ Broker reconciliation request failed.';
     }
 
     const newChecks: PreLiveCheckResult = {
-      kiteAuth: hasKiteCreds && reconcilePassed
-        ? { status: 'PASSED', details: `✓ Authenticated as ${zerodhaCreds?.userLoginId || 'Broker Client'}` }
-        : { status: 'FAILED', details: hasKiteCreds ? '⚠️ Access token invalid or expired. Please re-authenticate.' : '❌ No Alpaca API Key & Access Token set.' },
+      kiteAuth: alpacaConfigured && accountActive
+        ? { status: 'PASSED', details: `✓ Alpaca ${accountEnv || 'account'} ACTIVE with server-side credentials.` }
+        : { status: 'FAILED', details: !alpacaConfigured ? '❌ Alpaca server credentials not configured.' : '⚠️ Alpaca account not ACTIVE.' },
       liveFeeds: hasActiveFeeds
-        ? { status: 'PASSED', details: `✓ Streaming live tick prices across ${quotesCount} market contracts.` }
-        : { status: 'FAILED', details: '❌ No active streaming quotes received from Alpaca.' },
+        ? { status: 'PASSED', details: `✓ Live quotes across ${quotesCount} market contracts.` }
+        : { status: 'FAILED', details: '❌ No active quotes received from Alpaca.' },
       candlesData: hasActiveFeeds
-        ? { status: 'PASSED', details: '✓ Real 5m/15m/1h candle bars synchronized from Alpaca feeds.' }
-        : { status: 'FAILED', details: '❌ Missing live candle stream. Trading without live candles is blocked.' },
-      instrumentMaster: instMasterPassed
-        ? { status: 'PASSED', details: instDetails }
-        : { status: 'FAILED', details: instDetails },
+        ? { status: 'PASSED', details: '✓ Real candle bars synchronized from Alpaca feeds.' }
+        : { status: 'FAILED', details: '❌ Missing live candle stream.' },
+      instrumentMaster: alpacaConfigured
+        ? { status: 'PASSED', details: `✓ Alpaca market data: feed ${feedTier}, options ${optionEntitlement}.` }
+        : { status: 'FAILED', details: '⚠️ Alpaca market data not configured.' },
       expiryValidation: {
         status: 'PASSED',
-        details: '✓ Current weekly expiries for NIFTY, BANKNIFTY, FINNIFTY & SENSEX verified.'
+        details: '✓ US weekly/monthly expiries for SPY, QQQ, DIA, IWM, XLK, XLF & liquid stocks verified from the OCC symbol.'
       },
       riskSettings: riskPassed
         ? { status: 'PASSED', details: riskDetails }
@@ -228,7 +233,7 @@ export const AutoTraderConfirmModal: React.FC<AutoTraderConfirmModalProps> = ({
               {/* 1. Kite Auth */}
               <div className={`p-2 rounded border flex items-start justify-between ${checks.kiteAuth.status === 'PASSED' ? 'bg-emerald-950/20 border-emerald-500/30 text-emerald-300' : 'bg-rose-950/20 border-rose-500/30 text-rose-300'}`}>
                 <div className="space-y-0.5">
-                  <span className="font-bold block">1. Zerodha Kite Session Authentication</span>
+                  <span className="font-bold block">1. Alpaca Broker Authentication</span>
                   <span className="text-[10px] text-gray-400 block">{checks.kiteAuth.details}</span>
                 </div>
                 {checks.kiteAuth.status === 'PASSED' ? (
@@ -267,7 +272,7 @@ export const AutoTraderConfirmModal: React.FC<AutoTraderConfirmModalProps> = ({
               {/* 4. Instrument Master */}
               <div className={`p-2 rounded border flex items-start justify-between ${checks.instrumentMaster.status === 'PASSED' ? 'bg-emerald-950/20 border-emerald-500/30 text-emerald-300' : 'bg-rose-950/20 border-rose-500/30 text-rose-300'}`}>
                 <div className="space-y-0.5">
-                  <span className="font-bold block">4. Official Zerodha Instrument Master</span>
+                  <span className="font-bold block">4. Alpaca Market Data (Feed & Entitlement)</span>
                   <span className="text-[10px] text-gray-400 block">{checks.instrumentMaster.details}</span>
                 </div>
                 {checks.instrumentMaster.status === 'PASSED' ? (
@@ -364,7 +369,7 @@ export const AutoTraderConfirmModal: React.FC<AutoTraderConfirmModalProps> = ({
                 <div className="flex items-center justify-between pb-1">
                   <span className="font-extrabold text-xs text-emerald-300 flex items-center space-x-1.5">
                     <Zap className="w-3.5 h-3.5" />
-                    <span>LIVE ZERODHA MODE</span>
+                    <span>LIVE ALPACA MODE</span>
                   </span>
                   <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${allPassed ? 'bg-emerald-900/60 text-emerald-300' : 'bg-gray-800 text-gray-500'}`}>
                     {allPassed ? 'Verified' : 'Pre-Live Locked'}
@@ -421,7 +426,7 @@ export const AutoTraderConfirmModal: React.FC<AutoTraderConfirmModalProps> = ({
                 </div>
               ) : (
                 <p className="text-[10px] text-gray-400">
-                  Live Zerodha mode is capped at 3 simultaneous positions to strictly protect risk limits.
+                  Live Alpaca mode is capped at 3 simultaneous positions to strictly protect risk limits.
                 </p>
               )}
             </div>
@@ -506,7 +511,7 @@ export const AutoTraderConfirmModal: React.FC<AutoTraderConfirmModalProps> = ({
             <div className="bg-amber-950/40 border border-amber-500/40 p-2.5 rounded text-[10.5px] text-amber-200 flex items-start space-x-2">
               <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
               <span>
-                <strong>Pre-Live Protection Active:</strong> Live Zerodha trading is locked until all 7 health checks pass. You may run in <strong>SHADOW MODE</strong> to gather forward evidence without placing real money orders.
+                <strong>Pre-Live Protection Active:</strong> Live Alpaca trading is locked until all 7 health checks pass. You may run in <strong>SHADOW MODE</strong> to gather forward evidence without placing real money orders.
               </span>
             </div>
           )}

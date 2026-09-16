@@ -9,7 +9,7 @@ import {
   Activity,
   Layers
 } from 'lucide-react';
-import { getTerminalAuthHeaders } from '../utils/authSession';
+import { getTerminalAuthHeaders, clearTerminalAuthToken } from '../utils/authSession';
 import { AlpacaAccount } from '../types/alpaca';
 import { formatCurrency } from '../config/marketProfile';
 import {
@@ -158,6 +158,9 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
           onTriggerFeedback?.(`Alpaca synced: Status ${acct.status}, Cash $${Number(acct.cash).toLocaleString()}`);
         }
       } else if (accountRes.status === 401 || accountRes.status === 403) {
+        // Stale/invalid terminal session (e.g. after a server restart). Clear it so
+        // the lock screen returns and the operator can sign in again.
+        clearTerminalAuthToken();
         setError('Terminal session required — sign in with Google');
       } else if (!accountRes.ok) {
         setError(`HTTP ${accountRes.status}: Unable to fetch Alpaca account`);
@@ -225,10 +228,15 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
                 ALPACA: {config?.env || 'PAPER'} ACTIVE
               </span>
+            ) : error ? (
+              <span className="inline-flex items-center gap-1 rounded bg-amber-950/60 px-2 py-0.5 text-[10px] font-semibold text-amber-400 border border-amber-500/40">
+                <AlertTriangle className="h-2.5 w-2.5" />
+                ALPACA: {error}
+              </span>
             ) : config?.hasApiKey ? (
               <span className="inline-flex items-center gap-1 rounded bg-amber-950/60 px-2 py-0.5 text-[10px] font-semibold text-amber-400 border border-amber-500/40">
                 <AlertTriangle className="h-2.5 w-2.5" />
-                ALPACA: {error || 'NOT CONNECTED'}
+                ALPACA: NOT CONNECTED
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 rounded bg-rose-950/60 px-2 py-0.5 text-[10px] font-semibold text-rose-300 border border-rose-500/40">
