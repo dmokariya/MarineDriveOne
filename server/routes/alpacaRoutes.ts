@@ -318,7 +318,10 @@ export function registerAlpacaRoutes(
       env: adapter.isPaper ? 'PAPER' : 'LIVE',
       paper: adapter.isPaper,
       live: !adapter.isPaper,
-      liveTradingBlocked: adapter.isPaper,
+      // Real-money live order placement is ALWAYS disabled in this app (the order
+      // route rejects any non-paper order). This is independent of ALPACA_ENV,
+      // which only selects the account/data host.
+      liveTradingBlocked: true,
       baseUrl: adapter.baseUrl,
       wsUrl: adapter.wsUrl,
       dataFeed: adapter.dataFeed,
@@ -493,6 +496,11 @@ export function registerAlpacaRoutes(
 
   app.post('/api/alpaca/cancel', requireTerminalAuth, async (req, res) => {
     try {
+      // Paper-only app: never mutate live broker state. ALPACA_ENV=LIVE selects
+      // the live host for read-only account/data, so live cancels are refused too.
+      if (!adapter.isPaper) {
+        return res.status(403).json({ ok: false, error: 'LIVE order cancellation is not enabled for MarineDrive.' });
+      }
       const orderId = String(((req.body as Record<string, unknown>)?.orderId as unknown) ?? '');
       if (!orderId) return res.status(400).json({ ok: false, error: 'orderId required' });
       if (orderId.length > 64) return res.status(400).json({ ok: false, error: 'orderId too long' });

@@ -236,6 +236,9 @@ export function useAlpacaHttpSync({
             quotesRecord[key] = {
               ...q,
               instrumentToken: key, // Alpaca identifies instruments by symbol (OCC for options)
+              // The evaluator reads `changePct`; the server emits `changePercent`.
+              // Without this, equity direction is always BUY (changePct defaults 0).
+              changePct: Number(q.changePercent) || 0,
               lotSize: q.lotSize || (q.optionType ? 100 : 1),
               isLtpAvailable: q.source === 'ALPACA_LIVE' && q.lastPrice > 0,
               timestampMs: q.timestampMs ?? (q.timestamp ? Date.parse(q.timestamp) : undefined),

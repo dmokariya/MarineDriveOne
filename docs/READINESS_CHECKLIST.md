@@ -19,7 +19,7 @@ Each capability has its own independent state. Status is one of: `PENDING` | `CO
 | Reconciliation | BLOCKED | GG-MD-ORD-001 | No live order; no orphan/phantom/qty/fill mismatch across restart |
 | Learning eligibility | CODE_FIXED_UNVERIFIED | GG-MD-DATA-002 | Trusted-counter purity verified (GGMD-05 auto-verified); fresh US generation + Firestore continuity need live session |
 | Deployment | BLOCKED | GG-MD-RUN-001 | No `.env`; running `:3000` server is stale (predates `/api/auth/status`) — must rebuild + restart |
-| Live trading | VERIFIED_DISABLED | GG-MD-GATE-001 | Stays DISABLED (paper-only, no ALPACA_ENV=LIVE) — confirmed structurally |
+| Live trading (real orders) | VERIFIED_DISABLED | GG-MD-GATE-001 | Real-money order placement stays DISABLED: `/api/alpaca/order` and `/api/alpaca/cancel` reject any non-paper call, and the client LIVE toggle is blocked when the server is bound to the LIVE host. `ALPACA_ENV=LIVE` may be set to use the live account for READ-ONLY account/data (incl. OPRA) only. |
 
 ## Runtime evidence record (required per check)
 

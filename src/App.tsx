@@ -486,7 +486,7 @@ export default function App() {
       .catch(() => {});
   }, []);
 
-  const handleToggleTradingMode = (newMode: 'SHADOW' | 'LIVE') => {
+  const handleToggleTradingMode = async (newMode: 'SHADOW' | 'LIVE') => {
     if (newMode === 'LIVE') {
       // MD-EXEC-03: Live-mode switching gate — block if active broker disconnected
       const brokerConnected = activeBrokerKind === 'ALPACA' ? isAlpacaConnected : zerodhaCreds.isConnected;
@@ -495,6 +495,23 @@ export default function App() {
         addLog('SYSTEM', `⛔ LIVE MODE BLOCKED: ${brokerName} not connected or live feed unavailable. Connect ${brokerName} and ensure live feed before switching to LIVE mode.`);
         addToast('ERROR', 'Live Mode Blocked', `${brokerName} not connected or live feed unavailable. Connect ${brokerName} and ensure live feed first.`);
         triggerUserFeedback(`⛔ Cannot switch to LIVE mode: ${brokerName} connection required.`, true);
+        return;
+      }
+      // Server truth: this app cannot place live orders. If the server is bound to
+      // the LIVE host (paper=false), real orders are refused — so block the toggle
+      // here rather than promising orders that will 403.
+      try {
+        const res = await fetch('/api/alpaca/config', { headers: { ...getTerminalAuthHeaders() } });
+        const cfg = res.ok ? await res.json() : null;
+        if (!cfg || cfg.paper === false) {
+          addLog('SYSTEM', '⛔ LIVE MODE BLOCKED: this deployment cannot place live orders (order placement is disabled server-side).');
+          addToast('ERROR', 'Live Mode Unavailable', 'This deployment cannot place live orders. Use SHADOW mode.');
+          triggerUserFeedback('⛔ LIVE mode is disabled: this app cannot place live orders.', true);
+          return;
+        }
+      } catch {
+        addToast('ERROR', 'Live Mode Unavailable', 'Could not confirm order-placement capability. Staying in SHADOW.');
+        triggerUserFeedback('⛔ Could not verify live order capability. Use SHADOW mode.', true);
         return;
       }
     }

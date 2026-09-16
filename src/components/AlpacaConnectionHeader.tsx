@@ -38,6 +38,22 @@ const FEED_TONE_CLASS: Record<FeedTone, string> = {
   down: 'bg-rose-950/60 text-rose-300 border-rose-500/40'
 };
 
+/**
+ * Read a JSON body ONLY when the response is actually JSON. A misrouted request
+ * (server down / wrong port / SPA fallback) returns HTML with a 200 status, and
+ * calling `.json()` on it throws the cryptic "Unexpected token '<'" error.
+ */
+async function readJson(res: Response): Promise<Record<string, any> | null> {
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) return null;
+  try {
+    const data = await res.json();
+    return data && typeof data === 'object' ? data : null;
+  } catch {
+    return null;
+  }
+}
+
 interface AlpacaConnectionHeaderProps {
   onTriggerFeedback?: (message: string) => void;
   wsStatus?: string;
@@ -127,15 +143,13 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
     try {
       // 1. Fetch config/credentials status (terminal-authenticated, Issue 2)
       const configRes = await fetch('/api/alpaca/config', { headers: { ...getTerminalAuthHeaders() } });
-      if (configRes.ok) {
-        const configData = await configRes.json();
-        setConfig(configData);
-      }
+      const configData = await readJson(configRes);
+      if (configData) setConfig(configData as Exclude<typeof config, null>);
 
       // 2. Fetch account info (terminal-authenticated, Issue 2) — unwrap canonical { account, gate }
       const accountRes = await fetch('/api/alpaca/account', { headers: { ...getTerminalAuthHeaders() } });
-      if (accountRes.ok) {
-        const raw = await accountRes.json();
+      const raw = await readJson(accountRes);
+      if (raw) {
         // Canonical contract is { ok, account, gate, environment }; handle legacy flat shape too
         const acct = (raw.account ?? raw.raw ?? raw) as AlpacaAccount;
         setAccount(acct);
@@ -143,9 +157,14 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
         if (isManual) {
           onTriggerFeedback?.(`Alpaca synced: Status ${acct.status}, Cash $${Number(acct.cash).toLocaleString()}`);
         }
+      } else if (accountRes.status === 401 || accountRes.status === 403) {
+        setError('Terminal session required — sign in with Google');
+      } else if (!accountRes.ok) {
+        setError(`HTTP ${accountRes.status}: Unable to fetch Alpaca account`);
+      } else if (accountRes.status === 200 && !(accountRes.headers.get('content-type') || '').includes('application/json')) {
+        setError('API unreachable — server returned HTML (check the server is running on this port)');
       } else {
-        const errJson = await accountRes.json().catch(() => ({}));
-        setError(errJson.error || `HTTP ${accountRes.status}: Unable to fetch account`);
+        setError('Alpaca account response was not valid JSON');
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Network error fetching Alpaca status');
@@ -204,7 +223,7 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
             ) : isConnected ? (
               <span className="inline-flex items-center gap-1 rounded bg-emerald-950/60 px-2 py-0.5 text-[10px] font-semibold text-emerald-400 border border-emerald-500/40">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                ALPACA: PAPER ACTIVE
+                ALPACA: {config?.env || 'PAPER'} ACTIVE
               </span>
             ) : config?.hasApiKey ? (
               <span className="inline-flex items-center gap-1 rounded bg-amber-950/60 px-2 py-0.5 text-[10px] font-semibold text-amber-400 border border-amber-500/40">
