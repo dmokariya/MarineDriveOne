@@ -650,6 +650,9 @@ export default function App() {
       {/* Alpaca US Broker Connection Bar */}
       <AlpacaConnectionHeader
         onTriggerFeedback={triggerUserFeedback}
+        wsStatus={wsStatus}
+        quoteSource={quoteSource}
+        lastQuoteSyncTime={lastQuoteSyncTime}
       />
 
       {/* Dynamic Real-Time Ticker Bar */}

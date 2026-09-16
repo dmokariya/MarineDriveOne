@@ -11,14 +11,45 @@ import {
 } from 'lucide-react';
 import { getTerminalAuthHeaders } from '../utils/authSession';
 import { AlpacaAccount } from '../types/alpaca';
-import { formatCurrency, getMarketSessionState } from '../config/marketProfile';
+import { formatCurrency } from '../config/marketProfile';
+import {
+  AlpacaClockSnapshot,
+  CalendarDay,
+  SessionTone,
+  FeedTone,
+  buildSessionDisplay,
+  buildFeedDisplay
+} from '../utils/marketSessionDisplay';
+
+const SESSION_TONE_CLASS: Record<SessionTone, string> = {
+  open: 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40',
+  pre: 'bg-amber-950/50 text-amber-300 border-amber-600/40',
+  post: 'bg-indigo-950/50 text-indigo-300 border-indigo-600/40',
+  closed: 'bg-slate-800/80 text-slate-400 border-slate-700',
+  holiday: 'bg-purple-950/50 text-purple-300 border-purple-600/40',
+  unknown: 'bg-slate-800/80 text-slate-400 border-slate-700'
+};
+
+const FEED_TONE_CLASS: Record<FeedTone, string> = {
+  live: 'bg-emerald-950/60 text-emerald-300 border-emerald-600/40',
+  fallback: 'bg-amber-950/50 text-amber-300 border-amber-600/40',
+  degraded: 'bg-amber-950/50 text-amber-300 border-amber-600/40',
+  idle: 'bg-slate-800/80 text-slate-400 border-slate-700',
+  down: 'bg-rose-950/60 text-rose-300 border-rose-500/40'
+};
 
 interface AlpacaConnectionHeaderProps {
   onTriggerFeedback?: (message: string) => void;
+  wsStatus?: string;
+  quoteSource?: string;
+  lastQuoteSyncTime?: string;
 }
 
 export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
-  onTriggerFeedback
+  onTriggerFeedback,
+  wsStatus,
+  quoteSource,
+  lastQuoteSyncTime
 }) => {
   const [account, setAccount] = useState<AlpacaAccount | null>(null);
   const [config, setConfig] = useState<{
@@ -34,13 +65,55 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [gate, setGate] = useState<{ allowed: boolean; reasons: string[] } | null>(null);
-  const [sessionInfo, setSessionInfo] = useState(() => getMarketSessionState());
+  const [clock, setClock] = useState<AlpacaClockSnapshot | null>(null);
+  const [calendar, setCalendar] = useState<CalendarDay[]>([]);
 
+  // Authoritative ET session + trading calendar from the server (holiday-aware).
+  // The client-side session helper is intentionally NOT used: it has no holiday
+  // calendar and would falsely report the market OPEN on US holidays.
   useEffect(() => {
-    const updateSession = () => setSessionInfo(getMarketSessionState());
-    const interval = setInterval(updateSession, 10000);
-    return () => clearInterval(interval);
+    let cancelled = false;
+    const fetchClock = async () => {
+      try {
+        const res = await fetch('/api/alpaca/v2/clock', { headers: { ...getTerminalAuthHeaders() } });
+        if (!res.ok) return;
+        const d = await res.json();
+        if (cancelled) return;
+        setClock({
+          etDateKey: String(d.etDateKey || ''),
+          etMinutesOfDay: Number(d.etMinutesOfDay) || 0,
+          marketSession: String(d.marketSession || 'CLOSED'),
+          state: String(d.state || 'CLOSED'),
+          isHoliday: d.isHoliday === true,
+          reason: String(d.reason || '')
+        });
+      } catch { /* fail-soft: keep last known / SYNCING */ }
+    };
+    const fetchCalendar = async () => {
+      try {
+        const res = await fetch('/api/alpaca/v2/calendar', { headers: { ...getTerminalAuthHeaders() } });
+        if (!res.ok) return;
+        const d = await res.json();
+        if (cancelled || !Array.isArray(d.calendar)) return;
+        setCalendar(d.calendar.map((x: { date?: unknown; isTradingDay?: unknown }) => ({
+          date: String(x.date || ''),
+          isTradingDay: x.isTradingDay === true
+        })));
+      } catch { /* fail-soft */ }
+    };
+    fetchClock();
+    fetchCalendar();
+    const clockTimer = setInterval(fetchClock, 30000);
+    const calendarTimer = setInterval(fetchCalendar, 10 * 60 * 1000);
+    return () => {
+      cancelled = true;
+      clearInterval(clockTimer);
+      clearInterval(calendarTimer);
+    };
   }, []);
+
+  const sessionDisplay = buildSessionDisplay(clock, calendar);
+  const feedDisplay = buildFeedDisplay(wsStatus, quoteSource, sessionDisplay.isRegularOpen);
 
   const fetchStatus = useCallback(async (isManual = false) => {
     if (isManual) {
@@ -145,28 +218,24 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
               </span>
             )}
 
-            {/* US Market Session Status Badge */}
+            {/* Feed liveness — idle off-hours reads calm, "down" during open reads as a fault */}
             <span
-              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold border ${
-                sessionInfo.isOpen
-                  ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
-                  : sessionInfo.session === 'PRE_MARKET'
-                    ? 'bg-amber-950/50 text-amber-300 border-amber-600/40'
-                    : sessionInfo.session === 'POST_MARKET'
-                      ? 'bg-indigo-950/50 text-indigo-300 border-indigo-600/40'
-                      : 'bg-slate-800/80 text-slate-400 border-slate-700'
-              }`}
-              title={`US Market: ${sessionInfo.session} (${sessionInfo.marketTimeStr}). Regular hours: 09:30 - 16:00 ET`}
+              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold border ${FEED_TONE_CLASS[feedDisplay.tone]}`}
+              title={`Market data transport: ${wsStatus || 'DISCONNECTED'}${lastQuoteSyncTime ? ` · last quote sync ${lastQuoteSyncTime}` : ''}`}
             >
-              <span className={`h-1.5 w-1.5 rounded-full ${sessionInfo.isOpen ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
-              {sessionInfo.isOpen
-                ? 'US MARKET: OPEN'
-                : sessionInfo.session === 'PRE_MARKET'
-                  ? 'PRE-MARKET'
-                  : sessionInfo.session === 'POST_MARKET'
-                    ? 'AFTER-HOURS'
-                    : 'MARKET CLOSED'}
-              <span className="text-[9px] text-slate-500 font-mono ml-0.5">({sessionInfo.marketTimeStr})</span>
+              <span className={`h-1.5 w-1.5 rounded-full ${feedDisplay.tone === 'live' ? 'bg-emerald-400 animate-pulse' : feedDisplay.tone === 'down' ? 'bg-rose-400' : 'bg-slate-500'}`} />
+              {feedDisplay.label}
+              <span className="text-[9px] text-slate-500 font-mono ml-0.5">({feedDisplay.detail})</span>
+            </span>
+
+            {/* US Market Session Badge — server ET clock, holiday-aware, with countdown */}
+            <span
+              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold border ${SESSION_TONE_CLASS[sessionDisplay.tone]}`}
+              title={`US Market: ${sessionDisplay.detail}. Regular hours: 09:30 - 16:00 ET`}
+            >
+              <span className={`h-1.5 w-1.5 rounded-full ${sessionDisplay.isRegularOpen ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
+              {sessionDisplay.label}
+              <span className="text-[9px] text-slate-500 font-mono ml-0.5">({sessionDisplay.detail})</span>
             </span>
 
             <span className="hidden lg:inline-flex rounded bg-slate-800/60 px-1.5 py-0.5 text-[10px] text-slate-400 border border-slate-700/50">
