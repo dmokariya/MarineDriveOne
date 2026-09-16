@@ -127,14 +127,15 @@ export function useAlpacaHttpSync({
     });
   }, [setPositions, setOrderHistory]);
 
-  // Alpaca WebSocket stream subscriptions = core spots + open positions + live
-  // signal symbols + order history (bounded to 250, matching the server cap).
+  // Stream subscription is deliberately STABLE: core spots + open positions only.
+  // Signals and order history churn every few seconds; because the SSE symbol set
+  // is fixed at connect time, including them forced a reconnect (and a full
+  // upstream WS restart) on every change — the visible CONNECTED<->CONNECTING
+  // flicker. Those symbols are still covered by the 3s HTTP poll below.
   const streamProbeSymbols = [
     'SPY', 'QQQ', 'DIA', 'IWM', 'XLK', 'XLF', 'VIX'
   ].concat(
-    positions.filter((p) => p.status === 'OPEN').flatMap((p) => [p.tradingsymbol, p.symbol]),
-    liveSignals.flatMap((s) => [s.symbol, s.zerodhaPayload?.tradingsymbol]),
-    orderHistory.flatMap((o) => [o.tradingsymbol, o.symbol])
+    positions.filter((p) => p.status === 'OPEN').flatMap((p) => [p.tradingsymbol, p.symbol])
   ).filter(Boolean).slice(0, 250);
 
   const { streamStatus } = useAlpacaStreamSync({
