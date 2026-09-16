@@ -21,6 +21,7 @@ import { useAlpacaStreamSync } from './useAlpacaStreamSync.js';
 import { toNormalizedQuote, AlpacaStreamQuote } from '../utils/alpacaStreamManager.js';
 import { listAlpacaPositions, listAlpacaOrders } from '../utils/alpacaOrderApi.js';
 import { mapAlpacaPosition, mapAlpacaOrder } from '../utils/alpacaReconciliation.js';
+import { isShadowBookPosition } from '../utils/positionBook.js';
 import { createClientAlertBridge, classifyTransportAlert } from '../utils/clientAlertBridge.js';
 import type { MarketDataTransportStatus } from '../utils/marketDataTransport.js';
 
@@ -90,7 +91,7 @@ export function useAlpacaHttpSync({
       QQQ: ['QQQ'],
       DIA: ['DIA'],
       IWM: ['IWM'],
-      'VIX': ['VIX', 'INDIAVIX']
+      'VIX': ['VIX']
     };
     for (const q of streamQuotes) {
       if (!q || !q.symbol || Number(q.lastPrice) <= 0) continue;
@@ -237,7 +238,7 @@ export function useAlpacaHttpSync({
               instrumentToken: undefined, // Alpaca uses symbol, not numeric token
               lotSize: q.lotSize || (q.optionType ? 100 : 1),
               isLtpAvailable: q.source === 'ALPACA_LIVE' && q.lastPrice > 0,
-              timestampMs: q.timestampMs || q.timestamp ? Date.parse(q.timestamp) : Date.now()
+              timestampMs: q.timestampMs ?? (q.timestamp ? Date.parse(q.timestamp) : undefined)
             };
 
             // Derive spot indices for core symbols
@@ -407,13 +408,13 @@ export function useAlpacaHttpSync({
         });
 
         if (!isAuto) {
-          triggerUserFeedback(`Synchronized live Zerodha market quotes! Updated at ${syncTime}.`);
+          triggerUserFeedback(`Synchronized live Alpaca market quotes! Updated at ${syncTime}.`);
           addLog('SYSTEM', `Quotes updated from ${data.source}`);
         }
       } else if (data && !data.success) {
         setQuoteSource('DISCONNECTED');
         if (!isAuto) {
-          triggerUserFeedback(`Market Quote Alert: ${data.message || 'Live Kite feed disconnected'}`, true);
+          triggerUserFeedback(`Market Quote Alert: ${data.message || 'Live Alpaca feed disconnected'}`, true);
         }
       }
     } catch (err: any) {
@@ -448,18 +449,18 @@ export function useAlpacaHttpSync({
     addToast('INFO', 'Syncing with Alpaca', 'Querying live open positions and order history directly from Alpaca Paper API...');
 
     try {
-      const [rawPositions, rawOrders] = await Promise.all([
+      const [positionsResult, rawOrders] = await Promise.all([
         listAlpacaPositions(),
         listAlpacaOrders('all', 100)
       ]);
 
-      const liveAlpacaPositions: ActivePosition[] = rawPositions
-        .map((p) => mapAlpacaPosition(p))
+      const liveAlpacaPositions: ActivePosition[] = positionsResult.positions
+        .map((p) => mapAlpacaPosition(p, positionsResult.environment))
         .filter((p): p is ActivePosition => p !== null);
       const liveAlpacaOrders: TradeOrder[] = rawOrders.map((o) => mapAlpacaOrder(o));
 
       setPositions((prev) => {
-        const shadowPositions = prev.filter((p) => p.mode === 'SHADOW' || p.isPaper || (p.orderId && p.orderId.startsWith('SHADOW-')));
+        const shadowPositions = prev.filter((p) => isShadowBookPosition(p));
         const merged = [...liveAlpacaPositions, ...shadowPositions];
         localStorage.setItem('marinedrive_positions', JSON.stringify(merged));
         return merged;

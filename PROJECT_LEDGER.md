@@ -20,6 +20,7 @@ Compact source of truth for unfinished development work. Completed history lives
 - **New this week (2):** GG-MD-EXP-001 Shadow expiry-class breadth — WEEKLY/MONTHLY classified from contract's own OCC expiry; monthly SPY/QQQ candidates confirmed in Shadow pool
 - **GG-MD-PORT-001 (2026-09-11):** golden ports from GoldenGate: GG-070 counterfactualExitBenchmarks, GG-071 profitGivebackLearning, GG-072 exitRoutinePolicy, G5b effectiveSampleSize (test only), GG-LR-08 learningProvenance registry — read-only/research-only, USD/US labels; suite 100/100, tsc/lint/build green; pushed auto (commit 51c02ce)
 - **Known divergence:** ported giveback metadata not yet persisted in tradeEvidenceStore DDL (no column); `exitLearningResearch.ts` (protected) lacks GG's `suggestedExitRoutine` — flagged, not added
+- **Alpaca integration hardening (2026-09-16):** options endpoints corrected (`/v1beta1/options/snapshots`, trading-host `/v2/options/contracts`, OPRA entitlement probe, string-field coercion, `symbol`-not-`id` OCC); option symbols now fetched via `/api/alpaca/quotes`; broker-paper-as-Shadow misclassification fixed (`positionBook.isShadowBookPosition`); fabricated order latency replaced with measured/broker-derived values; timestamp precedence bug fixed; `extended_hours` forwarded. tsc/build/101 tests green; needs live Paper round-trip proof
 - **GGMD reconciliation (2026-09-16):** doc-only review vs GG HEAD `2d69da9` at `docs/GOLDENGATE_TO_MARINEDRIVE_SYNC_2026-09.md` — 44 tasks classified (12 done, 17 partial, 3 GGMD-005/011/013/015/021/024/036..039 gaps, 2 deferred); new GGMD-045..047 research TODOs; GGMD-048..051 N/A/deferred. Top coded gaps: operator token signature verify, IST date bucketing on trusted evidence, EOD revisioning, strangle roll wire-up
 - **Next action:** runtime readiness — Google-only terminal auth configured and active for operator@example.com; :3000 server rebuilt & restarted; see `docs/verification/RUNTIME_READINESS_2026-09-11.md` (operator: sign in with Google to unlock desk, verify Alpaca paper keys)
 
@@ -35,6 +36,7 @@ Compact source of truth for unfinished development work. Completed history lives
 | GG-MD-FEED-002 | FIXED_UNVERIFIED | Shared trust gate across HTTP/stream; INDICATIVE blocked on both transports |
 | GG-MD-RSK-001 | FIXED_UNVERIFIED | Option 100× multiplier: risk/greeks in share-equivalents, REDUCE returns whole contracts; option detection OCC-aware; net-delta gates rescaled to 300/600 |
 | GG-MD-EXP-001 | FIXED_UNVERIFIED | expiryClass stamped from OCC embedded expiry (weekly vs monthly) across scanner/evaluator/signals; monthly ladders confirmed in Shadow pool; needs live options-feed proof |
+| GG-MD-L10N-001 | BLOCKED | Fork-wide `*INR`→`*USD` identifier rename (127 identifiers / 1069 occurrences, 6 protected learning files, CSV export + server log schemas). Needs explicit approval for an atomic rename-only phase and backward-compatible readers for persisted/exported keys; must not change learning logic. Details: `docs/GOLDENGATE_TO_MARINEDRIVE_SYNC_2026-09.md` |
 
 ## Deferred items (table)
 

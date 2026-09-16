@@ -6,6 +6,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type { ActivePosition, TradeOrder, LogType } from '../types';
 import { placeAlpacaOrder, listAlpacaOrders, normalizeAlpacaOrderStatus, toAlpacaSide } from './alpacaOrderApi';
+import { isOptionSymbol } from './occOptionParser';
 import { emitEvidenceSafely } from './executionBoundary';
 import { recordClosedTradeToJournal } from './quantMemory';
 import { getTerminalAuthHeaders } from './authSession';
@@ -25,7 +26,7 @@ export async function executeAlpacaLiveExit(
   customReasonText: string | undefined,
   ctx: AlpacaExitExecutionContext
 ): Promise<void> {
-  const isOption = pos.symbol.includes('CE') || pos.symbol.includes('PE') || /\d{6}[CP]\d{8}/.test(pos.tradingsymbol || '');
+  const isOption = isOptionSymbol(pos.tradingsymbol || pos.symbol);
   const exitSide = pos.direction === 'BUY' ? 'sell' : 'buy';
   const orderSymbol = (pos.tradingsymbol && pos.tradingsymbol !== pos.symbol ? pos.tradingsymbol : pos.symbol).toUpperCase();
 

@@ -14,6 +14,7 @@ import { buildCapitalAllocationResearchReport, CapitalAllocationResearchReport }
 import { inferStrategyMandate, type StrategyMandateMetadata } from '../config/strategyMandates';
 import { buildExceptionalOutcomeProvenance, type EventRegimeState, type OpportunityClassification } from './exceptionalOpportunity';
 import { buildOutcomeProvenanceStamps } from './outcomeProvenance';
+import { isShadowBookPosition } from './positionBook';
 
 export interface QuantTradeRecord {
   id: string;
@@ -358,11 +359,10 @@ export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: stri
     lesson = `🔴 Loss incurred (${realizedPnLPct.toFixed(2)}%). Net P&L: $${netRealizedPnL.toFixed(2)} after $${transactionCosts.toFixed(2)} taxes.`;
   }
 
-  // Strict discrimination between SHADOW and LIVE trades
-  const isExplicitShadow =
-    pos.mode === 'SHADOW' ||
-    pos.isPaper === true ||
-    (pos.orderId && (pos.orderId.startsWith('SHADOW-') || pos.orderId.startsWith('SHD_') || pos.orderId.startsWith('paper-ord-')));
+  // Strict discrimination between SHADOW and LIVE trades. Broker-held paper
+  // positions (mode LIVE + isPaper true) are NOT simulations and must not be
+  // journaled as Shadow evidence — see isShadowBookPosition.
+  const isExplicitShadow = isShadowBookPosition(pos);
 
   const mode: 'SHADOW' | 'LIVE' = isExplicitShadow ? 'SHADOW' : (pos.mode === 'LIVE' ? 'LIVE' : 'SHADOW');
   const timeBucket = getIstTimeBucket();

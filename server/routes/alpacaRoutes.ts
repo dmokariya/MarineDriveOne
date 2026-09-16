@@ -15,7 +15,7 @@ import { isQuoteTrusted } from '../utils/alpacaStreamProtocol.js';
 import { etDateKey, etMinutesOfDay, ET_TIMEZONE } from '../../src/utils/etClock.js';
 import { getMarketSessionET } from '../utils/usMarketSession.js';
 import { evaluateServerRiskAdmission } from '../riskEnforcement.js';
-import { parseOCCSymbol, buildOCCSymbol, isTradableOptionContract, US_OPTION_LOT_SIZE } from '../../src/utils/occOptionParser.js';
+import { parseOCCSymbol, buildOCCSymbol, isTradableOptionContract, isOptionSymbol, US_OPTION_LOT_SIZE } from '../../src/utils/occOptionParser.js';
 
 // ---------------------------------------------------------------------------
 // Canonical API contracts (Issue 1) — single typed shape, no `any` hiding.
@@ -138,6 +138,7 @@ export interface AlpacaOptionSnapshotOut {
   feedProvenance: 'OPRA' | 'INDICATIVE' | 'NONE';
   isStale: boolean;
   source: 'ALPACA_LIVE' | 'UNAVAILABLE';
+  lotSize: number;
   greeks?: {
     delta?: number;
     gamma?: number;
@@ -272,6 +273,9 @@ function validateOrderBody(body: Record<string, unknown>): { ok: true } | { ok: 
     const s = String(cid);
     if (s.length > 48 || !/^[A-Za-z0-9\-_]+$/.test(s)) return { ok: false, error: 'client_order_id must be <=48 chars alphanumeric+dash' };
   }
+  if (body.extended_hours !== undefined && typeof body.extended_hours !== 'boolean') {
+    return { ok: false, error: 'extended_hours must be boolean' };
+  }
   if (side === 'sell') {
     // Shorting gate is account-level; hard block is via accountGate. Here we just validate presence.
   }
@@ -349,7 +353,7 @@ export function registerAlpacaRoutes(
   app.get('/api/alpaca/positions', requireTerminalAuth, async (_req, res) => {
     try {
       const positions = await adapter.getPositions();
-      res.json({ ok: true, positions });
+      res.json({ ok: true, positions, environment: adapter.isPaper ? 'PAPER' : 'LIVE' });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Alpaca positions fetch failed';
       res.status(502).json({ ok: false, error: msg });
@@ -373,9 +377,14 @@ export function registerAlpacaRoutes(
       const symbol = String(req.params.symbol || '').trim().toUpperCase();
       if (!symbol) return res.status(400).json({ ok: false, error: 'symbol required' });
       if (!/^[A-Z0-9.\-:]+$/i.test(symbol) || symbol.length > 32) return res.status(400).json({ ok: false, error: 'Invalid symbol' });
-      const snap = await adapter.getStockSnapshot(symbol);
       const entitlements = await adapter.getEntitlements();
-      res.json({ ok: true, quote: mapSnapshot(symbol, snap, adapter.dataFeed, entitlements?.options === true) });
+      const optionEntitled = entitlements?.options === true;
+      if (isOptionSymbol(symbol)) {
+        const snap = await adapter.getOptionSnapshot(symbol);
+        return res.json({ ok: true, quote: mapOptionSnapshot(symbol, snap, adapter.dataFeed, optionEntitled) });
+      }
+      const snap = await adapter.getStockSnapshot(symbol);
+      res.json({ ok: true, quote: mapSnapshot(symbol, snap, adapter.dataFeed, optionEntitled) });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Alpaca quote fetch failed';
       res.status(502).json({ ok: false, error: msg });
@@ -391,10 +400,24 @@ export function registerAlpacaRoutes(
       for (const s of symbols) {
         if (!/^[A-Z0-9.\-:]+$/i.test(s) || s.length > 32) return res.status(400).json({ ok: false, error: `Invalid symbol: ${s}` });
       }
-      const snapshotMap = await adapter.getStockSnapshots(symbols);
+      const upper = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean))];
+      const equitySymbols = upper.filter((s) => !isOptionSymbol(s));
+      const optionSymbols = upper.filter((s) => isOptionSymbol(s));
       const entitlements = await adapter.getEntitlements();
       const optionEntitled = entitlements?.options === true;
-      const quotes: AlpacaQuoteOut[] = symbols.map((s) => mapSnapshot(s.toUpperCase(), (snapshotMap as Record<string, unknown>)[s.toUpperCase()], adapter.dataFeed, optionEntitled));
+
+      const equityMap = equitySymbols.length > 0 ? await adapter.getStockSnapshots(equitySymbols) : {};
+      let optionMap: Record<string, unknown> = {};
+      if (optionSymbols.length > 0) {
+        try {
+          optionMap = await adapter.getOptionSnapshots(optionSymbols.slice(0, MAX_OPTION_SNAPSHOT_SYMBOLS));
+        } catch {
+          optionMap = {};
+        }
+      }
+      const quotes: Array<AlpacaQuoteOut | AlpacaOptionSnapshotOut> = [];
+      for (const s of equitySymbols) quotes.push(mapSnapshot(s, (equityMap as Record<string, unknown>)[s], adapter.dataFeed, optionEntitled));
+      for (const s of optionSymbols) quotes.push(mapOptionSnapshot(s, optionMap[s], adapter.dataFeed, optionEntitled));
       res.json({ ok: true, quotes });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Alpaca snapshots fetch failed';
@@ -423,12 +446,14 @@ export function registerAlpacaRoutes(
       // broker call. A reduce-only close/cancel flattens exposure even under a
       // halt; new exposure is blocked on kill switch / loss limits.
       const userId = String((req.headers['x-user-id'] as string) || (req.headers['x-client-uid'] as string) || '').trim() || 'default_user';
+      // reduceOnly is a server-side risk-admission hint only; Alpaca has no
+      // broker-side reduce-only order flag, so it is never forwarded.
       const reduceOnly = body.reduceOnly === true;
       const admission = evaluateServerRiskAdmission({ userId, isRiskReducing: reduceOnly });
       if (!admission.allowed) {
         return res.status(403).json({ ok: false, error: admission.reason, riskState: admission.riskState });
       }
-      const typed = body as { symbol: string; qty: string | number; side: 'buy' | 'sell'; type: string; time_in_force?: string; limit_price?: string | number; stop_price?: string | number; client_order_id?: string };
+      const typed = body as { symbol: string; qty: string | number; side: 'buy' | 'sell'; type: string; time_in_force?: string; limit_price?: string | number; stop_price?: string | number; client_order_id?: string; extended_hours?: boolean };
       const effectiveClientId = typed.client_order_id && String(typed.client_order_id).trim()
         ? String(typed.client_order_id).trim()
         : AlpacaServerAdapter.deriveExecutionAttemptId({
@@ -447,6 +472,7 @@ export function registerAlpacaRoutes(
         limit_price: typed.limit_price,
         stop_price: typed.stop_price,
         client_order_id: effectiveClientId,
+        extended_hours: typed.extended_hours === true ? true : undefined,
       });
       res.json({ ok: true, order });
     } catch (err: unknown) {
@@ -518,10 +544,17 @@ export function registerAlpacaRoutes(
   // ---------------------------------------------------------------------------
   const MAX_CONTRACTS_PER_REQUEST = 250;
   const MAX_CONTRACTS_TOTAL = 1000;
+  const MAX_OPTION_SNAPSHOT_SYMBOLS = 100;
+
+  function optionalNumber(v: unknown): number | undefined {
+    if (v === null || v === undefined || v === '') return undefined;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : undefined;
+  }
 
   function mapOptionContract(raw: any, optionEntitlement = false): AlpacaOptionContractOut {
     const d = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-    const occSymbol = String(d.id || d.symbol || '');
+    const occSymbol = String(d.symbol || d.id || '');
     const parsed = parseOCCSymbol(occSymbol);
     const tradability = isTradableOptionContract({
       expirationDate: parsed.expirationDate,
@@ -540,16 +573,16 @@ export function registerAlpacaRoutes(
       optionType: parsed.optionType,
       style: String(d.style || 'american') as 'american' | 'european',
       strikePrice: parsed.strikePrice,
-      multiplier: Number(d.multiplier || US_OPTION_LOT_SIZE),
+      multiplier: optionalNumber(d.multiplier) ?? US_OPTION_LOT_SIZE,
       expirationDate: parsed.expirationDateStr,
       expirationDateStr: parsed.displaySymbol.split(' ').slice(-3).join(' '),
       status: (String(d.status || 'active') as 'active' | 'inactive'),
       tradable: tradability.tradable,
       tradabilityReasons: tradability.reasons,
       lotSize: US_OPTION_LOT_SIZE,
-      openInterest: typeof d.open_interest === 'number' ? d.open_interest : undefined,
+      openInterest: optionalNumber(d.open_interest),
       openInterestDate: typeof d.open_interest_date === 'string' ? d.open_interest_date : undefined,
-      closePrice: typeof d.close_price === 'number' ? d.close_price : undefined,
+      closePrice: optionalNumber(d.close_price),
       closePriceDate: typeof d.close_price_date === 'string' ? d.close_price_date : undefined,
       provenance: 'ALPACA',
       feedProvenance: optionEntitlement ? 'OPRA' : 'INDICATIVE'
@@ -628,6 +661,7 @@ export function registerAlpacaRoutes(
       feedProvenance: optionEntitlement ? 'OPRA' : 'INDICATIVE',
       isStale,
       source: (provenance === 'TRADE' && !isStale && bid !== null && ask !== null && optionEntitlement) ? 'ALPACA_LIVE' : 'UNAVAILABLE',
+      lotSize: US_OPTION_LOT_SIZE,
       greeks: {
         delta: typeof greeks.delta === 'number' ? greeks.delta : undefined,
         gamma: typeof greeks.gamma === 'number' ? greeks.gamma : undefined,
@@ -757,7 +791,7 @@ export function registerAlpacaRoutes(
       const raw: unknown = (req.body as Record<string, unknown>)?.symbols;
       const symbols = Array.isArray(raw) ? raw.map((s: unknown) => String(s).trim().toUpperCase()) : [];
       if (symbols.length === 0) return res.status(400).json({ ok: false, error: 'symbols[] required' });
-      if (symbols.length > MAX_CONTRACTS_PER_REQUEST) return res.status(400).json({ ok: false, error: `symbols[] exceeds ${MAX_CONTRACTS_PER_REQUEST}` });
+      if (symbols.length > MAX_OPTION_SNAPSHOT_SYMBOLS) return res.status(400).json({ ok: false, error: `symbols[] exceeds ${MAX_OPTION_SNAPSHOT_SYMBOLS}` });
 
       const snapshotMap = await adapter.getOptionSnapshots(symbols);
       const quotes: AlpacaOptionSnapshotOut[] = symbols.map((s) => mapOptionSnapshot(s, (snapshotMap as Record<string, unknown>)[s], adapter.dataFeed, optionEntitled));

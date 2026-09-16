@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { ActivePosition, TradeOrder } from '../types';
 import { QuantTradeRecord, getQuantTradeJournal, isTodayTrade } from '../utils/quantMemory';
+import { isShadowBookPosition } from '../utils/positionBook';
 import { 
   TrendingUp, 
   TrendingDown, 
@@ -61,7 +62,7 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
       if (activeBook === 'LIVE_REAL') {
         return p.mode === 'LIVE' || (!p.isPaper && p.orderId && !p.orderId.startsWith('SHADOW-'));
       } else {
-        return p.mode === 'SHADOW' || p.isPaper || (p.orderId && p.orderId.startsWith('SHADOW-'));
+        return isShadowBookPosition(p);
       }
     });
   }, [positions, activeBook]);

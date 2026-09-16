@@ -116,13 +116,19 @@ export async function listAlpacaOrders(status = 'all', limit = 50): Promise<Reco
   return result.ok && Array.isArray(result.data?.orders) ? result.data!.orders! : [];
 }
 
-/** Fetch current Alpaca positions (bounded). */
-export async function listAlpacaPositions(): Promise<Record<string, unknown>[]> {
-  const result = await authenticatedFetch<{ ok: boolean; positions?: Record<string, unknown>[] }>(
+export interface AlpacaPositionsResult {
+  positions: Record<string, unknown>[];
+  environment: 'PAPER' | 'LIVE';
+}
+
+/** Fetch current Alpaca positions (bounded) with the broker environment. */
+export async function listAlpacaPositions(): Promise<AlpacaPositionsResult> {
+  const result = await authenticatedFetch<{ ok: boolean; positions?: Record<string, unknown>[]; environment?: 'PAPER' | 'LIVE' }>(
     '/api/alpaca/positions',
     { method: 'GET', timeoutMs: 15000 }
   );
-  return result.ok && Array.isArray(result.data?.positions) ? result.data!.positions! : [];
+  const positions = result.ok && Array.isArray(result.data?.positions) ? result.data!.positions! : [];
+  return { positions, environment: result.data?.environment === 'LIVE' ? 'LIVE' : 'PAPER' };
 }
 
 /** Cancel a single Alpaca order. */

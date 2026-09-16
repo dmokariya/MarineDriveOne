@@ -71,7 +71,9 @@ export async function executeAlpacaLiveEntry(
   ctx.addToast('INFO', 'Order Routing Initiated', `Routing ${signal.direction} ${liveQuantity} ${isOption ? 'contracts' : 'shares'} of ${orderReq.symbol} to Alpaca Paper...`);
 
   try {
+    const placementStartedAtMs = Date.now();
     const placed = await placeAlpacaOrder({ ...orderReq, qty: liveQuantity });
+    const placementLatencyMs = Math.max(0, Date.now() - placementStartedAtMs);
     if (!placed.ok || !placed.orderId) {
       const rejectionMsg = placed.error || 'Alpaca rejection: order could not be placed.';
       const failedOrder: TradeOrder = {
@@ -111,7 +113,7 @@ export async function executeAlpacaLiveEntry(
       quantity: liveQuantity,
       status: 'PENDING',
       timestamp: new Date().toLocaleTimeString(),
-      latencyMs: 120,
+      latencyMs: placementLatencyMs,
       origin,
       strategyVersion: signal.strategyVersion || 'ORB_BREAKOUT_V1',
       verificationStatus: 'UNVERIFIED',
@@ -155,7 +157,7 @@ export async function executeAlpacaLiveEntry(
               orderType: isOption ? 'LIMIT' : 'MARKET',
               product: 'default',
               status: 'FILLED',
-              latencyMs: 120,
+              latencyMs: placementLatencyMs,
               signalSource: 'ALPACA_LIVE',
               winProbabilityPct: signal.winProbabilityPct,
               netExpectedValueINR: signal.netExpectedValueINR

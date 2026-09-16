@@ -8,6 +8,7 @@ import { PositionsTable } from './positions/PositionsTable';
 import { ClosedTradesTable } from './positions/ClosedTradesTable';
 import { OrderHistoryTable } from './positions/OrderHistoryTable';
 import { PositionDetailModal } from './PositionDetailModal';
+import { isShadowBookPosition } from '../utils/positionBook';
 
 interface PositionsTrackerProps {
   positions: ActivePosition[];
@@ -58,7 +59,7 @@ export const PositionsTracker: React.FC<PositionsTrackerProps> = ({
   const allOpenPositions = positions.filter((p) => p.status === 'OPEN');
   const openPositions = allOpenPositions.filter((p) => {
     if (bookFilter === 'REAL_KITE') return p.mode === 'LIVE' || (!p.isPaper && p.orderId && !p.orderId.startsWith('SHADOW-'));
-    if (bookFilter === 'SHADOW_QUANT') return p.mode === 'SHADOW' || p.isPaper || (p.orderId && p.orderId.startsWith('SHADOW-'));
+    if (bookFilter === 'SHADOW_QUANT') return isShadowBookPosition(p);
     return true;
   });
 
@@ -254,12 +255,12 @@ export const PositionsTracker: React.FC<PositionsTrackerProps> = ({
                   : 'bg-gray-900 text-purple-400 hover:text-white border border-gray-800'
               }`}
             >
-              <span>🟣 Shadow Book ({allOpenPositions.filter(p => p.mode === 'SHADOW' || p.isPaper || (p.orderId && p.orderId.startsWith('SHADOW-'))).length})</span>
+              <span>🟣 Shadow Book ({allOpenPositions.filter(p => isShadowBookPosition(p)).length})</span>
             </button>
           </div>
 
           <span className="text-[10px] text-gray-400">
-            {bookFilter === 'REAL_KITE' ? 'Displaying active broker orders with live Zerodha margin' : bookFilter === 'SHADOW_QUANT' ? 'Displaying sandboxed quant exploration trades' : 'Showing combined portfolio positions'}
+            {bookFilter === 'REAL_KITE' ? 'Displaying active broker orders with live broker margin' : bookFilter === 'SHADOW_QUANT' ? 'Displaying sandboxed quant exploration trades' : 'Showing combined portfolio positions'}
           </span>
         </div>
       )}
@@ -272,7 +273,7 @@ export const PositionsTracker: React.FC<PositionsTrackerProps> = ({
             <span className="font-bold text-white uppercase text-[11px]">Real-Time Risk Guardian & Trailing Stop Workers</span>
           </div>
           <span className="text-[9px] text-emerald-400 font-bold bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-            ● ZERODHA QUOTE FEED LIVE
+            ● ALPACA QUOTE FEED LIVE
           </span>
         </div>
 
@@ -327,7 +328,7 @@ export const PositionsTracker: React.FC<PositionsTrackerProps> = ({
           <span className="text-[9.5px] text-gray-500 uppercase block">OPEN POSITIONS</span>
           <span className="text-sm font-bold text-white">{openPositions.length} Contracts</span>
           <span className="text-[9px] text-gray-400 block mt-0.5">
-            {openPositions.filter(p => p.mode === 'LIVE').length} Live / {openPositions.filter(p => p.mode === 'SHADOW' || p.isPaper).length} Shadow
+            {openPositions.filter(p => p.mode === 'LIVE').length} Live / {openPositions.filter(p => isShadowBookPosition(p)).length} Shadow
           </span>
         </div>
         <div>

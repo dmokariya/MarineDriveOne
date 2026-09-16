@@ -57,6 +57,10 @@ export interface AlphaModelSignal {
 }
 
 export type OrderOrigin = 'MANUAL' | 'AUTO';
+// Display-only origin for order-history records. Broker-synced orders carry no
+// trustworthy MANUAL/AUTO provenance, so 'UNKNOWN' is recorded instead of a
+// guess. Learning outcomes keep the strict OrderOrigin union above.
+export type OrderOriginDisplay = OrderOrigin | 'UNKNOWN';
 export type EvidenceVerificationStatus = 'UNVERIFIED' | 'BROKER_CONFIRMED' | 'VERIFIED_SHADOW' | 'ESTIMATED';
 
 export interface TradeOrder {
@@ -74,7 +78,7 @@ export interface TradeOrder {
   timestamp: string;
   timestampMs?: number;
   latencyMs: number;
-  origin: OrderOrigin;
+  origin: OrderOriginDisplay;
   strategyVersion: string;
   signalId?: string;
   expiresAtMs?: number;

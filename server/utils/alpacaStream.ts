@@ -96,6 +96,16 @@ export function computeSymbolLimit(feed: AlpacaDataFeed): number {
   return feed === 'SIP' ? 250 : 30;
 }
 
+/**
+ * Options are served by a separate OPRA websocket, not the equity (IEX/SIP)
+ * socket this hub connects to, so they must never consume the equity symbol
+ * budget. Alpaca's OPRA subscription caps are 200 (free indicative) / 1000
+ * (OPRA entitled); exposed for the dedicated options stream when it is wired.
+ */
+export function computeOptionSymbolLimit(optionEntitled: boolean): number {
+  return optionEntitled ? 1000 : 200;
+}
+
 /** Exponential backoff with a hard cap. attempt is 0-based. */
 export function backoffDelayMs(attempt: number): number {
   const base = 1_000 * Math.pow(2, Math.max(0, attempt));
@@ -272,12 +282,20 @@ export class AlpacaStreamHub {
     return this.status;
   }
 
-  /** Union of every attached client's requested symbols, bounded to the feed limit. */
+  /**
+   * Union of every attached client's requested EQUITY symbols, bounded to the
+   * feed limit. Option symbols are excluded: they require the separate OPRA
+   * socket (not wired here) and would otherwise consume the equity symbol budget
+   * and starve equity subscriptions.
+   */
   private unionSymbols(): string[] {
     const limit = computeSymbolLimit(this.adapter.dataFeed);
     const union = new Set<string>();
     for (const client of this.clients.values()) {
-      for (const s of client.symbols) union.add(s);
+      for (const s of client.symbols) {
+        if (isOptionSymbol(s)) continue;
+        union.add(s);
+      }
       if (union.size >= limit) break;
     }
     return Array.from(union).slice(0, limit);

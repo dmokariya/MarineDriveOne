@@ -4,12 +4,10 @@
 // they never qualify as VERIFIED_SHADOW or trusted learning evidence on their own.
 
 import type { ActivePosition, TradeOrder } from '../types';
-
-const OCC_OPTION_RE = /\d{6}[CP]\d{8}/;
+import { isOptionSymbol } from './occOptionParser';
 
 export function isAlpacaOptionSymbol(symbol: string): boolean {
-  const s = String(symbol || '').toUpperCase();
-  return OCC_OPTION_RE.test(s) || s.includes('CE') || s.includes('PE');
+  return isOptionSymbol(symbol);
 }
 
 export function mapAlpacaExchange(symbol: string, fallback?: string): ActivePosition['exchange'] {
@@ -21,7 +19,10 @@ export function mapAlpacaExchange(symbol: string, fallback?: string): ActivePosi
   return 'NASDAQ';
 }
 
-export function mapAlpacaPosition(p: Record<string, unknown>): ActivePosition | null {
+export function mapAlpacaPosition(
+  p: Record<string, unknown>,
+  environment: 'PAPER' | 'LIVE' = 'PAPER'
+): ActivePosition | null {
   const qty = Number(p.qty ?? 0);
   if (!Number.isFinite(qty) || qty === 0) return null;
   const symbol = String(p.symbol ?? '').toUpperCase();
@@ -45,7 +46,7 @@ export function mapAlpacaPosition(p: Record<string, unknown>): ActivePosition | 
     timestamp: new Date().toLocaleTimeString(),
     status: 'OPEN',
     mode: 'LIVE',
-    isPaper: true,
+    isPaper: environment === 'PAPER',
     expectedTimeHorizon: 'Broker-synced position (entry time and risk controls unverified)',
     autoTimeStopEnabled: false,
     autoTrailingStopEnabled: false
@@ -56,6 +57,12 @@ export function mapAlpacaOrder(o: Record<string, unknown>): TradeOrder {
   const status = String(o.status ?? '').toLowerCase();
   const type = String(o.type ?? '').toUpperCase();
   const side = String(o.side ?? '').toLowerCase() === 'sell' ? 'SELL' : 'BUY';
+  const submittedMs = Date.parse(String(o.submitted_at ?? ''));
+  const filledMs = Date.parse(String(o.filled_at ?? ''));
+  const hasSubmitted = Number.isFinite(submittedMs);
+  const hasFilled = Number.isFinite(filledMs);
+  const latencyMs = hasSubmitted && hasFilled && filledMs >= submittedMs ? filledMs - submittedMs : 0;
+  const brokerMs = hasFilled ? filledMs : hasSubmitted ? submittedMs : undefined;
   return {
     id: String(o.id ?? `ord-${Date.now()}`),
     symbol: String(o.symbol ?? '').toUpperCase(),
@@ -64,10 +71,11 @@ export function mapAlpacaOrder(o: Record<string, unknown>): TradeOrder {
     price: Number(o.filled_avg_price ?? o.limit_price ?? o.average_price ?? 0),
     quantity: Number(o.filled_qty ?? o.qty ?? 0),
     status: status === 'filled' ? 'FILLED' : status === 'canceled' ? 'CANCELLED' : status === 'rejected' ? 'REJECTED' : status === 'expired' ? 'EXPIRED' : 'PENDING',
-    timestamp: new Date().toLocaleTimeString(),
-    latencyMs: 85,
+    timestamp: brokerMs !== undefined ? new Date(brokerMs).toLocaleTimeString() : new Date().toLocaleTimeString(),
+    timestampMs: brokerMs,
+    latencyMs,
     mode: 'LIVE',
-    origin: 'MANUAL',
+    origin: 'UNKNOWN',
     strategyVersion: 'BROKER_SYNC',
     verificationStatus: 'UNVERIFIED'
   };

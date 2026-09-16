@@ -267,9 +267,14 @@ readonly wsUrl: string;
 
   /**
    * Market-data entitlements for the active feed (FailSoft: returns NULL on any
-   * error so callers can classify option quotes as INDICATIVE instead of
-   * assuming OPRA access). Cached for a bounded TTL; options entitlement is the
-   * OPRA gate consumed by the feed-provenance classifier.
+   * transport error so callers can classify option quotes as INDICATIVE instead
+   * of assuming OPRA access). Cached for a bounded TTL; options entitlement is
+   * the OPRA gate consumed by the feed-provenance classifier.
+   *
+   * Alpaca exposes no entitlement endpoint, so OPRA access is probed directly:
+   * an explicit `feed=opra` request on a liquid chain returns 200 when the
+   * account is entitled and 403 when it is not. Any other status/error is
+   * fail-soft NULL (caller must not assume access).
    */
   async getEntitlements(force = false): Promise<AlpacaEntitlements | null> {
     const now = Date.now();
@@ -278,19 +283,19 @@ readonly wsUrl: string;
     }
     if (!this.hasCredentials()) { this.entitlementsCache = null; return null; }
     try {
-      const res = await fetch(`${this.dataUrl}/v2/${this.dataFeed.toLowerCase()}/entitlements`, {
+      const res = await fetch(`${this.dataUrl}/v1beta1/options/snapshots/SPY?feed=opra&limit=1`, {
         headers: this.getHeaders()
       });
-      if (!res.ok) { this.entitlementsCache = null; return null; }
-      const raw: unknown = await res.json();
-      const d = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-      const bool = (v: unknown): boolean => v === true;
+      if (!res.ok && res.status !== 401 && res.status !== 403) {
+        this.entitlementsCache = null;
+        return null;
+      }
       this.entitlementsCache = {
         feed: this.dataFeed,
-        trades: bool(d.trades),
-        quotes: bool(d.quotes),
-        bars: bool(d.bars),
-        options: bool(d.options),
+        trades: true,
+        quotes: true,
+        bars: true,
+        options: res.ok,
       };
       this.entitlementsFetchedAtMs = now;
       return this.entitlementsCache;
@@ -334,7 +339,7 @@ readonly wsUrl: string;
     if (params.limit) searchParams.set('limit', String(Math.min(params.limit, 1000)));
     if (params.pageToken) searchParams.set('page_token', params.pageToken);
 
-    const res = await fetch(`${this.dataUrl}/v2/options/contracts?${searchParams.toString()}`, {
+    const res = await fetch(`${this.baseUrl}/v2/options/contracts?${searchParams.toString()}`, {
       headers: this.getHeaders()
     });
     if (!res.ok) {
@@ -354,7 +359,7 @@ readonly wsUrl: string;
    */
   async getOptionContract(occSymbol: string): Promise<any | null> {
     if (!this.hasCredentials()) throw new Error('Alpaca credentials unavailable.');
-    const res = await fetch(`${this.dataUrl}/v2/options/contracts/${encodeURIComponent(occSymbol)}`, {
+    const res = await fetch(`${this.baseUrl}/v2/options/contracts/${encodeURIComponent(occSymbol)}`, {
       headers: this.getHeaders()
     });
     if (res.status === 404) return null;
@@ -367,40 +372,44 @@ readonly wsUrl: string;
 
   /**
    * Fetch option contract snapshots (quotes + greeks) for multiple symbols.
-   * Alpaca endpoint: GET /v2/options/contracts/snapshots
-   * Query params: symbols (comma-separated, max 250), feed (iex|sip)
+   * Alpaca endpoint: GET /v1beta1/options/snapshots
+   * Query params: symbols (comma-separated, max 100), feed (opra|indicative).
+   * Returns a symbol-keyed snapshot map (Alpaca wraps it under `snapshots`).
    */
-  async getOptionSnapshots(symbols: string[], feed?: 'iex' | 'sip'): Promise<Record<string, any>> {
+  async getOptionSnapshots(symbols: string[], feed?: 'opra' | 'indicative'): Promise<Record<string, any>> {
     if (symbols.length === 0) return {};
     if (!this.hasCredentials()) throw new Error('Alpaca credentials unavailable.');
-    
-    const unique = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean))].slice(0, 250);
+
+    const unique = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean))].slice(0, 100);
     const searchParams = new URLSearchParams();
     searchParams.set('symbols', unique.join(','));
     if (feed) searchParams.set('feed', feed);
-    else searchParams.set('feed', this.dataFeed.toLowerCase());
 
-    const res = await fetch(`${this.dataUrl}/v2/options/contracts/snapshots?${searchParams.toString()}`, {
+    const res = await fetch(`${this.dataUrl}/v1beta1/options/snapshots?${searchParams.toString()}`, {
       headers: this.getHeaders()
     });
     if (!res.ok) throw new Error(`Failed to fetch option snapshots: HTTP ${res.status}`);
-    return res.json();
+    const data = await res.json().catch(() => ({})) as Record<string, unknown>;
+    return (data.snapshots && typeof data.snapshots === 'object') ? data.snapshots as Record<string, any> : {};
   }
 
   /**
-   * Fetch option snapshot for a single symbol.
+   * Fetch option snapshot for a single OCC symbol via the batch endpoint.
    */
-  async getOptionSnapshot(symbol: string, feed?: 'iex' | 'sip'): Promise<any | null> {
+  async getOptionSnapshot(symbol: string, feed?: 'opra' | 'indicative'): Promise<any | null> {
     if (!this.hasCredentials()) throw new Error('Alpaca credentials unavailable.');
+    const occ = symbol.trim().toUpperCase();
     const searchParams = new URLSearchParams();
+    searchParams.set('symbols', occ);
     if (feed) searchParams.set('feed', feed);
-    else searchParams.set('feed', this.dataFeed.toLowerCase());
-    
-    const res = await fetch(`${this.dataUrl}/v2/options/contracts/${encodeURIComponent(symbol)}/snapshot?${searchParams.toString()}`, {
+
+    const res = await fetch(`${this.dataUrl}/v1beta1/options/snapshots?${searchParams.toString()}`, {
       headers: this.getHeaders()
     });
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`Failed to fetch option snapshot: HTTP ${res.status}`);
-    return res.json();
+    const data = await res.json().catch(() => ({})) as Record<string, unknown>;
+    const snapshots = (data.snapshots && typeof data.snapshots === 'object') ? data.snapshots as Record<string, any> : {};
+    return snapshots[occ] ?? null;
   }
 }
