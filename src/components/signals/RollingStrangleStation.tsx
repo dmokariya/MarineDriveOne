@@ -33,6 +33,8 @@ export const RollingStrangleStation: React.FC<RollingStrangleStationProps> = ({
   const [skewMetrics, setSkewMetrics] = useState<any>(null);
   const [lastDeployment, setLastDeployment] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
+  const [deployedCallSymbol, setDeployedCallSymbol] = useState<string | null>(null);
+  const [deployedPutSymbol, setDeployedPutSymbol] = useState<string | null>(null);
 
   const authorizedUnderlyings = ['SPY', 'QQQ', 'DIA', 'IWM', 'XLK', 'XLF'];
 
@@ -129,6 +131,8 @@ export const RollingStrangleStation: React.FC<RollingStrangleStationProps> = ({
 
     try {
       // Execute both legs in Shadow mode
+      setDeployedCallSymbol(callSymbol);
+      setDeployedPutSymbol(putSymbol);
       const callResult = await handleExecuteSignalShadow(callSignal, 'MANUAL');
       const putResult = await handleExecuteSignalShadow(putSignal, 'MANUAL');
 
@@ -149,10 +153,59 @@ export const RollingStrangleStation: React.FC<RollingStrangleStationProps> = ({
 
   const handleOrphanRecovery = async () => {
     if (status !== 'ORPHAN_RECOVERY') return;
-    addLog('SYSTEM', 'Manual orphan recovery triggered', selectedUnderlying);
-    // In a real implementation, this would close the orphan leg
-    setStatus('IDLE');
-    addToast('INFO', 'Recovery Complete', 'Orphan leg closed');
+    // GGMD-022: probe the actual tracked book before acting — a timeout is not
+    // proof of fill/cancel. Only a confirmed orphan is flattened; ambiguity is
+    // escalated for manual review (never guessed).
+    const isOpen = (sym: string | null) =>
+      !!sym && positions.some((p) => (p.tradingsymbol || p.symbol) === sym && p.status === 'OPEN');
+
+    const callOpen = isOpen(deployedCallSymbol);
+    const putOpen = isOpen(deployedPutSymbol);
+
+    if (callOpen && putOpen) {
+      // Both legs actually landed — reconcile the pair, no unwind.
+      setStatus('ACTIVE');
+      addLog('SYSTEM', `Orphan probe: both legs present (${deployedCallSymbol}/${deployedPutSymbol}) — pair reconciled, no unwind.`, selectedUnderlying);
+      addToast('INFO', 'Pair Reconciled', 'Both legs found on the book; orphan resolved without flattening.');
+      return;
+    }
+
+    const flatten = async (symbol: string, optionStyle: 'CALL' | 'PUT', price: number) => {
+      const unwindSignal = {
+        id: `orphan_unwind_${Date.now()}`,
+        symbol,
+        direction: 'BUY' as const,
+        entryPrice: price,
+        stopLossPrice: 0,
+        targetPrice: 0,
+        quantity,
+        optionStyle,
+        strategyVersion: 'ORPHAN_UNWIND',
+        goldenGateScore: 0,
+        zerodhaPayload: { tradingsymbol: symbol, exchange: 'CBOE', quantity, price }
+      };
+      await handleExecuteSignalShadow(unwindSignal, 'MANUAL');
+    };
+
+    if (callOpen && !putOpen && deployedCallSymbol) {
+      addLog('SYSTEM', `Orphan probe: call leg ${deployedCallSymbol} filled, put sibling absent — flattening the confirmed call orphan.`, selectedUnderlying);
+      await flatten(deployedCallSymbol, 'CALL', callPrice);
+      setStatus('IDLE');
+      addToast('WARNING', 'Orphan Flattened', `Closed the orphaned call leg ${deployedCallSymbol}.`);
+      return;
+    }
+
+    if (!callOpen && putOpen && deployedPutSymbol) {
+      addLog('SYSTEM', `Orphan probe: put leg ${deployedPutSymbol} filled, call sibling absent — flattening the confirmed put orphan.`, selectedUnderlying);
+      await flatten(deployedPutSymbol, 'PUT', putPrice);
+      setStatus('IDLE');
+      addToast('WARNING', 'Orphan Flattened', `Closed the orphaned put leg ${deployedPutSymbol}.`);
+      return;
+    }
+
+    // Ambiguous (neither leg found, or unconfirmed): escalate, never guess.
+    addLog('SYSTEM', 'Orphan probe: state ambiguous — no confirmed orphan to flatten; manual review required.', selectedUnderlying);
+    addToast('ERROR', 'Recovery Escalated', 'Cannot determine which leg is orphaned. Manual review required — no action taken.');
   };
 
   return (

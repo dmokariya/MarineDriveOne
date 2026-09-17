@@ -26,6 +26,19 @@ export interface StrangleRollState {
 const ROLL_LIVE_ARMED = false; // Fail-closed: live rolling disabled by default
 const OPEN_ORPHAN_TIMEOUT_MS = 3000;
 
+// GGMD-023: bounded RTT-aware orphan timeout. The floor keeps the existing 3s
+// fail-closed deadline; a measured order-status RTT (when available) stretches
+// the deadline within a hard ceiling so a slow-but-healthy broker is not
+// falsely escalated. A timeout is still NEVER proof of cancellation/rejection.
+export const ORPHAN_TIMEOUT_FLOOR_MS = 3000;
+export const ORPHAN_TIMEOUT_CEILING_MS = 30_000;
+export function computeOrphanTimeoutMs(rttMs?: number): number {
+  if (typeof rttMs !== 'number' || !Number.isFinite(rttMs) || rttMs <= 0) {
+    return ORPHAN_TIMEOUT_FLOOR_MS;
+  }
+  return Math.min(ORPHAN_TIMEOUT_CEILING_MS, Math.max(ORPHAN_TIMEOUT_FLOOR_MS, rttMs * 2));
+}
+
 export function createRollOrders(
   currentCall: { symbol: string; quantity: number; currentPrice: number },
   currentPut: { symbol: string; quantity: number; currentPrice: number },
@@ -146,21 +159,22 @@ export function createReplacementOrder(
     : { ...state, replacementPutLeg: replacement };
 }
 
-export function checkRollOrphanTimeout(state: StrangleRollState): StrangleRollState {
+export function checkRollOrphanTimeout(state: StrangleRollState, opts?: { rttMs?: number }): StrangleRollState {
   const now = Date.now();
   const newState = { ...state };
+  const deadlineMs = computeOrphanTimeoutMs(opts?.rttMs);
 
   // GGMD-06: a timeout NEVER fabricates a fill. A SUBMITTED leg whose deadline
   // elapsed is marked TIMEOUT and escalates to orphan recovery; only a later
   // confirmed broker state (fill/cancel/reject) advances it.
-  if (newState.callLeg && newState.callLeg.status === 'SUBMITTED' && now - newState.callLeg.timestamp > OPEN_ORPHAN_TIMEOUT_MS) {
+  if (newState.callLeg && newState.callLeg.status === 'SUBMITTED' && now - newState.callLeg.timestamp > deadlineMs) {
     newState.phase = 'ORPHAN_RECOVERY';
     newState.orphanLeg = 'CALL';
     newState.orphanReason = 'ORPHAN_TIMEOUT: Call leg submitted but unconfirmed at deadline — broker state must be probed.';
     newState.callLeg = { ...newState.callLeg, status: 'TIMEOUT' };
   }
 
-  if (newState.putLeg && newState.putLeg.status === 'SUBMITTED' && now - newState.putLeg.timestamp > OPEN_ORPHAN_TIMEOUT_MS) {
+  if (newState.putLeg && newState.putLeg.status === 'SUBMITTED' && now - newState.putLeg.timestamp > deadlineMs) {
     newState.phase = 'ORPHAN_RECOVERY';
     newState.orphanLeg = 'PUT';
     newState.orphanReason = 'ORPHAN_TIMEOUT: Put leg submitted but unconfirmed at deadline — broker state must be probed.';
@@ -240,5 +254,74 @@ export function allowSingleLegCloseWithOverride(
     action: 'BUY_TO_CLOSE',
     status: 'PENDING',
     timestamp: Date.now()
+  };
+}
+
+// ── GGMD-026: partial-exit residual tracking → recovery (never clean CLOSED) ──
+
+/** Residual (unfilled) quantity for a leg: requested − observed filled. */
+export function remainingRollQuantity(leg: RollOrder | null): number {
+  if (!leg) return 0;
+  return Math.max(0, leg.quantity - (leg.filledQuantity ?? 0));
+}
+
+export interface ExitClosureDecision {
+  status: 'CLOSED' | 'PARTIAL_EXIT_RECOVERY';
+  reason: string;
+  remainingCall: number;
+  remainingPut: number;
+}
+
+/**
+ * A basket is clean CLOSED only when BOTH legs are flat (no residual quantity).
+ * Any unresolved residual escalates to recovery — a partial exit can never
+ * produce a terminal clean-completed closure.
+ */
+export function evaluateBasketExitClosure(state: StrangleRollState): ExitClosureDecision {
+  const remainingCall = remainingRollQuantity(state.callLeg);
+  const remainingPut = remainingRollQuantity(state.putLeg);
+  if (remainingCall === 0 && remainingPut === 0) {
+    return { status: 'CLOSED', reason: 'Both legs flat — clean closure.', remainingCall: 0, remainingPut: 0 };
+  }
+  return {
+    status: 'PARTIAL_EXIT_RECOVERY',
+    reason: 'Unresolved residual quantity remains; basket is not flat — recovery required.',
+    remainingCall,
+    remainingPut
+  };
+}
+
+// ── GGMD-025: failed replacement → recovery (never pretend the roll succeeded) ──
+
+export type ReplacementOutcome = 'FILLED' | 'REJECTED' | 'CANCELLED' | 'TIMEOUT';
+
+/**
+ * Record the broker outcome of a replacement (SELL_TO_OPEN) leg. A FILLED
+ * replacement advances the roll; a REJECTED/CANCELLED/TIMEOUT replacement does
+ * NOT roll back history or pretend the original structure still exists — the
+ * old leg is genuinely closed, and the resulting exposure enters recovery.
+ */
+export function processReplacementOutcome(
+  state: StrangleRollState,
+  leg: 'CALL' | 'PUT',
+  outcome: ReplacementOutcome
+): StrangleRollState {
+  const replacement = leg === 'CALL' ? state.replacementCallLeg : state.replacementPutLeg;
+  if (!replacement) return state;
+
+  if (outcome === 'FILLED') {
+    const filled = { ...replacement, status: 'FILLED' as const };
+    const next = leg === 'CALL' ? { ...state, replacementCallLeg: filled } : { ...state, replacementPutLeg: filled };
+    const bothReplaced = next.replacementCallLeg?.status === 'FILLED' && next.replacementPutLeg?.status === 'FILLED';
+    return bothReplaced ? { ...next, phase: 'COMPLETE' as const } : next;
+  }
+
+  // Failed/aborted replacement after the old leg closed: preserve actual
+  // exposure and enter recovery — do not claim the roll succeeded.
+  return {
+    ...state,
+    phase: 'ORPHAN_RECOVERY',
+    orphanLeg: leg,
+    orphanReason: `Replacement ${leg} ${outcome} after old leg closed — actual exposure preserved; recovery required.`
   };
 }

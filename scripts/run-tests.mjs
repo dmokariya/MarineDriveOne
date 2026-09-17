@@ -131,6 +131,7 @@ const suites = [
   "test/shadowExitUnverified.ts",
   "test/strangleBrokerStateScenarios.ts",
   "test/strangleActionLockAndSequentialRoll.ts",
+  "test/strangleRecoveryCompletion.ts",
   "test/inFlightBasketJournal.ts",
   "test/serverRiskEnforcement.ts",
   "test/verificationFramework.ts",
