@@ -2,6 +2,7 @@
 // SWING LAB — read-only detail view. Research only. Never places trades.
 
 import React from 'react';
+import { computeThresholdLadder } from '../../swingLab/thresholds.js';
 import type { SwingPredictionRecord } from '../../swingLab/types.js';
 
 const fmt = (v: number | null | undefined, digits = 2): string =>
@@ -9,6 +10,7 @@ const fmt = (v: number | null | undefined, digits = 2): string =>
 
 export const SwingPredictionDetail: React.FC<{ record: SwingPredictionRecord; onClose: () => void }> = ({ record, onClose }) => {
   const p = record.prediction;
+  const ladder = computeThresholdLadder(p, record.observations);
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 p-4" onClick={onClose}>
       <div className="mt-8 w-full max-w-3xl rounded-2xl border border-cyan-500/30 bg-slate-950 p-4" onClick={(e) => e.stopPropagation()}>
@@ -27,9 +29,24 @@ export const SwingPredictionDetail: React.FC<{ record: SwingPredictionRecord; on
           <Field label="Target" value={fmt(p.targetPrice)} />
           <Field label="Invalidation" value={fmt(p.invalidationPrice)} />
           <Field label="Expected move" value={`${fmt(p.expectedMovePct, 2)}%`} />
+          <Field label="Move stage" value={p.moveStage ?? 'UNKNOWN'} />
           <Field label="Price source" value={p.referencePriceSource} />
           <Field label="Regime" value={p.marketContext.regime} />
+          <Field label="Discovery" value={p.discovery?.sources.length ? p.discovery.sources.join(', ') : '—'} />
+          <Field label="Discovery score" value={fmt(p.discovery?.discoveryScore ?? null, 1)} />
         </div>
+
+        <Section title="Threshold ladder (+/−)">
+          <div className="text-[10px] text-slate-400">
+            UP: {ladder.up.map((h) => `${h.thresholdPct}%${h.reached ? `✓d${h.dayIndex}` : '·'}`).join('  ')}
+          </div>
+          <div className="text-[10px] text-slate-400">
+            DOWN: {ladder.down.map((h) => `${h.thresholdPct}%${h.reached ? `✓d${h.dayIndex}` : '·'}`).join('  ')}
+          </div>
+          <div className="mt-1 text-[10px] text-slate-400">
+            10d {fmt(ladder.return10dPct)}% · 20d {fmt(ladder.return20dPct)}% · R {fmt(ladder.rMultiple, 2)} · time-to-MFE d{fmt(ladder.timeToMfeDays, 0)} · time-to-MAE d{fmt(ladder.timeToMaeDays, 0)} · worst adverse {fmt(ladder.maxAdverseGapPct)}%
+          </div>
+        </Section>
 
         <Section title="Selection reasons">
           <ul className="list-disc pl-4 text-[11px] text-slate-300">{p.selectionReasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
@@ -100,6 +117,7 @@ export const SwingPredictionRow: React.FC<{ record: SwingPredictionRecord; onSel
           <span className={`rounded px-1.5 py-0.5 text-[9px] ${p.direction === 'LONG' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}`}>{p.direction}</span>
           {p.symbol}
           <span className="text-[9px] font-bold text-slate-500">#{p.rank} · {p.sessionDate}</span>
+          <span className="rounded bg-slate-800 px-1 py-0.5 text-[8px] font-bold text-slate-300">{p.moveStage ?? 'UNKNOWN'}</span>
         </div>
         <div className="mt-0.5 truncate text-[10px] text-slate-400">score {p.swingScore.toFixed(1)} · conf {p.confidence.toFixed(2)} · ref {p.referencePrice.toFixed(2)} · tgt {p.targetPrice?.toFixed(2) ?? '—'} · inv {p.invalidationPrice?.toFixed(2) ?? '—'}</div>
       </div>

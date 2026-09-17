@@ -40,7 +40,11 @@ export function evaluateSwingOutcome(
       invalidationReached: observed.some((o) => o.invalidationReached),
       firstEvent: observed[observed.length - 1]?.firstEvent ?? 'NEITHER',
       timeToTargetDays: null,
-      result: 'UNKNOWN'
+      result: 'UNKNOWN',
+      rMultiple: null,
+      timeToMfeDays: null,
+      timeToMaeDays: null,
+      maxAdverseGapPct: null
     };
   }
 
@@ -51,6 +55,13 @@ export function evaluateSwingOutcome(
     returnPct > SWING_RESULT_FLAT_BAND_PCT ? 'POSITIVE'
       : returnPct < -SWING_RESULT_FLAT_BAND_PCT ? 'NEGATIVE'
         : 'FLAT';
+
+  const maxMfe = observed.reduce((m, o) => Math.max(m, o.mfePct), -Infinity);
+  const minMae = observed.reduce((m, o) => Math.min(m, o.maePct), Infinity);
+  const ref = prediction.referencePrice;
+  const invalidationDistancePct = prediction.invalidationPrice !== null && ref > 0
+    ? Math.abs(ref - prediction.invalidationPrice) / ref * 100
+    : null;
 
   return {
     ...base,
@@ -64,6 +75,12 @@ export function evaluateSwingOutcome(
     invalidationReached: observed.some((o) => o.invalidationReached),
     firstEvent: last.firstEvent,
     timeToTargetDays: targetHit ? targetHit.dayIndex : null,
-    result
+    result,
+    rMultiple: invalidationDistancePct !== null && invalidationDistancePct > 0
+      ? +(returnPct / invalidationDistancePct).toFixed(3)
+      : null,
+    timeToMfeDays: observed.find((o) => o.mfePct === maxMfe)?.dayIndex ?? null,
+    timeToMaeDays: observed.find((o) => o.maePct === minMae)?.dayIndex ?? null,
+    maxAdverseGapPct: +minMae.toFixed(4)
   };
 }

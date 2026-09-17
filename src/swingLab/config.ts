@@ -5,12 +5,16 @@ import { TOP_LIQUID_EQUITIES, type EquityDefinition } from '../data/contracts.js
 import type { SwingHorizon } from './types.js';
 
 /** Bump when selection logic changes. Old predictions keep their old version. */
-export const SWING_MODEL_VERSION = 'SWING_SELECTION_V1_US';
+export const SWING_MODEL_VERSION = 'SWING_SELECTION_V2_US';
 
-/** The eligible stock universe (reuses the existing US liquid-equity definitions). */
+/** The baseline curated universe (reuses the existing US liquid-equity definitions). */
 export const SWING_UNIVERSE: readonly EquityDefinition[] = TOP_LIQUID_EQUITIES;
 
-export const SWING_HORIZONS: readonly SwingHorizon[] = [5, 10];
+/** Baseline measurement horizons. 10/20 are the expansion horizons; 5 keeps continuity. */
+export const SWING_HORIZONS: readonly SwingHorizon[] = [5, 10, 20];
+
+/** Prospectively tracked symmetric return thresholds (%). */
+export const SWING_THRESHOLD_PCTS: readonly number[] = [5, 10, 15, 20, 25, 30];
 
 /** Daily bars are the observation basis. */
 export const SWING_CANDLE_INTERVAL = '1Day';
@@ -60,3 +64,32 @@ export const SWING_STORE_MAX_OBSERVATIONS_PER_RECORD = 15;
 /** Target / invalidation geometry, expressed in ATR multiples. */
 export const SWING_TARGET_ATR_MULT = 1.5;
 export const SWING_INVALIDATION_ATR_MULT = 1.0;
+
+/** Move-stage thresholds, normalized to the stock's own ATR (not raw %). */
+export const SWING_MOVE_STAGE = {
+  /** At or below this many ATRs moved over 20 days = still early. */
+  earlyMaxAtrMultiple: 2.0,
+  /** At or below this many ATRs = active expansion; above = extended. */
+  activeMaxAtrMultiple: 5.0,
+  /** RSI at/above (long) or at/below (short) is treated as extended. */
+  extendedRsiLong: 78,
+  extendedRsiShort: 22
+} as const;
+
+/** Broad discovery pre-filter (Alpaca screener + batch snapshots). Research only. */
+export const SWING_DISCOVERY = {
+  /** Most-active symbols requested from the Alpaca screener. */
+  mostActivesTop: 100,
+  /** Movers (gainers + losers each) requested from the Alpaca screener. */
+  moversTop: 50,
+  /** Hard cap on symbols snapshotted in one discovery pass (Alpaca batch limit 250). */
+  maxDiscoverySymbols: 200,
+  /** Eligible names carried into deep daily-bar analysis. */
+  maxShortlist: 40,
+  /** Hard cap on deep analyses per session (curated baseline + shortlist). */
+  maxDeepAnalysis: 50,
+  /** Discovery eligibility gates (fail-closed; missing inputs reject). */
+  minPrice: 3,
+  minDollarVolume: 20_000_000,
+  maxSpreadPct: 1.0
+} as const;

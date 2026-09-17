@@ -457,6 +457,49 @@ export function registerAlpacaRoutes(
     }
   });
 
+  // SWING LAB (research-only): cheap broad-universe discovery. Fail-soft when the
+  // account is not entitled to the screener — the client falls back to its curated list.
+  app.get('/api/alpaca/screener/most-actives', requireTerminalAuth, async (req, res) => {
+    try {
+      const top = Math.min(100, Math.max(1, Number(req.query.top) || 100));
+      const by = req.query.by === 'trades' ? 'trades' : 'volume';
+      const data = await adapter.getScreenerMostActives(top, by) as Record<string, unknown>;
+      const rows = Array.isArray(data.most_actives) ? data.most_actives : [];
+      const mostActives = rows
+        .map((r) => {
+          const row = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>;
+          return { symbol: String(row.symbol || '').toUpperCase(), volume: Number(row.volume) || 0, tradeCount: Number(row.trade_count) || 0 };
+        })
+        .filter((r) => /^[A-Z0-9.\-]{1,10}$/.test(r.symbol));
+      res.json({ ok: true, mostActives, lastUpdated: data.last_updated ?? null });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Alpaca most-actives fetch failed';
+      res.status(502).json({ ok: false, error: msg });
+    }
+  });
+
+  app.get('/api/alpaca/screener/movers', requireTerminalAuth, async (req, res) => {
+    try {
+      const top = Math.min(50, Math.max(1, Number(req.query.top) || 50));
+      const data = await adapter.getScreenerMovers(top) as Record<string, unknown>;
+      const norm = (rows: unknown) => (Array.isArray(rows) ? rows : [])
+        .map((r) => {
+          const row = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>;
+          return {
+            symbol: String(row.symbol || '').toUpperCase(),
+            percentChange: Number(row.percent_change),
+            change: Number(row.change),
+            price: Number(row.price)
+          };
+        })
+        .filter((r) => /^[A-Z0-9.\-]{1,10}$/.test(r.symbol));
+      res.json({ ok: true, gainers: norm(data.gainers), losers: norm(data.losers), lastUpdated: data.last_updated ?? null });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Alpaca movers fetch failed';
+      res.status(502).json({ ok: false, error: msg });
+    }
+  });
+
   app.post('/api/alpaca/order', requireTerminalAuth, async (req, res) => {
     try {
       if (!adapter.isPaper) {

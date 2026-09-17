@@ -2,7 +2,8 @@
 // SWING LAB — freeze a ranked candidate into an immutable prediction. Research only.
 
 import { SWING_HORIZONS, SWING_INVALIDATION_ATR_MULT, SWING_TARGET_ATR_MULT, SWING_MODEL_VERSION } from './config.js';
-import type { SwingCandidate, SwingPrediction } from './types.js';
+import { classifyMoveStage } from './moveStage.js';
+import type { SwingCandidate, SwingDiscoverySource, SwingPrediction } from './types.js';
 
 export function buildSwingPredictionId(sessionDate: string, symbol: string): string {
   return `SWING_${sessionDate}_${String(symbol).toUpperCase()}`;
@@ -20,6 +21,11 @@ export interface FreezeSwingPredictionInput {
   universeMedianReturn20dPct: number | null;
   candidatesConsidered: number;
   modelVersion?: string;
+  /** Discovery provenance carried from the cheap pre-filter (optional). */
+  discovery?: {
+    sources: SwingDiscoverySource[];
+    discoveryScore: number | null;
+  };
 }
 
 /**
@@ -61,9 +67,11 @@ export function freezeSwingPrediction(input: FreezeSwingPredictionInput): SwingP
       candidatesConsidered: input.candidatesConsidered
     },
     horizons: [...SWING_HORIZONS],
+    moveStage: classifyMoveStage(f).stage,
     expectedMovePct,
     targetPrice,
     invalidationPrice,
+    discovery: input.discovery,
     inputs: {
       lastClose: f.lastClose,
       sma20: f.sma20,

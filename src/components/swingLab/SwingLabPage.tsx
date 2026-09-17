@@ -32,9 +32,9 @@ export const SwingLabPage: React.FC<{ quotes: Record<string, any> }> = ({ quotes
       <div className="rounded-xl border border-cyan-500/30 bg-gradient-to-r from-cyan-950/30 via-slate-950 to-violet-950/30 p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 className="text-sm font-black text-cyan-200">SWING LAB — 5–10 Day Prospective Selection</h3>
+            <h3 className="text-sm font-black text-cyan-200">SWING LAB — 5–20 Day Prospective Selection</h3>
             <p className="mt-1 max-w-3xl text-[11px] text-slate-400">
-              RESEARCH ONLY. Every day the system freezes which stocks it believes are the strongest swing opportunities, then measures what actually happened. A prediction is not a trade and never places an order.
+              RESEARCH ONLY. Broad US discovery (Alpaca screener + snapshots) nominates unusual names for deep analysis; every day the system freezes its strongest swing predictions, then measures what actually happened over 5/10/20 trading days. A prediction is not a trade and never places an order.
             </p>
             <p className="mt-1 text-[10px] text-slate-500">Model: {SWING_MODEL_VERSION} · {records.length} prediction(s) on record{lastScanAtMs ? ` · last run ${new Date(lastScanAtMs).toLocaleTimeString()}` : ''}</p>
           </div>

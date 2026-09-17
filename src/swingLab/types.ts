@@ -4,7 +4,46 @@
 // positions, or touches the trading journal / evidence / AutoTrader.
 
 export type SwingDirection = 'LONG' | 'SHORT';
-export type SwingHorizon = 5 | 10;
+export type SwingHorizon = 5 | 10 | 20;
+
+/**
+ * How far a move has already progressed at selection time. Prefer EARLY/ACTIVE
+ * where substantial movement may remain; EXTENDED means most of the move is likely done.
+ * UNKNOWN is the fail-closed value when the required inputs are unavailable.
+ */
+export type SwingMoveStage = 'EARLY_EXPANSION' | 'ACTIVE_EXPANSION' | 'EXTENDED' | 'UNKNOWN';
+
+export interface SwingMoveStageResult {
+  stage: SwingMoveStage;
+  reasons: string[];
+}
+
+/** Which discovery path surfaced a symbol. */
+export type SwingDiscoverySource = 'MOST_ACTIVE' | 'MOVER_GAINER' | 'MOVER_LOSER' | 'CURATED_BASELINE';
+
+/** Snapshot-derived discovery metrics (cheap pre-filter inputs, no deep history). */
+export interface SwingDiscoveryMetrics {
+  symbol: string;
+  price: number | null;
+  prevClose: number | null;
+  changePct: number | null;
+  gapPct: number | null;
+  rangePct: number | null;
+  dollarVolume: number | null;
+  spreadPct: number | null;
+  feed: string;
+}
+
+/** A symbol that survived the cheap discovery gate. Not a trade; not a prediction. */
+export interface SwingDiscoveryCandidate {
+  symbol: string;
+  sources: SwingDiscoverySource[];
+  metrics: SwingDiscoveryMetrics;
+  score: number;
+  reasons: string[];
+  eligible: boolean;
+  rejectReasons: string[];
+}
 
 /** A single daily bar (ET trading date). */
 export interface DailyCandle {
@@ -80,9 +119,16 @@ export interface SwingPrediction {
     candidatesConsidered: number;
   };
   horizons: SwingHorizon[];
+  /** Move stage at the moment of selection (frozen; never recomputed later). */
+  moveStage: SwingMoveStage;
   expectedMovePct: number | null;
   targetPrice: number | null;
   invalidationPrice: number | null;
+  /** Which discovery path(s) surfaced the symbol, and the cheap pre-filter score. */
+  discovery?: {
+    sources: SwingDiscoverySource[];
+    discoveryScore: number | null;
+  };
   /** The exact inputs the decision used (frozen for auditability). */
   inputs: Record<string, number | string | null>;
 }
@@ -122,6 +168,39 @@ export interface SwingOutcome {
   firstEvent: 'TARGET' | 'INVALIDATION' | 'NEITHER';
   timeToTargetDays: number | null;
   result: 'POSITIVE' | 'NEGATIVE' | 'FLAT' | 'UNKNOWN';
+  /** Direction-adjusted return divided by the invalidation distance (risk unit). */
+  rMultiple?: number | null;
+  /** Trading-day index when the maximum favourable excursion was first reached. */
+  timeToMfeDays?: number | null;
+  /** Trading-day index when the maximum adverse excursion was first reached. */
+  timeToMaeDays?: number | null;
+  /** Worst adverse excursion observed over the horizon (%). */
+  maxAdverseGapPct?: number | null;
+}
+
+/** One symmetric return threshold and whether/when it was reached. */
+export interface SwingThresholdHit {
+  thresholdPct: number;
+  kind: 'UP' | 'DOWN';
+  reached: boolean;
+  /** 1-based trading day the threshold was first reached, or null. */
+  dayIndex: number | null;
+}
+
+/**
+ * Prospectively derived threshold ladder + timing stats. Computed on read from the
+ * append-only observations so it never rewrites the frozen prediction.
+ */
+export interface SwingThresholdLadder {
+  up: SwingThresholdHit[];
+  down: SwingThresholdHit[];
+  timeToMfeDays: number | null;
+  timeToMaeDays: number | null;
+  maxAdverseGapPct: number | null;
+  rMultiple: number | null;
+  return10dPct: number | null;
+  return20dPct: number | null;
+  moveStageAtSelection: SwingMoveStage;
 }
 
 /** One prediction + everything appended afterwards. */

@@ -2,7 +2,7 @@
 // SWING LAB — pure aggregate performance metrics. Research only.
 // Small samples are labelled; no predictive-accuracy claim is made.
 
-import type { SwingOutcome, SwingPredictionRecord } from './types.js';
+import type { SwingHorizon, SwingOutcome, SwingPredictionRecord } from './types.js';
 
 export const SWING_MIN_SAMPLE_FOR_RATE = 20;
 
@@ -30,11 +30,12 @@ export interface SwingMetrics {
   totalPredictions: number;
   completedPredictions: number;
   trackingPredictions: number;
-  horizons: Record<'5' | '10', SwingHorizonMetrics>;
+  horizons: Record<'5' | '10' | '20', SwingHorizonMetrics>;
   byConfidence: SwingBucketMetrics[];
   byScore: SwingBucketMetrics[];
   byRegime: SwingBucketMetrics[];
   byModelVersion: SwingBucketMetrics[];
+  byMoveStage: SwingBucketMetrics[];
 }
 
 const avg = (values: number[]): number | null =>
@@ -125,9 +126,9 @@ export function classifySwingRecords(
 
 /** Aggregate prospective performance across all prediction records. */
 export function computeSwingMetrics(records: readonly SwingPredictionRecord[]): SwingMetrics {
-  const horizonOutcomes = (h: 5 | 10) => records.flatMap((r) => r.outcomes.filter((o) => o.horizon === h));
+  const horizonOutcomes = (h: SwingHorizon) => records.flatMap((r) => r.outcomes.filter((o) => o.horizon === h));
   const completedPredictions = records.filter((r) =>
-    r.outcomes.some((o) => o.horizon === 10 && o.status === 'COMPLETED')
+    r.outcomes.some((o) => o.horizon === 20 && o.status === 'COMPLETED')
   ).length;
 
   return {
@@ -136,11 +137,13 @@ export function computeSwingMetrics(records: readonly SwingPredictionRecord[]): 
     trackingPredictions: records.length - completedPredictions,
     horizons: {
       '5': summarizeOutcomes(horizonOutcomes(5)),
-      '10': summarizeOutcomes(horizonOutcomes(10))
+      '10': summarizeOutcomes(horizonOutcomes(10)),
+      '20': summarizeOutcomes(horizonOutcomes(20))
     },
     byConfidence: bucket(records, (r) => confidenceKey(r.prediction.confidence)),
     byScore: bucket(records, (r) => scoreKey(r.prediction.swingScore)),
     byRegime: bucket(records, (r) => r.prediction.marketContext.regime || 'UNKNOWN'),
-    byModelVersion: bucket(records, (r) => r.prediction.modelVersion || 'UNKNOWN')
+    byModelVersion: bucket(records, (r) => r.prediction.modelVersion || 'UNKNOWN'),
+    byMoveStage: bucket(records, (r) => r.prediction.moveStage || 'UNKNOWN')
   };
 }

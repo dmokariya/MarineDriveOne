@@ -120,6 +120,7 @@ const suites = [
   "test/orderLifecycleEvents.ts",
   "test/candidateEvidence.ts",
   "test/swingLab.ts",
+  "test/swingLabExpansion.ts",
   "test/firestoreUndefinedSanitization.ts",
   "test/clientAlertBridge.ts",
   "test/shadowExitUnverified.ts",

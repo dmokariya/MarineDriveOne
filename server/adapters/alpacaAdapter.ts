@@ -288,6 +288,36 @@ readonly wsUrl: string;
   }
 
   /**
+   * Most-active US stocks (research discovery only).
+   * Alpaca endpoint: GET /v1beta1/screener/stocks/most-actives?by=volume|trades&top=N
+   * Returns `{ most_actives: [{symbol, volume, trade_count}], last_updated }`.
+   */
+  async getScreenerMostActives(top = 100, by: 'volume' | 'trades' = 'volume'): Promise<any> {
+    if (!this.hasCredentials()) throw new Error('Alpaca credentials unavailable.');
+    const params = new URLSearchParams({ by, top: String(Math.max(1, Math.min(top, 100))) });
+    const res = await fetch(`${this.dataUrl}/v1beta1/screener/stocks/most-actives?${params.toString()}`, {
+      headers: this.getHeaders()
+    });
+    if (!res.ok) throw new Error(`Failed to fetch most-actives: HTTP ${res.status}`);
+    return res.json();
+  }
+
+  /**
+   * Top market movers (research discovery only).
+   * Alpaca endpoint: GET /v1beta1/screener/stocks/movers?top=N
+   * Returns `{ gainers: [...], losers: [...], market_type, last_updated }`.
+   */
+  async getScreenerMovers(top = 50): Promise<any> {
+    if (!this.hasCredentials()) throw new Error('Alpaca credentials unavailable.');
+    const params = new URLSearchParams({ top: String(Math.max(1, Math.min(top, 50))) });
+    const res = await fetch(`${this.dataUrl}/v1beta1/screener/stocks/movers?${params.toString()}`, {
+      headers: this.getHeaders()
+    });
+    if (!res.ok) throw new Error(`Failed to fetch movers: HTTP ${res.status}`);
+    return res.json();
+  }
+
+  /**
    * Market-data entitlements for the active feed (FailSoft: returns NULL on any
    * transport error so callers can classify option quotes as INDICATIVE instead
    * of assuming OPRA access). Cached for a bounded TTL; options entitlement is

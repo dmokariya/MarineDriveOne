@@ -62,6 +62,8 @@ export const SwingPerformance: React.FC<{ metrics: SwingMetrics }> = ({ metrics 
     </div>
     <HorizonBlock title="5-day performance" m={metrics.horizons['5']} />
     <HorizonBlock title="10-day performance" m={metrics.horizons['10']} />
+    <HorizonBlock title="20-day performance" m={metrics.horizons['20']} />
+    <BucketTable title="By move stage at selection" rows={metrics.byMoveStage} />
     <BucketTable title="By confidence" rows={metrics.byConfidence} />
     <BucketTable title="By score / rank" rows={metrics.byScore} />
     <BucketTable title="By market regime" rows={metrics.byRegime} />
