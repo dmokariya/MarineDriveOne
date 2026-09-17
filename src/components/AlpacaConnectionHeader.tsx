@@ -149,22 +149,38 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
       // 2. Fetch account info (terminal-authenticated, Issue 2) — unwrap canonical { account, gate }
       const accountRes = await fetch('/api/alpaca/account', { headers: { ...getTerminalAuthHeaders() } });
       const raw = await readJson(accountRes);
-      if (raw) {
+      // NOTE: check the HTTP status BEFORE treating the body as an account. The
+      // server's error bodies (`503 credentials not configured`, `502 broker
+      // error`) are valid JSON, so they used to satisfy an `if (raw)` check and
+      // short-circuit every error branch below — the header then rendered a bare
+      // "NOT CONNECTED" with the real reason silently discarded.
+      if (accountRes.status === 401 || accountRes.status === 403) {
+        // Stale/invalid terminal session (e.g. after a server restart). Clear it so
+        // the lock screen returns and the operator can sign in again.
+        clearTerminalAuthToken();
+        setAccount(null);
+        setGate(null);
+        setError('Terminal session required — sign in with Google');
+      } else if (!accountRes.ok) {
+        const detail = raw && typeof raw.error === 'string'
+          ? raw.error
+          : `HTTP ${accountRes.status}: Unable to fetch Alpaca account`;
+        setAccount(null);
+        setGate(null);
+        setError(detail);
+      } else if (raw) {
         // Canonical contract is { ok, account, gate, environment }; handle legacy flat shape too
         const acct = (raw.account ?? raw.raw ?? raw) as AlpacaAccount;
         setAccount(acct);
         if (raw.gate) setGate(raw.gate);
-        if (isManual) {
-          onTriggerFeedback?.(`Alpaca synced: Status ${acct.status}, Cash $${Number(acct.cash).toLocaleString()}`);
+        // Surface a non-ACTIVE account instead of falling through to a bare badge.
+        if (!acct || acct.status !== 'ACTIVE') {
+          setError(`Account not active (status: ${(acct && acct.status) || 'UNKNOWN'})`);
         }
-      } else if (accountRes.status === 401 || accountRes.status === 403) {
-        // Stale/invalid terminal session (e.g. after a server restart). Clear it so
-        // the lock screen returns and the operator can sign in again.
-        clearTerminalAuthToken();
-        setError('Terminal session required — sign in with Google');
-      } else if (!accountRes.ok) {
-        setError(`HTTP ${accountRes.status}: Unable to fetch Alpaca account`);
-      } else if (accountRes.status === 200 && !(accountRes.headers.get('content-type') || '').includes('application/json')) {
+        if (isManual) {
+          onTriggerFeedback?.(`Alpaca synced: Status ${acct?.status || 'UNKNOWN'}, Cash $${Number(acct?.cash || 0).toLocaleString()}`);
+        }
+      } else if (!(accountRes.headers.get('content-type') || '').includes('application/json')) {
         setError('API unreachable — server returned HTML (check the server is running on this port)');
       } else {
         setError('Alpaca account response was not valid JSON');
