@@ -1,9 +1,12 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Express, RequestHandler, Response } from 'express';
 import { verifyGoogleIdToken } from './utils/googleIdToken.js';
 import { isOperatorAllowed, getOperatorAllowlist } from './operatorAuth.js';
 
 const DEFAULT_SALT = 'REPLACE_WITH_A_RANDOM_32_BYTE_SALT';
+const DEFAULT_DATA_DIR = process.env.MARINEDRIVE_DATA_DIR || process.env.GOLDENGATE_DATA_DIR || 'data';
 
 /**
  * Google-only terminal authentication (GG-029) for broker mutation, evidence,
@@ -24,10 +27,12 @@ const DEFAULT_SALT = 'REPLACE_WITH_A_RANDOM_32_BYTE_SALT';
  */
 export function createTerminalAuth(
   env: NodeJS.ProcessEnv = process.env,
-  deps: { verifyIdToken?: typeof verifyGoogleIdToken } = {}
+  deps: { verifyIdToken?: typeof verifyGoogleIdToken } = {},
+  options: { dataDir?: string } = {}
 ) {
   const verifyIdToken = deps.verifyIdToken || verifyGoogleIdToken;
   const salt = env.TERMINAL_SALT || DEFAULT_SALT;
+  const dataDir = options.dataDir || (env.MARINEDRIVE_DATA_DIR || env.GOLDENGATE_DATA_DIR || DEFAULT_DATA_DIR);
   const configuredHash = env.TERMINAL_MASTER_HASH;
   const rawPassword = env.TERMINAL_PASSWORD;
   const password = (typeof rawPassword === 'string' && rawPassword !== '' &&
@@ -45,8 +50,46 @@ export function createTerminalAuth(
   const configured = masterHash !== null;
   const equalHex = (a: string, b: string) => /^[a-f0-9]{64}$/i.test(a)
     && crypto.timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));
+
+  // GGMD-02: session revocation via a persisted signing "generation". Rotating
+  // the generation invalidates every session minted under a prior generation,
+  // implementing logout-all. The generation is persisted to the isolated data
+  // directory so revocation survives restart; a persistence failure still
+  // revokes in-memory but is surfaced honestly.
+  const revocationFile = path.join(dataDir, 'terminal_revocation.json');
+  let sessionGeneration = loadGeneration();
+
+  function loadGeneration(): string {
+    try {
+      if (fs.existsSync(revocationFile)) {
+        const parsed = JSON.parse(fs.readFileSync(revocationFile, 'utf8'));
+        if (parsed && typeof parsed.generation === 'string' && parsed.generation.length >= 16) {
+          return parsed.generation;
+        }
+      }
+    } catch {
+      // Corrupt/missing revocation state: start a fresh generation.
+    }
+    return crypto.randomBytes(16).toString('hex');
+  }
+
+  function logoutAll(): { ok: boolean; revokedAt: number; persisted: boolean } {
+    sessionGeneration = crypto.randomBytes(16).toString('hex');
+    const revokedAt = Date.now();
+    let persisted = true;
+    try {
+      fs.mkdirSync(dataDir, { recursive: true });
+      const tmp = `${revocationFile}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify({ generation: sessionGeneration, revokedAt }), 'utf8');
+      fs.renameSync(tmp, revocationFile);
+    } catch {
+      persisted = false;
+    }
+    return { ok: true, revokedAt, persisted };
+  }
+
   const sign = (expiry: number) => crypto.createHmac('sha256', masterHash!)
-    .update(`${expiry}_marinedrive_session`).digest('hex');
+    .update(`${expiry}_${sessionGeneration}_marinedrive_session`).digest('hex');
   const mintSession = () => {
     const expiry = Date.now() + 12 * 60 * 60 * 1000;
     return { token: `${expiry}.${sign(expiry)}`, expiresAt: expiry };
@@ -72,7 +115,7 @@ export function createTerminalAuth(
     }
     next();
   };
-  function registerRoutes(app: Express) {
+  function registerRoutes(app: Express, requireOperatorAuth?: (req: unknown, res: unknown, next: () => void) => void) {
     app.post('/api/auth/google', async (req, res) => {
       if (!configured) { unavailable(res); return; }
       const idToken = req.body?.idToken;
@@ -100,6 +143,23 @@ export function createTerminalAuth(
     app.post('/api/auth/validate-token', (req, res) => {
       res.json({ valid: validateToken(req.body?.token) });
     });
+    // GGMD-02: revoke all sessions (logout-all). Requires verified operator
+    // identity in addition to the terminal session, matching kill/disarm.
+    if (requireOperatorAuth) {
+      app.post('/api/auth/logout-all', requireTerminalAuth, (req, res, next) => {
+        requireOperatorAuth(req, res, next);
+      }, (_req, res) => {
+        const result = logoutAll();
+        res.json({
+          success: true,
+          revokedAt: result.revokedAt,
+          persisted: result.persisted,
+          message: result.persisted
+            ? 'All sessions revoked (logout-all).'
+            : 'All sessions revoked in-memory, but revocation state could not be persisted to disk.'
+        });
+      });
+    }
     // Read-only, unauthenticated diagnostic (GG-029 operational barrier). Exposes
     // booleans/counts only — never secrets or operator emails.
     app.get('/api/auth/status', (_req, res) => {
@@ -117,5 +177,5 @@ export function createTerminalAuth(
       });
     });
   }
-  return { configured, requireTerminalAuth, registerRoutes, validateToken };
+  return { configured, requireTerminalAuth, registerRoutes, validateToken, logoutAll };
 }

@@ -121,7 +121,7 @@ async function startServer() {
 
   const terminalAuth = createTerminalAuth();
   const { requireTerminalAuth } = terminalAuth;
-  terminalAuth.registerRoutes(app);
+  terminalAuth.registerRoutes(app, requireOperatorAuth as any);
 
   // ----------------------------------------------------------------------------
   // MODULAR ROUTE REGISTRATIONS

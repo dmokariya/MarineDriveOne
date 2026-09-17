@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import express from 'express';
 import crypto from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { createTerminalAuth } from '../server/terminalAuth.js';
 import { registerRiskRoutes } from '../server/routes/riskRoutes.js';
 import { getRiskState } from '../server/riskStore.js';
@@ -135,4 +138,36 @@ test('placeholder and malformed configuration never authorize operations', () =>
   }
   const hash = crypto.createHash('sha256').update('test-only-strong-passphrase' + 'custom-salt').digest('hex');
   assert.equal(createTerminalAuth({ TERMINAL_MASTER_HASH: hash, TERMINAL_SALT: 'custom-salt' }).configured, true);
+});
+
+test('GGMD-02: logout-all revokes previously minted sessions', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'md-auth-revoke-'));
+  process.env.MARINEDRIVE_OPERATOR_ALLOWLIST = OPERATOR;
+  const auth = createTerminalAuth(
+    { TERMINAL_PASSWORD: 'test-only-strong-passphrase', MARINEDRIVE_DATA_DIR: dir },
+    { verifyIdToken: stubVerify as any }
+  );
+  assert.equal(auth.configured, true);
+
+  const app = express();
+  app.use(express.json());
+  auth.registerRoutes(app);
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  try {
+    const url = `http://127.0.0.1:${(server.address() as any).port}`;
+    const login = await (await fetch(`${url}/api/auth/google`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: 'GOOD-GOOGLE-TOKEN' })
+    })).json() as any;
+    assert.equal(auth.validateToken(login.token), true, 'session valid before revocation');
+
+    const result = auth.logoutAll();
+    assert.equal(result.ok, true);
+    assert.equal(result.persisted, true, 'revocation state persisted');
+    assert.equal(auth.validateToken(login.token), false, 'session invalid after logout-all');
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    process.env.MARINEDRIVE_OPERATOR_ALLOWLIST = 'test@marinedrive.io';
+    try { rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ }
+  }
 });
