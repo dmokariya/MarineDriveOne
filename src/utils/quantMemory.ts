@@ -100,6 +100,8 @@ export interface QuantTradeRecord {
     reasonCodes: string[];
     learningOverrideAllowed: false;
   };
+  // GGMD-028: immutable decision-time snapshot frozen at entry (never mutated downstream).
+  decisionTimeSnapshot?: import('./decisionTimeSnapshot').DecisionTimeSnapshot;
   // Exit Retention Study (research-only, captured at close).
   profitGivebackLearning?: {
     peakProfitPct: number | null;
@@ -447,6 +449,8 @@ export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: stri
     entryTimeContext: pos.entryTimeContext,
     capitalProductivityMetrics,
     portfolioRiskGovernor: pos.portfolioRiskGovernor || pos.entryTimeContext?.portfolioRiskGovernor,
+    // GGMD-028: carry the frozen decision-time snapshot unchanged into the record.
+    decisionTimeSnapshot: pos.decisionTimeSnapshot,
     // Exit Retention Study: captured vs surrendered (research-only, never affects execution).
     profitGivebackLearning: {
       peakProfitPct: typeof pos.mfePct === 'number' && Number.isFinite(pos.mfePct) ? +pos.mfePct.toFixed(2) : null,
@@ -501,6 +505,7 @@ export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: stri
       origin: newRecord.origin,
       capitalProductivityMetrics,
       portfolioRiskGovernor: newRecord.portfolioRiskGovernor,
+      decisionTimeSnapshot: newRecord.decisionTimeSnapshot,
       ...exceptionalProvenance,
       evidenceProof: mode === 'SHADOW' ? {
         entryDepth: pos.entryDepth,

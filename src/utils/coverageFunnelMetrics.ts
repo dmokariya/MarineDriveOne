@@ -34,6 +34,8 @@ export interface FunnelCandidate {
   executed: boolean;
   verified: boolean;
   learningEligible: boolean;
+  /** Per-candidate exclusion reason (GGMD-030); absent when not excluded. */
+  exclusionReason?: string;
 }
 
 export interface FunnelStageCounts {
@@ -60,6 +62,8 @@ export interface CoverageFunnelReport {
   partitionsAllCandidates: boolean;
   unverifiedNotRelabeled: boolean;
   categories: CategoryCoverage[];
+  /** Count of excluded candidates per exclusion reason (GGMD-030). */
+  exclusionReasonCounts: Record<string, number>;
   monitoringIndependent: true;
   tradingUnaffected: true;
   mayAlterTrading: false;
@@ -91,6 +95,7 @@ export function buildCoverageFunnel(
   let unverifiedNotRelabeled = true;
 
   const categoryMap = new Map<string, CategoryCoverage>();
+  const exclusionReasonCounts: Record<string, number> = {};
 
   function recordCategory(c: FunnelCandidate, stage: FunnelStage): void {
     const key = c.category || 'UNKNOWN';
@@ -134,6 +139,12 @@ export function buildCoverageFunnel(
     if (stage === 'VERIFIED' || stage === 'LEARNING_ELIGIBLE') {
       if (c.verified !== true) unverifiedNotRelabeled = false;
     }
+
+    // GGMD-030: record the per-candidate exclusion reason once, for any
+    // candidate that carries a reason and is not verified/learning-eligible.
+    if (c.exclusionReason && stage !== 'VERIFIED' && stage !== 'LEARNING_ELIGIBLE') {
+      exclusionReasonCounts[c.exclusionReason] = (exclusionReasonCounts[c.exclusionReason] || 0) + 1;
+    }
   }
 
   // Monotonic non-increasing funnel: learning <= verified <= executed+verified path,
@@ -156,6 +167,7 @@ export function buildCoverageFunnel(
     partitionsAllCandidates,
     unverifiedNotRelabeled,
     categories: Array.from(categoryMap.values()),
+    exclusionReasonCounts,
     monitoringIndependent: true,
     tradingUnaffected: true,
     mayAlterTrading: false,

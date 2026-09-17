@@ -19,6 +19,7 @@ import { resolveLinkedComboExits } from '../utils/dualLegComboExit.js';
 import { buildExceptionalManagementPolicy, classifyOpportunity } from '../utils/exceptionalOpportunity.js';
 import { evaluatePortfolioRiskGovernor } from '../utils/portfolioRiskGovernor.js';
 import { isEntryVerifiedShadowPosition } from '../utils/shadowEvidence.js';
+import { buildDecisionTimeSnapshot } from '../utils/decisionTimeSnapshot.js';
 
 export interface UsePositionManagerProps {
   tradingMode: 'SHADOW' | 'LIVE';
@@ -307,7 +308,16 @@ export function usePositionManager({
         exceptionalManagementActivated: exceptionalPolicy.enabled,
         exceptionalRunnerPolicy: exceptionalPolicy,
         portfolioRiskGovernor: shadowPortfolioRisk
-      }
+      },
+      decisionTimeSnapshot: buildDecisionTimeSnapshot({
+        symbol: signal.symbol,
+        marketRegime: signal.marketRegime,
+        rvol: signal.priceAction?.rvol,
+        atr: signal.atr,
+        strategyVersion: signal.strategyVersion,
+        predictionVersion: 'entry-model-2026-08-31',
+        quoteSource: 'ALPACA_LIVE'
+      })
     };
     Object.assign(newPos, {
       opportunityClassification: opportunityClassification.classification,

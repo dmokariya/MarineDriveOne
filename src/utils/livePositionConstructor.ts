@@ -1,5 +1,6 @@
 import { ActivePosition, LiveTradeSignal } from '../types.js';
 import { buildExceptionalManagementPolicy, classifyOpportunity } from './exceptionalOpportunity.js';
+import { buildDecisionTimeSnapshot } from './decisionTimeSnapshot.js';
 
 export interface ConstructLivePositionParams {
   orderId: string;
@@ -98,7 +99,15 @@ export function constructLivePosition({
       eventState: opportunityClassification.eventState,
       exceptionalManagementActivated: exceptionalPolicy.enabled,
       exceptionalRunnerPolicy: exceptionalPolicy
-    }
+    },
+    decisionTimeSnapshot: buildDecisionTimeSnapshot({
+      symbol: signal.symbol,
+      marketRegime: signal.marketRegime,
+      rvol: signal.priceAction?.rvol,
+      atr: signal.atr,
+      strategyVersion: signal.strategyVersion || 'VWAP_PULLBACK_V1',
+      quoteSource: 'ALPACA_LIVE'
+    })
   };
   Object.assign(position, {
     opportunityClassification: opportunityClassification.classification,

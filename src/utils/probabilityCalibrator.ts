@@ -104,6 +104,8 @@ export interface EmpiricalTradeOutcome {
     reasonCodes: string[];
     learningOverrideAllowed: false;
   };
+  // GGMD-028: immutable decision-time snapshot frozen at entry (never mutated downstream).
+  decisionTimeSnapshot?: import('./decisionTimeSnapshot').DecisionTimeSnapshot;
 }
 
 export interface CalibrationStats {

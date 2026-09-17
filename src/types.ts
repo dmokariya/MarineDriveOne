@@ -763,6 +763,7 @@ export interface ActivePosition {
       cprBottom: number;
     };
   };
+  decisionTimeSnapshot?: import('./utils/decisionTimeSnapshot').DecisionTimeSnapshot;
   bidPriceAtEntry?: number;
   askPriceAtEntry?: number;
   executableDepthAtEntry?: number;

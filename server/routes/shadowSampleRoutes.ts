@@ -1,6 +1,7 @@
 import type { Express, RequestHandler } from 'express';
 import { getOutcomesFromDb } from '../tradeEvidenceStore.js';
 import { computeShadowSampleProgress } from '../../src/utils/shadowSampleProgress.js';
+import { buildCoverageFunnelFromOutcomes } from '../../src/utils/coverageFunnelSource.js';
 
 /**
  * Read-only GG-005 helper endpoint. Reports progress toward the representative
@@ -19,6 +20,17 @@ export function registerShadowSampleRoutes(app: Express, requireTerminalAuth: Re
         ...progress,
         recordedOutcomesTotal: allOutcomes.length
       });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message });
+    }
+  });
+
+  // GGMD-030: verified-only coverage funnel with per-candidate exclusion reasons.
+  app.get('/api/evidence/coverage-funnel', requireTerminalAuth, (_req, res) => {
+    try {
+      const allOutcomes = getOutcomesFromDb();
+      const { report } = buildCoverageFunnelFromOutcomes(allOutcomes as any);
+      res.json({ success: true, ...report, mayAlterTrading: false });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err.message });
     }
