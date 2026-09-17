@@ -14,17 +14,18 @@ import { resolveExactOptionContract } from './instrumentMaster.js';
 export interface StrikeStepConfig {
   underlying: string;
   stepSize: number;
-  exchange: 'NFO' | 'BFO' | 'NSE';
+  exchange: 'CBOE' | 'NASDAQ' | 'NYSE' | string;
   lotSize: number;
 }
 
+// GGMD-043: US underlyings only (no NIFTY/BANKNIFTY/NFO/BFO).
 export const UNDERLYING_CONFIGS: Record<string, StrikeStepConfig> = {
-  NIFTY: { underlying: 'NIFTY', stepSize: 50, exchange: 'NFO', lotSize: 65 },
-  BANKNIFTY: { underlying: 'BANKNIFTY', stepSize: 100, exchange: 'NFO', lotSize: 15 },
-  FINNIFTY: { underlying: 'FINNIFTY', stepSize: 50, exchange: 'NFO', lotSize: 40 },
-  MIDCPNIFTY: { underlying: 'MIDCPNIFTY', stepSize: 25, exchange: 'NFO', lotSize: 50 },
-  SENSEX: { underlying: 'SENSEX', stepSize: 100, exchange: 'BFO', lotSize: 10 },
-  BANKEX: { underlying: 'BANKEX', stepSize: 100, exchange: 'BFO', lotSize: 15 }
+  SPY: { underlying: 'SPY', stepSize: 1, exchange: 'CBOE', lotSize: 100 },
+  QQQ: { underlying: 'QQQ', stepSize: 1, exchange: 'CBOE', lotSize: 100 },
+  DIA: { underlying: 'DIA', stepSize: 1, exchange: 'CBOE', lotSize: 100 },
+  IWM: { underlying: 'IWM', stepSize: 1, exchange: 'CBOE', lotSize: 100 },
+  XLK: { underlying: 'XLK', stepSize: 1, exchange: 'CBOE', lotSize: 100 },
+  XLF: { underlying: 'XLF', stepSize: 1, exchange: 'CBOE', lotSize: 100 }
 };
 
 function normalCdf(x: number): number {
@@ -163,7 +164,7 @@ export function calculateDynamicAtmStrike(
   spotPrice: number
 ): { atmStrike: number; stepSize: number } {
   const norm = underlying.toUpperCase().trim();
-  const config = UNDERLYING_CONFIGS[norm] || { stepSize: 50, lotSize: 1 };
+  const config = UNDERLYING_CONFIGS[norm] || { stepSize: 1, lotSize: 100 };
   const step = config.stepSize;
   const atmStrike = Math.round(spotPrice / step) * step;
   return { atmStrike, stepSize: step };
@@ -178,32 +179,31 @@ export function evaluateDteRegime(
 ): { dte: number; regime: DteRegime; isExpiryDay: boolean; isFinal90Min: boolean } {
   const now = overrideDate || new Date();
   
-  // Default to nearest Thursday/current week if not provided
+  // Default to nearest Friday/current week if not provided (US weekly options)
   let targetExpiryDate: Date;
   if (expiryDateStr) {
     targetExpiryDate = new Date(expiryDateStr);
   } else {
-    // Current day or next Thursday
     const currentDay = now.getDay();
-    const daysUntilThursday = (4 - currentDay + 7) % 7;
-    targetExpiryDate = new Date(now.getTime() + daysUntilThursday * 86400000);
-    targetExpiryDate.setHours(15, 30, 0, 0);
+    const daysUntilFriday = (5 - currentDay + 7) % 7;
+    targetExpiryDate = new Date(now.getTime() + daysUntilFriday * 86400000);
+    targetExpiryDate.setHours(16, 0, 0, 0);
   }
 
   const diffMs = targetExpiryDate.getTime() - now.getTime();
   const dte = Math.max(0, diffMs / (1000 * 60 * 60 * 24));
 
-  const istString = now.toLocaleTimeString('en-US', {
-    timeZone: 'Asia/Kolkata',
+  const etString = now.toLocaleTimeString('en-US', {
+    timeZone: 'America/New_York',
     hour12: false,
     hour: '2-digit',
     minute: '2-digit'
   });
-  const [hStr, mStr] = istString.split(':');
+  const [hStr, mStr] = etString.split(':');
   const timeNum = parseInt(hStr, 10) * 100 + parseInt(mStr, 10);
 
   const isExpiryDay = dte < 0.99; // Less than 24 hours to expiry
-  const isFinal90Min = isExpiryDay && timeNum >= 1400; // After 14:00 IST on expiry day
+  const isFinal90Min = isExpiryDay && timeNum >= 1430; // After 14:30 ET (final 90 min to 16:00 close)
 
   let regime: DteRegime = '2_TO_5_DTE';
   if (isFinal90Min) {

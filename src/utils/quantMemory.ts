@@ -234,15 +234,15 @@ export function getQuantTradeJournal(): QuantTradeRecord[] {
   }
 }
 
-export function getIstTimeBucket(date: Date = new Date()): 'OPENING_ORB' | 'MIDDAY_CONSOLIDATION' | 'AFTERNOON_TREND' {
-  const timeInMinutes = istMinutesOfDay(date.getTime());
+export function getEtTimeBucket(date: Date = new Date()): 'OPENING_ORB' | 'MIDDAY_CONSOLIDATION' | 'AFTERNOON_TREND' {
+  const timeInMinutes = istMinutesOfDay(date.getTime()); // ET (via etClock shim)
   
-  if (timeInMinutes < 10 * 60 + 15) { // before 10:15 IST
+  if (timeInMinutes < 10 * 60 + 15) { // before 10:15 ET (opening range)
     return 'OPENING_ORB';
-  } else if (timeInMinutes < 13 * 60 + 30) { // 10:15 - 13:30 IST
+  } else if (timeInMinutes < 13 * 60 + 30) { // 10:15 - 13:30 ET
     return 'MIDDAY_CONSOLIDATION';
   } else {
-    return 'AFTERNOON_TREND';
+    return 'AFTERNOON_TREND'; // 13:30+ ET
   }
 }
 
@@ -375,7 +375,7 @@ export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: stri
   const isExplicitShadow = isShadowBookPosition(pos);
 
   const mode: 'SHADOW' | 'LIVE' = isExplicitShadow ? 'SHADOW' : (pos.mode === 'LIVE' ? 'LIVE' : 'SHADOW');
-  const timeBucket = getIstTimeBucket();
+  const timeBucket = getEtTimeBucket();
   const nowMs = Date.now();
   const todayStr = getTodayISTDateString(new Date(nowMs));
 

@@ -156,7 +156,7 @@ export function calculateDynamicAtmStrike(
   spotPrice: number
 ): { atmStrike: number; stepSize: number } {
   const norm = underlying.toUpperCase().trim();
-  const config = UNDERLYING_CONFIGS[norm] || { stepSize: 50, lotSize: 1 };
+  const config = UNDERLYING_CONFIGS[norm] || { stepSize: 1, lotSize: 100 };
   const step = config.stepSize;
   const atmStrike = Math.round(spotPrice / step) * step;
   return { atmStrike, stepSize: step };
@@ -434,7 +434,7 @@ export interface DualStranglePair {
  */
 export function generateDualStranglePair(
   underlying: string = 'SPY',
-  spotPrice: number = 24800,
+  spotPrice: number = 0,
   quotes: Record<string, any> = {}
 ): DualStranglePair {
   const norm = underlying.toUpperCase().trim();
@@ -446,8 +446,8 @@ export function generateDualStranglePair(
 
   // Exact quotes only. A zero value means unavailable and must never become an
   // executable price; demo estimates belong in analytics-only components.
-  const callQ = quotes[callSymbol] || quotes[`NFO:${callSymbol}`];
-  const putQ = quotes[putSymbol] || quotes[`NFO:${putSymbol}`];
+  const callQ = quotes[callSymbol];
+  const putQ = quotes[putSymbol];
 
   const callLtp = Number(callQ?.lastPrice) > 0 ? Number(callQ.lastPrice) : 0;
   const putLtp = Number(putQ?.lastPrice) > 0 ? Number(putQ.lastPrice) : 0;
@@ -489,8 +489,8 @@ export function generateDualStranglePair(
  */
 export function selectVixAdaptiveDeltaStrike(
   vix: number = 14.5,
-  spotPrice: number = 24800,
-  stepSize: number = 50,
+  spotPrice: number = 0,
+  stepSize: number = 1,
   direction: 'BUY' | 'SELL' = 'BUY'
 ): { targetDelta: number; strikeOffsetSteps: number; strikeSelectionMode: 'DEEP_ITM' | 'ATM' | 'SLIGHT_OTM'; rationale: string } {
   if (vix < 13.0) {
