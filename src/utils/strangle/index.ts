@@ -7,3 +7,4 @@ export * from './strangleRollExit';
 export * from './strangleReconciliation';
 export * from './stranglePromotionGate';
 export * from './strangleBasketState';
+export * from './strangleActionLock';

@@ -8,13 +8,16 @@ export interface RollOrder {
   quantity: number;
   limitPrice: number;
   orderId?: string;
-  status: 'PENDING' | 'SUBMITTED' | 'FILLED' | 'REJECTED' | 'TIMEOUT';
+  status: 'PENDING' | 'SUBMITTED' | 'PARTIAL' | 'FILLED' | 'REJECTED' | 'TIMEOUT';
+  filledQuantity?: number;
   timestamp: number;
 }
 
 export interface StrangleRollState {
   callLeg: RollOrder | null;
   putLeg: RollOrder | null;
+  replacementCallLeg: RollOrder | null;
+  replacementPutLeg: RollOrder | null;
   phase: 'IDLE' | 'ROLLING_CALL' | 'ROLLING_PUT' | 'CLOSING_CALL' | 'CLOSING_PUT' | 'COMPLETE' | 'ORPHAN_RECOVERY';
   orphanLeg?: 'CALL' | 'PUT';
   orphanReason?: string;
@@ -37,6 +40,8 @@ export function createRollOrders(
     return {
       callLeg: null,
       putLeg: null,
+      replacementCallLeg: null,
+      replacementPutLeg: null,
       phase: 'IDLE',
       orphanReason: 'Live rolling disabled (ROLL_LIVE_ARMED = false)'
     };
@@ -65,6 +70,8 @@ export function createRollOrders(
   return {
     callLeg: callRoll,
     putLeg: putRoll,
+    replacementCallLeg: null,
+    replacementPutLeg: null,
     phase: 'ROLLING_CALL'
   };
 }
@@ -72,19 +79,71 @@ export function createRollOrders(
 export function processRollFill(
   state: StrangleRollState,
   filledLeg: 'CALL' | 'PUT',
-  fillPrice: number
+  fillPrice: number,
+  filledQuantity?: number
 ): StrangleRollState {
   const newState = { ...state };
 
+  const advance = (leg: RollOrder, nextPhase: StrangleRollState['phase']): RollOrder => {
+    const qty = filledQuantity ?? leg.quantity;
+    // GGMD-024: a partial fill is never a terminal clean fill — it stays PARTIAL
+    // and does not advance the roll to a clean CLOSED state.
+    if (qty < leg.quantity) {
+      return { ...leg, status: 'PARTIAL' as const, filledQuantity: qty };
+    }
+    return { ...leg, status: 'FILLED' as const, limitPrice: fillPrice, filledQuantity: qty };
+  };
+
   if (filledLeg === 'CALL' && newState.callLeg) {
-    newState.callLeg = { ...newState.callLeg, status: 'FILLED', limitPrice: fillPrice };
-    newState.phase = 'ROLLING_PUT';
+    const filled = advance(newState.callLeg, 'ROLLING_PUT');
+    newState.callLeg = filled;
+    if (filled.status === 'FILLED') newState.phase = 'ROLLING_PUT';
   } else if (filledLeg === 'PUT' && newState.putLeg) {
-    newState.putLeg = { ...newState.putLeg, status: 'FILLED', limitPrice: fillPrice };
-    newState.phase = 'COMPLETE';
+    const filled = advance(newState.putLeg, 'COMPLETE');
+    newState.putLeg = filled;
+    if (filled.status === 'FILLED') newState.phase = 'COMPLETE';
   }
 
   return newState;
+}
+
+/**
+ * GGMD-024: issue a replacement SELL_TO_OPEN leg only after its close leg is a
+ * genuine, confirmed fill. The close fill price is preserved on the close leg
+ * and never overwritten by the replacement entry. If the close leg is not yet
+ * FILLED, the replacement is NOT created and the state is returned unchanged
+ * with a fail-closed reason (no replacement order may exist without a close fill).
+ */
+export function createReplacementOrder(
+  state: StrangleRollState,
+  leg: 'CALL' | 'PUT',
+  newSymbol: string,
+  limitPrice: number,
+  quantity: number
+): StrangleRollState {
+  const closeLeg = leg === 'CALL' ? state.callLeg : state.putLeg;
+  if (!closeLeg || closeLeg.status !== 'FILLED') {
+    return {
+      ...state,
+      phase: state.phase === 'ORPHAN_RECOVERY' ? state.phase : state.phase,
+      orphanLeg: state.orphanLeg || leg,
+      orphanReason: `Cannot open replacement ${leg} before its close leg is FILLED.`
+    };
+  }
+
+  const replacement: RollOrder = {
+    legSymbol: newSymbol,
+    legType: leg,
+    action: 'SELL_TO_OPEN',
+    quantity,
+    limitPrice,
+    status: 'PENDING',
+    timestamp: Date.now()
+  };
+
+  return leg === 'CALL'
+    ? { ...state, replacementCallLeg: replacement }
+    : { ...state, replacementPutLeg: replacement };
 }
 
 export function checkRollOrphanTimeout(state: StrangleRollState): StrangleRollState {

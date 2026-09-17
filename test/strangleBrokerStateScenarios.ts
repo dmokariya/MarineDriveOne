@@ -17,6 +17,8 @@ function submittedState(): StrangleRollState {
   return {
     callLeg: { legSymbol: 'C', legType: 'CALL', action: 'BUY_TO_CLOSE', quantity: 1, limitPrice: 5, status: 'SUBMITTED', timestamp: t },
     putLeg: { legSymbol: 'P', legType: 'PUT', action: 'BUY_TO_CLOSE', quantity: 1, limitPrice: 4, status: 'SUBMITTED', timestamp: t },
+    replacementCallLeg: null,
+    replacementPutLeg: null,
     phase: 'ROLLING_CALL'
   };
 }
@@ -51,7 +53,7 @@ assert.equal(resolveRollRecoveryFromBrokerState(timedOut, 'UNKNOWN').action, 'ES
 assert.equal(resolveRollRecoveryFromBrokerState(timedOut, 'PENDING').action, 'ESCALATE');
 
 // 6. No orphan recovery in progress -> NONE.
-const idle: StrangleRollState = { callLeg: null, putLeg: null, phase: 'IDLE' };
+const idle: StrangleRollState = { callLeg: null, putLeg: null, replacementCallLeg: null, replacementPutLeg: null, phase: 'IDLE' };
 assert.equal(resolveRollRecoveryFromBrokerState(idle, 'CANCELLED').action, 'NONE');
 
 // 7. Unwind order is only creatable in orphan recovery.

@@ -129,7 +129,7 @@ export async function hydrateFromSeedIfEmpty(): Promise<{ hydrated: boolean; cou
   ensureDataDir();
 
   try {
-    const existingOutcomes = await getOutcomesFromDb({ limit: 10 });
+    const existingOutcomes = await getOutcomesFromDb({ limit: 10, includeArchived: true });
     if (existingOutcomes.length > 0) {
       console.log(`[QuantMemorySnapshot] SQLite database already has ${existingOutcomes.length}+ records. Skipping seed hydration.`);
       return {

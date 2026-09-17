@@ -1,7 +1,7 @@
 import type { Express, RequestHandler } from 'express';
 import { resetRiskStateToDayOne } from '../riskStore.js';
 import {
-  clearOutcomesDb,
+  archiveOutcomesDb,
   generateEodArchiveSnapshot,
   getOutcomesFromDb,
   hydrateOutcomesFromDurableList,
@@ -129,8 +129,8 @@ export function registerTradeEvidenceRoutes(app: Express, requireTerminalAuth: R
 
   app.post('/api/trade-evidence/reset', requireTerminalAuth, (_req, res) => {
     try {
-      const success = clearOutcomesDb();
-      res.json({ success, message: success ? 'All empirical outcomes cleared.' : 'Failed to clear outcomes.' });
+      const result = archiveOutcomesDb();
+      res.json({ success: result.success, archived: result.archived, message: result.success ? `Archived ${result.archived} active outcome(s); history preserved (non-destructive reset).` : 'Failed to archive outcomes.' });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err.message });
     }
@@ -181,12 +181,12 @@ export function registerTradeEvidenceRoutes(app: Express, requireTerminalAuth: R
     try {
       const userId = getReqUserId(req);
       const riskState = resetRiskStateToDayOne(userId);
-      const dbCleared = clearOutcomesDb();
+      const archiveResult = archiveOutcomesDb();
       res.json({
         success: true,
-        message: '✓ System successfully reset to Day 1. Realized PnL: $0.00, consecutive losses: 0, trade evidence cleared.',
+        message: '✓ System successfully reset to Day 1. Realized PnL: $0.00, consecutive losses: 0, trade evidence archived (history preserved).',
         riskState,
-        dbCleared
+        archived: archiveResult.archived
       });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err.message });

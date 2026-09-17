@@ -163,7 +163,9 @@ export async function initTradeEvidenceStore(): Promise<Database> {
       broker_exit_id TEXT,
       evidence_proof TEXT,
       capital_productivity_metrics TEXT,
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      archived INTEGER DEFAULT 0,
+      archived_at_ms INTEGER
     );
   `);
 
@@ -215,6 +217,8 @@ export async function initTradeEvidenceStore(): Promise<Database> {
       { name: 'evidence_proof', type: 'TEXT', defaultVal: 'NULL' },
       { name: 'capital_productivity_metrics', type: 'TEXT', defaultVal: 'NULL' },
       { name: 'created_at', type: 'TEXT', defaultVal: "''" },
+      { name: 'archived', type: 'INTEGER', defaultVal: '0' },
+      { name: 'archived_at_ms', type: 'INTEGER', defaultVal: 'NULL' },
     ];
 
     for (const col of requiredCols) {
@@ -818,6 +822,7 @@ export function getOutcomesFromDb(filters?: {
   marketRegime?: string;
   tradingMode?: string;
   verifiedOnly?: boolean;
+  includeArchived?: boolean;
   limit?: number;
 }): DbEmpiricalOutcome[] {
   if (!dbInstance) return [];
@@ -826,6 +831,9 @@ export function getOutcomesFromDb(filters?: {
     let query = `SELECT * FROM empirical_trade_outcomes WHERE 1=1`;
     const params: any[] = [];
 
+    if (!filters?.includeArchived) {
+      query += ` AND archived = 0`;
+    }
     if (filters?.userId) {
       query += ` AND user_id = ?`;
       params.push(filters.userId);
@@ -928,6 +936,27 @@ export function clearOutcomesDb(): boolean {
   } catch (err: any) {
     console.error('[Trade Evidence SQLite] Error clearing outcomes:', err.message);
     return false;
+  }
+}
+
+/**
+ * GGMD-006a: non-destructive reset. Mark the active epoch as archived instead of
+ * deleting rows, so closed-trade/evidence history remains readable (via
+ * `includeArchived`) after a reset. Returns the number of archived rows.
+ */
+export function archiveOutcomesDb(): { success: boolean; archived: number } {
+  if (!dbInstance) return { success: false, archived: 0 };
+  try {
+    const now = Date.now();
+    dbInstance.run(`UPDATE empirical_trade_outcomes SET archived = 1, archived_at_ms = ? WHERE archived = 0`, [now]);
+    const countResult = dbInstance.exec(`SELECT changes()`);
+    const archived = (countResult[0]?.values?.[0]?.[0] as number) ?? 0;
+    saveDatabaseToDisk();
+    console.log(`[Trade Evidence SQLite] Archived ${archived} active outcome(s) (non-destructive reset); history preserved.`);
+    return { success: true, archived: Number(archived) };
+  } catch (err: any) {
+    console.error('[Trade Evidence SQLite] Error archiving outcomes:', err.message);
+    return { success: false, archived: 0 };
   }
 }
 

@@ -211,8 +211,11 @@ export function useAutoTraderEngine({
       const currentOpen = positions.filter((p) => p.status === 'OPEN');
       const slotsAvailable = availableAutoSlots(positions, tradingMode, maxConcurrentTrades);
       const maxPositionsAllowed = currentOpen.length + slotsAvailable;
-      
-      if (slotsAvailable > 0) {
+
+      // GGMD-005: capacity gates execution, NOT observation. Always evaluate and
+      // record candidates so a full Shadow book keeps producing candidate evidence;
+      // only dispatch execution when a slot is actually available below.
+      {
         const exclusions: Record<string, number> = {};
         const blockedReasons: Array<{ reason: string }> = [];
         const highlyConfidentCandidates = liveSignals.filter((sig) => {
@@ -311,6 +314,12 @@ export function useAutoTraderEngine({
         }
 
         if (highlyConfidentCandidates.length > 0) {
+          if (slotsAvailable <= 0) {
+            reportWorker('entry', `CAPACITY_BLOCKED: ${highlyConfidentCandidates.length} eligible observed; ${slotsAvailable} slots.`);
+            addLog('SYSTEM', `🤖 AUTO-TRADER: capacity full — ${highlyConfidentCandidates.length} eligible candidate(s) observed, execution blocked (CAPACITY_BLOCKED).`, '');
+            emitEvidenceSafely('COUNTERFACTUAL', () => { registerCandidateSelectionSetForReplay([], highlyConfidentCandidates, 'CAPACITY_BLOCKED: Shadow capacity reached'); return true; });
+            return;
+          }
           // Bounded batch size respecting available concurrent slots and session trade quota
           const remainingQuota = tradeCountObjective.allowed && targetSessionTrades !== null && targetSessionTrades > 0
             ? Math.max(0, targetSessionTrades - sessionTradesCount)
@@ -360,6 +369,6 @@ export function useAutoTraderEngine({
               .finally(() => inFlightSymbolsRef.current.delete(symbolKey));
           });
         }
-      } else reportWorker('entry', 'PAUSED — automatic or combined Shadow capacity reached');
+      }
   }, isAutoTrading ? 2500 : null);
 }
