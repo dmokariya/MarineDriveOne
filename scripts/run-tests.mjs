@@ -123,6 +123,7 @@ const suites = [
   "test/coverageFunnelSource.ts",
   "test/opportunityExpressions.ts",
   "test/forwardEvidence.ts",
+  "test/evidenceChainEndToEnd.ts",
   "test/swingLab.ts",
   "test/swingLabExpansion.ts",
   "test/firestoreUndefinedSanitization.ts",
