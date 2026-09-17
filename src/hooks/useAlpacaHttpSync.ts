@@ -23,6 +23,8 @@ import { listAlpacaPositions, listAlpacaOrders } from '../utils/alpacaOrderApi.j
 import { mapAlpacaPosition, mapAlpacaOrder } from '../utils/alpacaReconciliation.js';
 import { isShadowBookPosition } from '../utils/positionBook.js';
 import { recordOrderLifecycleDiff } from '../utils/orderLifecycleEvents.js';
+import { mergeLiveOrders } from '../utils/orderHistoryMerge.js';
+import { mergeBrokerSnapshotIntoTracked } from '../utils/closureLifecycle.js';
 import { createClientAlertBridge, classifyTransportAlert } from '../utils/clientAlertBridge.js';
 import type { MarketDataTransportStatus } from '../utils/marketDataTransport.js';
 
@@ -489,7 +491,18 @@ export function useAlpacaHttpSync({
 
       setPositions((prev) => {
         const shadowPositions = prev.filter((p) => isShadowBookPosition(p));
-        const merged = [...liveAlpacaPositions, ...shadowPositions];
+        // Preserve the tracked LIVE position's identity/lineage when a broker
+        // snapshot arrives, so the eventual exit journals under the ORIGINAL
+        // entryOrderId (GGMD closureLifecycle).
+        const trackedBySymbol = new Map<string, ActivePosition>();
+        for (const p of prev) {
+          if (!isShadowBookPosition(p)) trackedBySymbol.set(p.symbol.toUpperCase(), p);
+        }
+        const mergedLive = liveAlpacaPositions.map((p) => {
+          const tracked = trackedBySymbol.get(p.symbol.toUpperCase());
+          return tracked ? mergeBrokerSnapshotIntoTracked(tracked, p) : p;
+        });
+        const merged = [...mergedLive, ...shadowPositions];
         // GGMD-032: idempotent merge — dedupe by stable id so rehydration can never
         // produce duplicate rows (broker truth authoritative, shadow preserved).
         const byId = new Map<string, ActivePosition>();
@@ -500,8 +513,9 @@ export function useAlpacaHttpSync({
       });
 
       setOrderHistory((prev) => {
-        const shadowOrders = prev.filter((o) => (o.id && String(o.id).startsWith('SHADOW-')) || (o as any).mode === 'SHADOW');
-        const merged = [...liveAlpacaOrders, ...shadowOrders];
+        // GGMD orderHistoryMerge: additive, never drops a locally-finalized order;
+        // a broker/older copy can never downgrade an EXITED order or erase exit metadata.
+        const merged = mergeLiveOrders(prev, liveAlpacaOrders);
         localStorage.setItem('marinedrive_order_history', JSON.stringify(merged));
         // GGMD-011: record discrete order-lifecycle events (fire-and-forget; never blocks).
         recordOrderLifecycleDiff(prev, merged);

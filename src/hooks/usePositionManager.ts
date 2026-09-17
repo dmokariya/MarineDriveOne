@@ -6,7 +6,8 @@ import { lookupLiveQuote } from '../utils/quoteLookup.js';
 import { evaluateAllOpenPositionsRisk } from '../utils/positionRiskGuardian.js';
 import { prepareShadowPositionEntry, prepareShadowPositionExit } from '../utils/shadowExecutionPreparation.js';
 import { constructLivePosition } from '../utils/livePositionConstructor.js';
-import { recordClosedTradeToJournal } from '../utils/quantMemory.js';
+import { recordClosedTradeToJournal, getQuantTradeJournal, type QuantTradeRecord } from '../utils/quantMemory.js';
+import { findExistingClosureRecord } from '../utils/closureLifecycle.js';
 import { emitEvidenceSafely } from '../utils/executionBoundary.js';
 import { syncEmpiricalOutcomesFromServer } from '../utils/probabilityCalibrator.js';
 import { registerClosedTradeForCounterfactual } from '../utils/opportunityReplay.js';
@@ -432,21 +433,28 @@ export function usePositionManager({
         quoteSource: pos.quoteSource === 'ALPACA_LIVE' && prepExit.hasVerifiedExitEvidence ? 'ALPACA_LIVE' : 'ESTIMATED_TICK'
       };
 
-      const journalEvidence = emitEvidenceSafely('JOURNAL', () => recordClosedTradeToJournal(posToRecord, prepExit.exitReason));
-      if (!journalEvidence.ok || !journalEvidence.value) {
-        addLog('SYSTEM', '[SHADOW EXIT DEFERRED] Closed-trade record was not persisted. Position remains open.', pos.symbol);
-        addToast('WARNING', 'Shadow Exit Deferred', `${pos.symbol}: closed-trade record not persisted. Position remains open.`);
-        triggerUserFeedback(`⏸ [SHADOW] Exit for ${pos.symbol} deferred: closed-trade record not persisted.`);
-        if (!pendingExitRetries.current.has(pos.id)) {
-          pendingExitRetries.current.add(pos.id);
-          setTimeout(() => {
-            pendingExitRetries.current.delete(pos.id);
-            void handleExitPosition(pos, customReasonText);
-          }, 15_000);
+      const existingClosure = findExistingClosureRecord(getQuantTradeJournal(), posToRecord, { fullQuantity: pos.quantity });
+      let closedRecord: QuantTradeRecord;
+      if (existingClosure) {
+        closedRecord = existingClosure;
+        addLog('SYSTEM', `↩️ ${pos.symbol}: closure ${existingClosure.id} already committed; reusing it (no duplicate evidence).`, pos.symbol);
+      } else {
+        const journalEvidence = emitEvidenceSafely('JOURNAL', () => recordClosedTradeToJournal(posToRecord, prepExit.exitReason));
+        if (!journalEvidence.ok || !journalEvidence.value) {
+          addLog('SYSTEM', '[SHADOW EXIT DEFERRED] Closed-trade record was not persisted. Position remains open.', pos.symbol);
+          addToast('WARNING', 'Shadow Exit Deferred', `${pos.symbol}: closed-trade record not persisted. Position remains open.`);
+          triggerUserFeedback(`⏸ [SHADOW] Exit for ${pos.symbol} deferred: closed-trade record not persisted.`);
+          if (!pendingExitRetries.current.has(pos.id)) {
+            pendingExitRetries.current.add(pos.id);
+            setTimeout(() => {
+              pendingExitRetries.current.delete(pos.id);
+              void handleExitPosition(pos, customReasonText);
+            }, 15_000);
+          }
+          return;
         }
-        return;
+        closedRecord = journalEvidence.value;
       }
-      const closedRecord = journalEvidence.value;
       emitEvidenceSafely('COUNTERFACTUAL', () => { registerClosedTradeForCounterfactual(posToRecord, prepExit.executableExitPrice, prepExit.exitReason, closedRecord.realizedPnL); return true; });
       syncEmpiricalOutcomesFromServer().catch((err: any) => {
         console.warn('[PositionManager] Server outcome sync failed (local evidence retained):', err?.message || err);
@@ -544,8 +552,15 @@ export function usePositionManager({
   };
 
   const handleForceRemovePosition = (pos: ActivePosition) => {
-    const journalEvidence = emitEvidenceSafely('JOURNAL', () => recordClosedTradeToJournal(pos, 'MANUAL_CLOSED_ON_KITE_APP'));
-    const closedRecord = journalEvidence.value ?? { realizedPnL: 0, realizedPnLPct: 0 };
+    const existingClosure = findExistingClosureRecord(getQuantTradeJournal(), pos, { fullQuantity: pos.quantity });
+    let closedRecord: QuantTradeRecord;
+    if (existingClosure) {
+      closedRecord = existingClosure;
+      addLog('SYSTEM', `↩️ ${pos.symbol}: closure ${existingClosure.id} already committed; reusing it on manual clear (no duplicate evidence).`, pos.symbol);
+    } else {
+      const journalEvidence = emitEvidenceSafely('JOURNAL', () => recordClosedTradeToJournal(pos, 'MANUAL_CLOSED_ON_KITE_APP'));
+      closedRecord = journalEvidence.value ?? ({ realizedPnL: 0, realizedPnLPct: 0 } as QuantTradeRecord);
+    }
     setPositions((prev) => prev.filter((p) => p.id !== pos.id));
     setRecentlyExitedSymbols((prev) => ({
       ...prev,

@@ -31,6 +31,7 @@ import { TerminalHeader } from './components/TerminalHeader';
 
 // Extracted Architectural Hooks
 import { useAlpacaHttpSync } from './hooks/useAlpacaHttpSync';
+import { useOpenPositionEvidenceCheckpoint } from './hooks/useOpenPositionEvidenceCheckpoint';
 import { usePositionManager } from './hooks/usePositionManager';
 import { useAutoTraderEngine } from './hooks/useAutoTraderEngine';
 import { useAlpacaAccountStatus } from './hooks/useAlpacaAccountStatus';
@@ -226,6 +227,9 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('marinedrive_order_history', JSON.stringify(orderHistory));
   }, [orderHistory]);
+
+  // Durable in-flight open-position evidence checkpoint (survives refresh/wipe).
+  useOpenPositionEvidenceCheckpoint({ positions, setPositions, enabled: true });
 
   // Read-only Shadow capacity model shared by the navbar panel and the
   // Settings Shadow tab (surfaces the exact capacity issue, never raises caps).

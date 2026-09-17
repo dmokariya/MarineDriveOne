@@ -7,6 +7,7 @@ export interface ToastNotification {
   title: string;
   message: string;
   timestamp: string;
+  count?: number;
 }
 
 export type ToastPosition = 'top' | 'bottom-right' | 'compact';

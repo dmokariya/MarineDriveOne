@@ -33,6 +33,8 @@ import { isOutboxOwnedBy } from '../utils/outboxOwnership';
 import { EmpiricalTradeOutcome } from '../utils/probabilityCalibrator';
 import { QuantTradeRecord } from '../utils/quantMemory';
 import type { SwingPredictionRecord } from '../swingLab/types';
+import type { OpenPositionEvidenceCheckpoint } from '../utils/openPositionEvidenceCheckpoint';
+import { OPEN_POSITION_EVIDENCE_CHECKPOINT_VERSION } from '../utils/openPositionEvidenceCheckpoint';
 import { OpportunityReplayObservation, CounterfactualExitObservation } from '../utils/opportunityReplay';
 import { isTrustedLearningOutcome } from '../utils/shadowEvidence';
 import { isSessionAuthenticated } from '../utils/authSession';
@@ -64,6 +66,8 @@ const COLL_BAYESIAN_SNAPSHOT = 'bayesian_prior_snapshots';
 const COLL_CUMULATIVE_SUMMARY = 'system_cumulative_metrics';
 // SWING LAB (research-only) — its OWN collection, isolated from trading evidence.
 const COLL_SWING_PREDICTIONS = 'swing_predictions';
+// Open-position evidence checkpoint (durable in-flight evidence; single doc).
+const COLL_OPEN_POSITION_EVIDENCE = 'open_position_evidence';
 
 // Persistence Health State & Retry Outbox
 interface OutboxItem {
@@ -433,6 +437,30 @@ export async function hydrateSwingPredictionsFromFirestore(): Promise<SwingPredi
   } catch (err: any) {
     console.warn('[Durable Store] Note: Could not hydrate swing predictions:', err?.message || err);
     return [];
+  }
+}
+
+/**
+ * Open-position evidence checkpoint (durable in-flight evidence). Single-document
+ * snapshot keyed under the current user; versioned so an incompatible shape is
+ * ignored at recovery. Fire-and-forget on save; load never throws.
+ */
+export async function saveOpenPositionEvidenceCheckpoint(checkpoint: OpenPositionEvidenceCheckpoint): Promise<void> {
+  await enqueueAndFlushDoc(COLL_OPEN_POSITION_EVIDENCE, 'checkpoint', checkpoint);
+}
+
+export async function loadOpenPositionEvidenceCheckpoint(): Promise<OpenPositionEvidenceCheckpoint | null> {
+  try {
+    const user = await ensureFirebaseAuth();
+    const ref = doc(db, 'users', user.uid, COLL_OPEN_POSITION_EVIDENCE, 'checkpoint');
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return null;
+    const data = snap.data() as OpenPositionEvidenceCheckpoint;
+    if (!data || data.version !== OPEN_POSITION_EVIDENCE_CHECKPOINT_VERSION) return null;
+    return data;
+  } catch (err: any) {
+    console.warn('[Durable Store] Note: Could not load open-position evidence checkpoint:', err?.message || err);
+    return null;
   }
 }
 

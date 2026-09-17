@@ -8,7 +8,8 @@ import type { ActivePosition, TradeOrder, LogType } from '../types';
 import { placeAlpacaOrder, listAlpacaOrders, normalizeAlpacaOrderStatus, toAlpacaSide } from './alpacaOrderApi';
 import { isOptionSymbol } from './occOptionParser';
 import { emitEvidenceSafely } from './executionBoundary';
-import { recordClosedTradeToJournal } from './quantMemory';
+import { recordClosedTradeToJournal, getQuantTradeJournal } from './quantMemory';
+import { findExistingClosureRecord } from './closureLifecycle';
 import { getTerminalAuthHeaders } from './authSession';
 
 export interface AlpacaExitExecutionContext {
@@ -68,12 +69,19 @@ export async function executeAlpacaLiveExit(
         if (verifiedStatus === 'COMPLETE') {
           const exitReason = customReasonText || 'MANUAL_SQUAREOFF';
           const posToRecord: ActivePosition = { ...pos, quantity: exitFilledQty, currentPrice: exitAvgPrice };
-          const journalEvidence = emitEvidenceSafely('JOURNAL', () => recordClosedTradeToJournal(posToRecord, exitReason));
-          if (!journalEvidence.ok || !journalEvidence.value) {
-            ctx.addLog('SYSTEM', `[LIVE EXIT] Closed-trade journal not persisted for ${pos.symbol}. Broker fill is authoritative; reconcile on next sync.`, pos.symbol);
-            console.warn(`[AlpacaExit] Journal persistence failed for ${pos.symbol}.`);
+          const existingClosure = findExistingClosureRecord(getQuantTradeJournal(), posToRecord, { fullQuantity: pos.quantity });
+          let closedRecord: { realizedPnL: number; realizedPnLPct: number };
+          if (existingClosure) {
+            closedRecord = existingClosure;
+            ctx.addLog('SYSTEM', `↩️ LIVE ${pos.symbol}: closure ${existingClosure.id} already committed; reusing it (no duplicate evidence).`, pos.symbol);
+          } else {
+            const journalEvidence = emitEvidenceSafely('JOURNAL', () => recordClosedTradeToJournal(posToRecord, exitReason));
+            if (!journalEvidence.ok || !journalEvidence.value) {
+              ctx.addLog('SYSTEM', `[LIVE EXIT] Closed-trade journal not persisted for ${pos.symbol}. Broker fill is authoritative; reconcile on next sync.`, pos.symbol);
+              console.warn(`[AlpacaExit] Journal persistence failed for ${pos.symbol}.`);
+            }
+            closedRecord = journalEvidence.value ?? { realizedPnL: 0, realizedPnLPct: 0 };
           }
-          const closedRecord = journalEvidence.value ?? { realizedPnL: 0, realizedPnLPct: 0 };
 
           ctx.setOrderHistory((prev) =>
             prev.map((o) => {

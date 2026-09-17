@@ -15,6 +15,7 @@ import { inferStrategyMandate, type StrategyMandateMetadata } from '../config/st
 import { buildExceptionalOutcomeProvenance, type EventRegimeState, type OpportunityClassification } from './exceptionalOpportunity';
 import { buildOutcomeProvenanceStamps } from './outcomeProvenance';
 import { isShadowBookPosition } from './positionBook';
+import type { ExitRetentionWatermark } from './exitRetentionStudy';
 
 export interface QuantTradeRecord {
   id: string;
@@ -99,6 +100,13 @@ export interface QuantTradeRecord {
     reasonCodes: string[];
     learningOverrideAllowed: false;
   };
+  // Exit Retention Study (research-only, captured at close).
+  profitGivebackLearning?: {
+    peakProfitPct: number | null;
+    givebackPct: number | null;
+  };
+  profitThresholdWatermarks?: ExitRetentionWatermark[];
+  timeToMFESeconds?: number | null;
 }
 
 export interface KeyMarketLevelsReport {
@@ -439,6 +447,13 @@ export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: stri
     entryTimeContext: pos.entryTimeContext,
     capitalProductivityMetrics,
     portfolioRiskGovernor: pos.portfolioRiskGovernor || pos.entryTimeContext?.portfolioRiskGovernor,
+    // Exit Retention Study: captured vs surrendered (research-only, never affects execution).
+    profitGivebackLearning: {
+      peakProfitPct: typeof pos.mfePct === 'number' && Number.isFinite(pos.mfePct) ? +pos.mfePct.toFixed(2) : null,
+      givebackPct: typeof pos.mfePct === 'number' && Number.isFinite(pos.mfePct)
+        ? +Math.max(0, pos.mfePct - realizedPnLPct).toFixed(2)
+        : null
+    },
     ...exceptionalProvenance
   };
 
