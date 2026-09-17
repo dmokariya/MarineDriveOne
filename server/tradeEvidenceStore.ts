@@ -8,6 +8,7 @@ import initSqlJs from 'sql.js';
 import type { Database } from 'sql.js';
 import { depthFill } from '../src/utils/depthFill.js';
 import { istDateKey as getIstDateKey } from '../src/utils/istClock.js';
+import { EVIDENCE_CONFIG_FREEZE_VERSION } from '../src/utils/outcomeProvenance.js';
 import type { CapitalProductivityMetrics } from '../src/utils/capitalProductivityMetrics.js';
 
 export interface DbEmpiricalOutcome {
@@ -65,6 +66,8 @@ export interface DbEmpiricalOutcome {
     exitQuoteTimestampMs: number;
   };
   capitalProductivityMetrics?: CapitalProductivityMetrics;
+  /** Evidence-config generation the outcome was produced under (stamped at creation). */
+  evidenceConfigVersion?: string;
 }
 
 export function isLegacySyntheticSeedOutcome(outcome: Pick<DbEmpiricalOutcome, 'id' | 'brokerOrderId'>): boolean {
@@ -732,13 +735,24 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
         outcome.executionQuality === 'VERIFIED_SHADOW' &&
         validateShadowEvidenceProof(outcome);
 
+    // GGMD-012: provenance-generation fail-closed. An outcome whose evidence-config
+    // generation is explicitly obsolete (present but not the current generation) must
+    // never enter trusted calibration — force it untrusted. A missing stamp is LEGACY
+    // and already fails the trusted gate via the quote/depth/quality checks above.
+    const evidenceConfigObsolete = outcome.evidenceConfigVersion !== undefined &&
+      outcome.evidenceConfigVersion !== EVIDENCE_CONFIG_FREEZE_VERSION;
+    const finalVerified = isVerifiedBool && !evidenceConfigObsolete;
+    if (evidenceConfigObsolete && requestedVerified) {
+      console.warn(`[Trade Evidence SQLite] Rejected obsolete evidence-config generation ${outcome.evidenceConfigVersion} from trusted calibration (${outcome.symbol}).`);
+    }
+
     const targetUserId = (outcome.userId && outcome.userId.trim()) ? outcome.userId.trim() : 'default_user';
 
     stmt.run([
       outcome.id || `trade-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       targetUserId,
       outcome.tradingMode || 'SHADOW',
-      isVerifiedBool ? 1 : 0,
+      finalVerified ? 1 : 0,
       outcome.quoteSource || 'UNKNOWN',
       isDepthBool ? 1 : 0,
       outcome.executionQuality || 'UNVERIFIED_LTP',

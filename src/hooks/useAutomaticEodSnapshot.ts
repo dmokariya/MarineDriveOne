@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { getTerminalAuthHeaders } from '../utils/authSession';
+import { isUsTradingDay } from '../utils/usTradingCalendar';
 
 export const EOD_COMPLETION_KEY = 'marinedrive_eod_snapshot_completed';
 
@@ -18,10 +19,9 @@ export function getEtSessionClock(date = new Date()): { sessionDate: string; wee
 
 export function isAutomaticEodDue(date = new Date(), completedSession?: string | null): boolean {
   const clock = getEtSessionClock(date);
-  // US regular session closes 16:00 ET; trigger the snapshot at/after close on
-  // weekdays only. Holiday/early-close behavior is refined via Alpaca calendar
-  // at the server boundary.
-  return !['Sat', 'Sun'].includes(clock.weekday) && clock.minutes >= 16 * 60 && completedSession !== clock.sessionDate;
+  // US regular session closes 16:00 ET; trigger only on actual US trading days
+  // (weekends + US market holidays excluded) so a holiday never emits a snapshot.
+  return isUsTradingDay(clock.sessionDate) && clock.minutes >= 16 * 60 && completedSession !== clock.sessionDate;
 }
 
 export function markEodCompletedForSession(sessionDate: string): void {

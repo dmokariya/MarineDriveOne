@@ -47,6 +47,10 @@ assert.equal(isAutomaticEodDue(fridayLate, '2026-08-28'), false, 'EOD snapshot d
 assert.equal(isAutomaticEodDue(saturdayAfter, null), false, 'EOD snapshot must not run on Saturdays.');
 assert.equal(isAutomaticEodDue(sundayAfter, null), false, 'EOD snapshot must not run on Sundays.');
 
+// 6b. US market holiday guard (GGMD-031)
+const laborDayAfter = new Date('2026-09-07T20:00:00.000Z'); // Labor Day (Monday, US holiday)
+assert.equal(isAutomaticEodDue(laborDayAfter, null), false, 'EOD snapshot must not run on a US market holiday.');
+
 // 7. Next session turnover
 assert.equal(isAutomaticEodDue(mondayAfter, '2026-08-28'), true, 'EOD snapshot becomes due for Monday after previous Friday completion.');
 

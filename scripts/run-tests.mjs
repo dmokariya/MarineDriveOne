@@ -48,6 +48,7 @@ const suites = [
   "test/shadowMarketLevelsContext.ts",
   "test/dailyTradeReportExport.ts",
   "test/evidenceResetGuard.ts",
+  "test/evidenceProvenanceGuard.ts",
   "test/terminalAuthentication.ts",
   "test/operatorAuthSignature.ts",
   "test/autoTraderOwnership.ts",

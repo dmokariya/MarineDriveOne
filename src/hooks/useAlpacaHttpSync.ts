@@ -165,6 +165,23 @@ export function useAlpacaHttpSync({
     if (alert) alertBridgeRef.current?.emit(alert);
   }, [streamStatus]);
 
+  // GGMD-034: surface a reconciliation mismatch as a bounded, deduped alert only on
+  // the clean->unclean transition (not every poll); never affects the trading path.
+  const lastReconciliationCleanRef = useRef<boolean | null>(null);
+  useEffect(() => {
+    const clean = reconciliationReport ? reconciliationReport.isReconciliationClean && reconciliationReport.tradingAllowed : null;
+    if (clean === lastReconciliationCleanRef.current) return;
+    lastReconciliationCleanRef.current = clean;
+    if (clean === false) {
+      alertBridgeRef.current?.emit({
+        kind: 'OTHER',
+        severity: 'WARNING',
+        title: 'Reconciliation Mismatch',
+        message: 'Broker reconciliation is not clean; Live entries are paused until it recovers.'
+      });
+    }
+  }, [reconciliationReport]);
+
   // Fetch Live Quotes with rate limit protection
   const handleFetchLiveQuotes = async (isAuto = false) => {
     const streamFresh = streamStatusRef.current === 'WS_CONNECTED' && Date.now() - lastStreamQuoteMsRef.current < STREAM_FRESH_MS;
@@ -473,8 +490,13 @@ export function useAlpacaHttpSync({
       setPositions((prev) => {
         const shadowPositions = prev.filter((p) => isShadowBookPosition(p));
         const merged = [...liveAlpacaPositions, ...shadowPositions];
-        localStorage.setItem('marinedrive_positions', JSON.stringify(merged));
-        return merged;
+        // GGMD-032: idempotent merge — dedupe by stable id so rehydration can never
+        // produce duplicate rows (broker truth authoritative, shadow preserved).
+        const byId = new Map<string, ActivePosition>();
+        for (const p of merged) byId.set(p.id, p);
+        const deduped = [...byId.values()];
+        localStorage.setItem('marinedrive_positions', JSON.stringify(deduped));
+        return deduped;
       });
 
       setOrderHistory((prev) => {
