@@ -37,6 +37,7 @@ const PROTECTED_KEYS = new Set([
 
 // Keys prioritized for pruning when storage space is low
 const DISPOSABLE_KEY_PREFIXES = [
+  'marinedrive.swingLab',
   'marinedrive_opportunity_replays',
   'marinedrive_counterfactuals',
   'marinedrive_execution_logs',
@@ -44,9 +45,6 @@ const DISPOSABLE_KEY_PREFIXES = [
   'marinedrive_regression_errors',
   'marinedrive_raw_depth_evidence',
   'marinedrive_option_chain_cache',
-  'marinedrive_candles_cache',
-  'marinedrive_opportunity_replays',
-  'marinedrive_execution_logs',
   'marinedrive_candles_cache',
   'temp_',
   'debug_'

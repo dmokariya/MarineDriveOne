@@ -1,71 +1,69 @@
 // src/utils/marketCalendar.ts
-// Official Indian NSE/BSE Trading Holidays & Live IST Session Architecture (Client & Shared)
+// Official US (NYSE/NASDAQ) Market Calendar & Session Architecture (GG-MD-CAL-001)
+// Canonical session evaluator for US Equities & Options in America/New_York (ET).
+// Bounded, DST-safe via etClock Intl conversion.
 
-import { IndianHoliday, MarketCalendarStatus, MarketSessionState, TimeOfDayBucket } from '../types';
+import { IndianHoliday, MarketCalendarStatus } from '../types.js';
+import { etDateKey, ET_TIMEZONE } from './etClock.js';
+import { US_TRADING_HOLIDAYS } from './usTradingCalendar.js';
 
-export const INDIAN_TRADING_HOLIDAYS: IndianHoliday[] = [
-  // 2026 Holidays
-  { date: '2026-01-26', name: 'Republic Day', exchange: 'ALL', isTradingHoliday: true },
-  { date: '2026-02-17', name: 'Mahashivratri', exchange: 'ALL', isTradingHoliday: true },
-  { date: '2026-03-04', name: 'Holi', exchange: 'ALL', isTradingHoliday: true },
-  { date: '2026-03-20', name: 'Id-Ul-Fitr (Ramzan Eid)', exchange: 'ALL', isTradingHoliday: true },
-  { date: '2026-03-27', name: 'Ram Navami', exchange: 'ALL', isTradingHoliday: true },
-  { date: '2026-03-31', name: 'Mahavir Jayanti', exchange: 'ALL', isTradingHoliday: true },
-  { date: '2026-04-03', name: 'Good Friday', exchange: 'ALL', isTradingHoliday: true },
-  { date: '2026-04-14', name: 'Dr. Baba Saheb Ambedkar Jayanti', exchange: 'ALL', isTradingHoliday: true },
-  { date: '2026-05-01', name: 'Maharashtra Day', exchange: 'ALL', isTradingHoliday: true },
-  { date: '2026-05-27', name: 'Bakri Id (Id-Ul-Zuha)', exchange: 'ALL', isTradingHoliday: true },
-  { date: '2026-06-26', name: 'Muharram', exchange: 'ALL', isTradingHoliday: true },
-  { date: '2026-08-15', name: 'Independence Day', exchange: 'ALL', isTradingHoliday: true },
-  { date: '2026-08-27', name: 'Milad-un-Nabi', exchange: 'ALL', isTradingHoliday: true },
-  { date: '2026-10-02', name: 'Mahatma Gandhi Jayanti', exchange: 'ALL', isTradingHoliday: true },
-  { date: '2026-10-20', name: 'Dussehra', exchange: 'ALL', isTradingHoliday: true },
-  { date: '2026-11-08', name: 'Diwali Laxmi Pujan (Muhurat Trading only)', exchange: 'ALL', isTradingHoliday: true },
-  { date: '2026-11-10', name: 'Diwali Balipratipada', exchange: 'ALL', isTradingHoliday: true },
-  { date: '2026-11-24', name: 'Guru Nanak Jayanti', exchange: 'ALL', isTradingHoliday: true },
-  { date: '2026-12-25', name: 'Christmas', exchange: 'ALL', isTradingHoliday: true },
+export { US_TRADING_HOLIDAYS };
 
-  // 2027 Holidays
-  { date: '2027-01-26', name: 'Republic Day', exchange: 'ALL', isTradingHoliday: true },
-  { date: '2027-03-08', name: 'Mahashivratri', exchange: 'ALL', isTradingHoliday: true },
-  { date: '2027-03-23', name: 'Holi', exchange: 'ALL', isTradingHoliday: true },
-  { date: '2027-03-26', name: 'Good Friday', exchange: 'ALL', isTradingHoliday: true }
-];
+/**
+ * Backward-compatibility export mapping US holidays to the legacy IndianHoliday interface
+ * so legacy type consumers compile cleanly.
+ */
+export const INDIAN_TRADING_HOLIDAYS: IndianHoliday[] = Object.entries(US_TRADING_HOLIDAYS).map(
+  ([date, name]) => ({
+    date,
+    name,
+    exchange: 'ALL',
+    isTradingHoliday: true
+  })
+);
 
-export function getTodayISTDateString(overrideDate?: Date): string {
-  // Legacy name; resolves to ET (America/New_York) for US-market date keys.
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/New_York',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit'
-  }).format(overrideDate || new Date());
+/**
+ * Returns today's ET calendar date string (YYYY-MM-DD).
+ */
+export function getTodayETDateString(overrideDate?: Date): string {
+  return etDateKey(overrideDate ? overrideDate.getTime() : Date.now());
 }
 
+/**
+ * Backward-compatibility alias for getTodayETDateString.
+ */
+export const getTodayISTDateString = getTodayETDateString;
+
+/**
+ * Evaluates whether the US equity/options market (NYSE/NASDAQ/OPRA) is currently open,
+ * in pre-market discovery, in regular trading, or closed (weekends, holidays, or after-hours).
+ */
 export function evaluateMarketCalendar(overrideDate?: Date): MarketCalendarStatus {
   const now = overrideDate || new Date();
-  const dateStr = getTodayISTDateString(now);
+  const dateStr = getTodayETDateString(now);
 
-  const istString = now.toLocaleTimeString('en-US', {
-    timeZone: 'Asia/Kolkata',
+  const timeString = now.toLocaleTimeString('en-US', {
+    timeZone: ET_TIMEZONE,
     hour12: false,
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit'
   });
 
-  const [hStr, mStr] = istString.split(':');
+  const [hStr, mStr] = timeString.split(':');
   const h = parseInt(hStr, 10);
   const m = parseInt(mStr, 10);
   const timeNum = h * 100 + m;
 
-  const istDayStr = now.toLocaleDateString('en-US', {
-    timeZone: 'Asia/Kolkata',
+  const etDayStr = now.toLocaleDateString('en-US', {
+    timeZone: ET_TIMEZONE,
     weekday: 'short'
   });
 
-  const isWeekend = istDayStr === 'Sat' || istDayStr === 'Sun';
-  const holiday = INDIAN_TRADING_HOLIDAYS.find(h => h.date === dateStr && h.isTradingHoliday);
+  const isWeekend = etDayStr === 'Sat' || etDayStr === 'Sun';
+  const holidayName = US_TRADING_HOLIDAYS[dateStr];
+  const isHoliday = Boolean(holidayName);
+  const formattedTime = `${timeString} ET (${etDayStr})`;
 
   if (isWeekend) {
     return {
@@ -75,28 +73,43 @@ export function evaluateMarketCalendar(overrideDate?: Date): MarketCalendarStatu
       isHoliday: false,
       isOpeningFilterActive: false,
       isEodCutoffActive: false,
-      istTimeFormatted: `${istString} IST (${istDayStr})`,
+      istTimeFormatted: formattedTime,
       currentDateIST: dateStr,
-      reason: `Exchange Closed for Weekend (${istDayStr})`
+      reason: `Exchange Closed for Weekend (${etDayStr})`
     };
   }
 
-  if (holiday) {
+  if (isHoliday) {
     return {
       isOpen: false,
       state: 'CLOSED',
       timeOfDayBucket: 'MARKET_CLOSED',
       isHoliday: true,
-      holidayName: holiday.name,
+      holidayName,
       isOpeningFilterActive: false,
       isEodCutoffActive: false,
-      istTimeFormatted: `${istString} IST`,
+      istTimeFormatted: formattedTime,
       currentDateIST: dateStr,
-      reason: `NSE/BSE Exchange Holiday: ${holiday.name}`
+      reason: `US Market Holiday: ${holidayName} (NYSE/NASDAQ Closed)`
     };
   }
 
-  if (timeNum >= 900 && timeNum < 915) {
+  // Pre-market (04:00 - 09:30 ET)
+  if (timeNum < 400) {
+    return {
+      isOpen: false,
+      state: 'CLOSED',
+      timeOfDayBucket: 'MARKET_CLOSED',
+      isHoliday: false,
+      isOpeningFilterActive: false,
+      isEodCutoffActive: false,
+      istTimeFormatted: formattedTime,
+      currentDateIST: dateStr,
+      reason: 'Market Closed (Overnight, before 04:00 ET)'
+    };
+  }
+
+  if (timeNum >= 400 && timeNum < 930) {
     return {
       isOpen: false,
       state: 'PREOPEN',
@@ -104,13 +117,15 @@ export function evaluateMarketCalendar(overrideDate?: Date): MarketCalendarStatu
       isHoliday: false,
       isOpeningFilterActive: false,
       isEodCutoffActive: false,
-      istTimeFormatted: `${istString} IST`,
+      istTimeFormatted: formattedTime,
       currentDateIST: dateStr,
-      reason: 'Pre-Open Discovery Session (09:00 - 09:15 IST)'
+      reason: 'Pre-Market Discovery Session (04:00 - 09:30 ET)'
     };
   }
 
-  if (timeNum >= 915 && timeNum < 925) {
+  // Regular Trading Hours: 09:30 - 16:00 ET
+  // Opening Volatility Discovery (09:30 - 09:45 ET)
+  if (timeNum >= 930 && timeNum < 945) {
     return {
       isOpen: true,
       state: 'OPEN',
@@ -118,13 +133,14 @@ export function evaluateMarketCalendar(overrideDate?: Date): MarketCalendarStatu
       isHoliday: false,
       isOpeningFilterActive: true,
       isEodCutoffActive: false,
-      istTimeFormatted: `${istString} IST`,
+      istTimeFormatted: formattedTime,
       currentDateIST: dateStr,
-      reason: 'Opening Volatility Discovery (09:15 - 09:25 IST). Volatility filter active.'
+      reason: 'Opening Volatility Discovery (09:30 - 09:45 ET). Volatility filter active.'
     };
   }
 
-  if (timeNum >= 925 && timeNum < 1045) {
+  // Morning Trend Session (09:45 - 11:30 ET)
+  if (timeNum >= 945 && timeNum < 1130) {
     return {
       isOpen: true,
       state: 'OPEN',
@@ -132,13 +148,14 @@ export function evaluateMarketCalendar(overrideDate?: Date): MarketCalendarStatu
       isHoliday: false,
       isOpeningFilterActive: false,
       isEodCutoffActive: false,
-      istTimeFormatted: `${istString} IST`,
+      istTimeFormatted: formattedTime,
       currentDateIST: dateStr,
-      reason: 'Morning Trend Session Active (09:25 - 10:45 IST)'
+      reason: 'Morning Trend Session Active (09:45 - 11:30 ET)'
     };
   }
 
-  if (timeNum >= 1045 && timeNum < 1330) {
+  // Midday Chop & Rangebound Session (11:30 - 14:00 ET)
+  if (timeNum >= 1130 && timeNum < 1400) {
     return {
       isOpen: true,
       state: 'OPEN',
@@ -146,13 +163,14 @@ export function evaluateMarketCalendar(overrideDate?: Date): MarketCalendarStatu
       isHoliday: false,
       isOpeningFilterActive: false,
       isEodCutoffActive: false,
-      istTimeFormatted: `${istString} IST`,
+      istTimeFormatted: formattedTime,
       currentDateIST: dateStr,
-      reason: 'Midday Chop & Rangebound Session (10:45 - 13:30 IST)'
+      reason: 'Midday Chop & Consolidation Session (11:30 - 14:00 ET)'
     };
   }
 
-  if (timeNum >= 1330 && timeNum < 1445) {
+  // Afternoon Momentum & Institutional Power Hour (14:00 - 15:45 ET)
+  if (timeNum >= 1400 && timeNum < 1545) {
     return {
       isOpen: true,
       state: 'OPEN',
@@ -160,13 +178,14 @@ export function evaluateMarketCalendar(overrideDate?: Date): MarketCalendarStatu
       isHoliday: false,
       isOpeningFilterActive: false,
       isEodCutoffActive: false,
-      istTimeFormatted: `${istString} IST`,
+      istTimeFormatted: formattedTime,
       currentDateIST: dateStr,
-      reason: 'Afternoon Momentum Session (13:30 - 14:45 IST)'
+      reason: 'Afternoon Momentum Session (14:00 - 15:45 ET)'
     };
   }
 
-  if (timeNum >= 1445 && timeNum < 1515) {
+  // End-of-Day Intraday Entry Cutoff (15:45 - 16:00 ET)
+  if (timeNum >= 1545 && timeNum < 1600) {
     return {
       isOpen: true,
       state: 'OPEN',
@@ -174,26 +193,28 @@ export function evaluateMarketCalendar(overrideDate?: Date): MarketCalendarStatu
       isHoliday: false,
       isOpeningFilterActive: false,
       isEodCutoffActive: true,
-      istTimeFormatted: `${istString} IST`,
+      istTimeFormatted: formattedTime,
       currentDateIST: dateStr,
-      reason: 'EOD Entry Cutoff (14:45 - 15:55 ET). New intraday entries blocked.'
+      reason: 'EOD Entry Cutoff Active (15:45 - 16:00 ET). New intraday entries blocked.'
     };
   }
 
-  if (timeNum >= 1515 && timeNum < 1530) {
+  // Post-Market Session (16:00 - 20:00 ET)
+  if (timeNum >= 1600 && timeNum < 2000) {
     return {
       isOpen: false,
-      state: 'CLOSING',
-      timeOfDayBucket: 'CLOSING_EOD',
+      state: 'CLOSED',
+      timeOfDayBucket: 'MARKET_CLOSED',
       isHoliday: false,
       isOpeningFilterActive: false,
-      isEodCutoffActive: true,
-      istTimeFormatted: `${istString} IST`,
+      isEodCutoffActive: false,
+      istTimeFormatted: formattedTime,
       currentDateIST: dateStr,
-      reason: 'Closing & Broker MIS Auto-Squareoff (15:15 - 16:00 ET)'
+      reason: 'Post-Market Session (16:00 - 20:00 ET). Regular trading closed.'
     };
   }
 
+  // After-Hours / Overnight (20:00+ ET)
   return {
     isOpen: false,
     state: 'CLOSED',
@@ -201,7 +222,7 @@ export function evaluateMarketCalendar(overrideDate?: Date): MarketCalendarStatu
     isHoliday: false,
     isOpeningFilterActive: false,
     isEodCutoffActive: false,
-    istTimeFormatted: `${istString} IST`,
+    istTimeFormatted: formattedTime,
     currentDateIST: dateStr,
     reason: 'Market Closed (After-Market Hours)'
   };

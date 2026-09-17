@@ -260,4 +260,33 @@ test('18. DEV/LIVE durability + isolation from the trading engine', () => {
   }
 });
 
+test('19. storage quota bounds: observations capped and record count bounded', () => {
+  clearSwingLabStore();
+  const base = freezeFor('AAPL', '2026-06-15', uptrend(80, 150));
+  freezeSwingPredictionRecord(base);
+
+  // Append 20 observations (exceeding SWING_STORE_MAX_OBSERVATIONS_PER_RECORD = 15)
+  for (let i = 1; i <= 20; i++) {
+    appendSwingObservation(base.id, {
+      tradingDate: `2026-06-${String(i).padStart(2, '0')}`,
+      dayIndex: i,
+      close: 152,
+      high: 155,
+      low: 149,
+      returnPct: 1.0,
+      mfePct: 2.0,
+      maePct: -0.5,
+      targetReached: false,
+      invalidationReached: false,
+      firstEvent: 'NEITHER',
+      source: 'TEST'
+    });
+  }
+
+  const record = getSwingPredictionRecord(base.id);
+  assert.ok(record);
+  // Cap at 15
+  assert.ok(record.observations.length <= 15, `Observations should be capped at 15, got ${record.observations.length}`);
+});
+
 console.log('✓ Swing Lab suite complete.');

@@ -14,6 +14,7 @@
 import {
   SWING_LOCAL_STORAGE_KEY,
   SWING_STORE_BOUND,
+  SWING_STORE_MAX_OBSERVATIONS_PER_RECORD,
   SWING_STORE_VERSION
 } from './config.js';
 import { saveSwingPredictionRecordToFirestore } from '../services/firestoreDurableStore.js';
@@ -38,11 +39,55 @@ function readLocal(): SwingPredictionRecord[] {
   }
 }
 
+function boundRecords(records: SwingPredictionRecord[], maxCount: number = SWING_STORE_BOUND): SwingPredictionRecord[] {
+  // Cap observations per record to protect memory and storage quota
+  const normalized = records.map((r) => {
+    if (r.observations.length > SWING_STORE_MAX_OBSERVATIONS_PER_RECORD) {
+      return {
+        ...r,
+        observations: r.observations.slice(-SWING_STORE_MAX_OBSERVATIONS_PER_RECORD)
+      };
+    }
+    return r;
+  });
+
+  if (normalized.length <= maxCount) return normalized;
+
+  // Split into active (tracking) vs completed/evaluated
+  const isComplete = (r: SwingPredictionRecord) =>
+    r.outcomes.length > 0 && r.outcomes.every((o) => o.status === 'COMPLETED' || o.status === 'INSUFFICIENT_DATA');
+
+  const active = normalized.filter((r) => !isComplete(r));
+  const completed = normalized.filter(isComplete);
+
+  // Prioritize active predictions; fill remaining quota with newest completed records
+  const remainingBudget = Math.max(0, maxCount - active.length);
+  const keptCompleted = completed.slice(0, remainingBudget);
+
+  const combined = [...active, ...keptCompleted];
+  return sortRecords(combined).slice(0, maxCount);
+}
+
 function writeLocal(records: SwingPredictionRecord[]): void {
   try {
     if (typeof localStorage === 'undefined') return;
-    const envelope: SwingStoreEnvelope = { version: SWING_STORE_VERSION, records: records.slice(0, SWING_STORE_BOUND) };
-    localStorage.setItem(SWING_LOCAL_STORAGE_KEY, JSON.stringify(envelope));
+    const bounded = boundRecords(records, SWING_STORE_BOUND);
+    cache = bounded;
+    const envelope: SwingStoreEnvelope = { version: SWING_STORE_VERSION, records: bounded };
+    try {
+      localStorage.setItem(SWING_LOCAL_STORAGE_KEY, JSON.stringify(envelope));
+    } catch (writeErr) {
+      // Storage full or quota exceeded: execute emergency prune to prevent UI crash
+      console.warn('[SwingStore] Local storage write error, executing emergency prune...', writeErr);
+      const emergencyPruned = boundRecords(records, 25);
+      cache = emergencyPruned;
+      const emergencyEnvelope: SwingStoreEnvelope = { version: SWING_STORE_VERSION, records: emergencyPruned };
+      try {
+        localStorage.setItem(SWING_LOCAL_STORAGE_KEY, JSON.stringify(emergencyEnvelope));
+      } catch {
+        /* bounded best-effort; durable Firestore copy remains the authority */
+      }
+    }
   } catch {
     /* bounded best-effort; the durable Firestore copy remains the authority */
   }
@@ -101,9 +146,10 @@ export function appendSwingObservation(id: string, observation: SwingObservation
   if (idx < 0) return false;
   if (records[idx].observations.some((o) => o.tradingDate === observation.tradingDate)) return false;
 
+  const sortedObs = [...records[idx].observations, observation].sort((a, b) => a.dayIndex - b.dayIndex);
   const updated: SwingPredictionRecord = {
     ...records[idx],
-    observations: [...records[idx].observations, observation].sort((a, b) => a.dayIndex - b.dayIndex),
+    observations: sortedObs.slice(-SWING_STORE_MAX_OBSERVATIONS_PER_RECORD),
     updatedAtMs: Date.now()
   };
   cache = [...records];

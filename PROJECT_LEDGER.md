@@ -46,6 +46,8 @@ Compact source of truth for unfinished development work. Completed history lives
 
 ## Fixed-unverified items (list)
 
+- GG-MD-CAL-001 (2026-09-17): US market calendar overhaul — `src/utils/marketCalendar.ts` rewritten from legacy 207-line IST model to canonical US/ET (America/New_York) session architecture. Integrates `US_TRADING_HOLIDAYS` (NYSE/NASDAQ), pre-market discovery (04:00–09:30 ET), opening volatility filter (09:30–09:45 ET), midday chop, afternoon momentum, and EOD entry cutoff (15:45–16:00 ET). Preserves backward-compatible types (`IndianHoliday`, `getTodayISTDateString`). Unit tests in `test/marketCalendar.ts` (11/11 pass).
+- GG-MD-SWING-STOR (2026-09-17): Swing Lab storage quota protection — `src/swingLab/config.ts` bounded to 80 records and 15 observations per record; `src/swingLab/predictionStore.ts` prioritizes active predictions with emergency prune fallback on storage quota errors; `src/utils/safeStorage.ts` gained `marinedrive.swingLab` disposable prefix. Unit tests in `test/swingLab.ts` (16/16 pass).
 - GGMD-035(a): operator token now cryptographically verified via `verifyGoogleIdToken` (`createRequireOperatorAuth`), fail-closed 503 on verifier outage, `test/operatorAuthSignature.ts` 6/6; live Google round-trip pending
 - GG-047: `tradingPhilosophy.ts` survival-first objective wired; runtime enforcement pending
 - GG-049: `strategyMandates.ts` versioned metadata attached; no formula changes

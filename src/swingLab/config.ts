@@ -52,7 +52,10 @@ export const SWING_RESULT_FLAT_BAND_PCT = 0.5;
 export const SWING_LOCAL_STORAGE_KEY = 'marinedrive.swingLab.predictions.v1';
 export const SWING_FIRESTORE_COLLECTION = 'swing_predictions';
 export const SWING_STORE_VERSION = 'SWING_STORE_V1';
-export const SWING_STORE_BOUND = 500;
+/** Hard ceiling on cached predictions in local storage (Firestore retains durable history). */
+export const SWING_STORE_BOUND = 80;
+/** Maximum forward tracking observations retained per record in local storage. */
+export const SWING_STORE_MAX_OBSERVATIONS_PER_RECORD = 15;
 
 /** Target / invalidation geometry, expressed in ATR multiples. */
 export const SWING_TARGET_ATR_MULT = 1.5;
