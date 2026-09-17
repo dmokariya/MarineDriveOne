@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { HelpCircle, Home, Lock, RefreshCw, Scale, Settings } from 'lucide-react';
+import { HelpCircle, Home, Loader2, Lock, RefreshCw, Scale, Settings } from 'lucide-react';
 import { GoogleAuthButton } from './GoogleAuthButton';
 
 interface TerminalHeaderProps {
   tradingMode: 'SHADOW' | 'LIVE';
   isFetchingQuotes: boolean;
+  /** Target mode while a switch is in flight, so the button can show pending feedback. */
+  switchingTo?: 'SHADOW' | 'LIVE' | null;
   onChangeTradingMode: (mode: 'SHADOW' | 'LIVE') => void;
   onRefresh: () => void;
   onOpenHelp: () => void;
@@ -17,6 +19,7 @@ interface TerminalHeaderProps {
 export function TerminalHeader({
   tradingMode,
   isFetchingQuotes,
+  switchingTo = null,
   onChangeTradingMode,
   onRefresh,
   onOpenHelp,
@@ -79,21 +82,30 @@ export function TerminalHeader({
       <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs">
         <div className="flex items-center bg-[#070D18] p-1 rounded-lg border-2 border-[#1E293B] shadow-inner">
           <button
+            type="button"
             onClick={() => onChangeTradingMode('SHADOW')}
-            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-md font-black text-xs uppercase tracking-wider transition-all ${tradingMode === 'SHADOW' ? 'bg-emerald-600 text-white shadow-lg ring-1 ring-emerald-300' : 'text-slate-400 hover:text-slate-200'}`}
+            disabled={switchingTo !== null}
+            aria-busy={switchingTo === 'SHADOW'}
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-md font-black text-xs uppercase tracking-wider transition-all disabled:cursor-not-allowed disabled:opacity-60 ${tradingMode === 'SHADOW' ? 'bg-emerald-600 text-white shadow-lg ring-1 ring-emerald-300' : 'text-slate-400 hover:text-slate-200'}`}
             title="Shadow Paper Trading: Real US market quotes, simulated risk-free execution"
           >
-            <span className="w-2 h-2 rounded-full bg-emerald-300 animate-ping shrink-0" />
-            <span>🟢 SHADOW (SANDBOX)</span>
+            {switchingTo === 'SHADOW'
+              ? <Loader2 className="w-3 h-3 shrink-0 animate-spin" />
+              : <span className="w-2 h-2 rounded-full bg-emerald-300 animate-ping shrink-0" />}
+            <span>{switchingTo === 'SHADOW' ? 'SWITCHING…' : '🟢 SHADOW (SANDBOX)'}</span>
           </button>
           <button
+            type="button"
             onClick={() => onChangeTradingMode('LIVE')}
-            disabled={isCompactViewport}
+            disabled={isCompactViewport || switchingTo !== null}
+            aria-busy={switchingTo === 'LIVE'}
             className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-md font-black text-xs uppercase tracking-wider transition-all disabled:cursor-not-allowed disabled:opacity-40 ${tradingMode === 'LIVE' ? 'bg-rose-600 text-white shadow-lg ring-2 ring-rose-400 animate-pulse' : 'text-slate-400 hover:text-slate-200'}`}
             title={isCompactViewport ? 'Live trading is disabled on compact/mobile screens.' : 'Live Real Trading: Dispatches actual orders to your authenticated Alpaca account'}
           >
-            <span className="w-2 h-2 rounded-full bg-rose-200 shrink-0" />
-            <span>🔴 LIVE ALPACA</span>
+            {switchingTo === 'LIVE'
+              ? <Loader2 className="w-3 h-3 shrink-0 animate-spin" />
+              : <span className="w-2 h-2 rounded-full bg-rose-200 shrink-0" />}
+            <span>{switchingTo === 'LIVE' ? 'SWITCHING…' : '🔴 LIVE ALPACA'}</span>
           </button>
         </div>
 

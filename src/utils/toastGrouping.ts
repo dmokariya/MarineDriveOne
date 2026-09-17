@@ -11,6 +11,15 @@ export const MAX_TOAST_TRAY_WIDTH = 6;
 
 export type ToastKind = 'SUCCESS' | 'ERROR' | 'INFO' | 'WARNING';
 
+/**
+ * Stable identity of a toast group. Matches the grouping key used by
+ * `reduceToastGrouped` (title + message), so auto-dismiss timers can be keyed and
+ * restarted per group instead of per call site.
+ */
+export function toastGroupKey(title: string, message: string): string {
+  return `${title}\u0000${message}`;
+}
+
 /** Step function: returns the next tray state after a new (title, message) notice. */
 export function reduceToastGrouped(
   prev: ToastNotification[],

@@ -37,11 +37,14 @@ test('canonical aliases collapse and stale/demo quotes cannot feed live ribbon',
   assert.equal(freshMarketQuote({lastPrice:100,source:'ALPACA_LIVE',timestampMs:1},20000),false);
 });
 test('ribbon uses official metadata, deduplicates tokens, and rejects expired contracts', () => {
+  // 2026-08-31T10:00:00+05:30 = 2026-08-31T04:30:00Z = 2026-08-31 00:30 ET (EDT).
+  // The 2026-09-01 expiry has not passed 16:00 ET yet, so it stays on the ribbon.
   const now=Date.parse('2026-08-31T10:00:00+05:30');
   const q={source:'ALPACA_LIVE',timestampMs:now,lastPrice:100,instrumentToken:123,
     tradingsymbol:'OFFICIAL_SYMBOL',underlying:'NIFTY',strike:24000,instrumentType:'CE',expiry:'2026-09-01'};
   const rows=buildLiveRibbonItems('NIFTY',24000,{a:q,b:q},[],now);
   assert.equal(rows.length,1); assert.equal(rows[0].sym,'OFFICIAL_SYMBOL');
+  // A 2026-08-28 expiry is a prior ET calendar day -> already expired -> filtered out.
   assert.equal(buildLiveRibbonItems('NIFTY',24000,{a:{...q,expiry:'2026-08-28'}},[],now).length,0);
   assert.equal(buildLiveRibbonItems('NIFTY',0,{a:q},[],now).length,0);
 });

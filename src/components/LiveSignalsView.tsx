@@ -12,8 +12,8 @@ interface LiveSignalsViewProps {
   signals: LiveTradeSignal[];
   quotes?: Record<string, any>;
   spotIndices?: Record<string, number>;
-  onExecuteSignalZerodha: (signal: LiveTradeSignal) => void;
-  onExecuteSignalShadow?: (signal: LiveTradeSignal) => void;
+  onExecuteSignalZerodha: (signal: LiveTradeSignal) => Promise<boolean> | void;
+  onExecuteSignalShadow?: (signal: LiveTradeSignal) => Promise<boolean> | void;
   onFetchLiveQuotes?: () => void;
   isFetchingQuotes?: boolean;
   onUserActionFeedback?: (message: string) => void;

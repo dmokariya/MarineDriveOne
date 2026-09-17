@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { OptionChainMatrixResult, OptionChainStrikeRow } from '../types';
 import { 
   TrendingUp, 
@@ -43,6 +43,10 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'ALL' | 'GREEKS' | 'OI'>('ALL');
   const [expiration, setExpiration] = useState<string | null>(null);
+  // spot changes on every quote tick; closing over it made the 4s interval tear
+  // down and re-arm every tick, so it never fired while the feed was live.
+  const spotRef = useRef(currentSpotPrices);
+  useEffect(() => { spotRef.current = currentSpotPrices; }, [currentSpotPrices]);
   const [contracts, setContracts] = useState<{ calls: AlpacaChainContract[]; puts: AlpacaChainContract[] }>({ calls: [], puts: [] });
   const [feedNote, setFeedNote] = useState<string | null>(null);
   const [entitlement, setEntitlement] = useState<'OPRA' | 'NONE' | 'UNKNOWN' | null>(null);
@@ -117,9 +121,11 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
         setChainData(null);
         return;
       }
+      // Use the latest spot for the ATM window; the interval is stable regardless.
+      const liveSpot = spotRef.current[selectedUnderlying] ?? spot;
       let atmIdx = 0;
       for (let i = 0; i < strikeSet.length; i += 1) {
-        if (Math.abs(strikeSet[i] - spot) < Math.abs(strikeSet[atmIdx] - spot)) atmIdx = i;
+        if (Math.abs(strikeSet[i] - liveSpot) < Math.abs(strikeSet[atmIdx] - liveSpot)) atmIdx = i;
       }
       const half = Math.floor(strikesRange / 2);
       const start = Math.min(Math.max(atmIdx - half, 0), Math.max(strikeSet.length - strikesRange, 0));
@@ -152,7 +158,7 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
       }
       setFeedNote(note);
       setErrorMsg(null);
-      setChainData(buildChainMatrix(selectedUnderlying, spot, exp, calls, puts, quotesBySymbol, strikesRange));
+      setChainData(buildChainMatrix(selectedUnderlying, spotRef.current[selectedUnderlying] ?? spot, exp, calls, puts, quotesBySymbol, strikesRange));
     } catch (err: any) {
       setErrorMsg(err?.message || 'Error communicating with Alpaca option-chain API');
       setChainData(null);
@@ -179,8 +185,9 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
     fetchOptionChain(true);
     const interval = setInterval(() => fetchOptionChain(false), 4000);
     return () => clearInterval(interval);
+    // Re-arm only when the user changes the underlying/range, not on every quote.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedUnderlying, strikesRange, spot]);
+  }, [selectedUnderlying, strikesRange]);
 
   const pcr = chainData?.pcrRatio || 0;
   const sentiment = chainData?.sentiment || 'NEUTRAL';

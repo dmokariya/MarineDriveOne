@@ -1,5 +1,21 @@
 import type { LiveTradeSignal } from '../types.js';
 import { parseOptionContract } from './quoteLookup.js';
+import { etDateKey, etMinutesOfDay, ET_TIMEZONE } from './etClock.js';
+
+/** US equity/index options expire at 16:00 ET on their expiry date. DST-safe. */
+const OPTION_EXPIRY_CUTOFF_MIN = 16 * 60;
+
+/** True once the contract's expiry date/time (16:00 ET) has passed `now`. */
+function isRibbonExpiryPast(expiry: unknown, now: number): boolean {
+  const expiryDateStr = expiry ? String(expiry).slice(0, 10) : '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(expiryDateStr)) return false; // unknown form: don't filter
+  const nowEtDate = etDateKey(now);
+  if (expiryDateStr < nowEtDate) return true;            // a prior calendar day in ET
+  if (expiryDateStr > nowEtDate) return false;           // a future calendar day in ET
+  return etMinutesOfDay(now) >= OPTION_EXPIRY_CUTOFF_MIN; // today: expired only after 16:00 ET
+}
+
+export { ET_TIMEZONE as LIVE_RIBBON_TZ };
 
 export function canonicalMarketSymbol(value: string) {
   const symbol = value.toUpperCase().replace(/^(?:(?:NSE|BSE|NFO|BFO):)+/, '').replace(/\s+/g,'');
@@ -58,8 +74,10 @@ export function buildLiveRibbonItems(
 
     if (qUnderlying !== targetUnderlying || !['CE', 'PE'].includes(qType) || !(qStrike > 0)) continue;
 
-    const expiryTimestamp = qExpiry ? Date.parse(`${String(qExpiry).slice(0,10)}T15:30:00+05:30`) : NaN;
-    if (Number.isFinite(expiryTimestamp) && expiryTimestamp <= now) continue;
+    // US options expire at 16:00 ET (not 15:30 IST). Filter only once that instant
+    // has passed in ET, so an expiry-day contract stays on the ribbon through the
+    // whole US session instead of vanishing at 06:00 ET.
+    if (isRibbonExpiryPast(qExpiry, now)) continue;
 
     const tokenKey = String(q.instrumentToken || qTradingsymbol || key);
     unique.set(tokenKey, {

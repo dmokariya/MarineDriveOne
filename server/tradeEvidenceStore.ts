@@ -633,6 +633,54 @@ function saveDatabaseToDisk(): void {
 let diskWriteScheduled = false;
 let diskDirty = false;
 
+// SRV-002: the dual-persist mirror used to be fully re-read, filter-spliced and
+// re-serialized on EVERY recordOutcomeToDb call (including each of the N inserts
+// during hydration) — O(N*M) i.e. quadratic growth. It now lives in memory and is
+// only flushed to disk deferred/coalesced via the same setImmediate gate.
+const MIRROR_FILE_PATH = path.join(DATA_DIR, 'empirical_outcomes_durable_mirror.json');
+let mirrorCache: Record<string, DbEmpiricalOutcome> | null = null;
+let mirrorDirty = false;
+function loadMirrorCache(): Record<string, DbEmpiricalOutcome> {
+  if (mirrorCache) return mirrorCache;
+  const map: Record<string, DbEmpiricalOutcome> = {};
+  try {
+    if (fs.existsSync(MIRROR_FILE_PATH)) {
+      const arr = JSON.parse(fs.readFileSync(MIRROR_FILE_PATH, 'utf8')) as DbEmpiricalOutcome[];
+      if (Array.isArray(arr)) {
+        for (const rec of arr.slice(0, 1000)) {
+          if (rec && rec.id) map[rec.id] = rec;
+        }
+      }
+    }
+  } catch { /* start fresh */ }
+  mirrorCache = map;
+  return map;
+}
+function scheduleMirrorFlush(): void {
+  mirrorDirty = true;
+  if (diskWriteScheduled) return;
+  diskWriteScheduled = true;
+  setImmediate(() => {
+    diskWriteScheduled = false;
+    if (mirrorDirty) {
+      mirrorDirty = false;
+      flushMirrorToDiskSync();
+    }
+    if (diskDirty) {
+      diskDirty = false;
+      writeDatabaseToDiskSync();
+    }
+  });
+}
+function flushMirrorToDiskSync(): void {
+  try {
+    const list = Object.values(loadMirrorCache()).slice(0, 1000);
+    fs.writeFileSync(MIRROR_FILE_PATH, JSON.stringify(list, null, 2), 'utf8');
+  } catch (err: any) {
+    console.warn('[Trade Evidence] Mirror write warning:', err.message);
+  }
+}
+
 /**
  * Coalesce frequent outcome inserts into a single deferred disk write per event-loop
  * turn. recordOutcomeToDb / hydrateOutcomesFromDurableList call this instead of a full
@@ -642,22 +690,21 @@ let diskDirty = false;
  */
 function writeDatabaseDeferred(): void {
   diskDirty = true;
-  if (diskWriteScheduled) return;
-  diskWriteScheduled = true;
-  setImmediate(() => {
-    diskWriteScheduled = false;
-    if (!diskDirty) return;
-    diskDirty = false;
-    writeDatabaseToDiskSync();
-  });
+  scheduleMirrorFlush();
 }
 
 /** Flush any pending deferred write synchronously (for shutdown/test determinism). */
 export function flushDatabaseDeferred(): void {
+  diskWriteScheduled = false;
+  if (mirrorDirty) {
+    mirrorDirty = false;
+    flushMirrorToDiskSync();
+  }
   if (diskDirty) {
     diskDirty = false;
     writeDatabaseToDiskSync();
   }
+  diskWriteScheduled = false;
 }
 
 function writeDatabaseToDiskSync(): void {
@@ -792,21 +839,18 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
 
     writeDatabaseDeferred();
 
-    // Dual-Persist Mirror for Cloud Run disk resilience (Point 18)
+    // Dual-Persist Mirror for Cloud Run disk resilience (Point 18).
+    // SRV-002: upsert into the in-memory mirror cache (O(1) by id) instead of
+    // re-reading + re-serializing the whole file on every insert. The disk mirror
+    // is flushed deferred/coalesced via writeDatabaseDeferred above.
     try {
-      const mirrorFilePath = path.join(DATA_DIR, 'empirical_outcomes_durable_mirror.json');
-      let mirrorList: any[] = [];
-      if (fs.existsSync(mirrorFilePath)) {
-        try {
-          mirrorList = JSON.parse(fs.readFileSync(mirrorFilePath, 'utf8'));
-        } catch {
-          mirrorList = [];
-        }
+      const cache = loadMirrorCache();
+      if (outcome && outcome.id) {
+        cache[outcome.id] = outcome;
+        mirrorDirty = true;
       }
-      mirrorList = [outcome, ...mirrorList.filter((m: any) => m.id !== outcome.id)].slice(0, 1000);
-      fs.writeFileSync(mirrorFilePath, JSON.stringify(mirrorList, null, 2), 'utf8');
     } catch (mirrorErr: any) {
-      console.warn('[Trade Evidence] Mirror write warning:', mirrorErr.message);
+      console.warn('[Trade Evidence] Mirror cache warning:', mirrorErr.message);
     }
     if (!opts.silent) {
       console.log(`[Trade Evidence SQLite] Recorded verified trade outcome: ${outcome.symbol} (${outcome.result}, Mode: ${outcome.tradingMode || 'SHADOW'}, Net: $${outcome.netPnlINR})`);
@@ -874,10 +918,14 @@ export function getOutcomesFromDb(filters?: {
 
     query += ` ORDER BY timestamp_ms DESC`;
 
-    if (filters?.limit && filters.limit > 0) {
-      query += ` LIMIT ?`;
-      params.push(filters.limit);
-    }
+    // SRV-001: previously LIMIT was only applied when an explicit filter.limit was
+    // supplied. The default (unfiltered) call therefore ran `SELECT *` over the
+    // entire outcomes table — which is unbounded in a running terminal. Apply a
+    // sane default cap so the audit/replay endpoints always terminate fast, while
+    // still honoring an explicit limit when one is provided.
+    const effectiveLimit = filters?.limit && filters.limit > 0 ? filters.limit : 1000;
+    query += ` LIMIT ?`;
+    params.push(effectiveLimit);
 
     const stmt = dbInstance.prepare(query);
     stmt.bind(params);
@@ -938,6 +986,30 @@ export function getOutcomesFromDb(filters?: {
 }
 
 /**
+ * Count outcomes without materializing rows. SRV-001 capped the default
+ * `getOutcomesFromDb()` row fetch, so callers that need a TRUE total must use this
+ * COUNT query rather than `getOutcomesFromDb().length`.
+ */
+export function countOutcomesFromDb(options?: { includeArchived?: boolean }): number {
+  if (!dbInstance) return 0;
+  try {
+    let query = `SELECT COUNT(*) AS c FROM empirical_trade_outcomes`;
+    if (!options?.includeArchived) query += ` WHERE archived = 0`;
+    const stmt = dbInstance.prepare(query);
+    let count = 0;
+    if (stmt.step()) {
+      const row = stmt.getAsObject();
+      count = Number(row.c) || 0;
+    }
+    stmt.free();
+    return count;
+  } catch (err: any) {
+    console.error('[Trade Evidence SQLite] Error counting outcomes:', err.message);
+    return 0;
+  }
+}
+
+/**
  * Clear all trade outcomes from the SQLite database
  */
 export function clearOutcomesDb(): boolean {
@@ -945,6 +1017,9 @@ export function clearOutcomesDb(): boolean {
   try {
     dbInstance.run(`DELETE FROM empirical_trade_outcomes;`);
     saveDatabaseToDisk();
+    // Reset the in-memory mirror cache so a stale mirror isn't written back to disk.
+    mirrorCache = null;
+    mirrorDirty = false;
     console.log(`[Trade Evidence SQLite] All empirical trade outcomes cleared for Day 1 fresh start.`);
     return true;
   } catch (err: any) {
@@ -1057,7 +1132,7 @@ export function generateEodArchiveSnapshot(customDate?: string): { success: bool
 export function hydrateOutcomesFromDurableList(durableOutcomes: DbEmpiricalOutcome[]): { success: boolean; inserted: number; total: number } {
   if (!dbInstance) return { success: false, inserted: 0, total: 0 };
   if (!Array.isArray(durableOutcomes) || durableOutcomes.length === 0) {
-    return { success: true, inserted: 0, total: getOutcomesFromDb().length };
+    return { success: true, inserted: 0, total: countOutcomesFromDb() };
   }
 
   let insertedCount = 0;
@@ -1067,12 +1142,14 @@ export function hydrateOutcomesFromDurableList(durableOutcomes: DbEmpiricalOutco
       const res = recordOutcomeToDb(outcome, { silent: true });
       if (res.success) insertedCount++;
     }
+    // One coalesced disk flush for the whole hydration batch (SRV-002), then a
+    // COUNT query for the true total (SRV-001 capped the row-fetch default).
     flushDatabaseDeferred();
-    const currentTotal = getOutcomesFromDb().length;
+    const currentTotal = countOutcomesFromDb();
     console.log(`[Trade Evidence SQLite] Hydrated ${insertedCount} outcomes from durable store (total now: ${currentTotal}).`);
     return { success: true, inserted: insertedCount, total: currentTotal };
   } catch (err: any) {
     console.error('[Trade Evidence SQLite] Error hydrating outcomes from durable store:', err.message);
-    return { success: false, inserted: insertedCount, total: getOutcomesFromDb().length };
+    return { success: false, inserted: insertedCount, total: countOutcomesFromDb() };
   }
 }

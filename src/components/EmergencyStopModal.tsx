@@ -1,10 +1,10 @@
-import React from 'react';
-import { AlertOctagon, ShieldAlert, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { AlertOctagon, Loader2, ShieldAlert, X } from 'lucide-react';
 
 interface EmergencyStopModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onConfirmKillSwitch: () => void;
+  onConfirmKillSwitch: () => Promise<void> | void;
   activePositionsCount: number;
 }
 
@@ -14,7 +14,25 @@ export const EmergencyStopModal: React.FC<EmergencyStopModalProps> = ({
   onConfirmKillSwitch,
   activePositionsCount
 }) => {
+  // Keep the modal open with an in-flight label until every exit request has
+  // actually been dispatched, instead of closing instantly and leaving the
+  // operator unsure whether anything happened.
+  const [isDispatching, setIsDispatching] = useState(false);
+
   if (!isOpen) return null;
+
+  const handleConfirm = async () => {
+    if (isDispatching) return;
+    setIsDispatching(true);
+    try {
+      await Promise.resolve(onConfirmKillSwitch());
+    } catch (err) {
+      console.error('[KillSwitch] dispatch failed:', err);
+    } finally {
+      setIsDispatching(false);
+      onClose();
+    }
+  };
 
   return (
     <div className="fixed inset-0 bg-black/90 backdrop-blur-md z-50 flex items-center justify-center p-3 sm:p-5 font-mono text-xs">
@@ -85,20 +103,24 @@ export const EmergencyStopModal: React.FC<EmergencyStopModalProps> = ({
         {/* Footer */}
         <div className="p-3 bg-[#240A0D] border-t border-rose-900/60 flex items-center justify-end space-x-2">
           <button
+            type="button"
             onClick={onClose}
-            className="px-4 py-2 bg-gray-800 hover:bg-gray-700 text-gray-300 font-bold rounded text-xs transition-colors"
+            disabled={isDispatching}
+            className="px-4 py-2 bg-gray-800 hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed text-gray-300 font-bold rounded text-xs transition-colors"
           >
             Cancel
           </button>
           <button
-            onClick={() => {
-              onConfirmKillSwitch();
-              onClose();
-            }}
-            className="px-5 py-2 bg-gradient-to-r from-rose-700 via-red-600 to-rose-700 hover:from-rose-600 hover:to-red-500 text-white font-black rounded text-xs shadow-xl border border-rose-400 transition-all uppercase tracking-wider flex items-center space-x-1.5 active:scale-95"
+            type="button"
+            onClick={handleConfirm}
+            disabled={isDispatching}
+            aria-busy={isDispatching}
+            className="px-5 py-2 bg-gradient-to-r from-rose-700 via-red-600 to-rose-700 hover:from-rose-600 hover:to-red-500 disabled:from-gray-700 disabled:via-gray-700 disabled:to-gray-700 disabled:text-gray-400 disabled:cursor-wait text-white font-black rounded text-xs shadow-xl border border-rose-400 transition-all uppercase tracking-wider flex items-center space-x-1.5 active:scale-95"
           >
-            <AlertOctagon className="w-4 h-4 text-white" />
-            <span>🚨 EXECUTE EMERGENCY KILL-SWITCH NOW</span>
+            {isDispatching
+              ? <Loader2 className="w-4 h-4 animate-spin" />
+              : <AlertOctagon className="w-4 h-4 text-white" />}
+            <span>{isDispatching ? 'DISPATCHING EXITS…' : '🚨 EXECUTE EMERGENCY KILL-SWITCH NOW'}</span>
           </button>
         </div>
 

@@ -10,7 +10,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { getOutcomesFromDb } from './tradeEvidenceStore.js';
+import { getOutcomesFromDb, countOutcomesFromDb } from './tradeEvidenceStore.js';
 
 const DATA_DIR = process.env.MARINEDRIVE_DATA_DIR || process.env.GOLDENGATE_DATA_DIR || path.join(process.cwd(), 'data');
 
@@ -42,13 +42,16 @@ export function getPersistenceHealthSnapshot(): PersistenceHealthSnapshot {
   let lastOutcomeAtMs: number | null = null;
 
   try {
-    const outcomes = getOutcomesFromDb({ includeArchived: true });
-    outcomesCount = outcomes.length;
-    workingStoreOk = true;
-    for (const o of outcomes) {
-      const ts = Number(o.timestampMs);
-      if (ts && (!lastOutcomeAtMs || ts > lastOutcomeAtMs)) lastOutcomeAtMs = ts;
+    // SRV-001: count via COUNT(*) rather than materializing every row; the row
+    // fetch is capped, so `.length` would under-report a large store. The newest
+    // row still comes from a limit-1 ordered fetch.
+    outcomesCount = countOutcomesFromDb({ includeArchived: true });
+    const newest = getOutcomesFromDb({ includeArchived: true, limit: 1 });
+    if (newest.length > 0) {
+      const ts = Number(newest[0].timestampMs);
+      if (ts) lastOutcomeAtMs = ts;
     }
+    workingStoreOk = true;
   } catch (e: any) {
     notes.push(`store-error:${e?.message || String(e)}`);
     workingStoreOk = false;

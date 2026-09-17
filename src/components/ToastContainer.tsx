@@ -63,10 +63,13 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({
     <div
       id="global-bottom-toast-tray"
       className={trayPositionClass}
+      role="region"
+      aria-label="Notifications"
     >
       {toasts.length > 2 && (
         <div className="flex justify-end pointer-events-auto">
           <button
+            type="button"
             onClick={onClearAll}
             className="text-[10px] bg-[#1F2937]/90 hover:bg-[#374151] text-gray-300 px-2 py-0.5 rounded shadow border border-gray-700 uppercase font-mono transition-colors"
           >
@@ -100,6 +103,10 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({
           <div
             key={toast.id}
             id={`toast-${toast.id}`}
+            // Errors/warnings act as alerts (announced immediately); routine
+            // confirmations are polite status updates.
+            role={toast.type === 'ERROR' || toast.type === 'WARNING' ? 'alert' : 'status'}
+            aria-live={toast.type === 'ERROR' || toast.type === 'WARNING' ? 'assertive' : 'polite'}
             className={`pointer-events-auto flex items-start space-x-2 p-2 rounded-md border shadow-lg backdrop-blur-md transition-all duration-300 ${borderClass}`}
           >
             <div className="mt-0.5 shrink-0">
@@ -138,6 +145,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({
             </div>
 
             <button
+              type="button"
               onClick={() => onDismiss(toast.id)}
               className="text-gray-400 hover:text-white p-1 rounded transition-colors shrink-0"
               aria-label="Dismiss notification"

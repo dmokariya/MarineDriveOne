@@ -1,8 +1,8 @@
-import React from 'react';
+import React, { useState, useRef } from 'react';
 import {
   Zap, ShieldCheck, CheckCircle2, Clock, BarChart3,
   Lightbulb, Activity, ChevronDown, ChevronUp, Lock, RotateCcw,
-  Sparkles, ShieldAlert, SplitSquareVertical
+  Sparkles, ShieldAlert, SplitSquareVertical, Loader2
 } from 'lucide-react';
 import { LiveTradeSignal, LikelihoodCalculation } from '../../types';
 import { getFreezeLimitForSymbol, autoSliceOrderQuantity, calculateSlippageProtectedPrice } from '../../utils/quantEngine';
@@ -29,8 +29,8 @@ export interface SignalCardItemProps {
   slippageGuardEnabled: boolean;
   slippageBufferPct: number;
   tradingMode: 'LIVE' | 'SHADOW';
-  onExecuteSignalZerodha: (signal: LiveTradeSignal) => void;
-  onExecuteSignalShadow?: (signal: LiveTradeSignal) => void;
+  onExecuteSignalZerodha: (signal: LiveTradeSignal) => Promise<boolean> | void;
+  onExecuteSignalShadow?: (signal: LiveTradeSignal) => Promise<boolean> | void;
   onViewPositionsTab?: () => void;
   onOpenModalForSignal?: (signal: LiveTradeSignal) => void;
   onDiscardAndRefreshTrade?: (signalId: string, symbol: string) => void;
@@ -63,6 +63,26 @@ export const SignalCardItem: React.FC<SignalCardItemProps> = ({
   handleTriggerFeedback,
   getLotSize
 }) => {
+  // Per-action in-flight feedback. The ref is the synchronous double-click guard;
+  // the state drives the label/spinner/disabled rendering.
+  const [pendingAction, setPendingAction] = useState<'EXECUTE' | 'SHADOW' | null>(null);
+  const pendingActionRef = useRef<'EXECUTE' | 'SHADOW' | null>(null);
+
+  const runExecutionAction = async (
+    kind: 'EXECUTE' | 'SHADOW',
+    action: () => Promise<unknown> | void
+  ): Promise<void> => {
+    if (pendingActionRef.current) return;
+    pendingActionRef.current = kind;
+    setPendingAction(kind);
+    try {
+      await action();
+    } finally {
+      pendingActionRef.current = null;
+      setPendingAction(null);
+    }
+  };
+
   const isBuy = signal.direction === 'BUY';
   const instrumentQuote = lookupLiveQuote(signal.symbol, signal.zerodhaPayload?.tradingsymbol, quotes);
   const lotSize = Number(instrumentQuote?.lotSize) > 0 ? Number(instrumentQuote?.lotSize) : getLotSize(signal.symbol);
@@ -745,12 +765,16 @@ export const SignalCardItem: React.FC<SignalCardItemProps> = ({
                     price: slippageGuardEnabled ? protectedPrice : currentPrice
                   }
                 };
-                onExecuteSignalZerodha(updatedPayloadSignal);
+                void runExecutionAction('EXECUTE', () => onExecuteSignalZerodha(updatedPayloadSignal));
               }}
-              disabled={isOpenPosition}
+              type="button"
+              disabled={isOpenPosition || pendingAction !== null}
+              aria-busy={pendingAction === 'EXECUTE'}
               className={`sm:col-span-3 py-2 rounded-lg font-extrabold uppercase tracking-wider text-xs shadow-lg flex items-center justify-center space-x-1.5 transition-all ${
                 isOpenPosition
                   ? 'bg-gray-800 text-gray-500 cursor-not-allowed border border-gray-700'
+                  : pendingAction === 'EXECUTE'
+                  ? 'bg-gray-800 text-gray-300 cursor-wait border border-gray-600'
                   : isSelling
                   ? 'bg-gradient-to-r from-rose-600 to-red-700 hover:from-rose-500 hover:to-red-600 text-white border-2 border-rose-400 ring-2 ring-rose-500/40'
                   : tradingMode === 'LIVE'
@@ -764,10 +788,14 @@ export const SignalCardItem: React.FC<SignalCardItemProps> = ({
                   : 'bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white border border-rose-400/30'
               }`}
             >
-              <Zap className="w-3.5 h-3.5 text-white shrink-0" />
+              {pendingAction === 'EXECUTE'
+                ? <Loader2 className="w-3.5 h-3.5 text-white shrink-0 animate-spin" />
+                : <Zap className="w-3.5 h-3.5 text-white shrink-0" />}
               <span className="truncate">
                 {isOpenPosition
                   ? 'POSITION RUNNING'
+                  : pendingAction === 'EXECUTE'
+                  ? 'SUBMITTING ORDER…'
                   : isSelling
                   ? `🔴 SHORT SELL ZERODHA (${currentQty} QTY @ $${currentPrice.toFixed(2)})`
                   : tradingMode === 'LIVE'
@@ -799,16 +827,23 @@ export const SignalCardItem: React.FC<SignalCardItemProps> = ({
                     price: currentPrice
                   }
                 };
-                if (onExecuteSignalShadow) {
-                  onExecuteSignalShadow(updatedPayloadSignal);
-                } else {
-                  onExecuteSignalZerodha(updatedPayloadSignal);
-                }
+                void runExecutionAction('SHADOW', () => {
+                  if (onExecuteSignalShadow) return onExecuteSignalShadow(updatedPayloadSignal);
+                  return onExecuteSignalZerodha(updatedPayloadSignal);
+                });
               }}
-              className="sm:col-span-1 py-2 bg-blue-900/60 hover:bg-blue-800 text-blue-200 hover:text-white border border-blue-500/40 rounded-lg text-[10.5px] font-black uppercase tracking-wider flex items-center justify-center space-x-1 transition-all shadow cursor-pointer active:scale-95"
+              type="button"
+              disabled={pendingAction !== null}
+              aria-busy={pendingAction === 'SHADOW'}
+              className={`sm:col-span-1 py-2 rounded-lg text-[10.5px] font-black uppercase tracking-wider flex items-center justify-center space-x-1 transition-all shadow border ${
+                pendingAction !== null
+                  ? 'bg-gray-800 text-gray-500 border-gray-700 cursor-not-allowed'
+                  : 'bg-blue-900/60 hover:bg-blue-800 text-blue-200 hover:text-white border-blue-500/40 cursor-pointer active:scale-95'
+              }`}
               title="Execute as risk-free simulated Paper Trade in Shadow Sandbox"
             >
-              <span>⚡ SHADOW</span>
+              {pendingAction === 'SHADOW' && <Loader2 className="w-3 h-3 shrink-0 animate-spin" />}
+              <span>{pendingAction === 'SHADOW' ? 'SHADOW…' : '⚡ SHADOW'}</span>
             </button>
           </div>
         )}

@@ -5,7 +5,7 @@ import { ContractCatalog } from '../components/ContractCatalog.js';
 import { LiveSignalsView } from '../components/LiveSignalsView.js';
 import { LiveTradeSignal, ActivePosition, TradeableContract } from '../types.js';
 import { getOrCreateSignalForSymbol, scanGoldenFunnelUniverse } from '../utils/quantEngine.js';
-import { getDynamicTradeableContracts } from '../data/contracts.js';
+import { getDynamicTradeableContractsMemo } from '../data/contracts.js';
 
 interface SniperHubScreenProps {
   liveSignals: LiveTradeSignal[];
@@ -76,7 +76,7 @@ export const SniperHubScreen: React.FC<SniperHubScreenProps> = ({
     return true;
   });
 
-  const contracts = getDynamicTradeableContracts(spotIndices);
+  const contracts = getDynamicTradeableContractsMemo(spotIndices);
 
   return (
     <div className="space-y-5 animate-in fade-in duration-200">

@@ -153,6 +153,19 @@ export function generateDynamicOptionLadder(
   return contracts;
 }
 
+// Memoize the contract universe: it is derived purely from the index spots and is
+// recomputed on every SniperHub render AND inside every 15s funnel scan. With the
+// 3s quote poll, that is hundreds of object allocations per second for an identical
+// result. Cache keyed on the spot tuple (PERF-008).
+let memoizedContracts: TradeableContract[] | null = null;
+let memoizedContractsKey = '';
+function contractsCacheKey(spotIndices?: Record<string, number>): string {
+  // Only the spots that drive the ladders matter; order is fixed.
+  return ['SPY', 'QQQ', 'DIA', 'IWM', 'XLK', 'XLF']
+    .map((k) => `${k}:${spotIndices?.[k] ?? ''}`)
+    .join('|');
+}
+
 /**
  * Builds the complete dynamic contract universe using actual live spots and current weekly/monthly expiries.
  */
@@ -219,6 +232,18 @@ export function getDynamicTradeableContracts(spotIndices?: Record<string, number
   }
 
   return combined;
+}
+
+/**
+ * Memoized wrapper around `getDynamicTradeableContracts`. Returns the cached
+ * universe when the index spots are unchanged; rebuilds otherwise.
+ */
+export function getDynamicTradeableContractsMemo(spotIndices?: Record<string, number>): TradeableContract[] {
+  const key = contractsCacheKey(spotIndices);
+  if (memoizedContracts && memoizedContractsKey === key) return memoizedContracts;
+  memoizedContractsKey = key;
+  memoizedContracts = getDynamicTradeableContracts(spotIndices);
+  return memoizedContracts;
 }
 
 // Initial tradeable universe generated dynamically with current expiries

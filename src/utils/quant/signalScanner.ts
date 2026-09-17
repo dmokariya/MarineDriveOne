@@ -1,5 +1,5 @@
 import { CandleData, LiveTradeSignal, FunnelCandidate, AssetCategory, PriceActionEvidence } from '../../types';
-import { getDynamicTradeableContracts, EXPANDED_EQUITIES_UNIVERSE } from '../../data/contracts';
+import { getDynamicTradeableContractsMemo, EXPANDED_EQUITIES_UNIVERSE } from '../../data/contracts';
 import { UNDERLYING_CONFIGS } from '../optionEngine';
 import { lookupLiveQuote } from '../quoteLookup';
 import { parseContractSymbol } from './symbolParser';
@@ -39,7 +39,7 @@ export function scanGoldenFunnelUniverse(
   const timeStr = new Date().toTimeString().split(' ')[0];
   const nowMs = Date.now();
 
-  const dynamicContracts = getDynamicTradeableContracts(spotIndices);
+  const dynamicContracts = getDynamicTradeableContractsMemo(spotIndices);
 
   // Build a universe of 100 candidates from dynamic contracts and expanded equities
   const candidatePool: Array<{

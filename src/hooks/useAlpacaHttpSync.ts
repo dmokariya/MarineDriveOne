@@ -11,7 +11,7 @@ import {
   parseContractSymbol
 } from '../utils/quantEngine.js';
 import { getCounterfactualExits, getOpportunityReplays, updateReplayAndCounterfactualTicks } from '../utils/opportunityReplay.js';
-import { getDynamicTradeableContracts } from '../data/contracts.js';
+import { getDynamicTradeableContractsMemo } from '../data/contracts.js';
 import { generateDualStranglePair } from '../utils/optionEngine.js';
 import {
   ReconciliationReport
@@ -49,6 +49,23 @@ export interface UseAlpacaHttpSyncProps {
   triggerUserFeedback: (msg: string, isError?: boolean) => void;
 }
 
+// Coalesce rapid stream-driven React renders to one per animation frame. The SSE
+// hub flushes as often as every 250ms; without coalescing each flush repaints the
+// whole dashboard. Refs/tick-capture stay synchronous — only setState is deferred.
+let streamRenderPending = false;
+let streamRenderFn: (() => void) | null = null;
+function scheduleStreamRender(fn: () => void): void {
+  streamRenderFn = fn;
+  if (streamRenderPending) return;
+  streamRenderPending = true;
+  requestAnimationFrame(() => {
+    streamRenderPending = false;
+    const run = streamRenderFn;
+    streamRenderFn = null;
+    run?.();
+  });
+}
+
 export function useAlpacaHttpSync({
   tradingMode,
   autoSyncQuotes,
@@ -71,9 +88,18 @@ export function useAlpacaHttpSync({
   const [isSyncingBroker, setIsSyncingBroker] = useState<boolean>(false);
   const [reconciliationReport, setReconciliationReport] = useState<ReconciliationReport | null>(null);
   const quoteFetchInFlightRef = useRef(false);
+  // Bound the quote request so a half-open connection can't wedge the in-flight
+  // latch indefinitely (see CORR-003). 8s is well above the normal round-trip.
+  const QUOTE_FETCH_TIMEOUT_MS = 8000;
   const brokerSyncInFlightRef = useRef(false);
   const lastHttpQuoteFetchMsRef = useRef(0);
   const lastStreamQuoteMsRef = useRef(0);
+  // Set when the HTTP quote request is dispatched, so a response that arrives after
+  // a newer stream tick can be discarded instead of clobbering fresh data (CORR-004).
+  const httpQuoteRequestSentMsRef = useRef(0);
+  // Bounded re-notification for quote-feed failures, so a broken feed is surfaced
+  // without emitting a toast on every 3s poll tick.
+  const lastQuoteFailureNotifyMsRef = useRef(0);
   const streamStatusRef = useRef<MarketDataTransportStatus>('DISCONNECTED');
   const quotesRef = useRef<Record<string, any>>({});
   const marketStateRef = useRef({ positions, orderHistory, liveSignals, spotIndices });
@@ -115,16 +141,22 @@ export function useAlpacaHttpSync({
     if (!changed) return;
     if (liveChanged) lastStreamQuoteMsRef.current = Date.now();
     quotesRef.current = nextQuotes;
-    setQuotes(nextQuotes);
-    setSpotIndices((previous) => {
-      const next = { ...previous };
-      for (const [canonical, aliases] of Object.entries(spotAliases)) {
-        const quote = aliases.map((alias) => nextQuotes[alias]).find((item) => Number((item as any)?.lastPrice) > 0);
-        if (quote) next[canonical] = Number((quote as any).lastPrice);
-      }
-      return next;
+    // Coalesce the React renders: the server flushes up to every 250ms, so without
+    // this several frames per animation frame each trigger a full repaint. Refs and
+    // replay-tick capture stay synchronous (evidence fidelity); only the React state
+    // commits are deferred to the next animation frame (PERF-001).
+    scheduleStreamRender(() => {
+      setQuotes(nextQuotes);
+      setSpotIndices((previous) => {
+        const next = { ...previous };
+        for (const [canonical, aliases] of Object.entries(spotAliases)) {
+          const quote = aliases.map((alias) => nextQuotes[alias]).find((item) => Number((item as any)?.lastPrice) > 0);
+          if (quote) next[canonical] = Number((quote as any).lastPrice);
+        }
+        return next;
+      });
+      setLastQuoteSyncTime(new Date().toLocaleTimeString());
     });
-    setLastQuoteSyncTime(new Date().toLocaleTimeString());
     updateReplayAndCounterfactualTicks(nextQuotes, {
       source: 'ALPACA_LIVE',
       receivedAtMs: Date.now()
@@ -195,7 +227,7 @@ export function useAlpacaHttpSync({
 
     try {
       const current = marketStateRef.current;
-      const dynamicUniverse = getDynamicTradeableContracts(current.spotIndices);
+      const dynamicUniverse = getDynamicTradeableContractsMemo(current.spotIndices);
       const dualContracts = ['SPY', 'QQQ'].flatMap((underlying) => {
         const pair = generateDualStranglePair(underlying, current.spotIndices[underlying] || current.spotIndices[underlying === 'SPY' ? 'SPY' : 'QQQ']);
         return [pair.callContract.symbol, pair.putContract.symbol];
@@ -223,11 +255,24 @@ export function useAlpacaHttpSync({
         ...current.orderHistory.flatMap((order) => [order.tradingsymbol, order.symbol])
       ].filter(Boolean))).slice(0, 250);
 
-      const res = await fetch('/api/alpaca/quotes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() },
-        body: JSON.stringify({ symbols: instruments })
-      });
+      // Without a timeout, a half-open request never resolves and the in-flight
+      // latch (`quoteFetchInFlightRef`) stays set forever — the 3s poll and the
+      // manual Refresh button both die until a full page reload. Bound it so the
+      // latch always clears and the operator is notified (see UX-005).
+      const quoteFetchController = new AbortController();
+      const quoteFetchTimer = setTimeout(() => quoteFetchController.abort(), QUOTE_FETCH_TIMEOUT_MS);
+      httpQuoteRequestSentMsRef.current = Date.now();
+      let res;
+      try {
+        res = await fetch('/api/alpaca/quotes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() },
+          body: JSON.stringify({ symbols: instruments }),
+          signal: quoteFetchController.signal
+        });
+      } finally {
+        clearTimeout(quoteFetchTimer);
+      }
 
       let data: any;
       if (res.status === 401 || res.status === 403) {
@@ -244,7 +289,20 @@ export function useAlpacaHttpSync({
       }
 
       if (data && data.ok && data.quotes) {
+        // CORR-004: the 3s HTTP poll used to UNCONDITIONALLY replace the whole
+        // quote store. A slow HTTP response (sent at T0, arrives at T2) would then
+        // clobber stream ticks that landed at T1 — causing a transient price/time
+        // regression that could even pollute replay MFE/MAE evidence. If a trusted
+        // stream tick arrived while this request was in flight, keep the fresher
+        // stream state and let the next poll reconcile.
+        if (lastStreamQuoteMsRef.current > httpQuoteRequestSentMsRef.current) {
+          lastHttpQuoteFetchMsRef.current = Date.now();
+          lastQuoteFailureNotifyMsRef.current = 0;
+          return;
+        }
         lastHttpQuoteFetchMsRef.current = Date.now();
+        // Feed recovered: the next failure should notify immediately.
+        lastQuoteFailureNotifyMsRef.current = 0;
 
         // Convert Alpaca quotes array to Record keyed by symbol/tradingsymbol
         const quotesArray = data.quotes as any[];
@@ -444,8 +502,24 @@ export function useAlpacaHttpSync({
         }
       } else if (data && !data.success) {
         setQuoteSource('DISCONNECTED');
-        if (!isAuto) {
-          triggerUserFeedback(`Market Quote Alert: ${data.message || 'Live Alpaca feed disconnected'}`, true);
+        const isAuthFailure = res.status === 401 || res.status === 403;
+        const detail = data.error || data.message || 'Live Alpaca feed disconnected';
+        // This used to be gated on !isAuto, so the 3-second poll (isAuto=true) never
+        // told the operator anything — the desk just froze on stale prices. Also, the
+        // 401/403 payload carries `error`, not `message`, so the real cause was being
+        // replaced by a generic "feed disconnected". Notify on a bounded cadence.
+        const nowMs = Date.now();
+        const notifyIntervalMs = isAuthFailure ? 60_000 : 30_000;
+        if (!isAuto || nowMs - lastQuoteFailureNotifyMsRef.current >= notifyIntervalMs) {
+          lastQuoteFailureNotifyMsRef.current = nowMs;
+          addToast(
+            isAuthFailure ? 'ERROR' : 'WARNING',
+            isAuthFailure ? 'Terminal Session Required' : 'Market Quote Feed',
+            isAuthFailure
+              ? `${detail} Quotes stay stale until you sign in again.`
+              : detail
+          );
+          if (!isAuto) triggerUserFeedback(`Market Quote Alert: ${detail}`, true);
         }
       }
     } catch (err: any) {

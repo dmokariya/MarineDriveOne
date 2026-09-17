@@ -1,12 +1,12 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ActivePosition } from '../../types';
 import { lookupLiveQuote, calculateDynamicShadowMetrics } from '../../utils/quoteLookup';
-import { TrendingUp, TrendingDown, ArrowRightLeft, XCircle, AlertCircle, Timer } from 'lucide-react';
+import { TrendingUp, TrendingDown, ArrowRightLeft, XCircle, AlertCircle, Timer, Loader2 } from 'lucide-react';
 
 interface PositionsTableProps {
   openPositions: ActivePosition[];
   quotes: Record<string, any>;
-  onExitPosition: (position: ActivePosition, customReason?: string) => void;
+  onExitPosition: (position: ActivePosition, customReason?: string) => Promise<unknown> | void;
   onForceRemovePosition?: (position: ActivePosition) => void;
   handleSimulatePriceChange: (pos: ActivePosition, pctChange: number) => void;
   handleSimulateTimePassage: (pos: ActivePosition, minsToAdd: number) => void;
@@ -22,6 +22,10 @@ export const PositionsTable: React.FC<PositionsTableProps> = ({
   handleSimulateTimePassage,
   onSelectPosition
 }) => {
+  // Tracks which row's square-off request is in flight so the row can show
+  // immediate feedback instead of looking inert until the broker responds.
+  const [pendingExitId, setPendingExitId] = useState<string | null>(null);
+
   if (openPositions.length === 0) {
     return (
       <div className="bg-[#0A0B0E] border border-[#1F2937] rounded p-8 text-center space-y-2">
@@ -262,12 +266,28 @@ export const PositionsTable: React.FC<PositionsTableProps> = ({
                 <td className="p-2.5 text-right space-y-1">
                   <div className="flex items-center justify-end space-x-1">
                     <button
-                      onClick={(e) => { e.stopPropagation(); onExitPosition({ ...pos, currentPrice: currentLtp, unrealizedPnL: pnlVal, unrealizedPnLPct: pnlPct }, 'MANUAL_EXIT'); }}
-                      className="bg-red-600/90 hover:bg-red-500 text-white font-bold px-2.5 py-1 rounded text-[9.5px] uppercase flex items-center space-x-1 shadow transition-all active:scale-95 border border-red-400/30"
+                      type="button"
+                      disabled={pendingExitId !== null}
+                      aria-busy={pendingExitId === pos.id}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (pendingExitId !== null) return;
+                        setPendingExitId(pos.id);
+                        void Promise.resolve(
+                          onExitPosition({ ...pos, currentPrice: currentLtp, unrealizedPnL: pnlVal, unrealizedPnLPct: pnlPct }, 'MANUAL_EXIT')
+                        ).finally(() => setPendingExitId(null));
+                      }}
+                      className={`font-bold px-2.5 py-1 rounded text-[9.5px] uppercase flex items-center space-x-1 shadow transition-all border ${
+                        pendingExitId !== null
+                          ? 'bg-gray-800 text-gray-500 border-gray-700 cursor-not-allowed'
+                          : 'bg-red-600/90 hover:bg-red-500 text-white active:scale-95 border-red-400/30'
+                      }`}
                       title="Send live Square-off order"
                     >
-                      <ArrowRightLeft className="w-3 h-3" />
-                      <span>EXIT</span>
+                      {pendingExitId === pos.id
+                        ? <Loader2 className="w-3 h-3 shrink-0 animate-spin" />
+                        : <ArrowRightLeft className="w-3 h-3" />}
+                      <span>{pendingExitId === pos.id ? 'EXITING…' : 'EXIT'}</span>
                     </button>
 
                     {onForceRemovePosition && (

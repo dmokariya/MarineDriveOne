@@ -6,6 +6,22 @@ import { deriveEvidenceDimensions, EvidenceInstrumentType, EvidenceOptionType, E
 import { classifyEventRegimeState, EventRegimeState } from './exceptionalOpportunity';
 import { istMinutesOfDay } from './istClock';
 
+/**
+ * Persist a replay/counterfactual key. A `QuotaExceededError` (or any throw) is no
+ * longer swallowed: these writes happen on the live quote-tick path, so an uncaught
+ * throw would abort quote application. We log quota exhaustion specifically so the
+ * operator knows evidence is being dropped, rather than learning silently stopping.
+ */
+function setReplayStorage(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (e: any) {
+    if (e?.name === 'QuotaExceededError' || e?.code === 22 || e?.code === 1014) {
+      console.warn(`[OpportunityReplay] Storage quota exceeded writing ${key} — replay/counterfactual evidence dropped:`, e?.message || e);
+    }
+  }
+}
+
 export type ReplayMarketRegime = 'BULLISH_TREND' | 'BEARISH_TREND' | 'CHOPPY_SIDEWAYS' | 'HIGH_VOLATILITY' | 'UNKNOWN';
 export type ReplayTimeBucket = 'OPENING_ORB' | 'MIDDAY_CONSOLIDATION' | 'AFTERNOON_TREND';
 
@@ -190,13 +206,15 @@ export function saveOpportunityReplay(obs: OpportunityReplayObservation) {
       list.unshift(obs);
       if (list.length > 500) list.pop();
     }
-    localStorage.setItem(REPLAY_KEY, JSON.stringify(list));
+    setReplayStorage(REPLAY_KEY, list);
     replaysCache = null;
     // Persist completed observations or critical state transitions to Firestore
     if (obs.status === 'COMPLETED') {
       saveOpportunityReplayToFirestore(obs).catch(err => console.warn('[OpportunityReplay] Firestore sync failed:', err));
     }
-  } catch (e) {}
+  } catch (e) {
+    console.warn('[OpportunityReplay] Failed to persist observation update:', e);
+  }
 }
 
 export function hydrateOpportunityReplaysFromDurableSource(durableReplays: OpportunityReplayObservation[]): void {
@@ -212,10 +230,8 @@ export function hydrateOpportunityReplaysFromDurableSource(durableReplays: Oppor
     }
   });
   const merged = Array.from(map.values()).sort((a, b) => b.timestampMs - a.timestampMs);
-  try {
-    localStorage.setItem(REPLAY_KEY, JSON.stringify(merged));
-    replaysCache = null;
-  } catch (e) {}
+  setReplayStorage(REPLAY_KEY, merged);
+  replaysCache = null;
 }
 
 export function getCounterfactualExits(): CounterfactualExitObservation[] {
@@ -240,12 +256,14 @@ export function saveCounterfactualExit(obs: CounterfactualExitObservation) {
       list.unshift(obs);
       if (list.length > 500) list.pop();
     }
-    localStorage.setItem(COUNTERFACTUAL_KEY, JSON.stringify(list));
+    setReplayStorage(COUNTERFACTUAL_KEY, list);
     counterfactualsCache = null;
     if (obs.status === 'COMPLETED') {
       saveCounterfactualToFirestore(obs).catch(err => console.warn('[CounterfactualExit] Firestore sync failed:', err));
     }
-  } catch (e) {}
+  } catch (e) {
+    console.warn('[OpportunityReplay] Failed to persist counterfactual update:', e);
+  }
 }
 
 export function hydrateCounterfactualsFromDurableSource(durableExits: CounterfactualExitObservation[]): void {
@@ -260,10 +278,8 @@ export function hydrateCounterfactualsFromDurableSource(durableExits: Counterfac
     }
   });
   const merged = Array.from(map.values()).sort((a, b) => b.actualExitTimestampMs - a.actualExitTimestampMs);
-  try {
-    localStorage.setItem(COUNTERFACTUAL_KEY, JSON.stringify(merged));
-    counterfactualsCache = null;
-  } catch (e) {}
+  setReplayStorage(COUNTERFACTUAL_KEY, merged);
+  counterfactualsCache = null;
 }
 
 export interface ReplayLearningFeedback {
@@ -552,7 +568,9 @@ export function updateReplayAndCounterfactualTicks(
     }
   }
   if (replaysChanged) {
-    localStorage.setItem(REPLAY_KEY, JSON.stringify(replays));
+    // This runs on the live quote-tick path; a throwing setItem here would abort
+    // quote application. Route through the quota-safe helper.
+    setReplayStorage(REPLAY_KEY, replays);
     replaysCache = replays;
     completedReplays.forEach(rep => {
       saveOpportunityReplayToFirestore(rep).catch(err =>
@@ -601,7 +619,8 @@ export function updateReplayAndCounterfactualTicks(
     }
   }
   if (counterChanged) {
-    localStorage.setItem(COUNTERFACTUAL_KEY, JSON.stringify(counterfactuals));
+    // Quota-safe: see note above — this is on the quote-tick path.
+    setReplayStorage(COUNTERFACTUAL_KEY, counterfactuals);
     counterfactualsCache = counterfactuals;
     completedCounterfactuals.forEach(item => {
       saveCounterfactualToFirestore(item).catch(err =>

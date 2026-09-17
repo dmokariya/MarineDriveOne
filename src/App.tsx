@@ -19,7 +19,7 @@ import { QuantResearchScreen } from './screens/QuantResearchScreen';
 import { LiveTickerBar } from './components/LiveTickerBar';
 import { UnifiedPnLDashboard } from './components/UnifiedPnLDashboard';
 import { ToastContainer, ToastNotification } from './components/ToastContainer';
-import { reduceToastGrouped } from './utils/toastGrouping';
+import { reduceToastGrouped, toastGroupKey } from './utils/toastGrouping';
 import { LiveTradingCautionBanner } from './components/LiveTradingCautionBanner';
 import { LiveTradingCornerIndicator } from './components/LiveTradingCornerIndicator';
 import { flushPendingRegressionErrors, installGlobalRegressionCapture } from './utils/regressionLogger';
@@ -62,12 +62,20 @@ export default function App() {
   const { isConnected: isAlpacaConnected } = useAlpacaAccountStatus();
   const [zerodhaCreds, setZerodhaCreds] = useState<ZerodhaApiCredentials>(() => {
     // Retire legacy persistent secrets; reconnect once instead of copying them indefinitely.
-    localStorage.removeItem('zerodha_api_secret');
-    localStorage.removeItem('zerodha_access_token');
-    const savedKey = (localStorage.getItem('zerodha_api_key') || sessionStorage.getItem('zerodha_api_key') || '').trim();
-    const savedSecret = (sessionStorage.getItem('zerodha_api_secret') || '').trim();
-    const savedToken = (sessionStorage.getItem('zerodha_access_token') || '').trim();
-    const savedUserId = (localStorage.getItem('zerodha_user_id') || sessionStorage.getItem('zerodha_user_id') || '').trim();
+    // All storage access is guarded: a throw here (Safari private mode, blocked
+    // storage) would crash the app on boot before anything renders.
+    const read = (k: string): string => {
+      try { return localStorage.getItem(k) || ''; } catch { return ''; }
+    };
+    const readSession = (k: string): string => {
+      try { return sessionStorage.getItem(k) || ''; } catch { return ''; }
+    };
+    try { localStorage.removeItem('zerodha_api_secret'); } catch { /* ignore */ }
+    try { localStorage.removeItem('zerodha_access_token'); } catch { /* ignore */ }
+    const savedKey = (read('zerodha_api_key') || readSession('zerodha_api_key')).trim();
+    const savedSecret = readSession('zerodha_api_secret').trim();
+    const savedToken = readSession('zerodha_access_token').trim();
+    const savedUserId = (read('zerodha_user_id') || readSession('zerodha_user_id')).trim();
     const isConnected = !!(savedKey && savedToken);
 
     return {
@@ -84,15 +92,50 @@ export default function App() {
 
   // Compact multi-toast notification queue with deduplication and fast auto-dismiss
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
+  // Auto-dismiss timers keyed by notification group. Without this, re-firing the
+  // same alert left the ORIGINAL timer running, so the newest toast was deleted
+  // early by the oldest clock; and every call leaked an uncancellable timer.
+  const toastTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  const clearToastTimer = (groupKey: string) => {
+    const timer = toastTimersRef.current.get(groupKey);
+    if (timer) {
+      clearTimeout(timer);
+      toastTimersRef.current.delete(groupKey);
+    }
+  };
+
+  const clearAllToastTimers = () => {
+    toastTimersRef.current.forEach((timer) => clearTimeout(timer));
+    toastTimersRef.current.clear();
+  };
+
+  const dismissToast = (id: string) => {
+    const target = toasts.find((t) => t.id === id);
+    if (target) clearToastTimer(toastGroupKey(target.title, target.message));
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  };
 
   const addToast = (type: 'SUCCESS' | 'ERROR' | 'INFO' | 'WARNING', title: string, message: string) => {
     // Grouped + bounded tray: repeated same-title+message toasts increment a count
     // instead of stacking; the tray width is bounded (free-tier / spam safety).
     setToasts((prev) => reduceToastGrouped(prev, { type, title, message }));
-    setTimeout(() => {
-      setToasts((curr) => curr.filter((t) => !(t.title === title && t.message === message)));
-    }, type === 'ERROR' ? 4000 : 2500);
+
+    const groupKey = toastGroupKey(title, message);
+    clearToastTimer(groupKey);
+    // Failures get a longer window than routine confirmations so an error is not
+    // gone before the operator looks at the screen.
+    const ttlMs = type === 'ERROR' ? 8000 : type === 'WARNING' ? 6000 : 4000;
+    toastTimersRef.current.set(
+      groupKey,
+      setTimeout(() => {
+        toastTimersRef.current.delete(groupKey);
+        setToasts((curr) => curr.filter((t) => !(t.title === title && t.message === message)));
+      }, ttlMs)
+    );
   };
+
+  useEffect(() => clearAllToastTimers, []);
 
   const triggerUserFeedback = (msg: string, isError: boolean = false) => {
     addToast(isError ? 'ERROR' : 'SUCCESS', isError ? 'Status Alert' : 'Action Performed', msg);
@@ -139,10 +182,18 @@ export default function App() {
   const [isAutoTrading, setIsAutoTrading] = useState<boolean>(false);
   const [isAutoTraderConfirmOpen, setIsAutoTraderConfirmOpen] = useState<boolean>(false);
   const [isEmergencyStopOpen, setIsEmergencyStopOpen] = useState<boolean>(false);
+  // Transient in-flight feedback for the mode toggle, which awaits a server gate.
+  const [modeSwitchTarget, setModeSwitchTarget] = useState<'SHADOW' | 'LIVE' | null>(null);
   const [autoTradingCapital, setAutoTradingCapital] = useState<number>(100000);
   const [lastTradeTimestampMs, setLastTradeTimestampMs] = useState<number>(() => {
-    const saved = localStorage.getItem('marinedrive_last_trade_time_ms');
-    return saved ? parseInt(saved, 10) : (Date.now() - 12 * 60000);
+    // localStorage can throw (Safari private mode, storage partitioned/blocked) — a
+    // throw inside this initializer would crash the whole app on boot.
+    try {
+      const saved = localStorage.getItem('marinedrive_last_trade_time_ms');
+      return saved ? parseInt(saved, 10) : (Date.now() - 12 * 60000);
+    } catch {
+      return Date.now() - 12 * 60000;
+    }
   });
 
   // Security Lock Gate State
@@ -161,7 +212,11 @@ export default function App() {
 
   // Trading Execution Mode
   const [tradingMode, setTradingMode] = useState<'SHADOW' | 'LIVE'>(() => {
-    return (localStorage.getItem('marinedrive_trading_mode') as 'SHADOW' | 'LIVE') || 'SHADOW';
+    try {
+      return (localStorage.getItem('marinedrive_trading_mode') as 'SHADOW' | 'LIVE') || 'SHADOW';
+    } catch {
+      return 'SHADOW';
+    }
   });
 
   // Active View Tab
@@ -474,7 +529,22 @@ export default function App() {
       .catch(() => {});
   }, []);
 
+  // Acknowledge the mode click immediately; the LIVE gate below awaits the server
+  // and may refuse the switch, so the header needs an in-flight state either way.
   const handleToggleTradingMode = async (newMode: 'SHADOW' | 'LIVE') => {
+    if (modeSwitchTarget) return;
+    setModeSwitchTarget(newMode);
+    try {
+      await applyTradingMode(newMode);
+    } catch (err: any) {
+      addToast('ERROR', 'Mode Switch Failed', err?.message || 'Unexpected error while switching trading mode.');
+      triggerUserFeedback(`⛔ Mode switch failed: ${err?.message || 'unexpected error'}.`, true);
+    } finally {
+      setModeSwitchTarget(null);
+    }
+  };
+
+  const applyTradingMode = async (newMode: 'SHADOW' | 'LIVE') => {
     if (newMode === 'LIVE') {
       // MD-EXEC-03: Live-mode switching gate — block if active broker disconnected
       const brokerConnected = activeBrokerKind === 'ALPACA' ? isAlpacaConnected : zerodhaCreds.isConnected;
@@ -541,7 +611,7 @@ export default function App() {
     addLog('SYSTEM', '🏠 HOME REFRESH: Re-scanned market data and generated fresh trade ideas.');
   };
 
-  const handleExecuteEmergencyKillSwitch = () => {
+  const handleExecuteEmergencyKillSwitch = async (): Promise<void> => {
     setIsAutoTrading(false);
     const openPositions = positions.filter((p) => p.status === 'OPEN');
 
@@ -554,13 +624,20 @@ export default function App() {
     // GGMD-04: dispatch exits WITHOUT claiming they are already flat. Each exit
     // reports its own confirmed outcome ("POSITION EXITED ON ALPACA") only when
     // the broker actually fills it — never a false immediate "squared off".
-    openPositions.forEach((pos) => {
-      void Promise.resolve(handleExitPosition(pos, 'EMERGENCY_KILL_SWITCH_SQUAREOFF'))
-        .catch((err: any) => console.warn('[KillSwitch] exit dispatch failed:', err?.message || err));
-    });
+    const results = await Promise.allSettled(
+      openPositions.map((pos) => Promise.resolve(handleExitPosition(pos, 'EMERGENCY_KILL_SWITCH_SQUAREOFF')))
+    );
+    const failures = results.filter((r) => r.status === 'rejected');
+    if (failures.length > 0) {
+      const detail = failures
+        .map((r) => (r as PromiseRejectedResult).reason?.message || String((r as PromiseRejectedResult).reason))
+        .join('; ');
+      addLog('SYSTEM', `⚠️ KILL-SWITCH: ${failures.length}/${openPositions.length} exit dispatch(es) FAILED — ${detail}`);
+      addToast('ERROR', 'Kill-Switch Exit Failures', `${failures.length} of ${openPositions.length} exit request(s) could not be dispatched. Verify positions manually.`);
+    }
 
     addLog('SYSTEM', `🚨 EMERGENCY KILL-SWITCH ACTIVATED: Auto-Trader halted; exit REQUESTED for ${openPositions.length} open position(s). Confirmed square-off is reported per-position on broker fill.`);
-    triggerUserFeedback(`🚨 EMERGENCY KILL-SWITCH EXECUTED! Auto-Trader halted; exit requested for ${openPositions.length} position(s). Confirmed fills report separately.`, true);
+    triggerUserFeedback(`🚨 EMERGENCY KILL-SWITCH EXECUTED! Auto-Trader halted; exit requested for ${openPositions.length} position(s) (${failures.length} failed). Confirmed fills report separately.`, true);
   };
 
   // Local Quant Signal Reader
@@ -592,10 +669,21 @@ export default function App() {
     }
   };
 
-  // Auto-Check Expiry for Signals every 15s
+  // Latest quotes/spotIndices, kept in refs so the re-calibration interval below can
+  // read current values WITHOUT being torn down and re-armed on every quote update.
+  // (Depending on [quotes, spotIndices] made the 15s timer reset every ~3s, so it
+  // almost never fired while the feed was live.)
+  const expiryQuotesRef = useRef(quotes);
+  const expirySpotRef = useRef(spotIndices);
+  useEffect(() => { expiryQuotesRef.current = quotes; }, [quotes]);
+  useEffect(() => { expirySpotRef.current = spotIndices; }, [spotIndices]);
+
+  // Auto-Check Expiry for Signals every 15s — now a stable interval.
   useEffect(() => {
     const expiryInterval = setInterval(() => {
       const now = Date.now();
+      const quotes = expiryQuotesRef.current;
+      const spotIndices = expirySpotRef.current;
       setLiveSignals((prev) =>
         prev.map((sig) => {
           const exp = sig.expiresAtMs || ((sig.generatedAtMs || (now - 180000)) + (sig.validDurationMins || 15) * 60000);
@@ -624,7 +712,7 @@ export default function App() {
     }, 15000);
 
     return () => clearInterval(expiryInterval);
-  }, [quotes, spotIndices]);
+  }, []);
 
   return (
     <div className={`min-h-screen bg-[#0A0B0E] text-[#D1D5DB] font-mono flex flex-col antialiased selection:bg-[#3B82F6] selection:text-white relative ${uiFlags.compactMode || uiFlags.mobileCompactMode ? 'gg-compact' : ''}`}>
@@ -632,6 +720,7 @@ export default function App() {
       <TerminalHeader
         tradingMode={tradingMode}
         isFetchingQuotes={isFetchingQuotes}
+        switchingTo={modeSwitchTarget}
         onChangeTradingMode={handleToggleTradingMode}
         onRefresh={handleHomeRefresh}
         onFeedback={triggerUserFeedback}
@@ -899,8 +988,11 @@ export default function App() {
       {/* Toast Notification Tray */}
       <ToastContainer
         toasts={toasts}
-        onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
-        onClearAll={() => setToasts([])}
+        onDismiss={dismissToast}
+        onClearAll={() => {
+          clearAllToastTimers();
+          setToasts([]);
+        }}
         position={uiFlags.notificationPosition as ToastPosition}
         blockedReasonMode={uiFlags.blockedReasonToast as BlockedReasonMode}
       />

@@ -15,7 +15,7 @@ assert.match(
 );
 assert.match(
   terminalHeader,
-  /disabled=\{isCompactViewport\}/,
+  /disabled=\{isCompactViewport(\s*\|\|[^}]*)?\}/,
   'The live-mode control must be disabled on compact/mobile screens.'
 );
 

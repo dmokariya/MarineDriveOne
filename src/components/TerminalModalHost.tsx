@@ -112,7 +112,7 @@ interface TerminalModalHostProps {
   triggerUserFeedback: (msg: string) => void;
   addToast: (type: ToastNotification['type'], title: string, message: string) => void;
   addLog: (type: LogType, message: string, symbol?: string) => void;
-  handleExecuteEmergencyKillSwitch: () => void;
+  handleExecuteEmergencyKillSwitch: () => Promise<void> | void;
   handleExecuteSignal: (signal: LiveTradeSignal) => void;
 }
 

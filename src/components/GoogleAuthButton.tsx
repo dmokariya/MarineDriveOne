@@ -40,6 +40,49 @@ export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({ onFeedback }
   const [copiedDomain, setCopiedDomain] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
+  // Renders the "signed in with Google but no terminal session" state. Without it
+  // the exchange failure was invisible and every authenticated call just 401'd.
+  const terminalSessionError = (detail: string): GoogleAuthErrorInfo => ({
+    code: 'terminal/session-sync-failed',
+    rawMessage: detail,
+    friendlyMessage: 'Signed in with Google, but the terminal session could not be established.',
+    suggestedAction: `Authenticated API calls will fail until this succeeds (${detail}). Reload the page and retry; if it persists, check that the server is running and issuing terminal sessions.`,
+    isUnauthorizedDomain: false,
+    isIframeBlocked: false,
+    isPopupBlocked: false,
+    currentDomain: typeof window !== 'undefined' ? window.location.hostname : '',
+    projectId: '',
+    projectDisplayName: ''
+  });
+
+  // Exchanges a Google identity for a terminal session token and reports failure
+  // honestly instead of silently dropping it.
+  const syncTerminalSession = async (signedInUser: User): Promise<boolean> => {
+    try {
+      const idToken = await signedInUser.getIdToken();
+      const res = await fetch('/api/auth/google', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken })
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success && data?.token) {
+        setTerminalAuthToken(data.token, data.expiresAt);
+        return true;
+      }
+      const detail = data?.error || `server returned HTTP ${res.status}`;
+      const parsed = terminalSessionError(detail);
+      setAuthError(parsed);
+      onFeedback?.(parsed.friendlyMessage, true);
+      return false;
+    } catch (err: any) {
+      const parsed = terminalSessionError(err?.message || 'network error');
+      setAuthError(parsed);
+      onFeedback?.(parsed.friendlyMessage, true);
+      return false;
+    }
+  };
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
@@ -47,18 +90,7 @@ export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({ onFeedback }
         setAuthError(null);
         // Ensure terminal session token is in sync with Google identity
         if (!isSessionAuthenticated()) {
-          try {
-            const idToken = await currentUser.getIdToken();
-            const res = await fetch('/api/auth/google', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ idToken })
-            });
-            const data = await res.json();
-            if (res.ok && data?.success && data?.token) {
-              setTerminalAuthToken(data.token, data.expiresAt);
-            }
-          } catch {}
+          await syncTerminalSession(currentUser);
         }
       }
     });
@@ -86,21 +118,10 @@ export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({ onFeedback }
       const signedInUser = await signInWithGoogle();
       setUser(signedInUser);
       // Synchronize with terminal session auth
-      try {
-        const idToken = await signedInUser.getIdToken();
-        const res = await fetch('/api/auth/google', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ idToken })
-        });
-        const data = await res.json();
-        if (res.ok && data?.success && data?.token) {
-          setTerminalAuthToken(data.token, data.expiresAt);
-        }
-      } catch (tokenErr) {
-        console.warn('[GoogleAuthButton] Terminal session sync notice:', tokenErr);
+      const sessionOk = await syncTerminalSession(signedInUser);
+      if (sessionOk) {
+        onFeedback?.(`Signed in with Google as ${signedInUser.email || 'Authenticated User'}`);
       }
-      onFeedback?.(`Signed in with Google as ${signedInUser.email || 'Authenticated User'}`);
     } catch (err: any) {
       const parsed = parseFirebaseAuthError(err);
       if (err?.code !== 'auth/popup-closed-by-user') {

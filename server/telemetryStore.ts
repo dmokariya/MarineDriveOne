@@ -15,6 +15,9 @@ let signalRecords: SignalPerformanceRecord[] = [];
 const idempotencyCache = new Map<string, number>();
 // Re-entry cooldown tracker: symbol -> { lastLossTimestampMs: number; direction: string }
 const reEntryCooldowns = new Map<string, { lastLossTimestampMs: number; direction: string }>();
+// Bound the cooldown map (it was previously unbounded). Oldest entries are evicted
+// past the cooldown window so a long-running process cannot grow it without limit.
+const MAX_RE_ENTRY_COOLDOWNS = 2000;
 
 /**
  * Initialize telemetry database from disk
@@ -108,6 +111,13 @@ export function recordStopLossHit(symbol: string, direction: 'BUY' | 'SELL'): vo
     lastLossTimestampMs: Date.now(),
     direction
   });
+  // Evict the oldest entries past the cooldown window to bound memory.
+  if (reEntryCooldowns.size > MAX_RE_ENTRY_COOLDOWNS) {
+    const now = Date.now();
+    for (const [key, entry] of reEntryCooldowns.entries()) {
+      if (now - entry.lastLossTimestampMs > 15 * 60 * 1000) reEntryCooldowns.delete(key);
+    }
+  }
   console.log(`[Telemetry Store] 15-Minute Re-Entry Cooldown initiated for ${normSym} (${direction}).`);
 }
 

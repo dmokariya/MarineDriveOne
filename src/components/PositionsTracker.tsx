@@ -41,17 +41,15 @@ export const PositionsTracker: React.FC<PositionsTrackerProps> = ({
   const [bookFilter, setBookFilter] = useState<'ALL' | 'REAL_KITE' | 'SHADOW_QUANT'>('ALL');
   const [globalTimeStopEnabled, setGlobalTimeStopEnabled] = useState(true);
   const [globalTrailingStopEnabled, setGlobalTrailingStopEnabled] = useState(true);
-  const [, setTickerNow] = useState(Date.now());
   const [showClosedToday, setShowClosedToday] = useState(true);
   const [journalRecords, setJournalRecords] = useState<QuantTradeRecord[]>(() => getQuantTradeJournal());
   const [selectedPosition, setSelectedPosition] = useState<ActivePosition | null>(null);
 
-  // 1.5-second interval to keep live duration and quote age ticking smoothly and sync journal
+  // Re-sync the durable trade journal periodically. This used to run every 1.5s and
+  // also tick an unused "now" state; 10s is plenty for the audit/journal logbook
+  // and avoids re-parsing localStorage ~6x/sec (PERF-004).
   useEffect(() => {
-    const timer = setInterval(() => {
-      setTickerNow(Date.now());
-      setJournalRecords(getQuantTradeJournal());
-    }, 1500);
+    const timer = setInterval(() => setJournalRecords(getQuantTradeJournal()), 10_000);
     return () => clearInterval(timer);
   }, []);
 
