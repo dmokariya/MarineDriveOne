@@ -34,6 +34,10 @@ const RollingStrangleStation = React.lazy(() =>
 const DualStrangleStation = React.lazy(() =>
   import('../components/signals/DualStrangleStation.js').then((m) => ({ default: m.DualStrangleStation }))
 );
+// SWING LAB — isolated research section (never places trades).
+const SwingLabPage = React.lazy(() =>
+  import('../components/swingLab/SwingLabPage.js').then((m) => ({ default: m.SwingLabPage }))
+);
 
 interface QuantResearchScreenProps {
   activeTab: TerminalActiveTab;
@@ -206,6 +210,16 @@ export const QuantResearchScreen: React.FC<QuantResearchScreenProps> = ({
             addToast={addToast}
             handleExecuteSignalShadow={handleExecuteSignalShadow}
           />
+        </Suspense>
+      </div>
+    );
+  }
+
+  if (activeTab === 'SWING_LAB') {
+    return (
+      <div className="space-y-5 animate-in fade-in duration-200">
+        <Suspense fallback={<LazyLoadingFallback label="Loading Swing Lab..." />}>
+          <SwingLabPage quotes={quotes} />
         </Suspense>
       </div>
     );

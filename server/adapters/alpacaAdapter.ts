@@ -273,6 +273,21 @@ readonly wsUrl: string;
   }
 
   /**
+   * Fetch historical daily bars for one symbol (research/measurement only).
+   * Alpaca endpoint: GET /v2/stocks/{symbol}/bars?timeframe=1Day&limit=N
+   * Returns `{ bars: [{t,o,h,l,c,v,n,vw}] }`; bars are oldest-first per Alpaca.
+   */
+  async getHistoricalBars(symbol: string, timeframe = '1Day', limit = 120): Promise<any> {
+    if (!this.hasCredentials()) throw new Error('Alpaca credentials unavailable.');
+    const params = new URLSearchParams({ timeframe, limit: String(Math.max(1, Math.min(limit, 1000))) });
+    const res = await fetch(`${this.dataUrl}/v2/stocks/${encodeURIComponent(symbol)}/bars?${params.toString()}`, {
+      headers: this.getHeaders()
+    });
+    if (!res.ok) throw new Error(`Failed to fetch bars for ${symbol}: HTTP ${res.status}`);
+    return res.json();
+  }
+
+  /**
    * Market-data entitlements for the active feed (FailSoft: returns NULL on any
    * transport error so callers can classify option quotes as INDICATIVE instead
    * of assuming OPRA access). Cached for a bounded TTL; options entitlement is

@@ -32,6 +32,7 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { isOutboxOwnedBy } from '../utils/outboxOwnership';
 import { EmpiricalTradeOutcome } from '../utils/probabilityCalibrator';
 import { QuantTradeRecord } from '../utils/quantMemory';
+import type { SwingPredictionRecord } from '../swingLab/types';
 import { OpportunityReplayObservation, CounterfactualExitObservation } from '../utils/opportunityReplay';
 import { isTrustedLearningOutcome } from '../utils/shadowEvidence';
 import { isSessionAuthenticated } from '../utils/authSession';
@@ -61,6 +62,8 @@ const COLL_COUNTERFACTUALS = 'counterfactual_excursions';
 const COLL_ORDER_LIFECYCLE_EVENTS = 'order_lifecycle_events';
 const COLL_BAYESIAN_SNAPSHOT = 'bayesian_prior_snapshots';
 const COLL_CUMULATIVE_SUMMARY = 'system_cumulative_metrics';
+// SWING LAB (research-only) — its OWN collection, isolated from trading evidence.
+const COLL_SWING_PREDICTIONS = 'swing_predictions';
 
 // Persistence Health State & Retry Outbox
 interface OutboxItem {
@@ -411,6 +414,24 @@ export async function hydrateEmpiricalOutcomesFromFirestore(): Promise<Empirical
     return await hydrateCollection<EmpiricalTradeOutcome>(COLL_EMPIRICAL_OUTCOMES);
   } catch (err: any) {
     console.warn('[Durable Store] Note: Could not hydrate empirical outcomes (will use local fallback):', err?.message || err);
+    return [];
+  }
+}
+
+/**
+ * SWING LAB (research-only) — persists/reads back one immutable swing prediction
+ * record (prediction + appended observations/outcomes) in its OWN collection.
+ * Fire-and-forget; never throws into the caller. Isolated from trading evidence.
+ */
+export async function saveSwingPredictionRecordToFirestore(record: SwingPredictionRecord): Promise<void> {
+  await enqueueAndFlushDoc(COLL_SWING_PREDICTIONS, record.id, record);
+}
+
+export async function hydrateSwingPredictionsFromFirestore(): Promise<SwingPredictionRecord[]> {
+  try {
+    return await hydrateCollection<SwingPredictionRecord>(COLL_SWING_PREDICTIONS);
+  } catch (err: any) {
+    console.warn('[Durable Store] Note: Could not hydrate swing predictions:', err?.message || err);
     return [];
   }
 }

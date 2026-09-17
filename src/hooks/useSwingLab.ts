@@ -1,0 +1,202 @@
+// src/hooks/useSwingLab.ts
+// SWING LAB — RESEARCH ONLY orchestration.
+// Runs the daily selection (freeze once per trading day) and forward tracking
+// (append observations + freeze horizon outcomes). It NEVER places orders, creates
+// positions, or touches the trading engine/journal.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getTerminalAuthHeaders } from '../utils/authSession.js';
+import { etDateKey } from '../utils/etClock.js';
+import { lookupLiveQuote } from '../utils/quoteLookup.js';
+import { hydrateSwingPredictionsFromFirestore } from '../services/firestoreDurableStore.js';
+import { SWING_LOOKBACK_DAYS, SWING_MODEL_VERSION, SWING_UNIVERSE, SWING_HORIZONS } from '../swingLab/config.js';
+import { isSwingTradingDay } from '../swingLab/calendar.js';
+import { computeSwingFeatures, parseAlpacaDailyBars } from '../swingLab/scanner.js';
+import { rankSwingCandidates, selectDailySwingPredictions, universeMedianReturn20d } from '../swingLab/ranker.js';
+import { freezeSwingPrediction } from '../swingLab/prediction.js';
+import {
+  appendSwingObservation,
+  appendSwingOutcome,
+  freezeSwingPredictionRecord,
+  getSwingPredictionRecord,
+  getSwingPredictionRecords,
+  hydrateSwingPredictionsFromDurableSource
+} from '../swingLab/predictionStore.js';
+import { buildSwingObservation } from '../swingLab/tracker.js';
+import { evaluateSwingOutcome } from '../swingLab/outcomeEvaluator.js';
+import { computeSwingMetrics } from '../swingLab/metrics.js';
+import type { DailyCandle, SwingPredictionRecord } from '../swingLab/types.js';
+
+const MAX_TRACKED_PER_CYCLE = 30;
+
+/** Derive an explainable 4-way regime from the universe's own momentum/volatility. */
+function deriveUniverseRegime(medianReturn20d: number | null, medianAtrPct: number | null): string {
+  if (medianAtrPct !== null && medianAtrPct >= 3.5) return 'HIGH_VOLATILITY';
+  if (medianReturn20d === null) return 'UNKNOWN';
+  if (medianReturn20d >= 2) return 'BULLISH_TREND';
+  if (medianReturn20d <= -2) return 'BEARISH_TREND';
+  return 'CHOPPY_SIDEWAYS';
+}
+
+function medianOf(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+}
+
+export interface UseSwingLabArgs {
+  enabled: boolean;
+  quotes: Record<string, any>;
+}
+
+export interface SwingLabState {
+  records: SwingPredictionRecord[];
+  metrics: ReturnType<typeof computeSwingMetrics>;
+  scanning: boolean;
+  lastScanAtMs: number | null;
+  lastError: string | null;
+  scanNow: () => Promise<void>;
+}
+
+export function useSwingLab({ enabled, quotes }: UseSwingLabArgs): SwingLabState {
+  const [records, setRecords] = useState<SwingPredictionRecord[]>([]);
+  const [scanning, setScanning] = useState(false);
+  const [lastScanAtMs, setLastScanAtMs] = useState<number | null>(null);
+  const [lastError, setLastError] = useState<string | null>(null);
+  const hydratedRef = useRef(false);
+  const quotesRef = useRef(quotes);
+  quotesRef.current = quotes;
+
+  const refreshRecords = useCallback(() => {
+    setRecords([...getSwingPredictionRecords()]);
+  }, []);
+
+  const fetchDailyBars = useCallback(async (symbol: string): Promise<DailyCandle[]> => {
+    try {
+      const res = await fetch(
+        `/api/alpaca/historical?symbol=${encodeURIComponent(symbol)}&days=${SWING_LOOKBACK_DAYS}`,
+        { headers: getTerminalAuthHeaders() }
+      );
+      if (!res.ok) return [];
+      const data = await res.json();
+      if (!data?.ok || !Array.isArray(data.candles)) return [];
+      return parseAlpacaDailyBars(data.candles).filter((c) => isSwingTradingDay(c.date));
+    } catch {
+      return [];
+    }
+  }, []);
+
+  const runScan = useCallback(async (candleCache: Map<string, DailyCandle[]>): Promise<void> => {
+    const sessionDate = etDateKey();
+    if (!isSwingTradingDay(sessionDate)) return;
+
+    const existing = getSwingPredictionRecords();
+    if (existing.some((r) => r.prediction.sessionDate === sessionDate)) return; // already frozen today
+
+    const features = [];
+    for (const equity of SWING_UNIVERSE) {
+      const candles = await fetchDailyBars(equity.symbol);
+      candleCache.set(equity.symbol, candles);
+      if (candles.length === 0) continue;
+      features.push(computeSwingFeatures(equity.symbol, equity.name, equity.sector, candles));
+    }
+    if (features.length < 3) {
+      setLastError('Swing scan skipped: insufficient market data (Alpaca history required).');
+      return;
+    }
+
+    const ranked = rankSwingCandidates(features);
+    const selected = selectDailySwingPredictions(ranked);
+    if (selected.length === 0) {
+      // No forced selection — quality was too poor today.
+      setLastError(null);
+      return;
+    }
+
+    const medianRet20 = universeMedianReturn20d(features);
+    const medianAtr = medianOf(features.map((f) => f.atrPct14).filter((v): v is number => v !== null));
+    const regime = deriveUniverseRegime(medianRet20, medianAtr);
+    const nowMs = Date.now();
+
+    selected.forEach((candidate, index) => {
+      const quote = lookupLiveQuote(candidate.features.symbol, candidate.features.symbol, quotesRef.current);
+      const livePrice = quote && quote.lastPrice > 0 ? quote.lastPrice : null;
+      const referencePrice = livePrice ?? candidate.features.lastClose;
+      const prediction = freezeSwingPrediction({
+        candidate,
+        sessionDate,
+        timestampMs: nowMs,
+        referencePrice,
+        referencePriceSource: livePrice !== null ? 'ALPACA_LIVE' : 'DAILY_CLOSE',
+        rank: index + 1,
+        regime,
+        volatilityRegime: null,
+        universeMedianReturn20dPct: medianRet20,
+        candidatesConsidered: features.length,
+        modelVersion: SWING_MODEL_VERSION
+      });
+      freezeSwingPredictionRecord(prediction);
+    });
+    setLastError(null);
+  }, [fetchDailyBars]);
+
+  const runTracking = useCallback(async (candleCache: Map<string, DailyCandle[]>): Promise<void> => {
+    const all = getSwingPredictionRecords();
+    const pending = all.filter((r) => !r.outcomes.some((o) => o.horizon === 10 && o.status === 'COMPLETED'));
+    for (const record of pending.slice(0, MAX_TRACKED_PER_CYCLE)) {
+      const symbol = record.prediction.symbol;
+      let candles = candleCache.get(symbol);
+      if (!candles) {
+        candles = await fetchDailyBars(symbol);
+        candleCache.set(symbol, candles);
+      }
+      const forward = candles.filter((c) => c.date > record.prediction.sessionDate);
+      for (const candle of forward) {
+        const observation = buildSwingObservation(record.prediction, getSwingPredictionRecord(record.id)?.observations ?? [], candle, 'ALPACA_DAILY');
+        if (observation) appendSwingObservation(record.id, observation);
+      }
+      const fresh = getSwingPredictionRecord(record.id);
+      if (!fresh) continue;
+      for (const horizon of SWING_HORIZONS) {
+        const already = fresh.outcomes.find((o) => o.horizon === horizon && o.status === 'COMPLETED');
+        if (already) continue;
+        const outcome = evaluateSwingOutcome(fresh.prediction, fresh.observations, horizon, Date.now());
+        if (outcome.status === 'COMPLETED') appendSwingOutcome(record.id, outcome);
+      }
+    }
+  }, [fetchDailyBars]);
+
+  const scanNow = useCallback(async () => {
+    if (scanning) return;
+    setScanning(true);
+    setLastError(null);
+    try {
+      if (!hydratedRef.current) {
+        hydratedRef.current = true;
+        const durable = await hydrateSwingPredictionsFromFirestore().catch(() => []);
+        if (durable.length > 0) hydrateSwingPredictionsFromDurableSource(durable);
+      }
+      const candleCache = new Map<string, DailyCandle[]>();
+      await runScan(candleCache);
+      await runTracking(candleCache);
+      setLastScanAtMs(Date.now());
+      refreshRecords();
+    } catch (err: any) {
+      setLastError(err?.message || 'Swing Lab cycle failed.');
+    } finally {
+      setScanning(false);
+    }
+  }, [scanning, runScan, runTracking, refreshRecords]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    refreshRecords();
+    void scanNow();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled]);
+
+  const metrics = useMemo(() => computeSwingMetrics(records), [records]);
+
+  return { records, metrics, scanning, lastScanAtMs, lastError, scanNow };
+}

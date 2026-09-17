@@ -14,7 +14,8 @@ import {
   Database,
   PieChart,
   HardDrive,
-  Link
+  Link,
+  TrendingUp
 } from 'lucide-react';
 import { AutoTraderCapacityPanel } from './AutoTraderCapacityPanel';
 import type { ShadowCapacityReport } from '../utils/autoTraderCapacityReport';
@@ -32,7 +33,8 @@ export type TerminalActiveTab =
   | 'QUANT_LEARNING'
   | 'JOURNAL_LOGS'
   | 'ROLLING_STRANGLE'
-  | 'DUAL_STRANGLE';
+  | 'DUAL_STRANGLE'
+  | 'SWING_LAB';
 
 interface WorkspaceNavBarProps {
   activeTab: TerminalActiveTab;
@@ -118,7 +120,8 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
     'QUANT_LAB',
     'QUANT_LEARNING',
     'ROLLING_STRANGLE',
-    'DUAL_STRANGLE'
+    'DUAL_STRANGLE',
+    'SWING_LAB'
   ].includes(activeTab);
 
   const getActiveResearchLabel = () => {
@@ -139,6 +142,8 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
         return '⚡ ROLLING STRANGLE';
       case 'DUAL_STRANGLE':
         return '🔗 DUAL STRANGLE';
+      case 'SWING_LAB':
+        return '📈 SWING LAB';
       default:
         return '🔬 Research & Quant Hub';
     }
@@ -362,6 +367,24 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
                   <div>
                     <div className="font-extrabold text-white">Dual Strangle Station</div>
                     <div className="text-[10px] text-gray-400">Weekly/Monthly Multi-Expiry Deployment</div>
+                  </div>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setActiveTab('SWING_LAB');
+                    setIsResearchMenuOpen(false);
+                  }}
+                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold flex items-center space-x-2.5 transition-colors ${
+                    activeTab === 'SWING_LAB'
+                      ? 'bg-sky-900/80 text-white border border-sky-400/50'
+                      : 'text-gray-300 hover:bg-gray-800 hover:text-sky-300'
+                  }`}
+                >
+                  <TrendingUp className="w-4 h-4 text-sky-400 shrink-0" />
+                  <div>
+                    <div className="font-extrabold text-white">Swing Lab</div>
+                    <div className="text-[10px] text-gray-400">5–10 Day Prospective Selection & Measurement (Research)</div>
                   </div>
                 </button>
               </div>

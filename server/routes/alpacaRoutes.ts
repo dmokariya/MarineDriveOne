@@ -438,6 +438,25 @@ export function registerAlpacaRoutes(
     }
   });
 
+  // SWING LAB (research-only): historical daily bars for prospective measurement.
+  app.get('/api/alpaca/historical', requireTerminalAuth, async (req, res) => {
+    try {
+      const symbol = String((req.query as Record<string, unknown>).symbol ?? '').trim().toUpperCase();
+      if (!symbol || !/^[A-Z0-9.\-:]+$/.test(symbol) || symbol.length > 32) {
+        return res.status(400).json({ ok: false, error: 'Invalid symbol.' });
+      }
+      const timeframe = String((req.query as Record<string, unknown>).timeframe ?? '1Day');
+      const limitRaw = Number((req.query as Record<string, unknown>).days ?? 120);
+      const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.floor(limitRaw) : 120;
+      const data = await adapter.getHistoricalBars(symbol, timeframe, limit);
+      const bars = Array.isArray((data as any)?.bars) ? (data as any).bars : [];
+      res.json({ ok: true, symbol, timeframe, candles: bars });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Alpaca historical bars fetch failed';
+      res.status(502).json({ ok: false, error: msg });
+    }
+  });
+
   app.post('/api/alpaca/order', requireTerminalAuth, async (req, res) => {
     try {
       if (!adapter.isPaper) {
