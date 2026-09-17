@@ -1,6 +1,6 @@
 // src/utils/usTransactionCosts.ts
 // US F&O Transaction Cost Model (SEC/FINRA/TAF/OCC + Alpaca $0 commission)
-// Replaces calculateIndianFnoTransactionCosts for US market
+// Replaces calculateTransactionCosts for US market
 
 export type USMarketSegment = 'OPTION' | 'FUTURE' | 'EQUITY_INTRADAY';
 export type USExchange = 'NASDAQ' | 'NYSE' | 'NYSE_ARCA' | 'CBOE' | 'AMEX' | 'OPRA' | 'IEX' | 'SIP';

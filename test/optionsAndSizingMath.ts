@@ -4,7 +4,7 @@
 import { evaluateContractQuantMetrics, parseContractSymbol, calculateBlackScholes } from '../src/utils/quantEngine.js';
 import { UNDERLYING_CONFIGS, getNearestWeeklyExpiry } from '../src/utils/optionEngine.js';
 import { TOP_LIQUID_EQUITIES } from '../src/data/contracts.js';
-import { calculateRiskBasedQuantity, calculateIndianFnoTransactionCosts } from '../src/utils/riskGate.js';
+import { calculateRiskBasedQuantity, calculateTransactionCosts } from '../src/utils/riskGate.js';
 import { evaluateSmartContractSelection, recordMicrostructureExecution } from '../src/utils/microstructureExecutionEngine.js';
 
 let passedCount = 0;
@@ -142,7 +142,7 @@ async function runOptionsAndSizingTests() {
   assert(otmStrikeVerdict.verdict === 'REJECTED_LOW_DELTA', 'Far OTM contract (Delta < 0.45) is rejected to prevent low-delta decay');
 
   // 7. US statutory cost engine (SEC/FINRA/TAF/OCC — no India fees)
-  const costCalc = calculateIndianFnoTransactionCosts(120, 150, 65, 'OPTION', 'NSE');
+  const costCalc = calculateTransactionCosts(120, 150, 65, 'OPTION', 'NSE');
   assert(costCalc.brokerageUSD === 0, 'Alpaca $0 commission (no flat ₹40)');
   assert(costCalc.gstINR === 0, 'no India GST');
   assert(costCalc.sebiFeeINR === 0, 'no India SEBI fee');
@@ -151,7 +151,7 @@ async function runOptionsAndSizingTests() {
   assert(costCalc.tafFeeUSD > 0, 'FINRA TAF is positive');
   assert(costCalc.occFeeUSD === 0.2, 'OCC clearing fee $0.20 per contract');
   assert(costCalc.totalCostUSD > 0, 'total US statutory cost is positive');
-  const equityCosts = calculateIndianFnoTransactionCosts(100, 101, 10, 'EQUITY_INTRADAY', 'NSE');
+  const equityCosts = calculateTransactionCosts(100, 101, 10, 'EQUITY_INTRADAY', 'NSE');
   assert(equityCosts.occFeeUSD === 0, 'no OCC fee on equity');
   assert(equityCosts.secFeeUSD > 0, 'SEC fee applies to equity sell turnover');
 

@@ -11,7 +11,7 @@ import {
   CandleData
 } from '../types';
 import { generateDemoCandles, TRADABLE_ASSETS } from './quantEngine';
-import { calculateIndianFnoTransactionCosts } from './riskGate';
+import { calculateTransactionCosts } from './riskGate';
 import { evaluateEvidenceStack, evaluateMultiTimeframeTrend, evaluateVwapProfile, evaluateADX, evaluateRvolProfile, evaluateSupportResistanceStructure, evaluateMarketBreadth, evaluateOptionChainConfirmation } from './edgeEngine';
 
 export function runWalkForwardValidation(
@@ -70,10 +70,10 @@ export function runWalkForwardValidation(
           totalSlippageINR += slippageLoss;
 
           const grossPnl = (slippedExit - currentPos.entryPrice) * asset.lotSize;
-          const costs = calculateIndianFnoTransactionCosts(currentPos.entryPrice, slippedExit, asset.lotSize, 'OPTION', 'OPRA');
-          totalCostINR += costs.totalCostINR;
+          const costs = calculateTransactionCosts(currentPos.entryPrice, slippedExit, asset.lotSize, 'OPTION', 'OPRA');
+          totalCostINR += costs.totalCostUSD;
 
-          const netPnl = grossPnl - costs.totalCostINR;
+          const netPnl = grossPnl - costs.totalCostUSD;
           grossProfitINR += Math.max(0, netPnl);
           winningTrades++;
 
@@ -107,10 +107,10 @@ export function runWalkForwardValidation(
           totalSlippageINR += slippageLoss;
 
           const grossPnl = (slippedExit - currentPos.entryPrice) * asset.lotSize;
-          const costs = calculateIndianFnoTransactionCosts(currentPos.entryPrice, slippedExit, asset.lotSize, 'OPTION', 'OPRA');
-          totalCostINR += costs.totalCostINR;
+          const costs = calculateTransactionCosts(currentPos.entryPrice, slippedExit, asset.lotSize, 'OPTION', 'OPRA');
+          totalCostINR += costs.totalCostUSD;
 
-          const netPnl = grossPnl - costs.totalCostINR;
+          const netPnl = grossPnl - costs.totalCostUSD;
           grossLossINR += Math.abs(netPnl);
           losingTrades++;
 

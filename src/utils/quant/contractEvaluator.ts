@@ -9,7 +9,7 @@ import { parseContractSymbol, type ParsedContractSymbol } from './symbolParser';
 import { classifyExpirySeries, type ExpirySeriesType } from './candidateUniverse';
 import { calculateBlackScholes, solveImpliedVolatility } from './blackScholes';
 import { calculateUnderlyingTechnicals, deriveMarketRegime } from './technicalIndicators';
-import { calculateIndianFnoTransactionCosts } from '../riskGate';
+import { calculateTransactionCosts } from '../riskGate';
 import { estimateExecutionPrice } from '../executionModel';
 import { STRATEGY_REGISTRY } from '../strategyRegistry';
 import { getQuantTradeJournal } from '../quantMemory';
@@ -160,8 +160,8 @@ export function evaluateContractQuantMetrics(
     winProbabilityPct = Math.min(74, Math.max(38, winProbabilityPct));
 
     const expectedValueINR = Math.round(lotSize * ((winProbabilityPct / 100) * Math.abs(targetPrice - executableEntryPrice) - (1 - winProbabilityPct / 100) * Math.abs(executableEntryPrice - stopLossPrice)));
-    const txCost = calculateIndianFnoTransactionCosts(executableEntryPrice, targetPrice, lotSize, 'EQUITY_INTRADAY', 'NSE');
-    const netExpectedValueINR = Math.round(expectedValueINR - txCost.totalCostINR);
+    const txCost = calculateTransactionCosts(executableEntryPrice, targetPrice, lotSize, 'EQUITY_INTRADAY', 'NSE');
+    const netExpectedValueINR = Math.round(expectedValueINR - txCost.totalCostUSD);
 
     const totalScore = Math.min(100, Math.max(10, Math.round(winProbabilityPct)));
     const strategyAttribution: StrategyAttribution = {
@@ -214,7 +214,7 @@ export function evaluateContractQuantMetrics(
       goldenGateScore: totalScore,
       strategyAttribution,
       netExpectedValueINR,
-      transactionCostINR: txCost.totalCostINR,
+      transactionCostINR: txCost.totalCostUSD,
       candleStatus: tech.candleStatus,
       strategyVersion: qualifiedStrategyVersion,
       isStrategyQualified,
@@ -500,8 +500,8 @@ export function evaluateContractQuantMetrics(
   const potentialRisk = executableEntryPrice - stopLossPrice;
   const expectedValueINR = Math.round(lotSize * ((winProbRatio * potentialReward) - ((1 - winProbRatio) * potentialRisk)));
 
-  const txCost = calculateIndianFnoTransactionCosts(executableEntryPrice, targetPrice, lotSize, 'OPTION', underlying === 'IWM' || underlying === 'XLF' ? 'BSE' : 'NSE');
-  const netExpectedValueINR = Math.round(expectedValueINR - txCost.totalCostINR);
+  const txCost = calculateTransactionCosts(executableEntryPrice, targetPrice, lotSize, 'OPTION', underlying === 'IWM' || underlying === 'XLF' ? 'BSE' : 'NSE');
+  const netExpectedValueINR = Math.round(expectedValueINR - txCost.totalCostUSD);
 
   let thetaStatus: 'SAFE_LOW_DECAY' | 'MODERATE' | 'HIGH_DECAY_RISK' | 'SEVERE_HIGH_DECAY' = 'MODERATE';
   if (thetaDecayPctPerDay > 18) thetaStatus = 'SEVERE_HIGH_DECAY';
@@ -599,7 +599,7 @@ export function evaluateContractQuantMetrics(
     goldenGateScore: totalScore,
     strategyAttribution,
     netExpectedValueINR,
-    transactionCostINR: txCost.totalCostINR,
+    transactionCostINR: txCost.totalCostUSD,
     candleStatus: tech.candleStatus,
     strategyVersion: qualifiedStrategyVersion,
     isStrategyQualified,

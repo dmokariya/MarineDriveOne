@@ -6,7 +6,7 @@
 import fs from 'fs';
 import path from 'path';
 import initSqlJs from 'sql.js';
-import { calculateIndianFnoTransactionCosts } from '../src/utils/riskGate.js';
+import { calculateTransactionCosts } from '../src/utils/riskGate.js';
 
 interface OutcomeRow {
   id: string;
@@ -148,7 +148,7 @@ export async function generateAndHydrateEvidence() {
         const grossPnlINR = +((exitPrice - entryPrice) * qty).toFixed(2);
         const costSegment = isOption ? 'OPTION' : 'EQUITY_INTRADAY';
         const costExchange = inst.category === 'SENSEX_FNO' ? 'BSE' : 'NSE';
-        const costs = calculateIndianFnoTransactionCosts(entryPrice, exitPrice, qty, costSegment, costExchange);
+        const costs = calculateTransactionCosts(entryPrice, exitPrice, qty, costSegment, costExchange);
         const netPnlINR = +(grossPnlINR - costs.totalCostINR).toFixed(2);
         const result = netPnlINR >= 0 ? 'WIN' : 'LOSS';
 

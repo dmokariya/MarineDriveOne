@@ -1,6 +1,6 @@
 import { ActivePosition, LiveTradeSignal, OrderOrigin, EvidenceVerificationStatus, ExecutionStrategyTag, LegRoleTag } from '../types';
 import { getStoredEmpiricalOutcomes, recordEmpiricalOutcome, syncEmpiricalOutcomesFromServer } from './probabilityCalibrator';
-import { calculateIndianFnoTransactionCosts } from './riskGate';
+import { calculateTransactionCosts } from './riskGate';
 import { evaluateMarketCalendar, getTodayISTDateString } from './marketCalendar';
 import { istMinutesOfDay } from './istClock';
 import { saveTradeJournalRecordToFirestore } from '../services/firestoreDurableStore';
@@ -290,10 +290,10 @@ export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: stri
   const grossPnL = +(priceDiff * pos.quantity).toFixed(2);
   
   // Real Indian Brokerage & Regulatory Taxes calculation (STT, GST, Exchange, SEBI, Stamp Duty)
-  const txCostResult = calculateIndianFnoTransactionCosts(
+  const txCostResult = calculateTransactionCosts(
     pos.direction === 'BUY' ? pos.entryPrice : pos.currentPrice,
     pos.direction === 'BUY' ? pos.currentPrice : pos.entryPrice, pos.quantity, costSegment, costExchange);
-  const transactionCosts = +txCostResult.totalCostINR.toFixed(2);
+  const transactionCosts = +txCostResult.totalCostUSD.toFixed(2);
 
   // Market impact slippage beyond quoted bid-ask spread
   // If exit price was determined from executable best bid/ask, the spread is already accounted in grossPnL.

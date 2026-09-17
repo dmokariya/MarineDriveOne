@@ -137,9 +137,6 @@ export function calculateTransactionCosts(
   };
 }
 
-// Backwards compatibility alias
-export const calculateIndianFnoTransactionCosts = calculateTransactionCosts;
-
 /**
  * Fractional Kelly Criterion Optimal Fraction & Sizing Engine
  * Formula: f* = (p * b - (1 - p)) / b

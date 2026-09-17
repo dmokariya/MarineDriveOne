@@ -3,7 +3,7 @@ import { LiveTradeSignal, ActivePosition } from '../types';
 import { estimateExecutionPrice } from './executionModel';
 import { isThesisEligibleForInstrumentEvaluation } from './thesisEngine';
 import { evaluateContractQuantMetrics } from './quant/contractEvaluator';
-import { calculateIndianFnoTransactionCosts } from './riskGate';
+import { calculateTransactionCosts } from './riskGate';
 import { ABSOLUTE_MAX_BID_ASK_SPREAD_PCT } from '../config/riskPolicy';
 import { getNearestWeeklyExpiry, getNearestMonthlyExpiry } from './optionEngine';
 import { inferStrategyMandate, StrategyMandateMetadata } from '../config/strategyMandates';
@@ -121,14 +121,14 @@ function evaluateInstrumentCandidate(
   // Step 6: Calculate transaction costs
   const txCostCategory = category === 'OPTION' ? 'OPTION' : 'EQUITY_INTRADAY';
   const txCostExchange = underlying === 'SENSEX' || underlying === 'BANKEX' ? 'BSE' : 'NSE';
-  const txCost = calculateIndianFnoTransactionCosts(
+  const txCost = calculateTransactionCosts(
     executableEntryPrice,
     quantMetrics.targetPrice || executableEntryPrice * 1.25,
     quantMetrics.lotSize,
     txCostCategory,
     txCostExchange
   );
-  const totalCostINR = txCost.totalCostINR;
+  const totalCostINR = txCost.totalCostUSD;
 
   // Step 7: Calculate required capital
   const requiredCapitalINR = isOption

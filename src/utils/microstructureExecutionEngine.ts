@@ -1,5 +1,5 @@
 import { MicrostructureExecutionLog, SmartContractSelectionVerdict, MarketRegime } from '../types';
-import { calculateIndianFnoTransactionCosts } from './riskGate';
+import { calculateTransactionCosts } from './riskGate';
 import { calculateBlackScholes } from './quantEngine';
 
 const MICROSTRUCTURE_LOGS_KEY = 'marinedrive_microstructure_logs';
@@ -36,7 +36,7 @@ export function recordMicrostructureExecution(params: {
   const qty = params.lotSize || 50;
   const entryP = params.actualFillPrice || params.signalPrice;
   const exitP = params.actualFillPrice ? +(params.actualFillPrice * 1.05).toFixed(2) : +(params.signalPrice * 1.05).toFixed(2);
-  const costBreakdown = calculateIndianFnoTransactionCosts(entryP, exitP, qty, 'OPTION', params.symbol.includes('SENSEX') || params.symbol.includes('BANKEX') ? 'BSE' : 'NSE');
+  const costBreakdown = calculateTransactionCosts(entryP, exitP, qty, 'OPTION', params.symbol.includes('SENSEX') || params.symbol.includes('BANKEX') ? 'BSE' : 'NSE');
 
   const timeBucket = getTimeBucket(new Date(now));
 
@@ -66,11 +66,11 @@ export function recordMicrostructureExecution(params: {
     gstINR: costBreakdown.gstINR,
     sebiTurnoverINR: costBreakdown.sebiFeeINR,
     stampDutyINR: costBreakdown.stampDutyINR,
-    totalStatutoryCostsINR: costBreakdown.totalCostINR,
+    totalStatutoryCostsINR: costBreakdown.totalCostUSD,
     timeBucket,
     marketRegime: params.marketRegime || 'BULL_TREND_STRONG',
     strategyVersion: params.strategyVersion || 'ORB_BREAKOUT_V1',
-    netAchievableExpectancyR: computeNetAchievableExpectancy(slippageINR, costBreakdown.totalCostINR, qty)
+    netAchievableExpectancyR: computeNetAchievableExpectancy(slippageINR, costBreakdown.totalCostUSD, qty)
   };
 
   try {
