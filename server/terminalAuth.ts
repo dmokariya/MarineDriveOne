@@ -60,7 +60,7 @@ export function createTerminalAuth(
   }
   const unavailable = (res: Response) => res.status(503).json({
     success: false, errorType: 'TERMINAL_AUTH_NOT_CONFIGURED',
-    message: 'Terminal credentials are not configured. Set TERMINAL_MASTER_HASH (or TERMINAL_PASSWORD) and MARINEDRIVE_OPERATOR_ALLOWLIST on the server.'
+    message: 'Terminal credentials are not configured on this deployment.'
   });
   const requireTerminalAuth: RequestHandler = (req, res, next) => {
     if (!configured) { unavailable(res); return; }

@@ -190,6 +190,26 @@ function logQuotaErrorToServer(
 /**
  * Persists a document via the terminal-authenticated server proxy
  */
+
+/**
+ * GGMD-015: recursively normalize a value before a Firestore write. Firestore
+ * rejects `undefined` values; convert them to `null` and omit undefined object
+ * keys while preserving meaningful zero/false/empty-string values.
+ */
+export function sanitizeForFirestore(value: unknown): unknown {
+  if (value === undefined) return null;
+  if (Array.isArray(value)) return value.map(sanitizeForFirestore);
+  if (value !== null && typeof value === 'object' && !(value instanceof Date)) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v === undefined) continue;
+      out[k] = sanitizeForFirestore(v);
+    }
+    return out;
+  }
+  return value;
+}
+
 async function enqueueAndFlushDoc(collectionName: string, docId: string, data: any): Promise<void> {
   let ownerUid = getCurrentFirebaseUser()?.uid || null;
   try {
@@ -197,7 +217,7 @@ async function enqueueAndFlushDoc(collectionName: string, docId: string, data: a
     ownerUid = ownerUid || user.uid;
     if (user.uid !== ownerUid) throw new Error('Account changed before durable write');
     const coll = collection(db, 'users', ownerUid, collectionName);
-    await setDoc(doc(coll, docId), data, { merge: true });
+    await setDoc(doc(coll, docId), sanitizeForFirestore(data) as any, { merge: true });
     lastSyncSuccessMs = Date.now(); lastSyncError = null; return;
   } catch (err: any) {
     const errMsg = err?.message || String(err);
@@ -255,7 +275,7 @@ async function flushOutboxQueue(): Promise<void> {
       }
       try {
         const coll = collection(db, 'users', user.uid, item.collectionName);
-        await setDoc(doc(coll, item.id), item.data, { merge: true });
+        await setDoc(doc(coll, item.id), sanitizeForFirestore(item.data) as any, { merge: true });
         const index = writeOutbox.indexOf(item);
         if (index >= 0) writeOutbox.splice(index, 1);
         persistOutbox();

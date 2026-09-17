@@ -17,11 +17,11 @@ const candle = (iso: string, open: number, high: number, low: number, close: num
 
 test('derives previous-day, CPR, and complete 15-minute ORB from broker-backed candles', () => {
   const result = calculateVerifiedKeyMarketLevels([
-    candle('2026-08-27T03:45:00.000Z', 100, 110, 95, 105),
-    candle('2026-08-27T09:59:00.000Z', 105, 112, 98, 108),
-    candle('2026-08-28T03:45:00.000Z', 108, 111, 107, 110),
-    candle('2026-08-28T03:50:00.000Z', 110, 114, 109, 113),
-    candle('2026-08-28T03:55:00.000Z', 113, 115, 108, 109)
+    candle('2026-08-27T14:00:00.000Z', 100, 110, 95, 105),  // 10:00 ET previous session
+    candle('2026-08-27T19:00:00.000Z', 105, 112, 98, 108),  // 15:00 ET previous session
+    candle('2026-08-28T13:30:00.000Z', 108, 111, 107, 110), // 09:30 ET open
+    candle('2026-08-28T13:35:00.000Z', 110, 114, 109, 113), // 09:35 ET
+    candle('2026-08-28T13:40:00.000Z', 113, 115, 108, 109)  // 09:40 ET
   ]);
 
   assert.equal(result.status, 'VERIFIED');

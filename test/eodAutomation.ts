@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   EOD_COMPLETION_KEY,
-  getIstSessionClock,
+  getEtSessionClock,
   isAutomaticEodDue,
   markEodCompletedForSession,
   getEodCompletedSession
@@ -17,25 +17,26 @@ const mockStorage = new Map<string, string>();
   clear: () => mockStorage.clear()
 };
 
-const fridayBefore = new Date('2026-08-28T09:59:00.000Z'); // 15:29 IST
-const fridayAfter = new Date('2026-08-28T10:00:00.000Z'); // 15:30 IST
-const fridayLate = new Date('2026-08-28T10:30:00.000Z'); // 16:00 IST
-const saturdayAfter = new Date('2026-08-29T10:00:00.000Z');
-const sundayAfter = new Date('2026-08-30T10:00:00.000Z');
-const mondayAfter = new Date('2026-08-31T10:00:00.000Z');
+// US regular session closes 16:00 ET (America/New_York). Aug 2026 is EDT (UTC-4).
+const fridayBefore = new Date('2026-08-28T19:59:00.000Z'); // 15:59 ET
+const fridayAfter = new Date('2026-08-28T20:00:00.000Z'); // 16:00 ET
+const fridayLate = new Date('2026-08-28T20:30:00.000Z'); // 16:30 ET
+const saturdayAfter = new Date('2026-08-29T20:00:00.000Z');
+const sundayAfter = new Date('2026-08-30T20:00:00.000Z');
+const mondayAfter = new Date('2026-08-31T20:00:00.000Z');
 
-// 1. Timezone verification for 15:30 IST
-assert.equal(getIstSessionClock(fridayAfter).sessionDate, '2026-08-28');
-assert.equal(getIstSessionClock(fridayAfter).weekday, 'Fri');
-assert.equal(getIstSessionClock(fridayAfter).minutes, 15 * 60 + 30);
+// 1. Timezone verification for 16:00 ET
+assert.equal(getEtSessionClock(fridayAfter).sessionDate, '2026-08-28');
+assert.equal(getEtSessionClock(fridayAfter).weekday, 'Fri');
+assert.equal(getEtSessionClock(fridayAfter).minutes, 16 * 60);
 
-// 2. Pre-market / Intra-day before 15:30 IST
-assert.equal(isAutomaticEodDue(fridayBefore, null), false, 'EOD snapshot must not run before 15:30 IST.');
+// 2. Pre-market / Intra-day before 16:00 ET
+assert.equal(isAutomaticEodDue(fridayBefore, null), false, 'EOD snapshot must not run before 16:00 ET.');
 
-// 3. Exactly at 15:30 IST on a weekday
-assert.equal(isAutomaticEodDue(fridayAfter, null), true, 'EOD snapshot becomes due at 15:30 IST on a weekday.');
+// 3. Exactly at 16:00 ET on a weekday
+assert.equal(isAutomaticEodDue(fridayAfter, null), true, 'EOD snapshot becomes due at 16:00 ET on a weekday.');
 
-// 4. After 15:30 IST on a weekday when not completed
+// 4. After 16:00 ET on a weekday when not completed
 assert.equal(isAutomaticEodDue(fridayLate, null), true, 'EOD snapshot remains due post-market until completed.');
 
 // 5. Idempotent check when already completed for session

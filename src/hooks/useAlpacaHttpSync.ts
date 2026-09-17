@@ -22,6 +22,7 @@ import { toNormalizedQuote, AlpacaStreamQuote } from '../utils/alpacaStreamManag
 import { listAlpacaPositions, listAlpacaOrders } from '../utils/alpacaOrderApi.js';
 import { mapAlpacaPosition, mapAlpacaOrder } from '../utils/alpacaReconciliation.js';
 import { isShadowBookPosition } from '../utils/positionBook.js';
+import { recordOrderLifecycleDiff } from '../utils/orderLifecycleEvents.js';
 import { createClientAlertBridge, classifyTransportAlert } from '../utils/clientAlertBridge.js';
 import type { MarketDataTransportStatus } from '../utils/marketDataTransport.js';
 
@@ -480,6 +481,8 @@ export function useAlpacaHttpSync({
         const shadowOrders = prev.filter((o) => (o.id && String(o.id).startsWith('SHADOW-')) || (o as any).mode === 'SHADOW');
         const merged = [...liveAlpacaOrders, ...shadowOrders];
         localStorage.setItem('marinedrive_order_history', JSON.stringify(merged));
+        // GGMD-011: record discrete order-lifecycle events (fire-and-forget; never blocks).
+        recordOrderLifecycleDiff(prev, merged);
         return merged;
       });
 

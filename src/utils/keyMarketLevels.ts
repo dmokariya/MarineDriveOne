@@ -1,4 +1,5 @@
 import { CandleData } from '../types';
+import { etDateKey, etMinutesOfDay } from './etClock';
 
 export interface VerifiedKeyMarketLevels {
   status: 'VERIFIED' | 'UNVERIFIED';
@@ -27,11 +28,8 @@ const EMPTY_LEVELS: Omit<VerifiedKeyMarketLevels, 'reason'> = {
 
 const round = (value: number) => +value.toFixed(2);
 const toMs = (timestamp: number) => timestamp < 10_000_000_000 ? timestamp * 1000 : timestamp;
-const istDate = (timestamp: number) => new Date(toMs(timestamp) + 330 * 60_000).toISOString().slice(0, 10);
-const istMinute = (timestamp: number) => {
-  const date = new Date(toMs(timestamp) + 330 * 60_000);
-  return date.getUTCHours() * 60 + date.getUTCMinutes();
-};
+const sessionDate = (timestamp: number) => etDateKey(toMs(timestamp));
+const sessionMinute = (timestamp: number) => etMinutesOfDay(toMs(timestamp));
 
 const isVerifiedCandle = (candle: CandleData) =>
   !candle.isDemoOnly &&
@@ -47,27 +45,27 @@ export function calculateVerifiedKeyMarketLevels(candles: CandleData[]): Verifie
   }
 
   const sorted = [...candles].sort((a, b) => a.timestamp - b.timestamp);
-  const sessionDates = [...new Set(sorted.map(candle => istDate(candle.timestamp)))];
+  const sessionDates = [...new Set(sorted.map(candle => sessionDate(candle.timestamp)))];
   if (sessionDates.length < 2) {
     return { ...EMPTY_LEVELS, reason: 'Current and previous trading-session candles are required.' };
   }
 
   const currentDate = sessionDates.at(-1)!;
   const previousDate = sessionDates.at(-2)!;
-  const previous = sorted.filter(candle => istDate(candle.timestamp) === previousDate);
+  const previous = sorted.filter(candle => sessionDate(candle.timestamp) === previousDate);
   const openingRange = sorted.filter(candle => {
-    const minute = istMinute(candle.timestamp);
-    return istDate(candle.timestamp) === currentDate && minute >= 9 * 60 + 15 && minute < 9 * 60 + 30;
+    const minute = sessionMinute(candle.timestamp);
+    return sessionDate(candle.timestamp) === currentDate && minute >= 9 * 60 + 30 && minute < 9 * 60 + 45;
   });
 
-  if (!previous.length || openingRange.length < 3 || istMinute(openingRange[0].timestamp) !== 9 * 60 + 15) {
-    return { ...EMPTY_LEVELS, reason: 'Previous-session data and three 5-minute candles from 09:15 IST are required.' };
+  if (!previous.length || openingRange.length < 3 || sessionMinute(openingRange[0].timestamp) !== 9 * 60 + 30) {
+    return { ...EMPTY_LEVELS, reason: 'Previous-session data and three 5-minute candles from 09:30 ET are required.' };
   }
 
   const intervalMinutes = (toMs(openingRange[1].timestamp) - toMs(openingRange[0].timestamp)) / 60_000;
-  const coveredUntil = istMinute(openingRange.at(-1)!.timestamp) + intervalMinutes;
-  if (!Number.isFinite(intervalMinutes) || intervalMinutes <= 0 || intervalMinutes > 5 || coveredUntil < 9 * 60 + 30) {
-    return { ...EMPTY_LEVELS, reason: 'Opening-range candles do not cover the full 09:15–09:30 IST window.' };
+  const coveredUntil = sessionMinute(openingRange.at(-1)!.timestamp) + intervalMinutes;
+  if (!Number.isFinite(intervalMinutes) || intervalMinutes <= 0 || intervalMinutes > 5 || coveredUntil < 9 * 60 + 45) {
+    return { ...EMPTY_LEVELS, reason: 'Opening-range candles do not cover the full 09:30–09:45 ET window.' };
   }
 
   const pdh = Math.max(...previous.map(candle => candle.high));

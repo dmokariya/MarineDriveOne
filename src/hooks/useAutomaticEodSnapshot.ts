@@ -3,9 +3,9 @@ import { getTerminalAuthHeaders } from '../utils/authSession';
 
 export const EOD_COMPLETION_KEY = 'marinedrive_eod_snapshot_completed';
 
-export function getIstSessionClock(date = new Date()): { sessionDate: string; weekday: string; minutes: number } {
+export function getEtSessionClock(date = new Date()): { sessionDate: string; weekday: string; minutes: number } {
   const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+    timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
     weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
   }).formatToParts(date);
   const value = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value || '';
@@ -17,8 +17,11 @@ export function getIstSessionClock(date = new Date()): { sessionDate: string; we
 }
 
 export function isAutomaticEodDue(date = new Date(), completedSession?: string | null): boolean {
-  const clock = getIstSessionClock(date);
-  return !['Sat', 'Sun'].includes(clock.weekday) && clock.minutes >= 15 * 60 + 30 && completedSession !== clock.sessionDate;
+  const clock = getEtSessionClock(date);
+  // US regular session closes 16:00 ET; trigger the snapshot at/after close on
+  // weekdays only. Holiday/early-close behavior is refined via Alpaca calendar
+  // at the server boundary.
+  return !['Sat', 'Sun'].includes(clock.weekday) && clock.minutes >= 16 * 60 && completedSession !== clock.sessionDate;
 }
 
 export function markEodCompletedForSession(sessionDate: string): void {
@@ -45,7 +48,7 @@ export function useAutomaticEodSnapshot(enabled: boolean, onCompleted: () => voi
   useEffect(() => {
     if (!enabled) return;
     const attemptSnapshot = async () => {
-      const clock = getIstSessionClock(new Date());
+      const clock = getEtSessionClock(new Date());
       if (inFlightRef.current || !isAutomaticEodDue(new Date(), getEodCompletedSession())) return;
       inFlightRef.current = true;
       try {
