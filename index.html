@@ -1,15 +1,348 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" style="background-color: #070D18; color: #E2E8F0; margin: 0; min-height: 100vh;">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>MarineDrive Terminal</title>
     <meta name="description" content="MarineDrive Terminal - Autonomous US Equities & Options Trading Platform powered by Alpaca" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070D18'/%3E%3Cpath d='M8 44 C20 32, 28 48, 40 36 C48 28, 56 34, 56 34' stroke='%2306B6D4' stroke-width='4' stroke-linecap='round' fill='none'/%3E%3Cpath d='M12 28 L28 14 L44 26 L56 12' stroke='%2338BDF8' stroke-width='4' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Ccircle cx='56' cy='12' r='4' fill='%2310B981'/%3E%3C/svg%3E" />
+    <style>
+      body {
+        background-color: #070D18;
+        color: #E2E8F0;
+        margin: 0;
+        min-height: 100vh;
+        font-family: ui-sans-serif, system-ui, sans-serif;
+      }
+      #marinedrive-bootstrap-splash {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+        gap: 18px;
+        padding: 24px;
+        box-sizing: border-box;
+      }
+      #marinedrive-bootstrap-spinner {
+        width: 56px;
+        height: 56px;
+        border-radius: 14px;
+        background: conic-gradient(from 0deg, #06B6D4, #10B981, #38BDF8, #06B6D4);
+        animation: marinedrive-spin 1.1s linear infinite;
+        -webkit-mask: radial-gradient(circle, transparent 56%, #000 57%);
+        mask: radial-gradient(circle, transparent 56%, #000 57%);
+      }
+      @keyframes marinedrive-spin {
+        to { transform: rotate(360deg); }
+      }
+    </style>
+    <script>
+      // ------------------------------------------------------------------
+      // PRE-MOUNT CRASH ARMOR (MarineDrive, ported from GoldenGate v4.0 Pro).
+      // Catches fatal JS runtime errors that occur before the React bundle mounts,
+      // surfaces an emergency diagnostic UI, and records the crash to the
+      // backend NDJSON crash log. ARMOR stays passive after mount; the React
+      // ErrorBoundary owns post-mount recovery.
+      // Non-window resource errors (e.g. <img>, <link>, subresources) and benign
+      // environmental noise (Vite HMR websocket, quota warnings, ResizeObserver)
+      // are filtered out and will NOT trip the emergency overlay. A failed
+      // <script> load (the bundle itself) IS surfaced as a bundle failure.
+      //
+      // Bootstrap stage machine (window.__MARINEDRIVE_BOOTSTRAP_STAGE__):
+      //   html-loaded -> main-executing -> react-mounted -> app-ready (optional)
+      // The watchdog below only fires while the stage is STILL 'html-loaded'
+      // (the JS bundle never began executing), never for slow app initialization.
+      // ------------------------------------------------------------------
+      (function () {
+        var STAGE_FLAG = '__MARINEDRIVE_BOOTSTRAP_STAGE__';
+        var MOUNTED_FLAG = '__MARINEDRIVE_MOUNTED__';
+        var CANCEL_FLAG = '__MARINEDRIVE_CANCEL_WATCHDOG__';
+        var DISMISS_FLAG = '__MARINEDRIVE_DISMISS_CRASH__';
+        window[MOUNTED_FLAG] = false;
+        window[STAGE_FLAG] = 'html-loaded';
+        var overlayBusy = false;
+
+        function isMounted() { return window[MOUNTED_FLAG] === true; }
+
+        function isIgnored(msg) {
+          if (!msg || typeof msg !== 'string') return false;
+          return (
+            msg.includes('WebSocket closed without opened') ||
+            msg.includes('failed to connect to websocket') ||
+            msg.includes('concurrent rendering') ||
+            msg.includes('resource-exhausted') ||
+            msg.includes('Quota limit exceeded') ||
+            msg.includes('Quota exceeded') ||
+            msg.includes('Using maximum backoff delay') ||
+            msg.includes('Free daily write units per project') ||
+            msg.includes('ResizeObserver loop completed') ||
+            msg.includes('ResizeObserver loop limit exceeded') ||
+            msg.includes('Script error.')
+          );
+        }
+
+        // Suppress benign console noise
+        var origError = console.error;
+        console.error = function () {
+          var args = Array.prototype.slice.call(arguments);
+          if (args.some(function (a) { return isIgnored(a && (a.message || a)); })) return;
+          origError.apply(console, args);
+        };
+
+        function beacon(kind, message, stack, source, line, col) {
+          try {
+            var payload = {
+              kind: kind,
+              timestamp: new Date().toISOString(),
+              message: String(message || '').slice(0, 2000),
+              stack: String(stack || '').slice(0, 16000),
+              source: source || 'browser:pre-mount',
+              line: typeof line === 'number' ? line : null,
+              column: typeof col === 'number' ? col : null,
+              url: String(window.location.href || '').slice(0, 1000),
+              userAgent: String(window.navigator.userAgent || '').slice(0, 500)
+            };
+            var body = JSON.stringify(payload);
+            if (window.navigator.sendBeacon) {
+              window.navigator.sendBeacon('/api/diagnostics/crash', new Blob([body], { type: 'text/plain' }));
+            } else {
+              fetch('/api/diagnostics/crash', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: body,
+                keepalive: true
+              }).catch(function () {});
+            }
+          } catch (e) {
+            // Non-blocking telemetry; never let the recorder crash the terminal.
+          }
+        }
+
+        // Best-effort eviction of the browser's real HTTP cache (Cache Storage API) and any
+        // service-worker registrations. This is what actually removes a stale HTML shell /
+        // hashed bundle from disk — localStorage/sessionStorage cannot do that.
+        function clearAppCaches() {
+          var jobs = [];
+          try {
+            if (window.caches && typeof window.caches.keys === 'function') {
+              jobs.push(window.caches.keys().then(function (keys) {
+                return Promise.all(keys.map(function (k) { return window.caches.delete(k); }));
+              }));
+            }
+          } catch (e) {}
+          try {
+            if (window.navigator && 'serviceWorker' in window.navigator && window.navigator.serviceWorker && typeof window.navigator.serviceWorker.getRegistrations === 'function') {
+              jobs.push(window.navigator.serviceWorker.getRegistrations().then(function (regs) {
+                return Promise.all(regs.map(function (r) { return r.unregister(); }));
+              }));
+            }
+          } catch (e) {}
+          if (jobs.length === 0) return;
+          Promise.all(jobs).catch(function () {});
+        }
+
+        function dismissOverlay() {
+          overlayBusy = false;
+          var el = document.getElementById('marinedrive-bootstrap-exception-screen');
+          if (el && el.parentNode) {
+            el.parentNode.removeChild(el);
+          }
+        }
+        window[DISMISS_FLAG] = dismissOverlay;
+
+        function crashOverlay(title, message, stack, source, line, col) {
+          dismissOverlay();
+          var el = document.createElement('div');
+          el.setAttribute('id', 'marinedrive-bootstrap-exception-screen');
+          el.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#070D18;color:#E2E8F0;font-family:ui-sans-serif,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;';
+
+          var card = document.createElement('div');
+          card.style.cssText = 'max-width:680px;width:100%;background:#0F172A;border:1px solid #F43F5E;border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,0.6);padding:24px;box-sizing:border-box;';
+
+          var header = document.createElement('div');
+          header.style.cssText = 'display:flex;align-items:center;gap:12px;border-bottom:1px solid rgba(244,63,94,0.25);padding-bottom:14px;';
+          var badge = document.createElement('div');
+          badge.style.cssText = 'width:44px;height:44px;border-radius:10px;background:rgba(244,63,94,0.15);border:1px solid rgba(244,63,94,0.5);display:flex;align-items:center;justify-content:center;flex-shrink:0;';
+          badge.textContent = '⚠️';
+          badge.style.fontSize = '20px';
+          var titleBox = document.createElement('div');
+          var h1 = document.createElement('h1');
+          h1.textContent = title;
+          h1.style.cssText = 'margin:0;font-size:15px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:#fff;';
+          var sub = document.createElement('p');
+          sub.textContent = 'The terminal failed before the React bundle could mount.';
+          sub.style.cssText = 'margin:4px 0 0;font-size:12px;color:#94A3B8;';
+          titleBox.appendChild(h1);
+          titleBox.appendChild(sub);
+          header.appendChild(badge);
+          header.appendChild(titleBox);
+          card.appendChild(header);
+
+          var msgBox = document.createElement('div');
+          msgBox.style.cssText = 'background:rgba(0,0,0,0.45);border:1px solid #1E293B;border-radius:10px;padding:12px;margin-top:16px;';
+          var msgLabel = document.createElement('div');
+          msgLabel.textContent = 'Runtime Error';
+          msgLabel.style.cssText = 'font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#F87171;margin-bottom:6px;';
+          var msg = document.createElement('div');
+          msg.textContent = message || 'Unknown pre-mount failure.';
+          msg.style.cssText = 'font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:#FCA5A5;word-break:break-word;';
+          msgBox.appendChild(msgLabel);
+          msgBox.appendChild(msg);
+          var srcLine = 'source: ' + (source || 'n/a');
+          if (typeof line === 'number') srcLine += '  line: ' + line;
+          if (typeof col === 'number') srcLine += '  col: ' + col;
+          var src = document.createElement('div');
+          src.textContent = srcLine;
+          src.style.cssText = 'margin-top:8px;font-family:ui-monospace,Menlo,monospace;font-size:10px;color:#64748B;';
+          msgBox.appendChild(src);
+          card.appendChild(msgBox);
+
+          var details = document.createElement('details');
+          var summary = document.createElement('summary');
+          summary.textContent = 'Show full diagnostic stack';
+          summary.style.cssText = 'cursor:pointer;font-size:11px;color:#94A3B8;margin-top:12px;';
+          var pre = document.createElement('pre');
+          pre.textContent = stack || '(no stack trace captured)';
+          pre.style.cssText = 'background:rgba(0,0,0,0.6);border:1px solid #1E293B;border-radius:8px;padding:12px;margin:8px 0 0;max-height:220px;overflow:auto;font-family:ui-monospace,Menlo,monospace;font-size:10px;line-height:1.5;color:#FDA4AF;white-space:pre-wrap;word-break:break-all;';
+          details.appendChild(summary);
+          details.appendChild(pre);
+          card.appendChild(details);
+
+          var actions = document.createElement('div');
+          actions.style.cssText = 'display:flex;flex-wrap:wrap;gap:10px;margin-top:18px;';
+
+          var hardReload = document.createElement('button');
+          hardReload.textContent = '🔄 Hard Reload (Bypass Cache)';
+          hardReload.style.cssText = 'flex:1;min-width:180px;padding:11px 14px;background:#10B981;color:#052E2B;font-weight:800;font-size:12px;letter-spacing:0.04em;text-transform:uppercase;border:none;border-radius:10px;cursor:pointer;';
+          hardReload.addEventListener('click', function () { window.location.reload(); });
+
+          var reset = document.createElement('button');
+          reset.textContent = '🧹 Reset Local Cache & Re-authenticate';
+          reset.style.cssText = 'flex:1;min-width:200px;padding:11px 14px;background:#334155;color:#E2E8F0;font-weight:700;font-size:12px;border:1px solid #475569;border-radius:10px;cursor:pointer;';
+          reset.addEventListener('click', function () {
+            try { window.localStorage.clear(); } catch (e) {}
+            try { window.sessionStorage.clear(); } catch (e) {}
+            clearAppCaches();
+            setTimeout(function () {
+              window.location.replace(window.location.pathname + '?_md_reset=' + Date.now());
+            }, 250);
+          });
+
+          actions.appendChild(hardReload);
+          actions.appendChild(reset);
+          card.appendChild(actions);
+
+          el.appendChild(card);
+          document.documentElement.appendChild(el);
+        }
+
+        function showCrash(kind, message, stack, source, line, col) {
+          if (isMounted() || overlayBusy) return;
+          overlayBusy = true;
+          if (typeof window[CANCEL_FLAG] === 'function') window[CANCEL_FLAG]();
+          crashOverlay(
+            kind === 'watchdog' ? 'Terminal Bootstrap Timed Out' : 'MarineDrive Bootstrap Exception',
+            message,
+            stack,
+            source,
+            line,
+            col
+          );
+          beacon(kind, message, stack, source, line, col);
+        }
+
+        // Only trap real JS runtime errors on window. Element/resource errors are
+        // filtered, EXCEPT a failed <script> load, which is a genuine bundle failure.
+        window.addEventListener('error', function (event) {
+          if (isMounted()) return;
+          if (event.target && event.target !== window) {
+            // A failed module/script load (network error, 404, or parse failure)
+            // means the bundle never started — surface it distinctly.
+            if (event.target.tagName === 'SCRIPT') {
+              var scriptSrc = event.target.src || event.target.getAttribute('src') || 'bundle-script';
+              // Self-healing: if a script failed to load (stale cached HTML referencing an old
+              // bundle hash or transient cold-start network drop), perform an automatic
+              // cache-busting reload once. This immediately pulls fresh HTML and mounts cleanly
+              // without trapping the operator behind an error card.
+              var HEAL_KEY = '__marinedrive_stale_bundle_heal__';
+              var HEAL_ATTEMPTS_KEY = '__marinedrive_stale_bundle_heal_attempts__';
+              var MAX_HEAL_ATTEMPTS = 2;
+              var attempts = 0;
+              try { attempts = parseInt(sessionStorage.getItem(HEAL_ATTEMPTS_KEY) || '0', 10); } catch (e) {}
+              if (attempts < MAX_HEAL_ATTEMPTS) {
+                var nextAttempt = attempts + 1;
+                try { sessionStorage.setItem(HEAL_ATTEMPTS_KEY, String(nextAttempt)); } catch (e) {}
+                try { sessionStorage.setItem(HEAL_KEY, String(Date.now())); } catch (e) {}
+                clearAppCaches();
+                var healDelay = attempts === 0 ? 400 : 1500;
+                setTimeout(function () {
+                  window.location.replace(window.location.pathname + '?_md_heal=' + Date.now() + '&_md_retry=' + nextAttempt);
+                }, healDelay);
+                return;
+              }
+              showCrash('bundle', 'The application bundle failed to load (network error, missing asset, or a stale cached bundle).', '', scriptSrc, 0, 0);
+            }
+            return;
+          }
+
+          var message = event.message || (event.error && event.error.message) || '';
+          if (!message || isIgnored(message)) return;
+
+          var stack = (event.error && event.error.stack) ? event.error.stack : '';
+          showCrash('error', message, stack, event.filename || '', event.lineno || 0, event.colno || 0);
+        }, true);
+
+        window.addEventListener('unhandledrejection', function (event) {
+          if (isMounted()) return;
+          var r = event.reason;
+          var msg = (r && r.message) ? r.message : String(r || '');
+          if (!msg || isIgnored(msg)) return;
+
+          var stack = (r && r.stack) ? r.stack : '';
+          showCrash('unhandledrejection', msg, stack, 'promise-rejection', 0, 0);
+        }, true);
+
+        // Watchdog: only fires when the bundle genuinely never began executing
+        // (stage still 'html-loaded' after the window). Cloud/preview environment cold
+        // starts get a generous 30s; localhost keeps a fast 12s. Slow app
+        // initialization never trips this — main.tsx cancels it on entry.
+        var isLocalHost = /^(localhost|127\.0\.0\.1|::1|\[::1\])$/i.test(window.location.hostname);
+        var WATCHDOG_MS = isLocalHost ? 12000 : 30000;
+        var watchdog = setTimeout(function () {
+          if (isMounted()) return;
+          if (window[STAGE_FLAG] !== 'html-loaded') return;
+          showCrash(
+            'watchdog',
+            'The MarineDrive application bundle did not begin executing within ' + Math.round(WATCHDOG_MS / 1000) + ' seconds (stage: ' + window[STAGE_FLAG] + '). This usually means the bundle script failed to load or a stale cached bundle is being served. Use Hard Reload to retry, or Reset Local Cache if a stale cache is blocking startup.',
+            '',
+            'bootstrap-watchdog',
+            0,
+            0
+          );
+        }, WATCHDOG_MS);
+        window[CANCEL_FLAG] = function () { clearTimeout(watchdog); };
+      })();
+    </script>
   </head>
-  <body class="bg-[#070D18] text-[#E2E8F0]">
-    <div id="root"></div>
+  <body>
+    <div id="root" style="min-height: 100vh; border: 1px solid transparent;">
+      <div id="marinedrive-bootstrap-splash">
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <div style="width: 36px; height: 36px; border-radius: 8px; background: linear-gradient(135deg, #06B6D4, #10B981, #38BDF8); display: flex; align-items: center; justify-content: center; font-weight: 900; color: #000; font-size: 18px;">
+            M
+          </div>
+          <div style="font-size: 18px; font-weight: 800; letter-spacing: 0.05em; color: #FFFFFF;">
+            MARINEDRIVE
+          </div>
+        </div>
+        <div id="marinedrive-bootstrap-spinner"></div>
+        <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #94A3B8;">
+          <div style="width: 8px; height: 8px; border-radius: 50%; background: #10B981; animation: pulse 1.5s infinite;"></div>
+          <span>Initializing US trading workspace...</span>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

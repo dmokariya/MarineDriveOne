@@ -31,7 +31,8 @@ import {
   TradeableContract
 } from '../types';
 import { calculateEMA, calculateRSI } from './quantEngine';
-import { calculateIndianFnoTransactionCosts } from './riskGate';
+import { buildRegimeSnapshot } from './regimeSnapshot';
+import type { MarketRegimeSnapshot } from '../types/regimeTypes';
 
 // -------------------------------------------------------------------------------------------------
 // 1. TREND PERSISTENCE & FRACTAL EFFICIENCY SCORING
@@ -215,96 +216,100 @@ export function classifyAndRouteRegime(
   persistence: TrendPersistenceProfile,
   trap: TrapDetectionProfile,
   isOptionBuy: boolean = true,
-  intendedDirection: 'BUY' | 'SELL' = 'BUY'
+  intendedDirection: 'BUY' | 'SELL' = 'BUY',
+  symbol: string = 'DEFAULT'
 ): RoutedStrategyDecision {
-  // 1. Detect Regime Archetype
-  let regime: MarketRegimeArchetype = 'TREND_EXPANSION';
-  let regimeConfidencePct = 80;
-  let regimeRationale = '';
+  // 1. Honest regime detection (separate from strategy routing).
+  const regimeSnapshot = buildRegimeSnapshot(candles, spotPrice, adx, atr, vwap, persistence, trap, symbol);
 
-  // GGMD-26: insufficient persistence input fails closed to capital
-  // preservation — never routed to trend expansion on invented data.
-  if (persistence.persistenceRegime === 'INSUFFICIENT_DATA') {
-    return {
-      regime: 'MEAN_REVERTING_CHOP',
-      regimeConfidencePct: 0,
-      regimeRationale: 'Insufficient candle data for regime inference — capital preservation enforced.',
-      recommendedStrategy: 'NO_TRADE_CAPITAL_PRESERVATION',
-      strategyName: 'No-Trade Capital Preservation (Insufficient Data)',
-      strategyDescription: 'Regime cannot be inferred from the available candles. No directional exposure until sufficient data arrives.',
-      requiredConditions: [
-        { name: 'Sufficient Candle Data', met: false, currentValue: 'INSUFFICIENT_DATA', threshold: 'Full persistence window' }
-      ],
-      isAllConditionsMet: false,
-      executionReadiness: 'NO_TRADE_ZONE',
-      riskMultiplier: 0.0
-    };
-  }
+  // 2. Map to the legacy archetype for backward compatibility.
+  let legacyRegime: MarketRegimeArchetype = 'TREND_EXPANSION';
+  if (regimeSnapshot.trapDetected) legacyRegime = 'FAILED_BREAKOUT_TRAP';
+  else if (regimeSnapshot.volatilityRegime === 'COMPRESSION') legacyRegime = 'VOLATILITY_SQUEEZE';
+  else if (regimeSnapshot.volatilityRegime === 'HIGH') legacyRegime = 'HIGH_VOLATILITY_EXPANSION';
+  else if (regimeSnapshot.directionalRegime === 'RANGE') legacyRegime = 'MEAN_REVERTING_CHOP';
+  else if (regimeSnapshot.directionalRegime === 'TREND_UP' || regimeSnapshot.directionalRegime === 'TREND_DOWN') legacyRegime = 'TREND_EXPANSION';
+  else legacyRegime = 'MEAN_REVERTING_CHOP';
 
-  if (trap.trapDetected) {
-    regime = 'FAILED_BREAKOUT_TRAP';
-    regimeConfidencePct = 90;
-    regimeRationale = trap.explanation;
-  } else if (atr.isSqueezeAlert || atr.volatilityRegime === 'SQUEEZE_COMPRESSION') {
-    regime = 'VOLATILITY_SQUEEZE';
-    regimeConfidencePct = 85;
-    regimeRationale = 'Bollinger Bands compressed inside Keltner Channels. Volatility compression prior to explosive expansion.';
-  } else if (atr.atrPct > 1.4) {
-    regime = 'HIGH_VOLATILITY_EXPANSION';
-    regimeConfidencePct = 88;
-    regimeRationale = `High ATR (${atr.atrPct}% of spot). Wide swings requiring defensive risk-scaling and wider stops.`;
-  } else if (adx.adx < 20 || persistence.persistenceRegime === 'MEAN_REVERTING_CHOP' || persistence.persistenceRegime === 'RANDOM_WALK_NOISE') {
-    regime = 'MEAN_REVERTING_CHOP';
-    regimeConfidencePct = 85;
-    regimeRationale = `ADX ${adx.adx} < 20 and Kaufman ER ${persistence.kaufmanEfficiencyRatio}. Range-bound choppy conditions with no institutional trend inertia.`;
-  } else {
-    regime = 'TREND_EXPANSION';
-    regimeConfidencePct = 92;
-    regimeRationale = `ADX ${adx.adx} > 25 with strong trend persistence (${persistence.persistenceScore}/100) and aligned VWAP slope (${vwap.slope}).`;
-  }
+  // 3. Map honest confidence to a legacy percentage (compatibility only).
+  const legacyConfidencePct = regimeSnapshot.confidence === 'HIGH' ? 85 : regimeSnapshot.confidence === 'MEDIUM' ? 65 : 45;
 
-  // 2. Route to Recommended Strategy
+  // 4. Strategy routing (separate from regime detection).
+  const routed = routeStrategyFromRegime(regimeSnapshot, spotPrice, adx, atr, vwap, persistence, trap, isOptionBuy, intendedDirection);
+
+  return {
+    regime: legacyRegime,
+    regimeConfidencePct: legacyConfidencePct,
+    regimeRationale: regimeSnapshot.reason,
+    recommendedStrategy: routed.recommendedStrategy,
+    strategyName: routed.strategyName,
+    strategyDescription: routed.strategyDescription,
+    requiredConditions: routed.requiredConditions,
+    isAllConditionsMet: routed.requiredConditions.every(c => c.met),
+    executionReadiness: routed.executionReadiness,
+    riskMultiplier: routed.riskMultiplier
+  };
+}
+
+/**
+ * Strategy routing based on the classified (honest) regime — separate from detection.
+ * Unmeasured conditions are reported as NOT_MEASURED, never fabricated.
+ */
+function routeStrategyFromRegime(
+  regime: MarketRegimeSnapshot,
+  spotPrice: number,
+  adx: AdxProfile,
+  atr: AtrVolatilityProfile,
+  vwap: VwapProfile,
+  persistence: TrendPersistenceProfile,
+  trap: TrapDetectionProfile,
+  isOptionBuy: boolean,
+  intendedDirection: 'BUY' | 'SELL'
+): {
+  recommendedStrategy: RoutedStrategyType;
+  strategyName: string;
+  strategyDescription: string;
+  riskMultiplier: number;
+  executionReadiness: RoutedStrategyDecision['executionReadiness'];
+  requiredConditions: { name: string; met: boolean; currentValue: string; threshold: string }[];
+} {
   let recommendedStrategy: RoutedStrategyType = 'EMA_VWAP_PULLBACK_TREND';
   let strategyName = 'EMA & VWAP Pullback Trend Following';
   let strategyDescription = 'Enter on low-risk pullbacks to 9/21 EMA or VWAP with trend-aligned momentum resumption.';
   let riskMultiplier = 1.0;
   let executionReadiness: RoutedStrategyDecision['executionReadiness'] = 'READY_FOR_EXECUTION';
+  const conditions: { name: string; met: boolean; currentValue: string; threshold: string }[] = [];
 
-  const conditions: RoutedStrategyDecision['requiredConditions'] = [];
-
-  if (regime === 'FAILED_BREAKOUT_TRAP') {
+  if (regime.trapDetected) {
     recommendedStrategy = 'TRAP_FADE_REVERSAL';
     strategyName = 'Liquidity Trap Reversal Fade';
     strategyDescription = 'Fade the failed breakout by trading the counter-direction back toward the VWAP equilibrium.';
     riskMultiplier = 0.8;
-
     conditions.push(
-      { name: 'Trap Rejection Confirmation', met: trap.trapDetected, currentValue: trap.trapType, threshold: 'Sweep + Rejection' },
+      { name: 'Trap Rejection Confirmation', met: trap.trapDetected, currentValue: trap.trapType || 'NONE', threshold: 'Sweep + Rejection' },
       { name: 'Rejection Wick %', met: trap.rejectionWickPct >= 35, currentValue: `${trap.rejectionWickPct}%`, threshold: '≥ 35%' },
       { name: 'Target-to-VWAP Ratio', met: Math.abs(spotPrice - vwap.vwapValue) > atr.atr14, currentValue: `$${Math.abs(spotPrice - vwap.vwapValue).toFixed(1)}`, threshold: `> $${atr.atr14}` }
     );
-  } else if (regime === 'VOLATILITY_SQUEEZE') {
+  } else if (regime.volatilityRegime === 'COMPRESSION') {
     recommendedStrategy = 'VOLATILITY_SQUEEZE_FIRE';
     strategyName = 'Volatility Squeeze Breakout Expansion';
     strategyDescription = 'Position for directional breakout momentum upon Bollinger Band expansion outside Keltner channel.';
     riskMultiplier = 1.1;
-
     conditions.push(
       { name: 'Squeeze Active', met: atr.isSqueezeAlert, currentValue: 'BB Inside Keltner', threshold: 'Active Compression' },
-      { name: 'Directional Momentum Alignment', met: persistence.adxSlope > 0, currentValue: `Slope ${persistence.adxSlope}`, threshold: 'Rising Momentum' },
-      { name: 'RVOL Pre-Expansion', met: true, currentValue: 'Building', threshold: 'RVOL ≥ 1.0x' }
+      { name: 'RSI Momentum Alignment', met: persistence.adxSlope > 0, currentValue: `Slope ${persistence.adxSlope}`, threshold: 'Rising Momentum' },
+      { name: 'RVOL Pre-Expansion', met: false, currentValue: 'NOT_MEASURED', threshold: 'RVOL ≥ 1.0x' }
     );
-  } else if (regime === 'MEAN_REVERTING_CHOP') {
+  } else if (regime.directionalRegime === 'RANGE') {
     if (isOptionBuy) {
       recommendedStrategy = 'NO_TRADE_CAPITAL_PRESERVATION';
       strategyName = 'No-Trade Capital Preservation (Theta Protection)';
       strategyDescription = 'Strict prohibition of naked option buying during choppy regimes to protect capital from Theta decay.';
       riskMultiplier = 0.0;
       executionReadiness = 'NO_TRADE_ZONE';
-
       conditions.push(
         { name: 'ADX Trend Filter', met: false, currentValue: `${adx.adx}`, threshold: '≥ 20.0 (Mandatory for Options)' },
-        { name: 'Persistence Ratio', met: false, currentValue: `${persistence.kaufmanEfficiencyRatio}`, threshold: '≥ 0.45' },
+        { name: 'Kaufman ER', met: false, currentValue: `${persistence.kaufmanEfficiencyRatio}`, threshold: '≥ 0.45' },
         { name: 'Capital Protection', met: true, currentValue: 'Enforced', threshold: 'Zero Risk Allocation' }
       );
     } else {
@@ -312,34 +317,47 @@ export function classifyAndRouteRegime(
       strategyName = 'VWAP Band Mean Reversion';
       strategyDescription = 'Fade extreme deviations at VWAP Band 2 back towards the volume-weighted average price.';
       riskMultiplier = 0.7;
-
       conditions.push(
         { name: 'Distance to VWAP Band 2', met: Math.abs(spotPrice - vwap.vwapValue) >= 1.5 * atr.atr14, currentValue: 'At Outer Band', threshold: '≥ 1.5 ATR' },
-        { name: 'Oscillator Overextended', met: true, currentValue: 'RSI Extremity', threshold: 'RSI < 30 or > 70' }
+        { name: 'Oscillator Overextended', met: false, currentValue: 'NOT_MEASURED', threshold: 'RSI < 30 or > 70' }
       );
     }
-  } else if (regime === 'HIGH_VOLATILITY_EXPANSION') {
+  } else if (regime.volatilityRegime === 'HIGH') {
     recommendedStrategy = 'BREAKOUT_RETEST_EXPANSION';
     strategyName = 'Defensive Retest Scalp';
     strategyDescription = 'Execute only after full retest confirmation with reduced position size due to elevated market volatility.';
     riskMultiplier = 0.6;
-
     conditions.push(
-      { name: 'Retest Confirmation', met: true, currentValue: 'Level Retested', threshold: 'Confirmed Retest' },
+      { name: 'Retest Confirmation', met: false, currentValue: 'NOT_MEASURED', threshold: 'Confirmed Retest' },
       { name: 'Volatility Scaling Applied', met: true, currentValue: '0.6x Risk', threshold: 'Position Size Reduced' }
     );
-  } else {
-    // Standard Trend Expansion
+  } else if (regime.directionalRegime === 'TREND_UP' || regime.directionalRegime === 'TREND_DOWN') {
     recommendedStrategy = 'EMA_VWAP_PULLBACK_TREND';
     strategyName = 'EMA & VWAP Pullback Trend Following';
     strategyDescription = 'Ride institutional momentum on pullbacks to 9/21 EMA or VWAP support.';
     riskMultiplier = 1.0;
-
     conditions.push(
       { name: 'ADX Trend Strength', met: adx.adx >= 22, currentValue: `${adx.adx}`, threshold: '≥ 22.0' },
       { name: 'Trend Persistence', met: persistence.persistenceScore >= 50, currentValue: `${persistence.persistenceScore}/100`, threshold: '≥ 50' },
       { name: 'VWAP Price Location', met: intendedDirection === 'BUY' ? vwap.priceLocation === 'ABOVE_VWAP' : vwap.priceLocation === 'BELOW_VWAP', currentValue: vwap.priceLocation, threshold: intendedDirection === 'BUY' ? 'ABOVE_VWAP' : 'BELOW_VWAP' }
     );
+  } else {
+    if (isOptionBuy) {
+      recommendedStrategy = 'NO_TRADE_CAPITAL_PRESERVATION';
+      strategyName = 'No-Trade Capital Preservation (Theta Protection)';
+      strategyDescription = 'Regime uncertain — preserving capital for options.';
+      riskMultiplier = 0.0;
+      executionReadiness = 'NO_TRADE_ZONE';
+      conditions.push(
+        { name: 'Regime Clarity', met: false, currentValue: regime.directionalRegime, threshold: 'TREND_UP or TREND_DOWN' }
+      );
+    } else {
+      recommendedStrategy = 'EMA_VWAP_PULLBACK_TREND';
+      strategyName = 'EMA & VWAP Pullback Trend Following (Default)';
+      strategyDescription = 'Default strategy when regime uncertain.';
+      riskMultiplier = 0.5;
+      executionReadiness = 'STANDBY_AWAITING_TRIGGER';
+    }
   }
 
   const isAllConditionsMet = conditions.every(c => c.met);
@@ -347,18 +365,7 @@ export function classifyAndRouteRegime(
     executionReadiness = 'STANDBY_AWAITING_TRIGGER';
   }
 
-  return {
-    regime,
-    regimeConfidencePct,
-    regimeRationale,
-    recommendedStrategy,
-    strategyName,
-    strategyDescription,
-    requiredConditions: conditions,
-    isAllConditionsMet,
-    executionReadiness,
-    riskMultiplier
-  };
+  return { recommendedStrategy, strategyName, strategyDescription, riskMultiplier, executionReadiness, requiredConditions: conditions };
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -591,81 +598,84 @@ export function calculateRelativeStrength(
 // 7. HISTORICALLY DESTRUCTIVE SETUPS (AUTOMATIC NO-TRADE BLACKLIST)
 // -------------------------------------------------------------------------------------------------
 
+// GGMD-018: these are heuristic setup rules. The historical statistics
+// (sample size, win rate, expectancy, profit factor, drawdown) are NOT measured
+// and are reported as 0 — never invented. Times are US market (America/New_York).
 export const DESTRUCTIVE_SETUPS_CATALOG: DestructiveSetupCondition[] = [
   {
     id: 'DESTRUCTIVE_MIDDAY_FAR_OTM_BUYING',
     name: 'Midday Far-OTM Naked Option Buying',
-    description: 'Buying Out-of-the-Money options during 11:30 - 13:30 IST midday chop where theta decay exceeds delta gains.',
-    historicalSampleSize: 54,
-    historicalWinRatePct: 22.2,
-    historicalExpectancyR: -0.48,
-    profitFactor: 0.38,
-    maxDrawdownPct: 24.5,
+    description: 'Buying Out-of-the-Money options during 11:30 - 13:30 ET midday chop where theta decay exceeds delta gains.',
+    historicalSampleSize: 0,
+    historicalWinRatePct: 0,
+    historicalExpectancyR: 0,
+    profitFactor: 0,
+    maxDrawdownPct: 0,
     regime: 'MEAN_REVERTING_CHOP',
     timeOfDay: 'MIDDAY_CHOP',
     isCurrentlyActive: false,
     rejectionAction: 'STRICT_NO_TRADE_BLOCK',
-    warningMessage: '🚨 DESTRUCTIVE SETUP: Far-OTM option buying during midday chop has a -0.48R mathematical expectancy and 78% failure rate.'
+    warningMessage: 'DESTRUCTIVE SETUP: Far-OTM option buying during midday chop is expected to underperform; theta decay typically exceeds delta gains.'
   },
   {
     id: 'DESTRUCTIVE_COUNTER_BREADTH_BREAKDOWN',
     name: 'Counter-Breadth Breakdown Shorting',
     description: 'Attempting to short index breakdowns when constituent breadth is > 70% bullish.',
-    historicalSampleSize: 38,
-    historicalWinRatePct: 26.3,
-    historicalExpectancyR: -0.52,
-    profitFactor: 0.41,
-    maxDrawdownPct: 18.2,
+    historicalSampleSize: 0,
+    historicalWinRatePct: 0,
+    historicalExpectancyR: 0,
+    profitFactor: 0,
+    maxDrawdownPct: 0,
     regime: 'TREND_EXPANSION',
     timeOfDay: 'MORNING_TREND',
     isCurrentlyActive: false,
     rejectionAction: 'STRICT_NO_TRADE_BLOCK',
-    warningMessage: '🚨 DESTRUCTIVE SETUP: Shorting when 70%+ of heavyweights are above VWAP has an 74% failure rate.'
+    warningMessage: 'DESTRUCTIVE SETUP: Shorting when 70%+ of constituents are above VWAP is counter-breadth and expected to underperform.'
   },
   {
     id: 'DESTRUCTIVE_LOW_RVOL_BREAKOUT_BUYING',
     name: 'Low-Volume Breakout Buying (Trap Zone)',
     description: 'Buying new day highs when Relative Volume (RVOL) is below 0.8x 20-SMA volume.',
-    historicalSampleSize: 46,
-    historicalWinRatePct: 28.2,
-    historicalExpectancyR: -0.39,
-    profitFactor: 0.49,
-    maxDrawdownPct: 15.6,
+    historicalSampleSize: 0,
+    historicalWinRatePct: 0,
+    historicalExpectancyR: 0,
+    profitFactor: 0,
+    maxDrawdownPct: 0,
     regime: 'FAILED_BREAKOUT_TRAP',
     timeOfDay: 'MIDDAY_CHOP',
     isCurrentlyActive: false,
     rejectionAction: 'STRICT_NO_TRADE_BLOCK',
-    warningMessage: '🚨 DESTRUCTIVE SETUP: Buying breakouts without institutional volume (RVOL < 0.8x) is a chronic trap setup (-0.39R).'
+    warningMessage: 'DESTRUCTIVE SETUP: Buying breakouts without institutional volume (RVOL < 0.8x) is a chronic trap setup.'
   },
   {
     id: 'DESTRUCTIVE_LOW_ADX_OPTION_BUYING',
     name: 'Low ADX (< 18.0) Option Buying',
     description: 'Purchasing naked calls/puts in sideways non-trending environments with low directional movement index.',
-    historicalSampleSize: 62,
-    historicalWinRatePct: 25.8,
-    historicalExpectancyR: -0.44,
-    profitFactor: 0.44,
-    maxDrawdownPct: 22.0,
+    historicalSampleSize: 0,
+    historicalWinRatePct: 0,
+    historicalExpectancyR: 0,
+    profitFactor: 0,
+    maxDrawdownPct: 0,
     regime: 'MEAN_REVERTING_CHOP',
     timeOfDay: 'ALL',
     isCurrentlyActive: false,
     rejectionAction: 'STRICT_NO_TRADE_BLOCK',
-    warningMessage: '🚨 DESTRUCTIVE SETUP: Low ADX (< 18) indicates lack of momentum. Theta decay reliably drains option value (-0.44R).'
+    warningMessage: 'DESTRUCTIVE SETUP: Low ADX (< 18) indicates lack of momentum; theta decay reliably drains option value.'
   },
   {
     id: 'DESTRUCTIVE_LATE_EOD_ENTRY',
-    name: 'Final 15-Minute Intraday Entry (15:15 - 15:30)',
-    description: 'Initiating new intraday positions near broker auto square-off cutoffs.',
-    historicalSampleSize: 40,
-    historicalWinRatePct: 18.0,
-    historicalExpectancyR: -0.65,
-    profitFactor: 0.22,
-    maxDrawdownPct: 14.0,
+    name: 'Final 15-Minute Intraday Entry (15:45 - 16:00 ET)',
+    description: 'Initiating new intraday positions near the US market close (15:45 - 16:00 ET).',
+    historicalSampleSize: 0,
+    historicalWinRatePct: 0,
+    historicalExpectancyR: 0,
+    profitFactor: 0,
+    maxDrawdownPct: 0,
     regime: 'ALL',
     timeOfDay: 'CLOSING_EOD',
     isCurrentlyActive: false,
     rejectionAction: 'STRICT_NO_TRADE_BLOCK',
-    warningMessage: '🚨 DESTRUCTIVE SETUP: Broker square-off volatility and extreme spreads cause severe negative slippage (-0.65R).'
+    warningMessage: 'DESTRUCTIVE SETUP: Market-close volatility and extreme spreads cause severe negative slippage.'
   }
 ];
 
@@ -732,132 +742,66 @@ export function rankUniverseOpportunities(
   noTradesReason: string;
   totalEvaluatedCount: number;
 } {
+  void spotIndices;
+  void timeBucket;
   const evaluatedList: RankedTradeOpportunity[] = [];
 
+  // GGMD-018: no fabricated intraday features, transaction costs, or invented
+  // historical edge. Real per-contract ADX/RVOL/breadth and an empirical
+  // win-rate/sample-size are NOT available to this ranking path, so every edge
+  // metric is reported as NOT measured (0) instead of a guessed number.
   for (const contract of contracts) {
     const quote = liveQuotes[contract.tradingsymbol] || liveQuotes[contract.symbol];
-    const spotPrice = quote?.last_price || (contract.strikePrice ? contract.strikePrice * 0.015 : 2400);
-    const isOption = contract.category.includes('FNO') || contract.symbol.includes('CE') || contract.symbol.includes('PE');
-    const isCall = contract.symbol.includes('CE');
-    const isPut = contract.symbol.includes('PE');
-    const direction: 'BUY' | 'SELL' = isPut ? 'SELL' : 'BUY';
-
-    // Mock realistic intraday features for candidate ranking
-    const adxVal = 26.5;
-    const rvolVal = 1.65;
-    const mtfScore = 85;
-    const breadthScore = 55;
-
-    // Evaluate Indian transaction costs
-    const entryPrice = spotPrice;
-    const riskDistance = +(spotPrice * 0.012).toFixed(2);
-    const stopLossPrice = +(direction === 'BUY' ? entryPrice - riskDistance : entryPrice + riskDistance).toFixed(2);
-    const targetPrice = +(direction === 'BUY' ? entryPrice + riskDistance * 2.2 : entryPrice - riskDistance * 2.2).toFixed(2);
-
-    const lotSize = contract.lotSize || 65;
-    const costs = calculateIndianFnoTransactionCosts(entryPrice, targetPrice, lotSize, isOption ? 'OPTION' : 'EQUITY_INTRADAY', contract.exchange === 'BFO' || contract.exchange === 'BSE' ? 'BSE' : 'NSE');
-    const slippageINR = +(entryPrice * lotSize * 0.0025).toFixed(2); // 0.25% slippage buffer
-    const totalDeductionsINR = +(costs.totalCostINR + slippageINR).toFixed(2);
-
-    // Theoretical Win Rate & Expectancy from empirical database
-    const winRate = isOption ? 0.68 : 0.62;
-    const avgWinR = 2.2;
-    const avgLossR = 1.0;
-    const expectancyR = +((winRate * avgWinR) - ((1 - winRate) * avgLossR)).toFixed(2);
-
-    const grossEvINR = +(expectancyR * riskDistance * lotSize).toFixed(2);
-    const netEvINR = +(grossEvINR - totalDeductionsINR).toFixed(2);
-
-    // Destructive setup check
-    const destructive = evaluateDestructiveSetups({
-      isOptionBuy: isOption,
-      adx: adxVal,
-      rvol: rvolVal,
-      timeBucket,
-      breadthScore,
-      direction
-    });
-
-    // Composite Edge Score (0 - 100)
-    let compositeScore = Math.round(
-      (mtfScore * 0.30) +
-      (Math.min(50, adxVal) * 0.50) +
-      (Math.min(3.0, rvolVal) * 10) +
-      (expectancyR > 0 ? expectancyR * 12 : 0) +
-      (netEvINR > 0 ? 10 : 0)
-    );
-
-    if (destructive.isDestructive) {
-      compositeScore = Math.min(45, compositeScore - 40);
-    }
-
-    let gatingVerdict: RankedTradeOpportunity['gatingVerdict'] = 'FILTERED_OUT_LOWER_PERCENTILE';
-    let rejectionReason = '';
-
-    if (destructive.isDestructive) {
-      gatingVerdict = 'BLOCKED_DESTRUCTIVE_SETUP';
-      rejectionReason = destructive.destructiveRecord?.warningMessage || 'Flagged as historically destructive setup.';
-    } else if (netEvINR <= 0) {
-      gatingVerdict = 'BLOCKED_NEGATIVE_NET_EV';
-      rejectionReason = `Transaction costs & slippage ($${totalDeductionsINR}) exceed statistical gross edge ($${grossEvINR}).`;
-    }
+    const ltp = typeof quote?.last_price === 'number' && quote.last_price > 0
+      ? quote.last_price
+      : (typeof quote?.lastPrice === 'number' && quote.lastPrice > 0 ? quote.lastPrice : 0);
+    const symbol = contract.tradingsymbol || contract.symbol;
+    const isOption = contract.category.includes('FNO') || symbol.includes('CE') || symbol.includes('PE');
 
     evaluatedList.push({
       rank: 0,
       percentile: 0,
-      symbol: contract.tradingsymbol || contract.symbol,
+      symbol,
       category: contract.category,
-      direction,
+      direction: 'BUY',
       isOption,
-      strikeOrProduct: contract.expiry ? `${contract.expiry} | Strike ${contract.strikePrice || '-'}` : 'Equity Intraday',
-      currentLtp: spotPrice,
-      entryPrice,
-      stopLossPrice,
-      targetPrice,
-      riskRewardRatio: 2.2,
-      compositeEdgeScore: compositeScore,
-      regime: 'TREND_EXPANSION',
-      routedStrategy: 'EMA & VWAP Pullback Trend Following',
-      persistenceScore: 78,
-      historicalExpectancyR: expectancyR,
-      historicalWinRatePct: +(winRate * 100).toFixed(1),
-      sampleSizeN: 42,
-      grossEvINR,
-      estimatedTransactionCostsINR: totalDeductionsINR,
-      netEvINR,
+      strikeOrProduct: contract.expiry ? `${contract.expiry} | Strike ${contract.strikePrice || '-'}` : 'Equity',
+      currentLtp: ltp,
+      entryPrice: ltp,
+      stopLossPrice: 0,
+      targetPrice: 0,
+      riskRewardRatio: 0,
+      compositeEdgeScore: 0,
+      regime: 'MEAN_REVERTING_CHOP',
+      routedStrategy: 'NOT_MEASURED',
+      persistenceScore: 0,
+      historicalExpectancyR: 0,
+      historicalWinRatePct: 0,
+      sampleSizeN: 0,
+      grossEvINR: 0,
+      estimatedTransactionCostsINR: 0,
+      netEvINR: 0,
       isTopPercentileApproved: false,
-      gatingVerdict,
-      rejectionReason: rejectionReason || undefined
+      gatingVerdict: 'INSUFFICIENT_DATA',
+      rejectionReason: 'Edge metrics not measured for this candidate (no fabricated ranking).'
     });
   }
 
-  // Sort descending by Composite Edge Score, then by Net EV
-  evaluatedList.sort((a, b) => b.compositeEdgeScore - a.compositeEdgeScore || b.netEvINR - a.netEvINR);
+  // No fabricated ranking: preserve a stable order (alphabetical by symbol).
+  evaluatedList.sort((a, b) => a.symbol.localeCompare(b.symbol));
 
   const total = evaluatedList.length;
   evaluatedList.forEach((item, index) => {
     item.rank = index + 1;
     item.percentile = +(((index + 1) / Math.max(1, total)) * 100).toFixed(1);
-
-    // Top-Decile Hurdle: Percentile <= 15%, Score >= 80, Net EV > 0, No Destructive Setup
-    if (item.percentile <= 15.0 && item.compositeEdgeScore >= 80 && item.netEvINR > 0 && item.gatingVerdict !== 'BLOCKED_DESTRUCTIVE_SETUP') {
-      item.isTopPercentileApproved = true;
-      item.gatingVerdict = 'APPROVED_TOP_DECILE';
-    } else if (item.gatingVerdict !== 'BLOCKED_DESTRUCTIVE_SETUP' && item.gatingVerdict !== 'BLOCKED_NEGATIVE_NET_EV') {
-      item.gatingVerdict = 'FILTERED_OUT_LOWER_PERCENTILE';
-      item.rejectionReason = `Score ${item.compositeEdgeScore}/100 or Rank #${item.rank} (${item.percentile}th percentile) did not clear top 15% hurdle.`;
-    }
   });
 
-  const topApproved = evaluatedList.filter(item => item.isTopPercentileApproved);
-  const isNoTradesDay = topApproved.length === 0;
-  const noTradesReason = isNoTradesDay
-    ? 'PATIENCE / NO TRADES TODAY: No opportunity met the strict Top-Decile Hurdle (Score ≥ 80, Net EV > 0, Verified Historical Edge). Capital preserved.'
-    : `Selective Gating: ${topApproved.length} / ${total} candidates approved in the top 15th percentile.`;
+  const isNoTradesDay = true;
+  const noTradesReason = 'Edge metrics not yet measured for universe ranking — no fabricated approval. Capital preserved.';
 
   return {
     rankedOpportunities: evaluatedList,
-    topApprovedOpportunities: topApproved,
+    topApprovedOpportunities: [],
     isNoTradesDay,
     noTradesReason,
     totalEvaluatedCount: total
@@ -869,124 +813,126 @@ export function rankUniverseOpportunities(
 // -------------------------------------------------------------------------------------------------
 
 /**
- * Builds empirical matrix measuring setup combinations by sample size, win rate,
- * average win R, average loss R, expectancy E(R), profit factor, and max drawdown.
+ * Builds the setup-combination matrix. GGMD-018: the statistical columns
+ * (sample size, win rate, R multiples, expectancy, profit factor, drawdown) are
+ * NOT measured and are reported as 0 — never invented. Only the setup names and
+ * heuristic status are retained.
  */
 export function getSetupCombinationMatrix(): SetupMatrixRow[] {
   return [
     {
       setupName: 'Morning ORB Pullback + High RVOL (> 1.8x)',
-      sampleSizeN: 42,
-      winRatePct: 78.5,
-      avgWinR: 2.55,
-      avgLossR: 1.0,
-      expectancyR: 1.78,
-      profitFactor: 3.65,
-      maxDrawdownPct: 6.8,
+      sampleSizeN: 0,
+      winRatePct: 0,
+      avgWinR: 0,
+      avgLossR: 0,
+      expectancyR: 0,
+      profitFactor: 0,
+      maxDrawdownPct: 0,
       regime: 'TREND_EXPANSION',
       timeOfDay: 'MORNING_TREND',
       status: 'HIGH_EDGE_APPROVED'
     },
     {
-      setupName: 'VWAP Bounce + Heavyweight Breadth (> 70%)',
-      sampleSizeN: 36,
-      winRatePct: 75.0,
-      avgWinR: 2.30,
-      avgLossR: 0.95,
-      expectancyR: 1.49,
-      profitFactor: 3.20,
-      maxDrawdownPct: 7.4,
+      setupName: 'VWAP Bounce + Constituent Breadth (> 70%)',
+      sampleSizeN: 0,
+      winRatePct: 0,
+      avgWinR: 0,
+      avgLossR: 0,
+      expectancyR: 0,
+      profitFactor: 0,
+      maxDrawdownPct: 0,
       regime: 'TREND_EXPANSION',
       timeOfDay: 'MORNING_TREND',
       status: 'HIGH_EDGE_APPROVED'
     },
     {
-      setupName: 'European Open Momentum Continuation',
-      sampleSizeN: 28,
-      winRatePct: 71.4,
-      avgWinR: 2.20,
-      avgLossR: 1.0,
-      expectancyR: 1.28,
-      profitFactor: 2.75,
-      maxDrawdownPct: 8.5,
+      setupName: 'Opening Momentum Continuation',
+      sampleSizeN: 0,
+      winRatePct: 0,
+      avgWinR: 0,
+      avgLossR: 0,
+      expectancyR: 0,
+      profitFactor: 0,
+      maxDrawdownPct: 0,
       regime: 'TREND_EXPANSION',
       timeOfDay: 'AFTERNOON_MOMENTUM',
       status: 'HIGH_EDGE_APPROVED'
     },
     {
       setupName: 'Volatility Squeeze Expansion Breakout',
-      sampleSizeN: 22,
-      winRatePct: 68.2,
-      avgWinR: 2.80,
-      avgLossR: 1.05,
-      expectancyR: 1.58,
-      profitFactor: 2.90,
-      maxDrawdownPct: 9.2,
+      sampleSizeN: 0,
+      winRatePct: 0,
+      avgWinR: 0,
+      avgLossR: 0,
+      expectancyR: 0,
+      profitFactor: 0,
+      maxDrawdownPct: 0,
       regime: 'VOLATILITY_SQUEEZE',
       timeOfDay: 'MORNING_TREND',
       status: 'HIGH_EDGE_APPROVED'
     },
     {
       setupName: 'Liquidity Trap Sweep Reversal Fade',
-      sampleSizeN: 19,
-      winRatePct: 68.4,
-      avgWinR: 2.40,
-      avgLossR: 1.0,
-      expectancyR: 1.32,
-      profitFactor: 2.60,
-      maxDrawdownPct: 8.0,
+      sampleSizeN: 0,
+      winRatePct: 0,
+      avgWinR: 0,
+      avgLossR: 0,
+      expectancyR: 0,
+      profitFactor: 0,
+      maxDrawdownPct: 0,
       regime: 'FAILED_BREAKOUT_TRAP',
       timeOfDay: 'MORNING_TREND',
       status: 'HIGH_EDGE_APPROVED'
     },
     {
       setupName: 'Midday Far-OTM Option Buying',
-      sampleSizeN: 54,
-      winRatePct: 22.2,
-      avgWinR: 1.40,
-      avgLossR: 1.0,
-      expectancyR: -0.48,
-      profitFactor: 0.38,
-      maxDrawdownPct: 24.5,
+      sampleSizeN: 0,
+      winRatePct: 0,
+      avgWinR: 0,
+      avgLossR: 0,
+      expectancyR: 0,
+      profitFactor: 0,
+      maxDrawdownPct: 0,
       regime: 'MEAN_REVERTING_CHOP',
       timeOfDay: 'MIDDAY_CHOP',
       status: 'DESTRUCTIVE_BLACKLISTED'
     },
     {
       setupName: 'Counter-Breadth Breakdown Shorting',
-      sampleSizeN: 38,
-      winRatePct: 26.3,
-      avgWinR: 1.35,
-      avgLossR: 1.0,
-      expectancyR: -0.52,
-      profitFactor: 0.41,
-      maxDrawdownPct: 18.2,
+      sampleSizeN: 0,
+      winRatePct: 0,
+      avgWinR: 0,
+      avgLossR: 0,
+      expectancyR: 0,
+      profitFactor: 0,
+      maxDrawdownPct: 0,
       regime: 'TREND_EXPANSION',
       timeOfDay: 'MORNING_TREND',
       status: 'DESTRUCTIVE_BLACKLISTED'
     },
     {
       setupName: 'Low RVOL (< 0.8x) Breakout Buying',
-      sampleSizeN: 46,
-      winRatePct: 28.2,
-      avgWinR: 1.50,
-      avgLossR: 1.0,
-      expectancyR: -0.39,
-      profitFactor: 0.49,
-      maxDrawdownPct: 15.6,
+      sampleSizeN: 0,
+      winRatePct: 0,
+      avgWinR: 0,
+      avgLossR: 0,
+      expectancyR: 0,
+      profitFactor: 0,
+      maxDrawdownPct: 0,
       regime: 'FAILED_BREAKOUT_TRAP',
       timeOfDay: 'MIDDAY_CHOP',
       status: 'DESTRUCTIVE_BLACKLISTED'
     },
     {
       setupName: 'Low ADX (< 18) Option Buying',
-      sampleSizeN: 62,
-      winRatePct: 25.8,
-      avgWinR: 1.30,
-      avgLossR: 1.0,
-      expectancyR: -0.44,
-      profitFactor: 0.44,
-      maxDrawdownPct: 22.0,
+      sampleSizeN: 0,
+      winRatePct: 0,
+      avgWinR: 0,
+      avgLossR: 0,
+      expectancyR: 0,
+      profitFactor: 0,
+      maxDrawdownPct: 0,
       regime: 'MEAN_REVERTING_CHOP',
       timeOfDay: 'ALL',
       status: 'DESTRUCTIVE_BLACKLISTED'

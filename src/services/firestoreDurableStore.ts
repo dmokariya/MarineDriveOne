@@ -58,6 +58,7 @@ const COLL_EMPIRICAL_OUTCOMES = 'empirical_trade_outcomes';
 const COLL_QUANT_JOURNAL = 'quant_trade_journal';
 const COLL_OPPORTUNITY_REPLAYS = 'opportunity_replays';
 const COLL_COUNTERFACTUALS = 'counterfactual_excursions';
+const COLL_ORDER_LIFECYCLE_EVENTS = 'order_lifecycle_events';
 const COLL_BAYESIAN_SNAPSHOT = 'bayesian_prior_snapshots';
 const COLL_CUMULATIVE_SUMMARY = 'system_cumulative_metrics';
 
@@ -484,6 +485,15 @@ export async function hydrateCounterfactualsFromFirestore(): Promise<Counterfact
  */
 export async function saveCounterfactualToFirestore(obs: CounterfactualExitObservation): Promise<void> {
   await enqueueAndFlushDoc(COLL_COUNTERFACTUALS, obs.id, obs);
+}
+
+/**
+ * Persists one meaningful order-lifecycle event (submitted/filled/cancelled/
+ * rejected/exited/…). Fire-and-forget and non-blocking; recording never affects
+ * the trading path.
+ */
+export async function saveOrderLifecycleEventToFirestore(event: { id: string; orderId: string; eventType: string }): Promise<void> {
+  await enqueueAndFlushDoc(COLL_ORDER_LIFECYCLE_EVENTS, event.id, event);
 }
 
 /**

@@ -20,6 +20,8 @@ export const EXIT_POLICY_VERSION = 'EXIT_POLICY_V1_2026_08_31';
 export const ALLOCATION_MODEL_VERSION = 'ALLOCATION_MODEL_V1_2026_08_31';
 /** Current regime-context classification version. */
 export const REGIME_CONTEXT_VERSION = 'REGIME_CONTEXT_V1_2026_08_31';
+/** Current evidence-config generation freeze version (stamped on closed-trade records). */
+export const EVIDENCE_CONFIG_FREEZE_VERSION = 'MD-EVIDENCE-CONFIG-V1';
 
 /** Role an outcome's strategy/setup plays in exploration. */
 export type ExplorationRole =
@@ -40,6 +42,7 @@ export interface OutcomeProvenanceStamps {
   instrumentExpressionVersion: string;
   predictionModelVersion: string;
   regimeContextVersion: string;
+  evidenceConfigVersion: string;
   explorationRole: ExplorationRole;
 }
 
@@ -75,6 +78,7 @@ export function buildOutcomeProvenanceStamps(
     instrumentExpressionVersion: INSTRUMENT_EXPRESSION_VERSION,
     predictionModelVersion: source?.predictionVersion ?? 'LEGACY',
     regimeContextVersion: REGIME_CONTEXT_VERSION,
+    evidenceConfigVersion: EVIDENCE_CONFIG_FREEZE_VERSION,
     explorationRole: normalizeRole(source?.explorationRole)
   };
 }

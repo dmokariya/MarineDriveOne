@@ -1241,7 +1241,7 @@ export interface RankedTradeOpportunity {
   estimatedTransactionCostsINR: number;
   netEvINR: number; // Net expected value in $ after full Indian taxes & slippage
   isTopPercentileApproved: boolean; // STRICT: Approved ONLY if top 15% and Composite Score >= 80 and Net EV > 0
-  gatingVerdict: 'APPROVED_TOP_DECILE' | 'FILTERED_OUT_LOWER_PERCENTILE' | 'BLOCKED_NEGATIVE_NET_EV' | 'BLOCKED_DESTRUCTIVE_SETUP';
+  gatingVerdict: 'APPROVED_TOP_DECILE' | 'FILTERED_OUT_LOWER_PERCENTILE' | 'BLOCKED_NEGATIVE_NET_EV' | 'BLOCKED_DESTRUCTIVE_SETUP' | 'INSUFFICIENT_DATA';
   rejectionReason?: string;
 }
 

@@ -24,6 +24,7 @@ import { registerObservabilityRoutes } from "./server/routes/observabilityRoutes
 import { registerShadowSampleRoutes } from "./server/routes/shadowSampleRoutes.js";
 import { registerLearningPipelineRoutes } from "./server/routes/learningPipelineRoutes.js";
 import { registerVerificationRoutes } from "./server/routes/verificationRoutes.js";
+import { registerDiagnosticRoutes } from "./server/routes/diagnosticRoutes.js";
 import { requireOperatorAuth } from "./server/operatorAuth.js";
 import { recordRegressionError } from "./server/regressionErrorStore.js";
 import { initializeTelemetry, shutdownTelemetry } from "./server/telemetry.js";
@@ -114,6 +115,9 @@ async function startServer() {
     });
   });
 
+  // Pre-mount / ErrorBoundary crash recorder (unauthenticated, bounded, sanitized).
+  registerDiagnosticRoutes(app);
+
   const terminalAuth = createTerminalAuth();
   const { requireTerminalAuth } = terminalAuth;
   terminalAuth.registerRoutes(app);
@@ -165,8 +169,48 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath));
-    app.get("*", (req, res) => {
+
+    // Immutable caching for hashed assets; fallthrough: false so missing assets
+    // return a real 404 immediately rather than index.html (which triggers module
+    // MIME-type parse crashes and stale-bundle loops).
+    app.use('/assets', express.static(path.join(distPath, 'assets'), {
+      maxAge: '1y',
+      immutable: true,
+      fallthrough: false,
+    }));
+
+    // Other static files in dist/ (favicon, robots, etc.).
+    app.use(express.static(distPath, {
+      maxAge: '1h',
+      index: false,
+    }));
+
+    // Missing asset guard: a missing script/style/sourcemap must return 404, never
+    // fall through to the HTML shell.
+    app.get([
+      '/assets/*',
+      '*.js',
+      '*.mjs',
+      '*.css',
+      '*.map',
+      '*.json',
+      '*.ico',
+      '*.png',
+      '*.svg',
+      '*.woff2'
+    ], (_req, res) => {
+      res.status(404).set('Cache-Control', 'no-store').type('text/plain').send('Asset not found or stale bundle reference');
+    });
+
+    // SPA fallback: index.html is always served no-cache so browsers and reverse
+    // proxies never cache the HTML shell and script hashes stay current.
+    app.get("*", (_req, res) => {
+      res.set({
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        'Pragma': 'no-cache',
+        'Expires': '0',
+        'Content-Type': 'text/html; charset=utf-8'
+      });
       res.sendFile(path.join(distPath, "index.html"));
     });
   }

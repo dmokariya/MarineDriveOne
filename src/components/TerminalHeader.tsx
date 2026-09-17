@@ -25,16 +25,32 @@ export function TerminalHeader({
   onLock,
   onFeedback
 }: TerminalHeaderProps) {
-  const [isCompactViewport, setIsCompactViewport] = useState(() =>
-    typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches
-  );
+  const [isCompactViewport, setIsCompactViewport] = useState(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+    try {
+      return window.matchMedia('(max-width: 767px)').matches;
+    } catch {
+      return false;
+    }
+  });
 
   useEffect(() => {
-    const mediaQuery = window.matchMedia('(max-width: 767px)');
-    const updateViewport = () => setIsCompactViewport(mediaQuery.matches);
-    updateViewport();
-    mediaQuery.addEventListener('change', updateViewport);
-    return () => mediaQuery.removeEventListener('change', updateViewport);
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    try {
+      const mediaQuery = window.matchMedia('(max-width: 767px)');
+      const updateViewport = () => setIsCompactViewport(Boolean(mediaQuery.matches));
+      updateViewport();
+
+      if (typeof mediaQuery.addEventListener === 'function') {
+        mediaQuery.addEventListener('change', updateViewport);
+        return () => mediaQuery.removeEventListener('change', updateViewport);
+      } else if (typeof (mediaQuery as any).addListener === 'function') {
+        (mediaQuery as any).addListener(updateViewport);
+        return () => (mediaQuery as any).removeListener(updateViewport);
+      }
+    } catch (err) {
+      console.warn('TerminalHeader viewport query warning:', err);
+    }
   }, []);
 
   useEffect(() => {
