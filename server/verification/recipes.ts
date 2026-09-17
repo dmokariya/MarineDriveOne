@@ -140,6 +140,7 @@ const recipes: VerificationRecipe[] = [
     title: 'Shared trust gate (INDICATIVE blocked on HTTP and stream)',
     whatMustBeProven: 'isQuoteTrusted rejects INDICATIVE/stale/crossed/missing on every transport and accepts fresh, entitled SIP/OPRA trades.',
     requiresManualProof: false,
+    passesRequired: 2,
     checks: [
       {
         id: 'indicative-blocked',
@@ -192,6 +193,7 @@ const recipes: VerificationRecipe[] = [
     title: 'OCC parser and option contracts',
     whatMustBeProven: 'OCC symbols parse/build round-trip with display-vs-ID separation; live contracts fetch returns real strikes/expiries.',
     requiresManualProof: false,
+    passesRequired: 2,
     checks: [
       {
         id: 'occ-roundtrip',
@@ -291,6 +293,7 @@ const recipes: VerificationRecipe[] = [
     whatMustBeProven: 'Paper-only is enforced, attempt IDs are stable for retries, the account is ACTIVE and gated, and a controlled order round-trip reconciles cleanly.',
     requiresManualProof: true,
     manualProofReason: 'A real Paper order round-trip + restart reconciliation requires operator action (never auto-placed).',
+    passesRequired: 2,
     checks: [
       {
         id: 'paper-only',

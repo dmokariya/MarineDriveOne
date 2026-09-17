@@ -9,6 +9,9 @@ interface VerificationRecipeSummary {
   manualProofRequired: boolean;
   manualProofReason?: string;
   status: string;
+  passesRequired: number;
+  passesCompleted: number;
+  levels: string[];
   lastEvaluation: {
     status: string;
     checks: Array<{ checkId: string; description: string; status: string; summary: string }>;
@@ -19,6 +22,7 @@ interface VerificationRecipeSummary {
 
 const STATUS_STYLE: Record<string, { label: string; cls: string; Icon: React.ComponentType<{ className?: string }> }> = {
   VERIFIED: { label: 'VERIFIED', cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30', Icon: CheckCircle2 },
+  VERIFIED_DEGRADED: { label: 'DEGRADED', cls: 'bg-rose-500/15 text-rose-400 border-rose-500/30', Icon: AlertTriangle },
   FIXED_UNVERIFIED: { label: 'AWAITING PROOF', cls: 'bg-amber-500/15 text-amber-400 border-amber-500/30', Icon: Clock },
   WAITING: { label: 'WAITING', cls: 'bg-slate-500/15 text-slate-400 border-slate-500/30', Icon: Clock },
   UNAVAILABLE: { label: 'UNAVAILABLE', cls: 'bg-rose-500/15 text-rose-400 border-rose-500/30', Icon: AlertTriangle },
@@ -116,11 +120,21 @@ export const RuntimeVerificationPanel: React.FC = () => {
                     <span className="text-slate-400">{r.title}</span>
                   </div>
                   <p className="text-[10px] text-slate-500 mt-0.5 leading-snug">{r.whatMustBeProven}</p>
+                  {r.passesRequired > 1 && (
+                    <p className="text-[9px] text-amber-400/80 mt-0.5">
+                      {r.passesCompleted}/{r.passesRequired} distinct trading-day passes
+                    </p>
+                  )}
                 </div>
-                <span className={`shrink-0 px-2 py-0.5 rounded border text-[10px] font-bold uppercase flex items-center gap-1 ${st.cls}`}>
-                  <Icon className="w-3 h-3" />
-                  {st.label}
-                </span>
+                <div className="flex flex-col items-end gap-1">
+                  <span className={`shrink-0 px-2 py-0.5 rounded border text-[10px] font-bold uppercase flex items-center gap-1 ${st.cls}`}>
+                    <Icon className="w-3 h-3" />
+                    {st.label}
+                  </span>
+                  {r.levels.length > 0 && (
+                    <span className="text-[8px] text-slate-600">{r.levels.join(' · ')}</span>
+                  )}
+                </div>
               </div>
 
               {r.manualProofRequired && (

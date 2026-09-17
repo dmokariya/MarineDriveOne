@@ -18,7 +18,7 @@ export function registerVerificationRoutes(
   requireOperatorAuth: (req: unknown, res: unknown, next: () => void) => void
 ): void {
   const recipes = getVerificationRecipes();
-  const store = createVerificationStore({ dataDir: DATA_DIR });
+  const store = createVerificationStore({ dataDir: DATA_DIR, recipes });
   const evidenceLog = createEvidenceLog({ dataDir: DATA_DIR });
   const adapter = new AlpacaServerAdapter();
 
@@ -32,10 +32,12 @@ export function registerVerificationRoutes(
   let running: Promise<RecipeEvaluation[]> | null = null;
 
   app.get('/api/verification', requireTerminalAuth, (_req, res) => {
+    const summaries = store.listSummaries();
     const evaluations = store.list();
     res.json({
       ok: true,
       recipes: recipes.map((r) => {
+        const s = summaries.find((x) => x.recipeId === r.id);
         const ev = evaluations.find((e) => e.recipeId === r.id);
         return {
           id: r.id,
@@ -43,7 +45,11 @@ export function registerVerificationRoutes(
           whatMustBeProven: r.whatMustBeProven,
           manualProofRequired: r.requiresManualProof,
           manualProofReason: r.manualProofReason,
-          status: ev?.status ?? 'FIXED_UNVERIFIED',
+          status: s?.status ?? ev?.status ?? 'FIXED_UNVERIFIED',
+          passesRequired: s?.passesRequired ?? 1,
+          passesCompleted: s?.passesCompleted ?? 0,
+          levels: s?.levels ?? [],
+          attempts: store.getAttempts(r.id),
           lastEvaluation: ev ?? null
         };
       }),

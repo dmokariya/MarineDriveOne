@@ -7,7 +7,7 @@ import { AlpacaServerAdapter } from '../server/adapters/alpacaAdapter.js';
 import { getVerificationRecipes } from '../server/verification/recipes.js';
 import { evaluateRecipe, evaluateChecks, aggregateRecipeStatus, runDueChecks } from '../server/verification/engine.js';
 import { createVerificationStore } from '../server/verification/store.js';
-import type { VerifyContext, VerificationRecipe } from '../server/verification/types.js';
+import type { VerifyContext, VerificationRecipe, RecipeEvaluation, VerificationAttempt } from '../server/verification/types.js';
 
 // GG-VERIFY: framework correctness — aggregation, crash-safety, store, recipes.
 
@@ -96,6 +96,81 @@ test('GGMD-05 verifies automatically in a full run', async () => {
   const store = createVerificationStore({ dataDir: dir });
   await runDueChecks(recipes, makeCtx(), store);
   assert.equal(store.get('GGMD-05')?.status, 'VERIFIED');
+});
+
+// ── GG-RVF-01 additions: multi-session promotion, degradation, mock rejection ──
+
+function passingEvaluation(recipeId: string): RecipeEvaluation {
+  return {
+    recipeId,
+    title: recipeId,
+    status: 'VERIFIED',
+    checks: [{ checkId: 'ok', description: 'ok', status: 'PASS', summary: 'ok', evidence: [], ranAt: new Date().toISOString() }],
+    manualProofRequired: false,
+    operatorSignedOff: false,
+    evaluatedAt: new Date().toISOString()
+  };
+}
+
+function attempt(recipeId: string, sessionId: string, outcome: VerificationAttempt['outcome'], isMock = false): VerificationAttempt {
+  return {
+    recipeId, sessionId, timestampMs: Date.now(), outcome, isMock,
+    appVersion: 'test', commitSHA: 'test', environment: 'test', latencyMs: 1, evidenceRef: '', failureReason: ''
+  };
+}
+
+test('multi-session promotion: passesRequired=2 needs two distinct ET-day sessions', () => {
+  const store = createVerificationStore({ dataDir: dir });
+  const recipe: VerificationRecipe = {
+    id: 'MULTI-2', title: 'multi-session', whatMustBeProven: 'two sessions', requiresManualProof: false,
+    passesRequired: 2, checks: [{ id: 'ok', description: '', run: () => ({ status: 'PASS', summary: 'ok', evidence: [] }) }]
+  };
+
+  store.recordRun(recipe, passingEvaluation('MULTI-2'), attempt('MULTI-2', '2026-09-15', 'PASS'));
+  assert.equal(store.getSummary('MULTI-2')?.status, 'FIXED_UNVERIFIED', 'one session is not enough');
+
+  store.recordRun(recipe, passingEvaluation('MULTI-2'), attempt('MULTI-2', '2026-09-16', 'PASS'));
+  assert.equal(store.getSummary('MULTI-2')?.status, 'VERIFIED', 'two distinct sessions promote');
+  assert.equal(store.getSummary('MULTI-2')?.passesCompleted, 2);
+  assert.ok(store.getSummary('MULTI-2')?.levels.includes('OPERATIONALLY_VERIFIED'));
+});
+
+test('mock attempts never count as passes and never degrade', () => {
+  const store = createVerificationStore({ dataDir: dir });
+  const recipe: VerificationRecipe = {
+    id: 'MOCK', title: 'mock', whatMustBeProven: 'mocks never count', requiresManualProof: false,
+    passesRequired: 1, checks: [{ id: 'ok', description: '', run: () => ({ status: 'PASS', summary: 'ok', evidence: [] }) }]
+  };
+  store.recordRun(recipe, passingEvaluation('MOCK'), attempt('MOCK', '2026-09-15', 'PASS', true));
+  assert.equal(store.getSummary('MOCK')?.status, 'FIXED_UNVERIFIED', 'mock pass never promotes');
+  assert.equal(store.getSummary('MOCK')?.passesCompleted, 0);
+});
+
+test('degradation: a genuine FAIL after VERIFIED degrades the item', () => {
+  const store = createVerificationStore({ dataDir: dir });
+  const recipe: VerificationRecipe = {
+    id: 'DEGRADE', title: 'degrade', whatMustBeProven: 'fail degrades', requiresManualProof: false,
+    passesRequired: 1, allowDegradation: true, checks: [{ id: 'ok', description: '', run: () => ({ status: 'PASS', summary: 'ok', evidence: [] }) }]
+  };
+  store.recordRun(recipe, passingEvaluation('DEGRADE'), attempt('DEGRADE', '2026-09-15', 'PASS'));
+  assert.equal(store.getSummary('DEGRADE')?.status, 'VERIFIED');
+
+  const failing = { ...passingEvaluation('DEGRADE'), status: 'FAIL' as const };
+  store.recordRun(recipe, failing, attempt('DEGRADE', '2026-09-16', 'FAIL'));
+  assert.equal(store.getSummary('DEGRADE')?.status, 'VERIFIED_DEGRADED', 'later FAIL degrades a verified item');
+});
+
+test('staleness: a VERIFIED item loses status once its passes expire', () => {
+  const store = createVerificationStore({ dataDir: dir });
+  const recipe: VerificationRecipe = {
+    id: 'STALE', title: 'stale', whatMustBeProven: 'staleness', requiresManualProof: false,
+    passesRequired: 1, maxPassAgeMs: 1000, checks: [{ id: 'ok', description: '', run: () => ({ status: 'PASS', summary: 'ok', evidence: [] }) }]
+  };
+  const now = Date.now();
+  store.recordRun(recipe, passingEvaluation('STALE'), { ...attempt('STALE', '2026-09-15', 'PASS'), timestampMs: now });
+  assert.equal(store.getSummary('STALE', now)?.status, 'VERIFIED', 'fresh pass verifies');
+  // Two seconds later, the pass is older than maxPassAgeMs (1s) -> stale.
+  assert.equal(store.getSummary('STALE', now + 2000)?.status, 'FIXED_UNVERIFIED', 'expired pass demotes');
 });
 
 // Cleanup is deferred to the process end; temp dir removed here to be tidy.

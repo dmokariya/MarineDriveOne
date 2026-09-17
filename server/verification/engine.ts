@@ -5,12 +5,18 @@
 // a FAIL/UNAVAILABLE result, never a crash and never a false PASS.
 
 import type {
+  AttemptOutcome,
   CheckEvaluation,
   CheckResult,
   RecipeEvaluation,
+  RequirementSummary,
+  VerificationAttempt,
   VerificationRecipe,
   VerifyContext
 } from './types.js';
+import type { VerificationStore } from './store.js';
+import { getServerBuildIdentity } from '../../src/buildIdentity.js';
+import { etDateKey } from '../../src/utils/etClock.js';
 
 const CHECK_TIMEOUT_MS = 8_000;
 
@@ -130,32 +136,57 @@ export async function evaluateRecipe(
 }
 
 /**
- * Run all recipes and persist, merging any prior operator sign-off (a sign-off
- * survives re-runs and completes a manual-proof item only when automatic
- * checks still pass).
+ * Distill an evaluation's checks into a machine-readable attempt outcome.
+ * A synthetic/mock run (all checks WAITING for prereqs with no real observation)
+ * is recorded as WAITING — never PASS.
+ */
+function outcomeFromChecks(evaluation: RecipeEvaluation): AttemptOutcome {
+  const statuses = evaluation.checks.map((c) => c.status);
+  if (statuses.includes('FAIL')) return 'FAIL';
+  if (statuses.includes('UNAVAILABLE')) return 'UNAVAILABLE';
+  if (statuses.includes('WAITING')) return 'WAITING';
+  return 'PASS';
+}
+
+/**
+ * Run all recipes, record an immutable attempt per recipe, and persist. The
+ * store is the ONLY authority that promotes FIXED_UNVERIFIED -> FIXED_VERIFIED,
+ * based on distinct fresh ET-day sessions with a genuine PASS (plus operator
+ * sign-off for manual recipes). Prior sign-off survives re-runs; a later genuine
+ * FAIL degrades a verified item (see store.recordRun).
  */
 export async function runDueChecks(
   recipes: VerificationRecipe[],
   ctx: VerifyContext,
-  store: { get: (id: string) => RecipeEvaluation | null; upsert: (e: RecipeEvaluation) => void }
+  store: VerificationStore
 ): Promise<RecipeEvaluation[]> {
+  const identity = getServerBuildIdentity();
+  const startedAt = ctx.now().getTime();
   const results: RecipeEvaluation[] = [];
   for (const recipe of recipes) {
     const fresh = await evaluateRecipe(recipe, ctx);
-    const prior = store.get(recipe.id);
-    if (prior?.operatorSignedOff) {
-      fresh.operatorSignedOff = true;
-      fresh.signedOffBy = prior.signedOffBy;
-      fresh.signedOffAt = prior.signedOffAt;
-      fresh.signOffNote = prior.signOffNote;
-      if (fresh.checks.every((c) => c.status === 'PASS') && fresh.manualProofRequired) {
-        fresh.status = 'VERIFIED';
-      }
-    }
-    store.upsert(fresh);
-    results.push(fresh);
+    const attempt: VerificationAttempt = {
+      recipeId: recipe.id,
+      sessionId: etDateKey(startedAt),
+      timestampMs: startedAt,
+      outcome: outcomeFromChecks(fresh),
+      isMock: false,
+      appVersion: identity.version,
+      commitSHA: identity.gitShortSha,
+      environment: identity.environment,
+      latencyMs: Math.max(0, ctx.now().getTime() - startedAt),
+      evidenceRef: '',
+      failureReason: ''
+    };
+    const merged = store.recordRun(recipe, fresh, attempt);
+    results.push(merged);
   }
   return results;
+}
+
+/** Convenience: summary read model for the UI. */
+export function listVerificationSummaries(store: VerificationStore, nowMs?: number): RequirementSummary[] {
+  return store.listSummaries(nowMs);
 }
 
 export { EVIDENCE_ERROR };
