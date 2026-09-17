@@ -17,65 +17,6 @@ const RESEARCH_SIGNAL_LOGS_KEY = 'marinedrive_research_signal_logs';
 const CUSTOM_CHALLENGERS_KEY = 'marinedrive_custom_challengers';
 
 // -------------------------------------------------------------------------------------------------
-// COST REALISM CONSTANTS (Indian Regulatory STT, Exchange, SEBI, GST, Stamp & Slippage)
-// -------------------------------------------------------------------------------------------------
-export const INDIAN_TAX_STRUCTURE = {
-  brokeragePerOrderINR: 20, // Zerodha standard
-  brokerageRoundTripINR: 40,
-  sttOptionSellPct: 0.00125, // 0.125% on option turnover
-  sttEquityIntradaySellPct: 0.00025, // 0.025% on intraday equity
-  exchangeTurnoverPct: 0.000505, // NSE F&O 0.0505%
-  sebiTurnoverPct: 0.000001, // $10 per crore
-  gstPct: 0.18, // 18% on (Brokerage + Exchange + SEBI)
-  stampDutyBuyPct: 0.00003, // 0.003% on buyer
-  defaultSlippagePct: 0.0015 // 0.15% average fill slippage on liquid strikes
-};
-
-export function calculateRealizedIndianCosts(
-  entryPrice: number,
-  exitPrice: number,
-  quantity: number,
-  isOption: boolean
-): {
-  brokerage: number;
-  stt: number;
-  exchangeCharges: number;
-  gst: number;
-  sebiFees: number;
-  stampDuty: number;
-  slippageCost: number;
-  totalCostsINR: number;
-} {
-  const buyTurnover = entryPrice * quantity;
-  const sellTurnover = exitPrice * quantity;
-  const totalTurnover = buyTurnover + sellTurnover;
-
-  const brokerage = INDIAN_TAX_STRUCTURE.brokerageRoundTripINR;
-  const stt = isOption
-    ? sellTurnover * INDIAN_TAX_STRUCTURE.sttOptionSellPct
-    : sellTurnover * INDIAN_TAX_STRUCTURE.sttEquityIntradaySellPct;
-  const exchangeCharges = totalTurnover * INDIAN_TAX_STRUCTURE.exchangeTurnoverPct;
-  const sebiFees = totalTurnover * INDIAN_TAX_STRUCTURE.sebiTurnoverPct;
-  const taxableServices = brokerage + exchangeCharges + sebiFees;
-  const gst = taxableServices * INDIAN_TAX_STRUCTURE.gstPct;
-  const stampDuty = buyTurnover * INDIAN_TAX_STRUCTURE.stampDutyBuyPct;
-  const slippageCost = totalTurnover * INDIAN_TAX_STRUCTURE.defaultSlippagePct;
-
-  const totalCostsINR = +(brokerage + stt + exchangeCharges + gst + sebiFees + stampDuty + slippageCost).toFixed(2);
-
-  return {
-    brokerage,
-    stt: +stt.toFixed(2),
-    exchangeCharges: +exchangeCharges.toFixed(2),
-    gst: +gst.toFixed(2),
-    sebiFees: +sebiFees.toFixed(2),
-    stampDuty: +stampDuty.toFixed(2),
-    slippageCost: +slippageCost.toFixed(2),
-    totalCostsINR
-  };
-}
-
-// -------------------------------------------------------------------------------------------------
 // RESEARCH SIGNAL LOGS STORAGE (GENUINE FORWARD & TELEMETRY OBSERVATIONS ONLY)
 // -------------------------------------------------------------------------------------------------
 

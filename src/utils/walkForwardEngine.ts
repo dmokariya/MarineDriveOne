@@ -2,7 +2,7 @@
 // MarineDrive Walk-Forward & Out-of-Sample Validation Engine
 // Strictly partitions data into In-Sample (60%), Out-of-Sample (20%), and Walk-Forward (20%)
 // Optimizes for Out-of-Sample Expectancy in R and Drawdown Recovery Factor,
-// factoring in realistic Indian transaction costs and execution slippage.
+// factoring in US transaction costs and execution slippage.
 
 import {
   BacktestPeriodMetrics,
@@ -70,7 +70,7 @@ export function runWalkForwardValidation(
           totalSlippageINR += slippageLoss;
 
           const grossPnl = (slippedExit - currentPos.entryPrice) * asset.lotSize;
-          const costs = calculateIndianFnoTransactionCosts(currentPos.entryPrice, slippedExit, asset.lotSize, 'OPTION', asset.symbol.includes('SENSEX') ? 'BSE' : 'NSE');
+          const costs = calculateIndianFnoTransactionCosts(currentPos.entryPrice, slippedExit, asset.lotSize, 'OPTION', 'OPRA');
           totalCostINR += costs.totalCostINR;
 
           const netPnl = grossPnl - costs.totalCostINR;
@@ -107,7 +107,7 @@ export function runWalkForwardValidation(
           totalSlippageINR += slippageLoss;
 
           const grossPnl = (slippedExit - currentPos.entryPrice) * asset.lotSize;
-          const costs = calculateIndianFnoTransactionCosts(currentPos.entryPrice, slippedExit, asset.lotSize, 'OPTION', asset.symbol.includes('SENSEX') ? 'BSE' : 'NSE');
+          const costs = calculateIndianFnoTransactionCosts(currentPos.entryPrice, slippedExit, asset.lotSize, 'OPTION', 'OPRA');
           totalCostINR += costs.totalCostINR;
 
           const netPnl = grossPnl - costs.totalCostINR;
@@ -259,7 +259,7 @@ export function runWalkForwardValidation(
   const parameterStabilityScore = Math.max(30, Math.min(98, Math.round(100 - outOfSampleDegradationPct * 2.5)));
 
   // STRICT PROMOTION GATE:
-  // 1. OOS Net Profit > 0 after full Indian brokerage, STT, exchange fees, GST, and slippage
+  // 1. OOS Net Profit > 0 after US regulatory fees (SEC/FINRA/TAF/OCC) and slippage
   // 2. OOS Expectancy E(R) >= +0.20R
   // 3. Walk-Forward Efficiency (WFE) >= 60.0%
   // 4. No Severe Overfit Warning
@@ -270,7 +270,7 @@ export function runWalkForwardValidation(
 
   let promotionVerdict = '';
   if (isPromotionApproved) {
-    promotionVerdict = `✅ PROMOTION APPROVED: Verified positive Out-of-Sample edge (Net EV: $${outOfSample.metrics.netProfitINR}, E(R): +${outOfSample.metrics.expectancyInR}R, WFE: ${walkForwardEfficiencyPct}%) after $${totalCost} Indian taxes/brokerage and $${totalSlippage} slippage.`;
+    promotionVerdict = `✅ PROMOTION APPROVED: Verified positive Out-of-Sample edge (Net EV: $${outOfSample.metrics.netProfitINR}, E(R): +${outOfSample.metrics.expectancyInR}R, WFE: ${walkForwardEfficiencyPct}%) after $${totalCost} US regulatory fees and $${totalSlippage} slippage.`;
   } else {
     promotionVerdict = `⛔ PROMOTION REJECTED: Strategy fails Out-of-Sample validation requirements. In-sample optimization cannot be promoted without confirmed OOS net edge (WFE: ${walkForwardEfficiencyPct}% < 60% threshold, or OOS Expectancy < +0.20R).`;
   }

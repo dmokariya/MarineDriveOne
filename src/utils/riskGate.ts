@@ -102,76 +102,38 @@ export function calculateTransactionCosts(
 } {
   const buyTurnover = Math.max(0, entryPrice * quantity);
   const sellTurnover = Math.max(0, exitPrice * quantity);
-  const totalTurnover = buyTurnover + sellTurnover;
 
-  // Current Zerodha schedule: options are flat $20/order; intraday equity
-  // and futures are 0.03% or $20/order, whichever is lower.
-  const brokerageForSide = (turnover: number) => Math.min(20, turnover * 0.0003);
-  const brokerageINR = segment === 'OPTION'
-    ? 40
-    : +(brokerageForSide(buyTurnover) + brokerageForSide(sellTurnover)).toFixed(2);
+  // MarineDrive is US-only: compute US regulatory fees (SEC/FINRA/TAF/OCC) with
+  // Alpaca $0 commission. The legacy India fee model (STT/SEBI/GST/stamp duty,
+  // ₹40 flat brokerage) was REMOVED — it was redundant for this app and produced
+  // dishonest cost figures for US orders. The `exchange` parameter is retained
+  // for call-site compatibility but is no longer used to select a fee regime.
+  // Legacy INR field names are kept only as USD-converted compatibility values.
+  const secRate = 0.0000278;   // SEC Section 31: 0.00278% of sell turnover
+  const tafPerUnit = 0.000166; // FINRA TAF per share/contract
+  const occPerContract = 0.20; // OCC clearing fee per contract (options)
+  const secFeeUSD = +(sellTurnover * secRate).toFixed(4);
+  const tafFeeUSD = +(quantity * tafPerUnit).toFixed(4);
+  const occFeeUSD = segment === 'OPTION' ? +(Math.ceil(quantity / 100) * occPerContract).toFixed(2) : 0;
+  const exchangeFeeUSD = 0;
+  const brokerageUSD = 0; // Alpaca $0 commission
+  const totalCostUSD = +(brokerageUSD + secFeeUSD + tafFeeUSD + occFeeUSD + exchangeFeeUSD).toFixed(4);
 
-  // US market: no STT/GST/stamp; SEC/FINRA/TAF/OCC instead (Alpaca $0 commission)
-  const US_EXCHANGES = ['NASDAQ','NYSE','NYSE_ARCA','CBOE','AMEX','OPRA','IEX','SIP'];
-  const isUS = US_EXCHANGES.includes(exchange);
-  if (isUS) {
-    const secRate = 0.0000278;
-    const tafPerUnit = 0.000166;
-    const occPerContract = 0.20;
-    const secFeeUSD = +(sellTurnover * secRate).toFixed(4);
-    const tafFeeUSD = +(quantity * tafPerUnit).toFixed(4);
-    const occFeeUSD = segment === 'OPTION' ? +(Math.ceil(quantity / 100) * occPerContract).toFixed(2) : 0;
-    const exchangeFeeUSD = 0;
-    const brokerageUSD = 0; // Alpaca $0 commission
-    const totalCostUSD = +(brokerageUSD + secFeeUSD + tafFeeUSD + occFeeUSD + exchangeFeeUSD).toFixed(4);
-
-    // Also compute INR equivalents for backwards compatibility
-    const USD_PER_INR = 1 / 83;
-    const brokerageINR = 0;
-    const sttINR = +((secFeeUSD + tafFeeUSD) / USD_PER_INR).toFixed(2);
-    const exchangeFeeINR = +(occFeeUSD / USD_PER_INR).toFixed(2);
-    const gstINR = 0;
-    const sebiFeeINR = 0;
-    const stampDutyINR = 0;
-    const totalCostINR = +((secFeeUSD + tafFeeUSD + occFeeUSD) / USD_PER_INR).toFixed(2);
-
-    return {
-      brokerageUSD, secFeeUSD, tafFeeUSD, occFeeUSD, exchangeFeeUSD, totalCostUSD,
-      brokerageINR, sttINR, exchangeFeeINR, gstINR, sebiFeeINR, stampDutyINR, totalCostINR
-    };
-  }
-
-  // Rates effective from 1 April 2026 (India).
-  const sttRate = segment === 'OPTION' ? 0.0015 : segment === 'FUTURE' ? 0.0005 : 0.00025;
-  const sttINR = +(sellTurnover * sttRate).toFixed(2);
-
-  const exchangeRate = segment === 'OPTION'
-    ? (exchange === 'BSE' ? 0.000325 : 0.0003553)
-    : segment === 'FUTURE'
-      ? (exchange === 'BSE' ? 0 : 0.0000183)
-      : (exchange === 'BSE' ? 0.0000375 : 0.0000307);
-  const exchangeFeeINR = +(totalTurnover * exchangeRate).toFixed(2);
-
-  const sebiFeeINR = +(totalTurnover * 0.000001).toFixed(2);
-  const gstINR = +((brokerageINR + exchangeFeeINR + sebiFeeINR) * 0.18).toFixed(2);
-
-  const stampRate = segment === 'FUTURE' ? 0.00002 : 0.00003;
-  const stampDutyINR = +(buyTurnover * stampRate).toFixed(2);
-
-  const totalCostINR = +(brokerageINR + sttINR + exchangeFeeINR + gstINR + sebiFeeINR + stampDutyINR).toFixed(2);
-
-  // Also compute USD equivalents for US display
   const USD_PER_INR = 1 / 83;
-  const brokerageUSD = +(brokerageINR * USD_PER_INR).toFixed(4);
-  const secFeeUSD = +(sttINR * USD_PER_INR).toFixed(4);
-  const tafFeeUSD = 0;
-  const occFeeUSD = 0;
-  const exchangeFeeUSD = +(exchangeFeeINR * USD_PER_INR).toFixed(4);
-  const totalCostUSD = +(totalCostINR * USD_PER_INR).toFixed(4);
-
   return {
-    brokerageUSD, secFeeUSD, tafFeeUSD, occFeeUSD, exchangeFeeUSD, totalCostUSD,
-    brokerageINR, sttINR, exchangeFeeINR, gstINR, sebiFeeINR, stampDutyINR, totalCostINR
+    brokerageUSD,
+    secFeeUSD,
+    tafFeeUSD,
+    occFeeUSD,
+    exchangeFeeUSD,
+    totalCostUSD,
+    brokerageINR: 0,
+    sttINR: +((secFeeUSD + tafFeeUSD) / USD_PER_INR).toFixed(2),
+    exchangeFeeINR: +(occFeeUSD / USD_PER_INR).toFixed(2),
+    gstINR: 0,
+    sebiFeeINR: 0,
+    stampDutyINR: 0,
+    totalCostINR: +((secFeeUSD + tafFeeUSD + occFeeUSD) / USD_PER_INR).toFixed(2)
   };
 }
 

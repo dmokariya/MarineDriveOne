@@ -67,7 +67,7 @@ export function saveRealizedEvidenceLog(log: import('../types').RealizedEvidence
 }
 
 // -------------------------------------------------------------------------------------------------
-// SEED HISTORICAL SETUPS DATABASE (Authentic Indian Market Conditions)
+// SEED HISTORICAL SETUPS DATABASE (Authentic US Market Conditions)
 // -------------------------------------------------------------------------------------------------
 
 function generateSeedHistoricalDatabase(): HistoricalSetupRecord[] {
@@ -82,8 +82,8 @@ function generateSeedHistoricalDatabase(): HistoricalSetupRecord[] {
     { count: 28, winRate: 0.71, underlying: 'SPY', symbol: 'SPY CE', dir: 'BUY' as const, mtf: 80, vwapSlope: 3.5, adx: 26, rvol: 1.6, breadth: 45, pcr: 1.18, tod: 'AFTERNOON_MOMENTUM' as TimeOfDayBucket, avgWinR: 2.2, avgLossR: 1.0, reason: 'EUROPEAN_SESSION_BREAKOUT' },
     // 4. Midday Chop / Fakeout Trap (Low ADX, Low RVOL)
     { count: 30, winRate: 0.33, underlying: 'SPY', symbol: 'SPY CE', dir: 'BUY' as const, mtf: 45, vwapSlope: -0.5, adx: 15, rvol: 0.65, breadth: -10, pcr: 0.92, tod: 'MIDDAY_CHOP' as TimeOfDayBucket, avgWinR: 1.4, avgLossR: 1.1, reason: 'MIDDAY_THETA_DECAY_CHOP' },
-    // 5. Heavyweight IT & Reliance Alignment Drive (Equities)
-    { count: 26, winRate: 0.76, underlying: 'RELIANCE', symbol: 'RELIANCE EQ', dir: 'BUY' as const, mtf: 85, vwapSlope: 4.0, adx: 28, rvol: 1.9, breadth: 60, pcr: 1.20, tod: 'MORNING_TREND' as TimeOfDayBucket, avgWinR: 2.5, avgLossR: 1.0, reason: 'INSTITUTIONAL_VOLUME_EXPANSION' },
+    // 5. Mega-cap Technology Alignment Drive (Equities)
+    { count: 26, winRate: 0.76, underlying: 'AAPL', symbol: 'AAPL EQ', dir: 'BUY' as const, mtf: 85, vwapSlope: 4.0, adx: 28, rvol: 1.9, breadth: 60, pcr: 1.20, tod: 'MORNING_TREND' as TimeOfDayBucket, avgWinR: 2.5, avgLossR: 1.0, reason: 'INSTITUTIONAL_VOLUME_EXPANSION' },
     // 6. Conflicting Multi-Timeframe Divergence Setups
     { count: 22, winRate: 0.36, underlying: 'DIA', symbol: 'DIA CE', dir: 'BUY' as const, mtf: 35, vwapSlope: 1.2, adx: 18, rvol: 0.85, breadth: -15, pcr: 0.88, tod: 'MIDDAY_CHOP' as TimeOfDayBucket, avgWinR: 1.5, avgLossR: 1.0, reason: 'MTF_DIVERGENCE_FAILURE' },
     // 7. High PCR + Heavy Put Writing Support Bounce

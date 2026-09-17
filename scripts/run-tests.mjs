@@ -125,6 +125,7 @@ const suites = [
   "test/forwardEvidence.ts",
   "test/evidenceChainEndToEnd.ts",
   "test/marketBreadthHonesty.ts",
+  "test/spreadGate.ts",
   "test/swingLab.ts",
   "test/swingLabExpansion.ts",
   "test/firestoreUndefinedSanitization.ts",

@@ -3,6 +3,7 @@
 
 import { evaluateExecutionQuoteEligibility } from '../executionEligibility';
 import { estimateExecutionPrice } from '../executionModel';
+import { evaluateCombinedSpread, isSpreadWithinLimit } from '../quant/spreadGate';
 
 export interface StrangleDeployConfig {
   callSymbol: string;
@@ -82,19 +83,21 @@ export function verifyStranglePreflight(config: StrangleDeployConfig): StrangleD
     };
   }
 
-  // Calculate combined spread
-  const callSpread = callEligibility.bestAsk - callEligibility.bestBid;
-  const putSpread = putEligibility.bestAsk - putEligibility.bestBid;
-  const callMid = (callEligibility.bestAsk + callEligibility.bestBid) / 2;
-  const putMid = (putEligibility.bestAsk + putEligibility.bestBid) / 2;
-  const combinedSpreadPct = ((callSpread + putSpread) / (callMid + putMid)) * 100;
+  // GGMD-14: canonical combined spread (ask-denominator, per-leg fail-closed).
+  // A wide leg must never be masked by the aggregate.
+  const combinedSpread = evaluateCombinedSpread([
+    { bestBid: callEligibility.bestBid, bestAsk: callEligibility.bestAsk },
+    { bestBid: putEligibility.bestBid, bestAsk: putEligibility.bestAsk }
+  ]);
 
   const maxSpread = tradingMode === 'SHADOW' ? 5.0 : 1.5;
-  if (combinedSpreadPct > maxSpread) {
+  if (!isSpreadWithinLimit(combinedSpread, maxSpread)) {
     return {
       approved: false,
-      rejectionReason: `Combined strangle spread ${combinedSpreadPct.toFixed(2)}% exceeds ${tradingMode} limit of ${maxSpread}%`,
-      combinedSpreadPct
+      rejectionReason: combinedSpread.status === 'OK'
+        ? `Combined strangle spread ${(combinedSpread.spreadPct ?? 0).toFixed(2)}% exceeds ${tradingMode} limit of ${maxSpread}%`
+        : `Combined strangle spread unmeasurable: ${combinedSpread.reason}`,
+      combinedSpreadPct: combinedSpread.spreadPct ?? undefined
     };
   }
 
@@ -104,7 +107,7 @@ export function verifyStranglePreflight(config: StrangleDeployConfig): StrangleD
     putFillPrice: putEligibility.fillPrice,
     callExecutableDepth: callEligibility.executableDepth,
     putExecutableDepth: putEligibility.executableDepth,
-    combinedSpreadPct
+    combinedSpreadPct: combinedSpread.spreadPct ?? undefined
   };
 }
 

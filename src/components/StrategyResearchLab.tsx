@@ -21,8 +21,7 @@ import {
   getChampionAndChallengerModels,
   computeRegimeAttribution,
   computeFactorInteractions,
-  computeOpportunityCostAnalysis,
-  calculateRealizedIndianCosts
+  computeOpportunityCostAnalysis
 } from '../utils/researchEngine';
 import {
   FlaskConical,

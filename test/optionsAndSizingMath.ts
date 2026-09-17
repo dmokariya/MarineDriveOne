@@ -141,18 +141,19 @@ async function runOptionsAndSizingTests() {
   });
   assert(otmStrikeVerdict.verdict === 'REJECTED_LOW_DELTA', 'Far OTM contract (Delta < 0.45) is rejected to prevent low-delta decay');
 
-  // 7. Statutory Indian F&O Cost Engine
+  // 7. US statutory cost engine (SEC/FINRA/TAF/OCC — no India fees)
   const costCalc = calculateIndianFnoTransactionCosts(120, 150, 65, 'OPTION', 'NSE');
-  assert(costCalc.brokerageINR === 40, 'Zerodha standard round-trip brokerage is ₹40 (₹20 buy + ₹20 sell)');
-  assert(costCalc.sttINR > 0, 'Sell-side STT is strictly positive for option exercise/trade');
-  assert(costCalc.gstINR > 0, 'GST on brokerage & turnover is calculated');
-  assert(costCalc.totalCostINR > 40, 'Total roundtrip statutory costs include all SEBI & exchange turnover fees');
-  assert(costCalc.sttINR === 14.63, '2026 option STT uses 0.15% of sell-side premium turnover');
-  assert(costCalc.exchangeFeeINR === 6.24, 'NSE option transaction charge uses current 0.03553% premium-turnover rate');
-  const bseOptionCosts = calculateIndianFnoTransactionCosts(120, 150, 10, 'OPTION', 'BSE');
-  assert(bseOptionCosts.exchangeFeeINR === 0.88, 'BSE option transaction charge uses its exchange-specific rate');
-  const smallEquityCosts = calculateIndianFnoTransactionCosts(100, 101, 10, 'EQUITY_INTRADAY', 'NSE');
-  assert(smallEquityCosts.brokerageINR === 0.6, 'Small intraday equity brokerage uses 0.03% per side instead of a false flat ₹40');
+  assert(costCalc.brokerageUSD === 0, 'Alpaca $0 commission (no flat ₹40)');
+  assert(costCalc.gstINR === 0, 'no India GST');
+  assert(costCalc.sebiFeeINR === 0, 'no India SEBI fee');
+  assert(costCalc.stampDutyINR === 0, 'no India stamp duty');
+  assert(costCalc.secFeeUSD > 0, 'SEC Section 31 fee is positive on sell turnover');
+  assert(costCalc.tafFeeUSD > 0, 'FINRA TAF is positive');
+  assert(costCalc.occFeeUSD === 0.2, 'OCC clearing fee $0.20 per contract');
+  assert(costCalc.totalCostUSD > 0, 'total US statutory cost is positive');
+  const equityCosts = calculateIndianFnoTransactionCosts(100, 101, 10, 'EQUITY_INTRADAY', 'NSE');
+  assert(equityCosts.occFeeUSD === 0, 'no OCC fee on equity');
+  assert(equityCosts.secFeeUSD > 0, 'SEC fee applies to equity sell turnover');
 
   // 8. Microstructure Execution Logging
   const microLog = recordMicrostructureExecution({
