@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { AlpacaServerAdapter } from '../server/adapters/alpacaAdapter.js';
 import { getVerificationRecipes } from '../server/verification/recipes.js';
-import { evaluateRecipe, evaluateChecks, aggregateRecipeStatus, runDueChecks } from '../server/verification/engine.js';
+import { evaluateRecipe, evaluateChecks, aggregateRecipeStatus, runDueChecks, selectDueRecipes } from '../server/verification/engine.js';
 import { createVerificationStore } from '../server/verification/store.js';
 import type { VerifyContext, VerificationRecipe, RecipeEvaluation, VerificationAttempt } from '../server/verification/types.js';
 
@@ -171,6 +171,14 @@ test('staleness: a VERIFIED item loses status once its passes expire', () => {
   assert.equal(store.getSummary('STALE', now)?.status, 'VERIFIED', 'fresh pass verifies');
   // Two seconds later, the pass is older than maxPassAgeMs (1s) -> stale.
   assert.equal(store.getSummary('STALE', now + 2000)?.status, 'FIXED_UNVERIFIED', 'expired pass demotes');
+});
+
+test('selectDueRecipes: already-verified recipes are skipped for passive runs', () => {
+  const due = selectDueRecipes(recipes, new Set(['GGMD-05']));
+  assert.equal(due.some((r) => r.id === 'GGMD-05'), false, 'verified recipe is excluded');
+  assert.equal(due.length, recipes.length - 1, 'only verified recipes are skipped');
+  const all = selectDueRecipes(recipes, new Set());
+  assert.equal(all.length, recipes.length, 'empty verified set keeps every recipe');
 });
 
 // Cleanup is deferred to the process end; temp dir removed here to be tidy.

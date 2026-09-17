@@ -189,4 +189,17 @@ export function listVerificationSummaries(store: VerificationStore, nowMs?: numb
   return store.listSummaries(nowMs);
 }
 
+/**
+ * Passive-observer helper: return only the recipes that still need runtime
+ * proof (not yet FIXED_VERIFIED). Already-verified recipes are skipped so a
+ * passive run never performs repeated expensive re-verification; the
+ * operator-triggered "Run due checks" still re-runs everything.
+ */
+export function selectDueRecipes(
+  recipes: VerificationRecipe[],
+  verifiedRecipeIds: ReadonlySet<string>
+): VerificationRecipe[] {
+  return recipes.filter((r) => !verifiedRecipeIds.has(r.id));
+}
+
 export { EVIDENCE_ERROR };

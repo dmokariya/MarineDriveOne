@@ -5,9 +5,10 @@
 import type { Express, RequestHandler } from 'express';
 import { AlpacaServerAdapter } from '../adapters/alpacaAdapter.js';
 import { getVerificationRecipes } from '../verification/recipes.js';
-import { runDueChecks } from '../verification/engine.js';
+import { runDueChecks, selectDueRecipes } from '../verification/engine.js';
 import { createVerificationStore } from '../verification/store.js';
 import { createEvidenceLog } from '../verification/evidenceLog.js';
+import { getMarketSessionET } from '../utils/usMarketSession.js';
 import type { VerifyContext, RecipeEvaluation } from '../verification/types.js';
 
 const DATA_DIR = process.env.MARINEDRIVE_DATA_DIR || process.env.GOLDENGATE_DATA_DIR || 'data';
@@ -30,6 +31,41 @@ export function registerVerificationRoutes(
   });
 
   let running: Promise<RecipeEvaluation[]> | null = null;
+
+  // ── Passive runtime observer (GG-RVF-01 follow-up) ──
+  // During regular US market hours the server naturally observes its own live
+  // Alpaca state (entitlements, account, option contracts). Re-run the recipes
+  // that are NOT yet FIXED_VERIFIED on a bounded cadence so genuine multi-day
+  // PASS evidence accumulates WITHOUT operator clicks. Bounded + fire-and-forget:
+  // a failure here never affects the server or trading. Already-VERIFIED recipes
+  // are skipped (no repeated expensive re-verification); the operator-triggered
+  // "Run due checks" still re-runs everything for regression detection.
+  const PASSIVE_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
+  let passiveTimer: ReturnType<typeof setInterval> | null = null;
+
+  async function runPassiveDueChecks(): Promise<void> {
+    try {
+      if (running) return;
+      if (!adapter.hasCredentials()) return;
+      if (getMarketSessionET(new Date()).bucket !== 'REGULAR') return;
+      const verifiedIds = new Set(store.listSummaries().filter((s) => s.status === 'VERIFIED').map((s) => s.recipeId));
+      const due = selectDueRecipes(recipes, verifiedIds);
+      if (due.length === 0) return;
+      running = runDueChecks(due, makeContext(), store).finally(() => { running = null; });
+      const results = await running;
+      for (const e of results) {
+        evidenceLog.append(e.recipeId, { status: e.status, passive: true, observedChecks: e.checks.map((c) => ({ id: c.checkId, status: c.status })) });
+      }
+    } catch {
+      // Passive verification must never affect the server or trading.
+    }
+  }
+
+  passiveTimer = setInterval(() => { void runPassiveDueChecks(); }, PASSIVE_INTERVAL_MS);
+  if (typeof passiveTimer.unref === 'function') passiveTimer.unref();
+  // Kick once shortly after boot so a long-running server starts accumulating.
+  const bootTimer = setTimeout(() => { void runPassiveDueChecks(); }, 60_000);
+  if (typeof bootTimer.unref === 'function') bootTimer.unref();
 
   app.get('/api/verification', requireTerminalAuth, (_req, res) => {
     const summaries = store.listSummaries();
