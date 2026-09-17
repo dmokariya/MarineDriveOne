@@ -151,13 +151,15 @@ const STORAGE_KEY = 'marinedrive_quant_trade_journal';
 export const MAX_JOURNAL_RECORDS = 500;
 
 /**
- * Generates ISO date string strictly in Asia/Kolkata (IST) timezone (YYYY-MM-DD)
+ * Generates ISO date string strictly in America/New_York (ET) timezone (YYYY-MM-DD).
+ * (Kept the legacy `getISTDateStr` name for call-site compatibility; resolves to ET,
+ * consistent with the `istClock` → `etClock` aliasing already used across the app.)
  */
 export function getISTDateStr(dateOrMs: Date | number = new Date()): string {
   try {
     const d = typeof dateOrMs === 'number' ? new Date(dateOrMs) : dateOrMs;
     if (isNaN(d.getTime())) return 'UNKNOWN_DATE';
-    return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    return d.toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
   } catch {
     return 'UNKNOWN_DATE';
   }
@@ -260,7 +262,7 @@ export function normalizeEmpiricalMarketRegime(regime?: string): 'BULLISH_TREND'
   }
 }
 
-export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: string): QuantTradeRecord {
+export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: string): QuantTradeRecord | null {
   const currentJournal = getQuantTradeJournal();
   
   const isOption = pos.symbol.includes('CE') || pos.symbol.includes('PE');
@@ -443,7 +445,12 @@ export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: stri
   const updatedJournal = [newRecord, ...currentJournal].slice(0, MAX_JOURNAL_RECORDS);
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedJournal));
-    
+  } catch (e) {
+    console.error('Error saving quant trade journal to localStorage:', e);
+    return null;
+  }
+
+  try {
     // Feed empirical outcome directly into probability calibrator & SQLite database (single point of truth)
     const outcomePayload = {
       id: newRecord.id,

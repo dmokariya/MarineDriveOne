@@ -646,7 +646,7 @@ function writeDatabaseDeferred(): void {
 }
 
 /** Flush any pending deferred write synchronously (for shutdown/test determinism). */
-function flushDatabaseDeferred(): void {
+export function flushDatabaseDeferred(): void {
   if (diskDirty) {
     diskDirty = false;
     writeDatabaseToDiskSync();

@@ -69,6 +69,10 @@ export async function executeAlpacaLiveExit(
           const exitReason = customReasonText || 'MANUAL_SQUAREOFF';
           const posToRecord: ActivePosition = { ...pos, quantity: exitFilledQty, currentPrice: exitAvgPrice };
           const journalEvidence = emitEvidenceSafely('JOURNAL', () => recordClosedTradeToJournal(posToRecord, exitReason));
+          if (!journalEvidence.ok || !journalEvidence.value) {
+            ctx.addLog('SYSTEM', `[LIVE EXIT] Closed-trade journal not persisted for ${pos.symbol}. Broker fill is authoritative; reconcile on next sync.`, pos.symbol);
+            console.warn(`[AlpacaExit] Journal persistence failed for ${pos.symbol}.`);
+          }
           const closedRecord = journalEvidence.value ?? { realizedPnL: 0, realizedPnLPct: 0 };
 
           ctx.setOrderHistory((prev) =>

@@ -33,8 +33,9 @@ export const INDIAN_TRADING_HOLIDAYS: IndianHoliday[] = [
 ];
 
 export function getTodayISTDateString(overrideDate?: Date): string {
+  // Legacy name; resolves to ET (America/New_York) for US-market date keys.
   return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
+    timeZone: 'America/New_York',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit'

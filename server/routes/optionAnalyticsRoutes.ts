@@ -1,12 +1,12 @@
-import type { Express } from 'express';
+import type { Express, RequestHandler } from 'express';
 import {
   calculateDynamicAtmStrike,
   calculatePortfolioGreeks,
   evaluateDteRegime
 } from '../optionEngine.js';
 
-export function registerOptionAnalyticsRoutes(app: Express): void {
-  app.post('/api/server/dynamic-strike', (req, res) => {
+export function registerOptionAnalyticsRoutes(app: Express, requireTerminalAuth: RequestHandler): void {
+  app.post('/api/server/dynamic-strike', requireTerminalAuth, (req, res) => {
     try {
       const { underlying = 'NIFTY', spotPrice = 24500, expiryDateStr } = req.body;
       const numericSpot = Number(spotPrice);
@@ -33,7 +33,7 @@ export function registerOptionAnalyticsRoutes(app: Express): void {
     }
   });
 
-  app.post('/api/server/portfolio-greeks', (req, res) => {
+  app.post('/api/server/portfolio-greeks', requireTerminalAuth, (req, res) => {
     try {
       const { positions = [] } = req.body;
       res.json({ success: true, greeks: calculatePortfolioGreeks(positions) });

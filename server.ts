@@ -9,7 +9,7 @@ import { getServerBuildIdentity } from "./src/buildIdentity.js";
 import { initRiskStore } from "./server/riskStore.js";
 import { initTelemetryStore } from "./server/telemetryStore.js";
 import { initDataFileLogger } from "./server/dataFileLogger.js";
-import { initTradeEvidenceStore } from "./server/tradeEvidenceStore.js";
+import { initTradeEvidenceStore, flushDatabaseDeferred } from "./server/tradeEvidenceStore.js";
 import { hydrateFromSeedIfEmpty } from "./server/quantMemorySnapshot.js";
 import { registerRiskRoutes } from "./server/routes/riskRoutes.js";
 import { registerTelemetryRoutes } from "./server/routes/telemetryRoutes.js";
@@ -32,7 +32,7 @@ import { initializeTelemetry, shutdownTelemetry } from "./server/telemetry.js";
 async function startServer() {
   initializeTelemetry();
   const app = express();
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
 
   // Cloud Run / Reverse Proxy trust configuration
   app.set("trust proxy", 1);
@@ -146,7 +146,7 @@ async function startServer() {
   });
   registerRiskRoutes(app, requireTerminalAuth);
   registerTelemetryRoutes(app, requireTerminalAuth);
-  registerOptionAnalyticsRoutes(app);
+  registerOptionAnalyticsRoutes(app, requireTerminalAuth);
   registerTradeEvidenceRoutes(app, requireTerminalAuth);
   registerPersistenceRoutes(app, requireTerminalAuth);
   registerRegimeMatrixRoutes(app, requireTerminalAuth);
@@ -220,7 +220,7 @@ async function startServer() {
   });
 }
 
-process.once('SIGTERM', () => { void shutdownTelemetry(); });
-process.once('SIGINT', () => { void shutdownTelemetry(); });
+process.once('SIGTERM', () => { flushDatabaseDeferred(); void shutdownTelemetry(); });
+process.once('SIGINT', () => { flushDatabaseDeferred(); void shutdownTelemetry(); });
 
 startServer();

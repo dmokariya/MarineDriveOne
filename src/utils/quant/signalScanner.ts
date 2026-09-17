@@ -2,8 +2,6 @@ import { CandleData, LiveTradeSignal, FunnelCandidate, AssetCategory, PriceActio
 import { getDynamicTradeableContracts, EXPANDED_EQUITIES_UNIVERSE } from '../../data/contracts';
 import { UNDERLYING_CONFIGS } from '../optionEngine';
 import { lookupLiveQuote } from '../quoteLookup';
-import { getTerminalAuthHeaders } from '../authSession';
-import { authenticatedFetch } from '../apiClient';
 import { parseContractSymbol } from './symbolParser';
 import { evaluateContractQuantMetrics } from './contractEvaluator';
 import { calculateVerifiedKeyMarketLevels } from '../keyMarketLevels';
@@ -352,31 +350,6 @@ export function scanGoldenFunnelUniverse(
       item.funnelCandidate.statusTag = 'FILTERED_OUT';
       item.signal.isMustTakeTrade = false;
       item.signal.isBestTradeAlphaPick = false;
-
-      // Asynchronously log rejected candidates to server storage for auditing (only if quoted)
-      if (typeof window !== 'undefined' && rank > 12 && rank <= 25 && item.signal.entryPrice > 0) {
-        const rejCat = item.signal.priceAction && item.signal.priceAction.rvol < 1.2 ? 'LOW_RVOL'
-          : (item.signal.greeks && (item.signal.greeks.thetaDecayPctPerDay || 0) > 20) ? 'THETA_RISK'
-          : (item.signal.likelihoodCalculation && item.signal.likelihoodCalculation.expectedValueINR <= 0) ? 'NEGATIVE_EV'
-          : 'BAD_RISK_REWARD';
-
-        const payload = {
-          symbol: item.signal.symbol,
-          category: item.signal.category,
-          rejectionCategory: rejCat,
-          rejectionReason: `Filtered at Funnel Stage 1 (Rank #${rank}). Score: ${item.signal.goldenGateScore}/100.`,
-          marketRegime: item.signal.marketRegime || 'UNKNOWN',
-          priceAction: item.signal.priceAction,
-          greeks: item.signal.greeks,
-          timestampMs: nowMs
-        };
-
-        authenticatedFetch('/api/quant/rejected-candidates', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() },
-          body: JSON.stringify(payload)
-        }).catch(() => {});
-      }
     }
   });
 

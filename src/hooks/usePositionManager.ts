@@ -433,7 +433,20 @@ export function usePositionManager({
       };
 
       const journalEvidence = emitEvidenceSafely('JOURNAL', () => recordClosedTradeToJournal(posToRecord, prepExit.exitReason));
-      const closedRecord = journalEvidence.ok ? journalEvidence.value : { realizedPnL: 0, realizedPnLPct: 0 };
+      if (!journalEvidence.ok || !journalEvidence.value) {
+        addLog('SYSTEM', '[SHADOW EXIT DEFERRED] Closed-trade record was not persisted. Position remains open.', pos.symbol);
+        addToast('WARNING', 'Shadow Exit Deferred', `${pos.symbol}: closed-trade record not persisted. Position remains open.`);
+        triggerUserFeedback(`⏸ [SHADOW] Exit for ${pos.symbol} deferred: closed-trade record not persisted.`);
+        if (!pendingExitRetries.current.has(pos.id)) {
+          pendingExitRetries.current.add(pos.id);
+          setTimeout(() => {
+            pendingExitRetries.current.delete(pos.id);
+            void handleExitPosition(pos, customReasonText);
+          }, 15_000);
+        }
+        return;
+      }
+      const closedRecord = journalEvidence.value;
       emitEvidenceSafely('COUNTERFACTUAL', () => { registerClosedTradeForCounterfactual(posToRecord, prepExit.executableExitPrice, prepExit.exitReason, closedRecord.realizedPnL); return true; });
       syncEmpiricalOutcomesFromServer().catch((err: any) => {
         console.warn('[PositionManager] Server outcome sync failed (local evidence retained):', err?.message || err);
