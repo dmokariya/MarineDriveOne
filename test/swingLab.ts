@@ -18,7 +18,7 @@ const mem = new Map<string, string>();
   length: 0
 };
 
-import { SWING_LOCAL_STORAGE_KEY, SWING_MODEL_VERSION } from '../src/swingLab/config.js';
+import { SWING_LOCAL_STORAGE_KEY, SWING_MODEL_VERSION, SWING_STORE_MAX_OBSERVATIONS_PER_RECORD } from '../src/swingLab/config.js';
 import { computeSwingFeatures, evaluateSwingEligibility, parseAlpacaDailyBars } from '../src/swingLab/scanner.js';
 import { rankSwingCandidates, selectDailySwingPredictions } from '../src/swingLab/ranker.js';
 import { freezeSwingPrediction } from '../src/swingLab/prediction.js';
@@ -265,8 +265,10 @@ test('19. storage quota bounds: observations capped and record count bounded', (
   const base = freezeFor('AAPL', '2026-06-15', uptrend(80, 150));
   freezeSwingPredictionRecord(base);
 
-  // Append 20 observations (exceeding SWING_STORE_MAX_OBSERVATIONS_PER_RECORD = 15)
-  for (let i = 1; i <= 20; i++) {
+  // The cap must cover the longest configured horizon (20 days), then bound beyond it.
+  const cap = SWING_STORE_MAX_OBSERVATIONS_PER_RECORD;
+  assert.ok(cap >= 20, `observation cap must cover the longest horizon, got ${cap}`);
+  for (let i = 1; i <= cap + 5; i++) {
     appendSwingObservation(base.id, {
       tradingDate: `2026-06-${String(i).padStart(2, '0')}`,
       dayIndex: i,
@@ -285,8 +287,7 @@ test('19. storage quota bounds: observations capped and record count bounded', (
 
   const record = getSwingPredictionRecord(base.id);
   assert.ok(record);
-  // Cap at 15
-  assert.ok(record.observations.length <= 15, `Observations should be capped at 15, got ${record.observations.length}`);
+  assert.ok(record.observations.length <= cap, `Observations should be capped at ${cap}, got ${record.observations.length}`);
 });
 
 console.log('✓ Swing Lab suite complete.');

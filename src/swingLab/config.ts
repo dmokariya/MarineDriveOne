@@ -58,8 +58,12 @@ export const SWING_FIRESTORE_COLLECTION = 'swing_predictions';
 export const SWING_STORE_VERSION = 'SWING_STORE_V1';
 /** Hard ceiling on cached predictions in local storage (Firestore retains durable history). */
 export const SWING_STORE_BOUND = 80;
-/** Maximum forward tracking observations retained per record in local storage. */
-export const SWING_STORE_MAX_OBSERVATIONS_PER_RECORD = 15;
+/**
+ * Maximum forward tracking observations retained per record in local storage.
+ * Must exceed the longest configured horizon (+ buffer) or a completed 20-day
+ * outcome could never be measured from a truncated observation list.
+ */
+export const SWING_STORE_MAX_OBSERVATIONS_PER_RECORD = Math.max(...SWING_HORIZONS) + 5;
 
 /** Target / invalidation geometry, expressed in ATR multiples. */
 export const SWING_TARGET_ATR_MULT = 1.5;

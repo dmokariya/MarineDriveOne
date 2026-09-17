@@ -12,6 +12,7 @@
 //   - a COMPLETED outcome is never downgraded.
 
 import {
+  SWING_HORIZONS,
   SWING_LOCAL_STORAGE_KEY,
   SWING_STORE_BOUND,
   SWING_STORE_MAX_OBSERVATIONS_PER_RECORD,
@@ -53,9 +54,11 @@ function boundRecords(records: SwingPredictionRecord[], maxCount: number = SWING
 
   if (normalized.length <= maxCount) return normalized;
 
-  // Split into active (tracking) vs completed/evaluated
+  // A record stays active until its LONGEST horizon is actually measured, so a
+  // completed 5-day outcome never causes a record to be evicted before 10/20 days.
+  const finalHorizon = Math.max(...SWING_HORIZONS);
   const isComplete = (r: SwingPredictionRecord) =>
-    r.outcomes.length > 0 && r.outcomes.every((o) => o.status === 'COMPLETED' || o.status === 'INSUFFICIENT_DATA');
+    r.outcomes.some((o) => o.horizon === finalHorizon && o.status === 'COMPLETED');
 
   const active = normalized.filter((r) => !isComplete(r));
   const completed = normalized.filter(isComplete);
