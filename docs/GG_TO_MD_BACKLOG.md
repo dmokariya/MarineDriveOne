@@ -1,5 +1,7 @@
 # GoldenGate → MarineDrive: gathered change backlog
 
+> **STATUS: FROZEN / SUPERSEDED (2026-09-17).** This is a read-only gathering document from 08 September. The per-task "Work status:" / "Adoption:" lines below are frozen at that date and are **NOT current**. The single source of truth for current status is **`PROJECT_LEDGER.md`** (and `docs/COMPLETED_LEDGER.md`). See the "2026-09-17 implementation update" section for the net result; do not rely on any individual task's stale status below.
+
 Prepared 8 September 2026. **Gathering only. No repository files edited, no commits, no pushes, no deployment and no trading actions.** GoldenGate is always read-only. All implementation recommendations below are proposals for later approval, not instructions to execute now.
 
 ## Read this first

@@ -1,5 +1,7 @@
 # GoldenGate -> MarineDrive Sync Backlog (2026-09)
 
+> **STATUS NOTE (2026-09-17):** The "RECONCILIATION REVIEW — 2026-09-16" adoption table below is a dated snapshot at MD HEAD `007fb1f`; most PARTIAL/MISSING rows have since been implemented. Current status authority is **`PROJECT_LEDGER.md`** (see the 2026-09-17 fixed-unverified list) and `docs/COMPLETED_LEDGER.md`. The 2026-09-17 delta sections at the bottom track the latest ports.
+
 ## Purpose
 
 This document is the working migration backlog for bringing proven post-remix GoldenGate improvements into MarineDrive.

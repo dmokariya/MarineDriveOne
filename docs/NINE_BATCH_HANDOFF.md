@@ -1,5 +1,7 @@
 # Nine-batch local handoff — 2026-08-31
 
+> **STATUS: HISTORICAL (superseded).** Frozen at 2026-08-31 wrap-up. The "Still required" column is no longer current; see **`PROJECT_LEDGER.md`** for live status.
+
 User requested wrap-up: preserve implemented work; no further feature expansion, commit, push, deployment or broker actions. Status authority remains PROJECT_LEDGER.md. Tests are fixtures, not evidence of deployed trading or profitability.
 
 | Batch | Saved implementation | Still required |

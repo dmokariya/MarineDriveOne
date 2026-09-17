@@ -1,5 +1,7 @@
 # Read-only audit action plan — 2026-08-31
 
+> **STATUS: HISTORICAL (superseded).** Frozen at 2026-08-31 read-only audit. The GG-0xx phase items below have since been implemented (see `docs/COMPLETED_LEDGER.md`); current status authority is **`PROJECT_LEDGER.md`**.
+
 Linked from `PROJECT_LEDGER.md`, which remains the status and NEXT-item authority. This document preserves original audit observations and acceptance criteria, not a second status tracker. The user subsequently authorized all nine implementation batches and then requested wrap-up. Current implementation and remaining work are recorded in `docs/NINE_BATCH_HANDOFF.md`. No push or deployment performed.
 
 ## GG-043 implementation handoff — 2026-08-31

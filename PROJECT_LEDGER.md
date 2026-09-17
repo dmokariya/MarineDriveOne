@@ -12,8 +12,10 @@ Compact source of truth for unfinished development work. Completed history lives
 
 ## Current state snapshot (5 lines)
 
+**NEXT:** runtime verification (Phase 4) — configure Alpaca Paper/paid-feed creds, sign in with the allowlisted Google operator, then run "Runtime Verification → Run due checks" during US regular hours (09:30–16:00 ET) so `FIXED_UNVERIFIED` recipes self-promote to `FIXED_VERIFIED`. See `docs/DEPLOYMENT_TODO.md` + `docs/READINESS_CHECKLIST.md`.
+
 - **Active priority:** GG-005 — representative verified Shadow sample (BLOCKED_MIGRATION)
-- **GG-MD-WS-002:** Alpaca WebSocket protocol correction (FIXED_UNVERIFIED; single NEXT) — liveness honesty landed: pre-first-data stall detection (`isStreamStalled`), status `lastDataAgeMs`/`ackedSubscriptionsCount`/`symbolLimit`/`symbolsTruncated`, client resets reconnect budget on healthy open, capped indefinite retry + SSE watchdog, and HTTP auto-poll now throttled only when the stream delivered a trusted tick in the last 5s. Needs US-market-hours live proof.
+- **GG-MD-WS-002:** Alpaca WebSocket protocol correction (FIXED_UNVERIFIED) — liveness honesty landed: pre-first-data stall detection (`isStreamStalled`), status `lastDataAgeMs`/`ackedSubscriptionsCount`/`symbolLimit`/`symbolsTruncated`, client resets reconnect budget on healthy open, capped indefinite retry + SSE watchdog, and HTTP auto-poll now throttled only when the stream delivered a trusted tick in the last 5s. Needs US-market-hours live proof.
 - **TS/lint:** `tsc --noEmit` 0 errors; `npm run build` green
 - **Build:** 100/100 suites pass; `npm run lint` 0 errors
 - **New this week:** GG-MD-RSK-001 option 100× multiplier risk fix (shares unit, greeks ×100, REDUCE in contracts)
