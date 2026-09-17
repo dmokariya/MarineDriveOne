@@ -39,6 +39,10 @@ MarineDrive's `2e6a4b8` commit says eight parity modules are complete, but sever
 
 Start with 01–08 for identity, admission, exits and recovery. Address 09–12 for evidence continuity and 13–18 for data/execution consistency. **17 is an early dependency for time-sensitive work**, despite its later number. Complete strangle safety before considering lifecycle expansion (20–21). Tasks 19 and 22–26 include policy/research scope decisions. 29 is independently useful for reliability; 34 applies throughout. 32 is preservation, 33 is exclusion, and 35 holds smaller owner-specific UI changes. No item is implicitly approved for implementation.
 
+## 2026-09-17 implementation update
+
+Since this gathering document was written (08 Sep), the following tasks have been implemented in MarineDrive (see `PROJECT_LEDGER.md` / `docs/COMPLETED_LEDGER.md` for evidence): **GGMD-01** (operator token verified), **GGMD-02** (revocation/logout-all), **GGMD-03** (server risk admission), **GGMD-04** (honest kill-switch reporting), **GGMD-05** (no fabricated Shadow exit), **GGMD-06/07** (strangle recovery + durable basket), **GGMD-09/10/11/12** (durability/provenance/lifecycle/EOD), **GGMD-13** (candidate evidence + capacity observation), **GGMD-14** (canonical spread gate), **GGMD-15** (acknowledged-trade accounting), **GGMD-16** (honest microstructure), **GGMD-17/18** (US session + frozen decision snapshot), **GGMD-22** (candidate/opportunity evidence), **GGMD-23** (entryExitReplay + giveback/exit-retention), **GGMD-24/25/26/27** (reporting/dashboard/regime/option-chain), **GGMD-29/30/31** (bootstrap/alerts/resume), **GGMD-34** (verification framework). Remaining: **GGMD-08** (user scope, deferred), **GGMD-19/20/21** (opening-burst/strangle-lifecycle, deferred), **GGMD-28/043-fees** (INR→USD rename, blocked pending approval), and runtime proof (Phase 4). The detailed sections below retain their original wording for reference; statuses may be stale.
+
 ## Task index
 
 | Task | Change | Current adoption |

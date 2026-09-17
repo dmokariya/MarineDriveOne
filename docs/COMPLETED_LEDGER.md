@@ -56,6 +56,12 @@ Do not move an item here merely because code was written. Runtime-dependent clai
 | GGMD-06 | Strangle recovery: `checkRollOrphanTimeout` sets TIMEOUT (never FILLED); `normalizeBrokerLegState` + `resolveRollRecoveryFromBrokerState` for broker-state reconciliation. | `test/strangleBrokerStateScenarios.ts` passed. |
 | GGMD-07 | Basket durability: `server/inFlightBasketStore.ts` durable journal with crash-safe persistence for in-flight option baskets. | `test/inFlightBasketJournal.ts` passed. |
 | GG-RUNTIME-READINESS | Runtime-readiness pass (2026-09-11): documented honest BLOCKED status for all live Alpaca/Paper gates (no `.env` secrets, stale server, no Alpaca API key). Updated `docs/READINESS_CHECKLIST.md` matrix with BLOCKED/CODE_FIXED_UNVERIFIED/VERIFIED_DISABLED per item. | `docs/verification/RUNTIME_READINESS_2026-09-11.md` evidence record; `PROJECT_LEDGER.md` next-action updated. |
+| GGMD-14 | Canonical spread gate: `src/utils/quant/spreadGate.ts` (ask-denominator, finite/crossed/missing fail-closed) unified into `strangleLiveDeploy`. | `test/spreadGate.ts` passed; 134/134 suite. |
+| GGMD-043-fees | US-only fee engine: `riskGate.calculateTransactionCosts` removed India STT/SEBI/GST/stamp + ₹40 flat; dead `calculateRealizedIndianCosts`/`INDIAN_TAX_STRUCTURE` removed; `walkForwardEngine` text + `historicalMatcher` RELIANCE seed fixed. | `test/optionsAndSizingMath.ts` US-fee assertions; 134/134 suite. |
+| GGMD-15 | Acknowledged-trade accounting: session trade count increments only on ACCEPTED entry, not upfront reservation. | tsc/build green; 135/135 suite. |
+| GGMD-04 | Honest emergency kill-switch: reports "exit REQUESTED" + per-position confirmed fills, never a false immediate "squared off". | tsc/build green. |
+| GGMD-02 | Terminal session revocation: persisted signing-generation rotation + `/api/auth/logout-all` (operator-gated). | `test/terminalAuthentication.ts` 6/6 (revocation assertion added). |
+| GGMD-23/046 | Exit-policy replay research: `entryExitReplay.ts` (research-only) + bounded `benchmarkKeepalive.ts`. | `test/entryExitReplay.ts` passed; 135/135 suite. |
 
 ## Archive maintenance
 
