@@ -10,6 +10,9 @@ import { lookupLiveQuote } from '../utils/quoteLookup.js';
 import { normalizeQuantityToLot } from '../utils/shadowEvidence.js';
 import { evaluateExecutionQuoteEligibility } from '../utils/executionEligibility.js';
 import { registerCandidateSelectionSetForReplay, registerRejectedSignalForReplay } from '../utils/opportunityReplay.js';
+import { recordCandidateDecision } from '../utils/candidateEvidence.js';
+import { normalizeEmpiricalMarketRegime } from '../utils/quantMemory.js';
+import { etMinutesOfDay } from '../utils/etClock.js';
 import { emitEvidenceSafely } from '../utils/executionBoundary.js';
 import { ReconciliationReport } from '../utils/brokerReconciliation.js';
 import { evaluateAutoTraderCandidatePolicy, isAutoTraderSignalLifecycleEligible } from '../utils/autoTraderCandidatePolicy.js';
@@ -218,7 +221,7 @@ export function useAutoTraderEngine({
       {
         const exclusions: Record<string, number> = {};
         const blockedReasons: Array<{ reason: string }> = [];
-        const highlyConfidentCandidates = liveSignals.filter((sig) => {
+        const highlyConfidentCandidates = liveSignals.filter((sig, idx) => {
           const isAlreadyOpen = currentOpen.some((p) => p.symbol.toUpperCase() === sig.symbol.toUpperCase());
           const isEntryInFlight = inFlightSymbolsRef.current.has(sig.symbol.toUpperCase());
           
@@ -296,6 +299,29 @@ export function useAutoTraderEngine({
             exclusions[reason] = (exclusions[reason] || 0) + 1;
             blockedReasons.push({ reason });
           }
+
+          // GGMD-004: append-only candidate-decision evidence (non-trading observer).
+          const verdict = !reason ? 'SELECTED' : !isTradableSource ? 'EXECUTION_REJECTED' : !isStrategyQualified ? 'REJECTED' : 'SKIPPED';
+          const etMinutes = etMinutesOfDay(nowMs);
+          const sessionBucket = etMinutes < 570 ? 'PRE_MARKET' : etMinutes < 960 ? 'REGULAR' : etMinutes < 1200 ? 'POST_MARKET' : 'CLOSED';
+          emitEvidenceSafely('COUNTERFACTUAL', () => {
+            recordCandidateDecision({
+              decisionId: `DEC_${nowMs}_${sig.symbol}_${idx}`,
+              symbol: sig.symbol,
+              side: sig.direction,
+              strategyVersion: sig.strategyVersion || 'VWAP_PULLBACK_V1',
+              predictionVersion: (sig as any).entryTimeContext?.predictionVersion,
+              rankingIndex: idx + 1,
+              marketRegime: normalizeEmpiricalMarketRegime(sig.marketRegime),
+              sessionBucket,
+              bucket: 'UNKNOWN',
+              verdict,
+              rejectionReason: reason || undefined,
+              timestampMs: nowMs,
+              quoteSource: (sig as any).source
+            });
+            return true;
+          });
           return !reason;
         });
         const diagnostics = buildAutoTraderDiagnostics({
@@ -318,6 +344,24 @@ export function useAutoTraderEngine({
             reportWorker('entry', `CAPACITY_BLOCKED: ${highlyConfidentCandidates.length} eligible observed; ${slotsAvailable} slots.`);
             addLog('SYSTEM', `🤖 AUTO-TRADER: capacity full — ${highlyConfidentCandidates.length} eligible candidate(s) observed, execution blocked (CAPACITY_BLOCKED).`, '');
             emitEvidenceSafely('COUNTERFACTUAL', () => { registerCandidateSelectionSetForReplay([], highlyConfidentCandidates, 'CAPACITY_BLOCKED: Shadow capacity reached'); return true; });
+            emitEvidenceSafely('COUNTERFACTUAL', () => {
+              highlyConfidentCandidates.forEach((sig) => {
+                recordCandidateDecision({
+                  decisionId: `DEC_${Date.now()}_${sig.symbol}_CAP`,
+                  symbol: sig.symbol,
+                  side: sig.direction,
+                  strategyVersion: sig.strategyVersion || 'VWAP_PULLBACK_V1',
+                  rankingIndex: 0,
+                  marketRegime: normalizeEmpiricalMarketRegime(sig.marketRegime),
+                  sessionBucket: 'REGULAR',
+                  bucket: 'UNKNOWN',
+                  verdict: 'CAPACITY_BLOCKED',
+                  rejectionReason: 'Capacity full; execution blocked, observation preserved.',
+                  timestampMs: Date.now()
+                });
+              });
+              return true;
+            });
             return;
           }
           // Bounded batch size respecting available concurrent slots and session trade quota
@@ -354,6 +398,25 @@ export function useAutoTraderEngine({
             const symbolKey = topSig.symbol.toUpperCase();
             if (inFlightSymbolsRef.current.has(symbolKey)) return;
             inFlightSymbolsRef.current.add(symbolKey);
+            // GGMD-004: record the execution decision (append-only, links the attempt).
+            emitEvidenceSafely('COUNTERFACTUAL', () => {
+              recordCandidateDecision({
+                decisionId: `DEC_${Date.now()}_${topSig.symbol}_EXEC`,
+                symbol: topSig.symbol,
+                side: topSig.direction,
+                strategyVersion: topSig.strategyVersion || 'VWAP_PULLBACK_V1',
+                predictionVersion: (topSig as any).entryTimeContext?.predictionVersion,
+                rankingIndex: 0,
+                marketRegime: normalizeEmpiricalMarketRegime(topSig.marketRegime),
+                sessionBucket: 'REGULAR',
+                bucket: 'UNKNOWN',
+                verdict: 'EXECUTED',
+                executionAttemptId: `EXEC_${Date.now()}_${topSig.symbol}`,
+                timestampMs: Date.now(),
+                quoteSource: (topSig as any).source
+              });
+              return true;
+            });
             if (setSessionTradesCount) {
               setSessionTradesCount(prev => prev + 1);
             }
