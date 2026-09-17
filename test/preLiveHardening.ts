@@ -81,7 +81,7 @@ async function runAllTests() {
     adx: { adx: 14, trendStrength: 'WEAK_CHOPPY', directionalBias: 'NEUTRAL', isOptionBuyPermitted: false, plusDI: 12, minusDI: 15, summary: 'Choppy' },
     rvol: { rvol: 0.4, volumeRegime: 'LOW_PARTICIPATION_TRAP', isInstitutionalParticipation: false, currentVolume: 1000, avgVolume20: 2500, summary: 'Low vol' },
     structure: { verificationStatus: 'VERIFIED', verificationReason: 'Test fixture', structureState: 'RANGE_BOUND', nearestSupport: 24400, nearestResistance: 24600, orb15mHigh: 24600, orb15mLow: 24400, pdh: 24650, pdl: 24350, pdc: 24500, pivotPoint: 24500, cprTop: 24525, cprBottom: 24475, distanceToBreakoutPct: 0.8, structuralQualityScore: 30, summary: 'Range' },
-    breadth: { niftyAdvancers: 18, niftyDecliners: 32, advanceDeclineRatio: 0.56, bankNiftyBias: 'BEARISH', itSectorBias: 'BEARISH', relianceBias: 'NEUTRAL', overallBreadthBias: 'MODERATE_BEARISH', breadthScore: -40, summary: 'Bearish' },
+    breadth: { advancers: 18, decliners: 32, advanceDeclineRatio: 0.56, qqqBias: 'BEARISH', techBias: 'BEARISH', broadIndexBias: 'NEUTRAL', overallBreadthBias: 'MODERATE_BEARISH', breadthScore: -40, measured: true, summary: 'Bearish' },
     optionChain: { pcr: 0.7, pcrRegime: 'MILD_BEARISH', maxPainStrike: 24500, highCallOiStrike: 24600, highPutOiStrike: 24400, callOiChange: 'LONG_BUILDUP', putOiChange: 'PUT_WRITING', dominantBuildup: 'SHORT_BUILDUP', pcrSentimentScore: -45, ivPercentile: 40, ivSanityPassed: true, oiStatus: 'VERIFIED', ivStatus: 'VERIFIED', bias: 'BEARISH', summary: 'Bearish' },
     timeBucket: 'MORNING_TREND',
     intendedDirection: 'BUY',

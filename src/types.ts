@@ -891,14 +891,18 @@ export interface RvolProfile {
 }
 
 export interface MarketBreadthProfile {
-  niftyAdvancers: number;
-  niftyDecliners: number;
+  /** Count of observed advancing US indices (real data only; 0 when unmeasured). */
+  advancers: number;
+  /** Count of observed declining US indices (real data only; 0 when unmeasured). */
+  decliners: number;
   advanceDeclineRatio: number;
-  bankNiftyBias: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
-  itSectorBias: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
-  relianceBias: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+  qqqBias: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+  techBias: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+  broadIndexBias: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
   overallBreadthBias: 'STRONG_BULLISH' | 'MODERATE_BULLISH' | 'NEUTRAL' | 'MODERATE_BEARISH' | 'STRONG_BEARISH';
   breadthScore: number; // -100 to +100
+  /** FALSE when no genuine breadth data was observed (fail-closed, never fabricated). */
+  measured: boolean;
   summary: string;
 }
 

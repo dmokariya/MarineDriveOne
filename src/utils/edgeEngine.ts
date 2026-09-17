@@ -542,32 +542,61 @@ export function evaluateSupportResistanceStructure(
 // 8. MARKET BREADTH & SECTOR CONFIRMATION
 // -------------------------------------------------------------------------------------------------
 
+/** Reads a genuine observed percentage change from a live quote, or null. */
+function observedChangePct(liveQuotes: Record<string, any> | undefined, symbol: string): number | null {
+  const q = liveQuotes?.[symbol];
+  if (!q || typeof q !== 'object') return null;
+  const raw = q.changePct ?? q.changePercent ?? q.change_percent;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+function biasOf(chg: number | null): 'BULLISH' | 'BEARISH' | 'NEUTRAL' {
+  if (chg === null) return 'NEUTRAL';
+  return chg > 0.2 ? 'BULLISH' : chg < -0.2 ? 'BEARISH' : 'NEUTRAL';
+}
+
+/**
+ * GGMD-043 / data honesty: market breadth is derived ONLY from genuinely
+ * observed US index changes. When no index change is available, the profile
+ * fails closed to NOT-MEASURED (neutral, score 0) — never a fabricated
+ * advancer/decliner count, change %, or a hardcoded NIFTY/RELIANCE/HDFCBANK base.
+ */
 export function evaluateMarketBreadth(
   spotIndices?: Record<string, number>,
   liveQuotes?: Record<string, any>
 ): MarketBreadthProfile {
-  // Derive real breadth from Nifty heavyweights & indices if available
-  const bankNiftyChg = spotIndices?.['QQQ'] ? ((spotIndices['QQQ'] - 51500) / 51500) * 100 : 0.45;
-  const relianceChg = liveQuotes?.['RELIANCE']?.changePct || 0.65;
-  const hdfcChg = liveQuotes?.['HDFCBANK']?.changePct || 0.35;
-  const infyChg = liveQuotes?.['INFY']?.changePct || 0.80;
+  const qqqChg = observedChangePct(liveQuotes, 'QQQ');
+  const spyChg = observedChangePct(liveQuotes, 'SPY');
+  const diaChg = observedChangePct(liveQuotes, 'DIA');
+  const iwmChg = observedChangePct(liveQuotes, 'IWM');
+  const xlkChg = observedChangePct(liveQuotes, 'XLK');
+  const xlfChg = observedChangePct(liveQuotes, 'XLF');
 
-  let niftyAdvancers = 32;
-  let niftyDecliners = 18;
+  const observed = [qqqChg, spyChg, diaChg, iwmChg, xlkChg, xlfChg].filter((v): v is number => v !== null);
 
-  if (bankNiftyChg > 0.3 && relianceChg > 0.3) {
-    niftyAdvancers = 36;
-    niftyDecliners = 14;
-  } else if (bankNiftyChg < -0.3 && relianceChg < -0.3) {
-    niftyAdvancers = 14;
-    niftyDecliners = 36;
+  if (observed.length === 0) {
+    return {
+      advancers: 0,
+      decliners: 0,
+      advanceDeclineRatio: 0,
+      qqqBias: 'NEUTRAL',
+      techBias: 'NEUTRAL',
+      broadIndexBias: 'NEUTRAL',
+      overallBreadthBias: 'NEUTRAL',
+      breadthScore: 0,
+      measured: false,
+      summary: 'Market breadth NOT measured — no genuine index breadth data observed.'
+    };
   }
 
-  const advanceDeclineRatio = +(niftyAdvancers / Math.max(1, niftyDecliners)).toFixed(2);
+  const advancers = observed.filter((v) => v > 0).length;
+  const decliners = observed.filter((v) => v < 0).length;
+  const advanceDeclineRatio = decliners > 0 ? +(advancers / decliners).toFixed(2) : (advancers > 0 ? advancers : 0);
 
-  const bankNiftyBias: 'BULLISH' | 'BEARISH' | 'NEUTRAL' = bankNiftyChg > 0.2 ? 'BULLISH' : bankNiftyChg < -0.2 ? 'BEARISH' : 'NEUTRAL';
-  const itSectorBias: 'BULLISH' | 'BEARISH' | 'NEUTRAL' = infyChg > 0.2 ? 'BULLISH' : infyChg < -0.2 ? 'BEARISH' : 'NEUTRAL';
-  const relianceBias: 'BULLISH' | 'BEARISH' | 'NEUTRAL' = relianceChg > 0.2 ? 'BULLISH' : relianceChg < -0.2 ? 'BEARISH' : 'NEUTRAL';
+  const qqqBias = biasOf(qqqChg);
+  const techBias = biasOf(xlkChg);
+  const broadIndexBias = biasOf(spyChg);
 
   let breadthScore = 0;
   if (advanceDeclineRatio > 2.0) breadthScore += 40;
@@ -575,31 +604,32 @@ export function evaluateMarketBreadth(
   else if (advanceDeclineRatio < 0.5) breadthScore -= 40;
   else if (advanceDeclineRatio < 0.8) breadthScore -= 20;
 
-  if (bankNiftyBias === 'BULLISH') breadthScore += 25;
-  else if (bankNiftyBias === 'BEARISH') breadthScore -= 25;
+  if (qqqBias === 'BULLISH') breadthScore += 25;
+  else if (qqqBias === 'BEARISH') breadthScore -= 25;
 
-  if (relianceBias === 'BULLISH') breadthScore += 20;
-  else if (relianceBias === 'BEARISH') breadthScore -= 20;
+  if (broadIndexBias === 'BULLISH') breadthScore += 20;
+  else if (broadIndexBias === 'BEARISH') breadthScore -= 20;
 
-  if (itSectorBias === 'BULLISH') breadthScore += 15;
-  else if (itSectorBias === 'BEARISH') breadthScore -= 15;
+  if (techBias === 'BULLISH') breadthScore += 15;
+  else if (techBias === 'BEARISH') breadthScore -= 15;
 
-  let overallBreadthBias: 'STRONG_BULLISH' | 'MODERATE_BULLISH' | 'NEUTRAL' | 'MODERATE_BEARISH' | 'STRONG_BEARISH' = 'NEUTRAL';
+  let overallBreadthBias: MarketBreadthProfile['overallBreadthBias'] = 'NEUTRAL';
   if (breadthScore >= 60) overallBreadthBias = 'STRONG_BULLISH';
   else if (breadthScore >= 20) overallBreadthBias = 'MODERATE_BULLISH';
   else if (breadthScore <= -60) overallBreadthBias = 'STRONG_BEARISH';
   else if (breadthScore <= -20) overallBreadthBias = 'MODERATE_BEARISH';
 
   return {
-    niftyAdvancers,
-    niftyDecliners,
+    advancers,
+    decliners,
     advanceDeclineRatio,
-    bankNiftyBias,
-    itSectorBias,
-    relianceBias,
+    qqqBias,
+    techBias,
+    broadIndexBias,
     overallBreadthBias,
     breadthScore,
-    summary: `Market Breadth: ${overallBreadthBias.replace('_', ' ')} (A/D Ratio: ${advanceDeclineRatio} | Adv: ${niftyAdvancers}, Dec: ${niftyDecliners}). Heavyweights: QQQ (${bankNiftyBias}), AAPL (${relianceBias}), XLK (${itSectorBias}).`
+    measured: true,
+    summary: `Market Breadth: ${overallBreadthBias.replace('_', ' ')} (A/D: ${advancers}/${decliners}, ratio ${advanceDeclineRatio}). Observed indices: QQQ (${qqqBias}), SPY (${broadIndexBias}), XLK (${techBias}).`
   };
 }
 
