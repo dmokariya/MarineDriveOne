@@ -1024,3 +1024,28 @@ MarineDrive reference reviewed through its latest known commit at the time this 
 **2026-09-16 reconciliation:** this document was re-reconciled against GoldenGate HEAD `2d69da9` and MarineDrive HEAD `007fb1f` (both verified) with the adoption classifications, remaining-gap records, and new tasks GGMD-045..GGMD-051 recorded in `# RECONCILIATION REVIEW — 2026-09-16` above. Reference HEADs before relying on any task. No tests were executed and no runtime proof is claimed in that review; runtime acceptances remain pending.
 
 GoldenGate remains read-only. All implementation work belongs in MarineDrive only.
+
+---
+
+# GG DELTA SINCE 2d69da9 (2026-09-17)
+
+GoldenGate has advanced `2d69da9..ed83c32` (17 commits) since the 2026-09-16 reconciliation. Disposition per commit:
+
+| GG commit | Disposition (MarineDrive) |
+|---|---|
+| `ed83c32` Swing Lab (5–10 day prospective selection, research-only) | **PORTED** 2026-09-17 → `src/swingLab/*` + `useSwingLab` + 6 UI + `/api/alpaca/historical`; US/ET-adapted; `test/swingLab.ts` 15/15 |
+| `f251727` + `f9d73d5` durable closed-trade closure + order-history durability | **PORTED (reduced)** → `closureLifecycle.ts` + `orderHistoryMerge.ts`; exactly-once closure + additive order merge wired into SHADOW/LIVE exit + Alpaca sync |
+| `bfe8e0a` durable in-flight evidence + LIVE entry snapshot + multi-account | **PARTIAL** → `openPositionEvidenceCheckpoint.ts` (SHADOW recovery, reduced); multi-account fanout N/A (single-account MD); LIVE entry snapshot deferred |
+| `5484272` one-click live-session verification + durable SHADOW recovery | **PARTIAL** → SHADOW recovery via checkpoint; one-click verification pending |
+| `39061a3` fail-closed LIVE readiness + broker-session resume | **PARTIAL** → `serverReadiness.ts` ported (broker-agnostic); `kiteHealthClassification`/`zerodhaTokenExchange` N/A (Zerodha) |
+| `5057f49` serverReadiness + widen cold-start probe | **PORTED** → `serverReadiness.ts` + wired into `TerminalSecurityLock` |
+| `6fce9db` + `e88ca2c` Exit Retention Study | **PORTED (core)** → `exitRetentionStudy.ts` (journal-only); replay/policy half deferred (needs `entryExitReplay` + protected `opportunityReplay`) |
+| `6b7cfaf` margin analytics + `userBehaviorAnalytics` | **N/A / partial** — margin is Zerodha-specific; `userBehaviorAnalytics` not ported |
+| `aad86bd` mobile + alert integrations | **PARTIAL** → `wakeLock.ts` + `toastGrouping.ts` + `autoTraderLaunchPreset.ts` ported; `alertAdapter` (external) deferred (free-tier) |
+| `b8692b2` index-futures Shadow poll | **N/A** (India F&O) |
+| `2165fd0` zerodha/connect logging | **N/A** (Zerodha) |
+| `c4528f1`, `9b91e1d`, `31b57d5` test/docs/chore | **N/A** |
+
+New files created in MarineDrive this delta: `src/utils/{closureLifecycle,orderHistoryMerge,openPositionEvidenceCheckpoint,exitRetentionStudy,serverReadiness,wakeLock,toastGrouping,crossTabCoordinator,autoTraderLaunchPreset,usTradingCalendar}.ts`, `src/swingLab/*`, `src/hooks/{useOpenPositionEvidenceCheckpoint,useSwingLab}.ts`, `src/components/swingLab/*`, `server/persistenceHealth.ts`.
+
+Reference HEADs: GoldenGate `ed83c32`; MarineDrive `c6d5618` (then `HEAD`). GoldenGate remains read-only; all implementation in MarineDrive only.

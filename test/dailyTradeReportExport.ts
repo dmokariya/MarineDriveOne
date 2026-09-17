@@ -120,17 +120,19 @@ async function runDailyTradeReportExportTests() {
   assert.strictEqual(fileContent.trades[0].id, 'REPORT-TEST-1');
   assert.strictEqual(fileContent.trades[1].id, 'REPORT-TEST-2');
 
-  console.log('[Test 4] Verify idempotency and overwrite behavior on regeneration');
+  console.log('[Test 4] Verify revision behavior on regeneration (GGMD-010: history preserved, never overwritten)');
   const repeatResult = generateEodArchiveSnapshot(testDate);
   assert.strictEqual(repeatResult.success, true);
   assert.strictEqual(repeatResult.totalTrades, 2);
   assert.strictEqual(repeatResult.netPnlINR, 1570.0);
-  assert.strictEqual(repeatResult.filePath, result.filePath);
+  assert.strictEqual(repeatResult.revision, 2, 'second run produces a revision');
+  assert.notStrictEqual(repeatResult.filePath, result.filePath, 'revision path differs from the original');
+  assert.ok(result.filePath && fs.existsSync(result.filePath), 'original snapshot is preserved on disk');
 
   // Clean up
   clearOutcomesDb();
-  if (result.filePath && fs.existsSync(result.filePath)) {
-    fs.unlinkSync(result.filePath);
+  for (const p of [result.filePath, repeatResult.filePath]) {
+    if (p && fs.existsSync(p)) fs.unlinkSync(p);
   }
 
   console.log('✓ All Daily Trade Report Export tests passed cleanly (GG-018)!');

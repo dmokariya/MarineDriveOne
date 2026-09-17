@@ -19,6 +19,7 @@ import { QuantResearchScreen } from './screens/QuantResearchScreen';
 import { LiveTickerBar } from './components/LiveTickerBar';
 import { UnifiedPnLDashboard } from './components/UnifiedPnLDashboard';
 import { ToastContainer, ToastNotification } from './components/ToastContainer';
+import { reduceToastGrouped } from './utils/toastGrouping';
 import { LiveTradingCautionBanner } from './components/LiveTradingCautionBanner';
 import { LiveTradingCornerIndicator } from './components/LiveTradingCornerIndicator';
 import { flushPendingRegressionErrors, installGlobalRegressionCapture } from './utils/regressionLogger';
@@ -85,29 +86,12 @@ export default function App() {
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
 
   const addToast = (type: 'SUCCESS' | 'ERROR' | 'INFO' | 'WARNING', title: string, message: string) => {
-    // Avoid spamming duplicate or identical notifications within 4 seconds
-    setToasts((prev) => {
-      const isDuplicate = prev.some(
-        (t) => (t.title === title && t.message === message) && (Date.now() - ((t as any)._createdMs || 0)) < 4000
-      );
-      if (isDuplicate) return prev;
-
-      const id = Math.random().toString(36).substring(2, 9);
-      const newToast: ToastNotification & { _createdMs?: number } = {
-        id,
-        type,
-        title,
-        message,
-        timestamp: new Date().toLocaleTimeString('en-US', { hour12: false }),
-        _createdMs: Date.now()
-      };
-
-      setTimeout(() => {
-        setToasts((curr) => curr.filter((t) => t.id !== id));
-      }, type === 'ERROR' ? 4000 : 2500);
-
-      return [...prev.slice(-2), newToast];
-    });
+    // Grouped + bounded tray: repeated same-title+message toasts increment a count
+    // instead of stacking; the tray width is bounded (free-tier / spam safety).
+    setToasts((prev) => reduceToastGrouped(prev, { type, title, message }));
+    setTimeout(() => {
+      setToasts((curr) => curr.filter((t) => !(t.title === title && t.message === message)));
+    }, type === 'ERROR' ? 4000 : 2500);
   };
 
   const triggerUserFeedback = (msg: string, isError: boolean = false) => {

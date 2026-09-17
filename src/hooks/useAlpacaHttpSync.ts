@@ -22,6 +22,7 @@ import { toNormalizedQuote, AlpacaStreamQuote } from '../utils/alpacaStreamManag
 import { listAlpacaPositions, listAlpacaOrders } from '../utils/alpacaOrderApi.js';
 import { mapAlpacaPosition, mapAlpacaOrder } from '../utils/alpacaReconciliation.js';
 import { isShadowBookPosition } from '../utils/positionBook.js';
+import { clearFlatPendingSquareOffs } from '../utils/pendingSquareOffDispatch.js';
 import { recordOrderLifecycleDiff } from '../utils/orderLifecycleEvents.js';
 import { mergeLiveOrders } from '../utils/orderHistoryMerge.js';
 import { mergeBrokerSnapshotIntoTracked } from '../utils/closureLifecycle.js';
@@ -525,6 +526,12 @@ export function useAlpacaHttpSync({
       triggerUserFeedback(`✓ Synced with Alpaca: ${liveAlpacaPositions.length} active position(s) found in Alpaca.`);
       addToast('SUCCESS', 'Alpaca Portfolio Synced', `Found ${liveAlpacaPositions.length} active position(s) in your Alpaca account.`);
       addLog('API_ACK', `Synced live portfolio with Alpaca: ${liveAlpacaPositions.length} open position(s).`);
+      // GGMD-035: reconciliation (not order submission) finalizes a pending square-off.
+      void clearFlatPendingSquareOffs(new Set(liveAlpacaPositions.map((p) => p.symbol.toUpperCase())))
+        .then((cleared) => {
+          if (cleared > 0) addLog('SYSTEM', `✓ PENDING SQUARE-OFF CONFIRMED: ${cleared} position(s) flat by reconciliation.`, '');
+        })
+        .catch(() => {});
     } catch (err: any) {
       triggerUserFeedback(`Alpaca Sync Error: ${err.message}`, true);
       addToast('ERROR', 'Alpaca Gateway Error', err.message);

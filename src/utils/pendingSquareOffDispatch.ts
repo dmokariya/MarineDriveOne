@@ -84,9 +84,11 @@ export async function dispatchPendingSquareOffs(
       const result = await placeOrderFn(squareOffSignal);
       if (result) {
         dispatched++;
-        await deletePendingSquareOff(entry.positionId || entry.symbol);
-        addLog('SYSTEM', `🔄 PENDING SQUARE-OFF DISPATCHED: ${entry.tradingsymbol} ${entry.side.toUpperCase()} x${entry.quantity} (${entry.reason})`, entry.symbol);
-        addToast('SUCCESS', 'Square-Off Dispatched', `${entry.tradingsymbol} ${entry.side} x${entry.quantity}`);
+        // GGMD-035: do NOT delete the manifest on order submission — a refresh
+        // mid-exit would drop the exit. The entry is retained until reconciliation
+        // confirms the position is flat (see clearFlatPendingSquareOffs).
+        addLog('SYSTEM', `🔄 PENDING SQUARE-OFF SUBMITTED (awaiting broker confirmation): ${entry.tradingsymbol} ${entry.side.toUpperCase()} x${entry.quantity} (${entry.reason})`, entry.symbol);
+        addToast('SUCCESS', 'Square-Off Submitted', `${entry.tradingsymbol} ${entry.side} x${entry.quantity} — awaiting broker confirmation.`);
       } else {
         failed++;
         addLog('ERROR', `❌ PENDING SQUARE-OFF FAILED: ${entry.tradingsymbol} ${entry.side} x${entry.quantity}`, entry.symbol);
@@ -99,4 +101,23 @@ export async function dispatchPendingSquareOffs(
   }
 
   return { dispatched, failed };
+}
+
+/**
+ * GGMD-035: remove pending square-off entries whose position is now CONFIRMED flat
+ * by broker reconciliation. Reconciliation truth (not order submission) is what
+ * finalizes a square-off. `openSymbols` is the set of still-open symbols (upper).
+ */
+export async function clearFlatPendingSquareOffs(openSymbols: Set<string>): Promise<number> {
+  const entries = await fetchPendingSquareOffs();
+  if (entries.length === 0) return 0;
+  let cleared = 0;
+  for (const entry of entries) {
+    const sym = String(entry.tradingsymbol || entry.symbol || '').toUpperCase();
+    if (sym && !openSymbols.has(sym)) {
+      const ok = await deletePendingSquareOff(entry.positionId || entry.symbol);
+      if (ok) cleared++;
+    }
+  }
+  return cleared;
 }

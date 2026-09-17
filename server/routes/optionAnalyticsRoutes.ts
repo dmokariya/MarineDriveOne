@@ -8,14 +8,19 @@ import {
 export function registerOptionAnalyticsRoutes(app: Express, requireTerminalAuth: RequestHandler): void {
   app.post('/api/server/dynamic-strike', requireTerminalAuth, (req, res) => {
     try {
-      const { underlying = 'NIFTY', spotPrice = 24500, expiryDateStr } = req.body;
-      const numericSpot = Number(spotPrice);
-      const { atmStrike, stepSize } = calculateDynamicAtmStrike(underlying, numericSpot || 24500);
+      // GGMD-043: no India defaults — fail closed on a missing/invalid US underlying.
+      const underlying = typeof req.body?.underlying === 'string' ? req.body.underlying.trim().toUpperCase() : '';
+      const spotPrice = Number(req.body?.spotPrice);
+      if (!underlying || !Number.isFinite(spotPrice) || spotPrice <= 0) {
+        return res.status(400).json({ success: false, message: 'underlying and positive spotPrice are required.' });
+      }
+      const expiryDateStr = req.body?.expiryDateStr;
+      const { atmStrike, stepSize } = calculateDynamicAtmStrike(underlying, spotPrice);
 
       res.json({
         success: true,
         underlying,
-        spotPrice: numericSpot,
+        spotPrice,
         atmStrike,
         stepSize,
         nearStrikes: {

@@ -978,13 +978,26 @@ export function archiveOutcomesDb(): { success: boolean; archived: number } {
  * Creates an End-of-Day (EOD) empirical snapshot archiver (Phase 5)
  * Captures daily trades, cumulative performance, and factor regimes into data/eod_archive_{date}.json
  */
-export function generateEodArchiveSnapshot(customDate?: string): { success: boolean; filePath?: string; totalTrades?: number; netPnlINR?: number; error?: string } {
+/** Resolve a revision-aware EOD archive path so a second run on the same date
+ *  never overwrites the same-day history (GGMD-010). */
+function resolveEodArchivePath(dateStr: string): { path: string; revision: number } {
+  const base = path.join(DATA_DIR, `eod_archive_${dateStr}`);
+  let revision = 1;
+  let candidate = `${base}.json`;
+  while (fs.existsSync(candidate)) {
+    revision++;
+    candidate = `${base}_rev${revision}.json`;
+  }
+  return { path: candidate, revision };
+}
+
+export function generateEodArchiveSnapshot(customDate?: string): { success: boolean; filePath?: string; revision?: number; totalTrades?: number; netPnlINR?: number; error?: string } {
   try {
     const allOutcomes = getOutcomesFromDb();
-    const dateStr = customDate || getIstDateKey(); // YYYY-MM-DD in IST
-    const archivePath = path.join(DATA_DIR, `eod_archive_${dateStr}.json`);
+    const dateStr = customDate || getIstDateKey(); // YYYY-MM-DD (ET via etClock shim)
+    const { path: archivePath, revision } = resolveEodArchivePath(dateStr);
     
-    // Filter strictly by trades executed on the requested date in IST
+    // Filter strictly by trades executed on the requested date
     const outcomes = allOutcomes.filter(o => {
       if (!o.timestampMs) return false;
       const tradeDateStr = getIstDateKey(o.timestampMs);
@@ -1005,6 +1018,7 @@ export function generateEodArchiveSnapshot(customDate?: string): { success: bool
 
     const summary = {
       archiveDate: dateStr,
+      revision,
       generatedAt: new Date().toISOString(),
       totalTrades: outcomes.length,
       wins: totalWins,
@@ -1016,11 +1030,18 @@ export function generateEodArchiveSnapshot(customDate?: string): { success: bool
     };
 
     fs.writeFileSync(archivePath, JSON.stringify(summary, null, 2), 'utf-8');
-    console.log(`[EOD Archiver] Successfully saved daily snapshot for ${dateStr} to ${archivePath} (${outcomes.length} trades, $${totalPnl.toFixed(2)} Net PnL)`);
+    // Latest pointer (GGMD-010) so the UI/readers resolve the newest revision.
+    try {
+      fs.writeFileSync(path.join(DATA_DIR, 'eod_archive_latest.json'), JSON.stringify({ archiveDate: dateStr, revision, filePath: archivePath }, null, 2), 'utf-8');
+    } catch {
+      /* best-effort pointer */
+    }
+    console.log(`[EOD Archiver] Successfully saved daily snapshot rev${revision} for ${dateStr} to ${archivePath} (${outcomes.length} trades, $${totalPnl.toFixed(2)} Net PnL)`);
 
     return {
       success: true,
       filePath: archivePath,
+      revision,
       totalTrades: outcomes.length,
       netPnlINR: +totalPnl.toFixed(2)
     };

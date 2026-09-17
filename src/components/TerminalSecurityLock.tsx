@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ShieldCheck, Lock, AlertCircle, Scale } from 'lucide-react';
 import { setTerminalAuthToken, isSessionAuthenticated } from '../utils/authSession';
+import { awaitServerReady, describeReadinessFailure } from '../utils/serverReadiness';
 import { auth, signInWithGoogle } from '../services/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 
@@ -25,10 +26,17 @@ export function TerminalSecurityLock({ onAuthenticated }: TerminalSecurityLockPr
 
   // GG-029 runbook: surface the fail-closed barrier BEFORE sign-in so an offline/
   // misconfigured environment shows the exact fix instead of a generic error.
+  // GGMD reliability: distinguish a cold-starting backend from an auth-config issue.
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
+        const ready = await awaitServerReady({ attempts: 3 });
+        if (cancelled) return;
+        if (!ready.ready) {
+          setAuthStatus({ configured: false, operatorAllowlistConfigured: false, message: describeReadinessFailure(ready) });
+          return;
+        }
         const res = await fetch('/api/auth/status');
         const json = await res.json();
         if (!cancelled && json && typeof json === 'object') setAuthStatus(json);

@@ -26,6 +26,7 @@ import {
 } from '../utils/autoTraderDiagnostics.js';
 import { isEmergencyLatchActive, subscribeToEmergencyLatch } from '../utils/emergencyLatch.js';
 import { dispatchPendingSquareOffs } from '../utils/pendingSquareOffDispatch.js';
+import { requestScreenWakeLock, releaseScreenWakeLock, setupWakeLockReacquisition } from '../utils/wakeLock.js';
 
 export interface UseAutoTraderEngineProps {
   isAutoTrading: boolean;
@@ -98,6 +99,18 @@ export function useAutoTraderEngine({
     });
     return unsubscribe;
   }, [addLog, addToast]);
+
+  // Keep the screen awake while AutoTrader is armed (mobile/desktop), and release on
+  // stop. Non-blocking and fail-graceful (never affects the trading loop).
+  useEffect(() => {
+    if (!isAutoTrading) return;
+    void requestScreenWakeLock();
+    const teardown = setupWakeLockReacquisition(() => isAutoTrading);
+    return () => {
+      teardown();
+      void releaseScreenWakeLock();
+    };
+  }, [isAutoTrading]);
 
   // Dispatch pending square-offs when reconciliation becomes clean (reconnect)
   useEffect(() => {
