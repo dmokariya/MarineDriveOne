@@ -11,13 +11,13 @@ const quantMemory = fs.readFileSync('src/utils/quantMemory.ts', 'utf8');
 const positionManager = fs.readFileSync('src/hooks/usePositionManager.ts', 'utf8');
 
 assert.deepEqual(
-  deriveEvidenceDimensions({ symbol: 'BANKNIFTY26AUG51200PE', exchange: 'NFO', direction: 'BUY', expiryDate: '2026-08-27' }),
-  { underlying: 'BANKNIFTY', instrumentType: 'OPTION', optionType: 'PE', positionSide: 'LONG', expiryClass: 'MONTHLY' },
+  deriveEvidenceDimensions({ symbol: 'SPY260827C00512000', exchange: 'CBOE', direction: 'BUY', expiryDate: '2026-08-27' }),
+  { underlying: 'SPY', instrumentType: 'OPTION', optionType: 'CE', positionSide: 'LONG', expiryClass: 'MONTHLY' },
   'Option evidence dimensions must remain independently identifiable.'
 );
 assert.deepEqual(
-  deriveEvidenceDimensions({ symbol: 'RELIANCE', exchange: 'NSE', direction: 'SELL' }),
-  { underlying: 'RELIANCE', instrumentType: 'EQUITY', optionType: 'NA', positionSide: 'SHORT', expiryClass: 'NA' },
+  deriveEvidenceDimensions({ symbol: 'AAPL', exchange: 'NASDAQ', direction: 'SELL' }),
+  { underlying: 'AAPL', instrumentType: 'EQUITY', optionType: 'NA', positionSide: 'SHORT', expiryClass: 'NA' },
   'Equity evidence dimensions must remain independently identifiable.'
 );
 for (const column of ['underlying', 'instrument_type', 'option_type', 'position_side', 'expiry_class']) {
@@ -25,10 +25,10 @@ for (const column of ['underlying', 'instrument_type', 'option_type', 'position_
 }
 
 const baseOutcome = {
-  id: 'dimension-test', strategyVersion: 'OPTION_MOMENTUM_V1', symbol: 'BANKNIFTY26AUG51200PE', category: 'INDEX_FNO',
+  id: 'dimension-test', strategyVersion: 'OPTION_MOMENTUM_V1', symbol: 'SPY260827C00512000', category: 'INDEX_FNO',
   marketRegime: 'BULLISH_TREND', timeBucket: 'OPENING_ORB', entryPrice: 100, exitPrice: 110, quantity: 15,
   grossPnlINR: 150, netPnlINR: 120, rMultiple: 1, costsINR: 30, result: 'WIN', timestampMs: Date.now(),
-  underlying: 'BANKNIFTY', instrumentType: 'OPTION', positionSide: 'LONG', expiryClass: 'WEEKLY'
+  underlying: 'SPY', instrumentType: 'OPTION', positionSide: 'LONG', expiryClass: 'WEEKLY'
 } as EmpiricalTradeOutcome;
 const dimensionPool = [
   { ...baseOutcome, id: 'pe-weekly', optionType: 'PE' as const },
@@ -36,7 +36,7 @@ const dimensionPool = [
   { ...baseOutcome, id: 'pe-monthly', optionType: 'PE' as const, expiryClass: 'MONTHLY' as const }
 ];
 assert.deepEqual(
-  filterOutcomesByEvidenceContext(dimensionPool, { underlying: 'BANKNIFTY', optionType: 'PE', positionSide: 'LONG', expiryClass: 'WEEKLY' }).map(o => o.id),
+  filterOutcomesByEvidenceContext(dimensionPool, { underlying: 'SPY', optionType: 'PE', positionSide: 'LONG', expiryClass: 'WEEKLY' }).map(o => o.id),
   ['pe-weekly'],
   'Calibration must not mix CE/PE or weekly/monthly evidence.'
 );

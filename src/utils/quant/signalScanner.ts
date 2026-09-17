@@ -77,7 +77,7 @@ export function scanGoldenFunnelUniverse(
         underlying: eq.symbol,
         category: 'EQUITY_INTRADAY',
         lotSize: 1,
-        exchange: 'NSE'
+        exchange: 'NASDAQ'
       });
       // Also add its near ATM call and put options with proper STOCK_FNO category
       const baseSpot = spotIndices?.[eq.symbol] || eq.baselineSpot || 1000;
@@ -89,7 +89,7 @@ export function scanGoldenFunnelUniverse(
         optionType: 'CE',
         strikePrice: atmStrike,
         lotSize: eq.fnoLotSize,
-        exchange: 'NFO'
+        exchange: 'CBOE'
       });
       candidatePool.push({
         symbol: `${eq.symbol} ${atmStrike} PE`,
@@ -98,7 +98,7 @@ export function scanGoldenFunnelUniverse(
         optionType: 'PE',
         strikePrice: atmStrike,
         lotSize: eq.fnoLotSize,
-        exchange: 'NFO'
+        exchange: 'CBOE'
       });
     }
   }
@@ -395,7 +395,7 @@ export function generateFreshRecalibratedSignal(
 
   const nowMs = Date.now();
   const timeStr = new Date(nowMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  const config = UNDERLYING_CONFIGS[parsed.underlying] || { stepSize: 50, exchange: 'NSE', lotSize: 1 };
+  const config = UNDERLYING_CONFIGS[parsed.underlying] || { stepSize: 1, exchange: 'CBOE', lotSize: 100 };
 
   const delta = evaluated.greeks?.delta || 1.0;
   const moneyness = evaluated.greeks?.moneyness || 'ATM';

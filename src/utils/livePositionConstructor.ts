@@ -52,7 +52,7 @@ export function constructLivePosition({
     orderId,
     symbol: signal.symbol,
     tradingsymbol,
-    exchange: (exchange || 'NFO') as ActivePosition['exchange'],
+    exchange: (exchange || 'CBOE') as ActivePosition['exchange'],
     direction: transactionType,
     quantity: filledQty,
     entryPrice: executedAvgPrice,

@@ -76,7 +76,7 @@ export function runQuantBacktest(
   customCandles?: CandleData[]
 ): BacktestReport {
   const parsed = parseContractSymbol(symbol);
-  const config = UNDERLYING_CONFIGS[parsed.underlying] || { stepSize: 50, exchange: 'NSE', lotSize: 1 };
+  const config = UNDERLYING_CONFIGS[parsed.underlying] || { stepSize: 1, exchange: 'CBOE', lotSize: 100 };
   const lotSize = config.lotSize;
   const candlesCount = timeframe === '1m' ? 500 : 250;
   const candles = (customCandles && customCandles.length >= 20) 

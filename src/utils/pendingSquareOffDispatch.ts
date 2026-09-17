@@ -74,7 +74,7 @@ export async function dispatchPendingSquareOffs(
       goldenGateScore: 100,
       zerodhaPayload: {
         tradingsymbol: entry.tradingsymbol,
-        exchange: 'NFO',
+        exchange: 'CBOE',
         quantity: entry.quantity,
         price: entry.entryPrice
       }

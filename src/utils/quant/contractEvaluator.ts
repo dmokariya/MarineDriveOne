@@ -36,7 +36,7 @@ export function evaluateContractQuantMetrics(
   const isCE = optionType === 'CE';
   const isPE = optionType === 'PE';
 
-  const config = UNDERLYING_CONFIGS[underlying] || { stepSize: 50, exchange: 'NSE', lotSize: 1 };
+  const config = UNDERLYING_CONFIGS[underlying] || { stepSize: 1, exchange: 'CBOE', lotSize: 100 };
   const lotSize = config.lotSize;
 
   let category: AssetCategory = 'EQUITY_INTRADAY';
