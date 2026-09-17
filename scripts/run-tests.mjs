@@ -122,6 +122,7 @@ const suites = [
   "test/decisionTimeSnapshot.ts",
   "test/coverageFunnelSource.ts",
   "test/opportunityExpressions.ts",
+  "test/forwardEvidence.ts",
   "test/swingLab.ts",
   "test/swingLabExpansion.ts",
   "test/firestoreUndefinedSanitization.ts",

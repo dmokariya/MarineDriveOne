@@ -8,6 +8,7 @@ import { InfoTooltip } from './InfoTooltip';
 import { getStoredEmpiricalOutcomes } from '../utils/probabilityCalibrator';
 import { subscribeToLearningOutcomes } from '../utils/learningEventBus';
 import { computeDashboardData, type DashboardData, type RegimePerf, type StrategyPerf, type ConditionBucket } from '../utils/learningDashboardComputation';
+import { buildForwardEvidenceReport, type ForwardEvidenceReport } from '../utils/forwardEvidence';
 
 const REFRESH_INTERVAL_MS = 60_000;
 
@@ -56,6 +57,10 @@ export const LearningDashboard: React.FC = () => {
 
   const data: DashboardData = useMemo(() => {
     return computeDashboardData(getStoredEmpiricalOutcomes());
+  }, [tick]);
+
+  const forwardEvidence: ForwardEvidenceReport = useMemo(() => {
+    return buildForwardEvidenceReport(getStoredEmpiricalOutcomes());
   }, [tick]);
 
   const { summary, regimePerformance, strategyPerformance, bestConditions, worstConditions, selectedRejected, didLearningHelp } = data;
@@ -280,6 +285,9 @@ export const LearningDashboard: React.FC = () => {
             <p className="text-[10px] text-slate-400">{didLearningHelp.summary}</p>
           </div>
 
+          {/* ── Forward Evidence (research-only) ── */}
+          <ForwardEvidenceSection report={forwardEvidence} />
+
           {/* ── Exploration Coverage ── */}
           <div className="p-3 bg-slate-900/80 border border-slate-800 rounded-lg space-y-2">
             <SectionHeader icon={<Database size={12} className="text-cyan-400" />} title="Exploration Coverage" />
@@ -371,6 +379,74 @@ function ConditionColumn({ title, icon, conditions, variant }: {
                 </span>
                 <span className="text-slate-400">{c.winRatePct}%</span>
               </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ForwardEvidenceSection({ report }: { report: ForwardEvidenceReport }) {
+  return (
+    <div className="p-3 bg-slate-900/80 border border-slate-800 rounded-lg space-y-2">
+      <SectionHeader
+        icon={<BarChart3 size={12} className="text-cyan-400" />}
+        title="Forward Evidence"
+        subtitle="research-only · never gates execution"
+      />
+
+      {/* Trend alignment */}
+      <div className="space-y-1">
+        <span className="text-[10px] text-slate-500 font-mono">Trend alignment (vs prevailing regime)</span>
+        {report.trendAlignment.length === 0 ? (
+          <p className="text-[10px] text-slate-500">No trusted outcomes to align yet.</p>
+        ) : (
+          <div className="space-y-1">
+            {report.trendAlignment.map((t) => (
+              <div key={t.alignment} className={`flex items-center justify-between p-1.5 rounded text-[10px] font-mono ${!t.hasEnoughData ? 'opacity-50' : ''}`}>
+                <span className={`font-bold ${t.alignment === 'ALIGNED' ? 'text-emerald-300' : t.alignment === 'COUNTER_TREND' ? 'text-rose-300' : 'text-slate-400'}`}>
+                  {t.alignment.replace('_', ' ')}
+                </span>
+                <span className="text-slate-400">N={t.n} · win {t.winRatePct}% · {t.avgR}R</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Execution quality */}
+      <div className="grid grid-cols-2 gap-1.5 text-[10px] font-mono">
+        <div className="p-1.5 bg-slate-800/50 rounded border border-slate-700">
+          <span className="text-slate-500 block">Avg slippage</span>
+          <span className="text-slate-200 font-black">
+            {report.executionQuality.avgSlippagePct !== null ? `${report.executionQuality.avgSlippagePct}%` : '—'}
+          </span>
+        </div>
+        <div className="p-1.5 bg-slate-800/50 rounded border border-slate-700">
+          <span className="text-slate-500 block">Avg spread</span>
+          <span className="text-slate-200 font-black">
+            {report.executionQuality.avgSpreadPct !== null ? `${report.executionQuality.avgSpreadPct}%` : '—'}
+          </span>
+        </div>
+      </div>
+      {!report.executionQuality.hasEnoughData && (
+        <p className="text-[9px] text-amber-400">INSUFFICIENT_SAMPLE — need ≥5 verified fills for execution-quality evidence.</p>
+      )}
+
+      {/* Strategy deterioration */}
+      {report.strategyDeterioration.length > 0 && (
+        <div className="space-y-1">
+          <span className="text-[10px] text-slate-500 font-mono">Strategy deterioration (older vs recent)</span>
+          {report.strategyDeterioration.map((d) => (
+            <div key={d.strategyVersion} className="flex items-center justify-between p-1.5 rounded text-[10px] font-mono bg-slate-800/40 border border-slate-800">
+              <span className="text-slate-300 font-bold">{d.strategyVersion}</span>
+              <span className="text-slate-400">
+                {d.olderExpectancy !== null ? `old ${d.olderExpectancy}R` : '—'} → {d.recentExpectancy !== null ? `recent ${d.recentExpectancy}R` : '—'}
+              </span>
+              <span className={d.deteriorated ? 'text-rose-300 font-bold' : 'text-slate-400'}>
+                {d.deteriorated ? 'DETERIORATING' : 'stable'}
+              </span>
             </div>
           ))}
         </div>
