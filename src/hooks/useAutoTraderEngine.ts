@@ -430,15 +430,18 @@ export function useAutoTraderEngine({
               });
               return true;
             });
-            if (setSessionTradesCount) {
-              setSessionTradesCount(prev => prev + 1);
-            }
             addLog('SIGNAL', `🤖 AUTO-TRADER (ROTATION ENTRY): Executing ${topSig.symbol} (Score: ${topSig.goldenGateScore}/100, Strategy: ${topSig.strategyVersion}, EV: $${topSig.netExpectedValueINR || topSig.likelihoodCalculation?.expectedValueINR || 0}) [Active: ${currentOpen.length + 1}/${maxPositionsAllowed}]`, topSig.symbol);
             addToast('INFO', 'Auto-Trader Rotation Entry', `Auto-Trader triggered qualified setup: ${topSig.symbol} (Score: ${topSig.goldenGateScore}/100, ${topSig.strategyVersion}).`);
             const execution = tradingMode === 'SHADOW'
               ? handleExecuteSignalShadow(topSig, 'AUTO')
               : handleExecuteSignal(topSig, 'AUTO');
             void Promise.resolve(execution)
+              .then((accepted) => {
+                // GGMD-15: count a session trade only on ACCEPTED entry (true),
+                // never on an upfront reservation — a rejected execution must not
+                // inflate the completed-trade count.
+                if (accepted && setSessionTradesCount) setSessionTradesCount(prev => prev + 1);
+              })
               .catch((err: any) => {
                 console.warn('[AutoTrader] Entry execution failed:', err?.message || err);
               })

@@ -544,13 +544,23 @@ export default function App() {
   const handleExecuteEmergencyKillSwitch = () => {
     setIsAutoTrading(false);
     const openPositions = positions.filter((p) => p.status === 'OPEN');
-    
+
+    if (openPositions.length === 0) {
+      addLog('SYSTEM', '🚨 EMERGENCY KILL-SWITCH ACTIVATED: Auto-Trader halted; no open positions to exit.');
+      triggerUserFeedback('🚨 EMERGENCY KILL-SWITCH EXECUTED! Auto-Trader halted (no open positions).', true);
+      return;
+    }
+
+    // GGMD-04: dispatch exits WITHOUT claiming they are already flat. Each exit
+    // reports its own confirmed outcome ("POSITION EXITED ON ALPACA") only when
+    // the broker actually fills it — never a false immediate "squared off".
     openPositions.forEach((pos) => {
-      handleExitPosition(pos, 'EMERGENCY_KILL_SWITCH_SQUAREOFF');
+      void Promise.resolve(handleExitPosition(pos, 'EMERGENCY_KILL_SWITCH_SQUAREOFF'))
+        .catch((err: any) => console.warn('[KillSwitch] exit dispatch failed:', err?.message || err));
     });
 
-    addLog('SYSTEM', `🚨 EMERGENCY KILL-SWITCH ACTIVATED: Auto-Trader halted and ${openPositions.length} active positions squared off immediately.`);
-    triggerUserFeedback(`🚨 EMERGENCY KILL-SWITCH EXECUTED! Disabled Auto-Trader and squared off ${openPositions.length} active positions.`, true);
+    addLog('SYSTEM', `🚨 EMERGENCY KILL-SWITCH ACTIVATED: Auto-Trader halted; exit REQUESTED for ${openPositions.length} open position(s). Confirmed square-off is reported per-position on broker fill.`);
+    triggerUserFeedback(`🚨 EMERGENCY KILL-SWITCH EXECUTED! Auto-Trader halted; exit requested for ${openPositions.length} position(s). Confirmed fills report separately.`, true);
   };
 
   // Local Quant Signal Reader
