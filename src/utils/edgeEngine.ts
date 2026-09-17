@@ -17,6 +17,7 @@ import {
   AtrVolatilityProfile,
   MomentumAccelerationProfile,
   OptionChainConfirmation,
+  OptionDataStatus,
   OiBuildupType,
   StrikeOiDetail,
   EvidenceStackSummary,
@@ -624,30 +625,41 @@ export function classifyOiBuildup(
   return 'NEUTRAL';
 }
 
+/**
+ * Reads a market value from a live quote, accepting it ONLY when it is a real
+ * finite number. Missing/garbage values stay `null` — never a fabricated default.
+ */
+function asObservedNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
 export function evaluateOptionChainConfirmation(
   spotPrice: number,
   underlying: string = 'SPY',
-  atmStrike: number = 24500,
+  atmStrike: number = 0,
   liveQuotes?: Record<string, any>
 ): OptionChainConfirmation {
   const normUnderlying = (underlying || 'SPY').toUpperCase();
-  const step = normUnderlying.includes('BANKNIFTY') ? 100 : normUnderlying.includes('SENSEX') ? 100 : 50;
+  const step = 1; // US options use $1 strikes for ETFs/stocks
 
-  // Build active strikes table (ATM +/- 5 strikes)
+  // Build active strikes table (ATM +/- 4 strikes)
   const strikeList: number[] = [];
   for (let offset = -4; offset <= 4; offset++) {
     strikeList.push(atmStrike + offset * step);
   }
 
-  let totalCallOi = 0;
-  let totalPutOi = 0;
-  let totalCallOiChange = 0;
-  let totalPutOiChange = 0;
+  let verifiedCallOi = 0;
+  let verifiedPutOi = 0;
+  let verifiedCallOiChange = 0;
+  let verifiedPutOiChange = 0;
+  let verifiedCallOiChangeStrikes = 0;
+  let verifiedPutOiChangeStrikes = 0;
+  let verifiedOiStrikes = 0;
 
   let maxCallOi = 0;
-  let highCallOiStrike = atmStrike + 2 * step;
+  let highCallOiStrike: number | null = null;
   let maxPutOi = 0;
-  let highPutOiStrike = atmStrike - 2 * step;
+  let highPutOiStrike: number | null = null;
 
   const activeStrikes: StrikeOiDetail[] = strikeList.map((strike) => {
     // Check if live quotes contain OI data for this strike
@@ -656,33 +668,47 @@ export function evaluateOptionChainConfirmation(
     const ceQuote = liveQuotes ? (liveQuotes[ceKey] || Object.values(liveQuotes).find((q: any) => q.tradingsymbol?.includes(`${strike}CE`))) : null;
     const peQuote = liveQuotes ? (liveQuotes[peKey] || Object.values(liveQuotes).find((q: any) => q.tradingsymbol?.includes(`${strike}PE`))) : null;
 
-    // Standard baseline or live quote OI
-    const callOi = ceQuote?.oi || Math.floor(180000 + Math.random() * 80000 + (strike === atmStrike + step ? 120000 : 0));
-    const putOi = peQuote?.oi || Math.floor(210000 + Math.random() * 90000 + (strike === atmStrike - step ? 140000 : 0));
-    const callOiChange = ceQuote?.oiChange || (Math.floor(Math.random() * 25000) - 8000);
-    const putOiChange = peQuote?.oiChange || (Math.floor(Math.random() * 32000) - 4000);
+    // Observed values only. Unavailable inputs remain null and are NEVER invented.
+    const callOi = asObservedNumber(ceQuote?.oi);
+    const putOi = asObservedNumber(peQuote?.oi);
+    const callOiChange = asObservedNumber(ceQuote?.oiChange);
+    const putOiChange = asObservedNumber(peQuote?.oiChange);
+    const callLtp = asObservedNumber(ceQuote?.lastPrice);
+    const putLtp = asObservedNumber(peQuote?.lastPrice);
+    const callPriceChange = asObservedNumber(ceQuote?.change24h);
+    const putPriceChange = asObservedNumber(peQuote?.change24h);
 
-    const callLtp = ceQuote?.lastPrice || Math.max(10, +(spotPrice - strike + 80).toFixed(2));
-    const putLtp = peQuote?.lastPrice || Math.max(10, +(strike - spotPrice + 80).toFixed(2));
+    // A build-up classification requires BOTH an observed price move and an observed OI change.
+    const callBuildup = callPriceChange !== null && callOiChange !== null
+      ? classifyOiBuildup(callPriceChange, callOiChange)
+      : 'NEUTRAL';
+    const putBuildup = putPriceChange !== null && putOiChange !== null
+      ? classifyOiBuildup(putPriceChange, putOiChange)
+      : 'NEUTRAL';
 
-    const callPriceChange = ceQuote?.change24h || (spotPrice >= atmStrike ? 8.5 : -5.2);
-    const putPriceChange = peQuote?.change24h || (spotPrice >= atmStrike ? -9.2 : 6.8);
-
-    const callBuildup = classifyOiBuildup(callPriceChange, callOiChange);
-    const putBuildup = classifyOiBuildup(putPriceChange, putOiChange);
-
-    totalCallOi += callOi;
-    totalPutOi += putOi;
-    totalCallOiChange += callOiChange;
-    totalPutOiChange += putOiChange;
-
-    if (callOi > maxCallOi) {
-      maxCallOi = callOi;
-      highCallOiStrike = strike;
+    if (callOi !== null) {
+      verifiedCallOi += callOi;
+      verifiedOiStrikes++;
+      if (callOi > maxCallOi) {
+        maxCallOi = callOi;
+        highCallOiStrike = strike;
+      }
     }
-    if (putOi > maxPutOi) {
-      maxPutOi = putOi;
-      highPutOiStrike = strike;
+    if (putOi !== null) {
+      verifiedPutOi += putOi;
+      verifiedOiStrikes++;
+      if (putOi > maxPutOi) {
+        maxPutOi = putOi;
+        highPutOiStrike = strike;
+      }
+    }
+    if (callOiChange !== null) {
+      verifiedCallOiChange += callOiChange;
+      verifiedCallOiChangeStrikes++;
+    }
+    if (putOiChange !== null) {
+      verifiedPutOiChange += putOiChange;
+      verifiedPutOiChangeStrikes++;
     }
 
     return {
@@ -698,56 +724,71 @@ export function evaluateOptionChainConfirmation(
     };
   });
 
-  // Calculate Put-Call Ratio (PCR) = Total Put OI / Total Call OI
-  const pcr = totalCallOi > 0 ? +(totalPutOi / totalCallOi).toFixed(2) : 1.15;
+  // Put-Call Ratio only computable from verified two-sided OI; otherwise unavailable.
+  const hasVerifiedOi = verifiedCallOi > 0 && verifiedPutOi > 0;
+  const pcr = hasVerifiedOi ? +(verifiedPutOi / verifiedCallOi).toFixed(2) : null;
 
   let pcrRegime: 'STRONG_SUPPORT' | 'MILD_BULLISH' | 'NEUTRAL' | 'MILD_BEARISH' | 'STRONG_RESISTANCE' = 'NEUTRAL';
   let pcrSentimentScore = 0; // -100 to +100
 
-  if (pcr >= 1.35) {
-    pcrRegime = 'STRONG_SUPPORT';
-    pcrSentimentScore = +85;
-  } else if (pcr >= 1.10) {
-    pcrRegime = 'MILD_BULLISH';
-    pcrSentimentScore = +45;
-  } else if (pcr <= 0.65) {
-    pcrRegime = 'STRONG_RESISTANCE';
-    pcrSentimentScore = -85;
-  } else if (pcr <= 0.85) {
-    pcrRegime = 'MILD_BEARISH';
-    pcrSentimentScore = -45;
-  } else {
-    pcrRegime = 'NEUTRAL';
-    pcrSentimentScore = 0;
+  if (pcr !== null) {
+    if (pcr >= 1.35) {
+      pcrRegime = 'STRONG_SUPPORT';
+      pcrSentimentScore = +85;
+    } else if (pcr >= 1.10) {
+      pcrRegime = 'MILD_BULLISH';
+      pcrSentimentScore = +45;
+    } else if (pcr <= 0.65) {
+      pcrRegime = 'STRONG_RESISTANCE';
+      pcrSentimentScore = -85;
+    } else if (pcr <= 0.85) {
+      pcrRegime = 'MILD_BEARISH';
+      pcrSentimentScore = -45;
+    } else {
+      pcrRegime = 'NEUTRAL';
+      pcrSentimentScore = 0;
+    }
   }
 
-  // Determine dominant market buildup
+  // Dominant buildup only from verified OI-change observations.
+  const hasVerifiedOiChange = verifiedCallOiChangeStrikes > 0 && verifiedPutOiChangeStrikes > 0;
   let dominantBuildup: OiBuildupType = 'NEUTRAL';
-  if (totalPutOiChange > totalCallOiChange && pcr > 1.0) {
-    dominantBuildup = 'LONG_BUILDUP';
-  } else if (totalCallOiChange < 0 && pcr > 1.0) {
-    dominantBuildup = 'SHORT_COVERING';
-  } else if (totalCallOiChange > totalPutOiChange && pcr < 0.9) {
-    dominantBuildup = 'SHORT_BUILDUP';
-  } else if (totalPutOiChange < 0 && pcr < 0.9) {
-    dominantBuildup = 'LONG_UNWINDING';
-  } else {
-    dominantBuildup = 'LONG_BUILDUP';
+  if (pcr !== null && hasVerifiedOiChange) {
+    if (verifiedPutOiChange > verifiedCallOiChange && pcr > 1.0) {
+      dominantBuildup = 'LONG_BUILDUP';
+    } else if (verifiedCallOiChange < 0 && pcr > 1.0) {
+      dominantBuildup = 'SHORT_COVERING';
+    } else if (verifiedCallOiChange > verifiedPutOiChange && pcr < 0.9) {
+      dominantBuildup = 'SHORT_BUILDUP';
+    } else if (verifiedPutOiChange < 0 && pcr < 0.9) {
+      dominantBuildup = 'LONG_UNWINDING';
+    } else {
+      dominantBuildup = 'LONG_BUILDUP';
+    }
   }
 
-  const callOiChangeDesc: 'LONG_BUILDUP' | 'SHORT_COVERING' | 'CALL_WRITING' | 'LONG_UNWINDING' =
-    totalCallOiChange < 0 ? 'SHORT_COVERING' : 'CALL_WRITING';
-  const putOiChangeDesc: 'PUT_WRITING' | 'PUT_BUYING' | 'SHORT_COVERING' | 'PUT_UNWINDING' =
-    totalPutOiChange > 0 ? 'PUT_WRITING' : 'PUT_UNWINDING';
+  const callOiChangeDesc: 'LONG_BUILDUP' | 'SHORT_COVERING' | 'CALL_WRITING' | 'LONG_UNWINDING' | 'UNAVAILABLE' =
+    verifiedCallOiChangeStrikes === 0 ? 'UNAVAILABLE' : (verifiedCallOiChange < 0 ? 'SHORT_COVERING' : 'CALL_WRITING');
+  const putOiChangeDesc: 'PUT_WRITING' | 'PUT_BUYING' | 'SHORT_COVERING' | 'PUT_UNWINDING' | 'UNAVAILABLE' =
+    verifiedPutOiChangeStrikes === 0 ? 'UNAVAILABLE' : (verifiedPutOiChange > 0 ? 'PUT_WRITING' : 'PUT_UNWINDING');
 
-  const ivPercentile = 38.5; // Favorable implied volatility
-  const ivSanityPassed = ivPercentile < 80.0;
+  // IV: this engine receives no observed implied-volatility input. Never publish a
+  // placeholder percentile as if it were measured; sanity fails closed.
+  const ivPercentile: number | null = null;
+  const ivSanityPassed = false;
+  const ivStatus: OptionDataStatus = 'UNAVAILABLE';
+  const oiStatus: OptionDataStatus = hasVerifiedOi ? 'VERIFIED' : 'UNAVAILABLE';
+
   const bias: 'BULLISH' | 'BEARISH' | 'NEUTRAL' = pcrSentimentScore > 20 ? 'BULLISH' : pcrSentimentScore < -20 ? 'BEARISH' : 'NEUTRAL';
+
+  const summary = pcr !== null
+    ? `Option Chain: PCR ${pcr} (${pcrRegime.replace('_', ' ')}, Score: ${pcrSentimentScore > 0 ? '+' : ''}${pcrSentimentScore}). Dominant: ${dominantBuildup.replace('_', ' ')}. Call Wall: $${highCallOiStrike} (Max CE OI: ${(maxCallOi / 100000).toFixed(1)}L), Put Base: $${highPutOiStrike} (Max PE OI: ${(maxPutOi / 100000).toFixed(1)}L).`
+    : `Option Chain: verified open-interest data UNAVAILABLE (${verifiedOiStrikes}/${strikeList.length} strikes observed). PCR, OI build-up and IV sanity are not observable — no option-chain confirmation applied.`;
 
   return {
     pcr,
     pcrRegime,
-    maxPainStrike: atmStrike,
+    maxPainStrike: null,
     highCallOiStrike,
     highPutOiStrike,
     callOiChange: callOiChangeDesc,
@@ -756,9 +797,11 @@ export function evaluateOptionChainConfirmation(
     pcrSentimentScore,
     ivPercentile,
     ivSanityPassed,
+    oiStatus,
+    ivStatus,
     bias,
     activeStrikes,
-    summary: `Option Chain: PCR ${pcr} (${pcrRegime.replace('_', ' ')}, Score: ${pcrSentimentScore > 0 ? '+' : ''}${pcrSentimentScore}). Dominant: ${dominantBuildup.replace('_', ' ')}. Call Wall: $${highCallOiStrike} (Max CE OI: ${(maxCallOi / 100000).toFixed(1)}L), Put Base: $${highPutOiStrike} (Max PE OI: ${(maxPutOi / 100000).toFixed(1)}L).`
+    summary
   };
 }
 
@@ -844,10 +887,10 @@ export function evaluateEvidenceStack(params: {
     conflictReasons.push(`Price is trading above VWAP ($${vwap.vwapValue.toFixed(2)}) with ${vwap.slope} slope.`);
   }
   if (isBull && optionChain.bias === 'BEARISH') {
-    conflictReasons.push(`Option Chain Conflict: Bearish PCR (${optionChain.pcr}) and Call Writing resistance.`);
+    conflictReasons.push(`Option Chain Conflict: Bearish PCR (${optionChain.pcr ?? 'unavailable'}) and Call Writing resistance.`);
   }
   if (!isBull && optionChain.bias === 'BULLISH') {
-    conflictReasons.push(`Option Chain Conflict: Bullish PCR (${optionChain.pcr}) and Put Writing support.`);
+    conflictReasons.push(`Option Chain Conflict: Bullish PCR (${optionChain.pcr ?? 'unavailable'}) and Put Writing support.`);
   }
   if (rvol.volumeRegime === 'LOW_PARTICIPATION_TRAP') {
     conflictReasons.push(`Volume Exhaustion: RVOL is only ${rvol.rvol}x (Low participation trap).`);

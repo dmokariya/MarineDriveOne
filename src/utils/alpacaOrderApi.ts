@@ -33,6 +33,8 @@ export interface NormalizedOrderState {
   filledQuantity: number;
   averagePrice: number;
   statusMessage: string;
+  /** True only when the broker payload carried real fill quantity AND price (not fallback). */
+  fillDetailsVerified: boolean;
 }
 
 const ALPACA_STATUS_MAP: Record<string, NormalizedOrderStatus> = {
@@ -74,11 +76,15 @@ export function normalizeAlpacaOrderStatus(
   const status = ALPACA_STATUS_MAP[statusStr] ?? 'OPEN';
   const filledQuantity = Number(d.filled_qty ?? d.filledQuantity ?? fallbackQuantity);
   const averagePrice = Number(d.filled_avg_price ?? d.averagePrice ?? fallbackPrice);
+  const fillDetailsVerified =
+    (typeof d.filled_qty === 'number' || typeof d.filledQuantity === 'number') &&
+    (typeof d.filled_avg_price === 'number' || typeof d.averagePrice === 'number');
   return {
     status,
     filledQuantity: Number.isFinite(filledQuantity) ? filledQuantity : fallbackQuantity,
     averagePrice: Number.isFinite(averagePrice) && averagePrice > 0 ? averagePrice : fallbackPrice,
     statusMessage: String(d.status ?? d.statusMessage ?? ''),
+    fillDetailsVerified
   };
 }
 

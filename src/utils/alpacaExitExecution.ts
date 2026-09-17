@@ -10,6 +10,7 @@ import { isOptionSymbol } from './occOptionParser';
 import { emitEvidenceSafely } from './executionBoundary';
 import { recordClosedTradeToJournal, getQuantTradeJournal } from './quantMemory';
 import { findExistingClosureRecord } from './closureLifecycle';
+import { resolveLiveExitOutcome } from './liveExitResolution';
 import { getTerminalAuthHeaders } from './authSession';
 
 export interface AlpacaExitExecutionContext {
@@ -63,10 +64,12 @@ export async function executeAlpacaLiveExit(
           if (exitPollCount < maxExitPolls) setTimeout(verifyExitFill, 800);
           return;
         }
-        const { status: verifiedStatus, averagePrice: exitAvgPrice, filledQuantity: exitFilledQty } =
-          normalizeAlpacaOrderStatus(found, pos.quantity, pos.currentPrice, 'OPEN');
+        const broker = normalizeAlpacaOrderStatus(found, pos.quantity, pos.currentPrice, 'OPEN');
+        const outcome = resolveLiveExitOutcome({ broker, requestedQuantity: pos.quantity, pollCount: exitPollCount, maxPolls: maxExitPolls });
 
-        if (verifiedStatus === 'COMPLETE') {
+        if (outcome.action === 'CLOSE') {
+          const exitAvgPrice = outcome.averagePrice;
+          const exitFilledQty = outcome.filledQuantity;
           const exitReason = customReasonText || 'MANUAL_SQUAREOFF';
           const posToRecord: ActivePosition = { ...pos, quantity: exitFilledQty, currentPrice: exitAvgPrice };
           const existingClosure = findExistingClosureRecord(getQuantTradeJournal(), posToRecord, { fullQuantity: pos.quantity });
@@ -137,10 +140,13 @@ export async function executeAlpacaLiveExit(
             'Position Squared Off Confirmed',
             `Exited ${pos.symbol} (${exitFilledQty} Qty @ $${exitAvgPrice}). Net P&L: $${closedRecord.realizedPnL.toFixed(2)} (${exitReason}).`
           );
-        } else if (verifiedStatus === 'REJECTED' || verifiedStatus === 'CANCELLED' || verifiedStatus === 'EXPIRED') {
-          ctx.triggerUserFeedback(`Exit Order ${verifiedStatus}: ${found.status || 'rejected'}`, true);
-          ctx.addToast('ERROR', `Exit ${verifiedStatus}`, `Alpaca exit order ${exitOrderId} ${verifiedStatus.toLowerCase()}.`);
-        } else if (exitPollCount < maxExitPolls) {
+        } else if (outcome.action === 'RELEASE_RETRY') {
+          ctx.triggerUserFeedback(`Exit order ${found.status || 'not filled'}: released reservation for retry.`, true);
+          ctx.addToast('ERROR', 'Exit Not Filled', `Alpaca exit order ${exitOrderId} ${found.status || 'terminal'} — no fill booked.`);
+        } else if (outcome.action === 'AWAIT_RECONCILIATION') {
+          ctx.addLog('SYSTEM', `[LIVE EXIT] ${pos.symbol}: broker reported COMPLETE without verified fill details — awaiting reconciliation (never book an unverified fill).`, pos.symbol);
+          ctx.addToast('WARNING', 'Exit Awaiting Reconciliation', `${pos.symbol}: broker COMPLETE but fill not verified.`);
+        } else if (outcome.action === 'POLL') {
           setTimeout(verifyExitFill, 600);
         }
       } catch {

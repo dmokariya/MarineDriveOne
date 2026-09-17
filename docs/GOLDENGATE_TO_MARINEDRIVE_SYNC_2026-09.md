@@ -1049,3 +1049,21 @@ GoldenGate has advanced `2d69da9..ed83c32` (17 commits) since the 2026-09-16 rec
 New files created in MarineDrive this delta: `src/utils/{closureLifecycle,orderHistoryMerge,openPositionEvidenceCheckpoint,exitRetentionStudy,serverReadiness,wakeLock,toastGrouping,crossTabCoordinator,autoTraderLaunchPreset,usTradingCalendar}.ts`, `src/swingLab/*`, `src/hooks/{useOpenPositionEvidenceCheckpoint,useSwingLab}.ts`, `src/components/swingLab/*`, `server/persistenceHealth.ts`.
 
 Reference HEADs: GoldenGate `ed83c32`; MarineDrive `c6d5618` (then `HEAD`). GoldenGate remains read-only; all implementation in MarineDrive only.
+
+---
+
+# GG TODAY-COMMITS PORT (2026-09-17, `ed83c32..86d7d52`)
+
+GoldenGate's 7 today-commits, ported file-by-file with the India-vs-US exception:
+
+| GG commit | Disposition (MarineDrive) |
+|---|---|
+| `ce1a6dd` fail-closed sizing, honest data, live-exit recovery | **PORTED** — `riskGate` fail-closed sizing (`INSUFFICIENT_RISK_BUDGET`), `edgeEngine` non-fabrication, `liveExitResolution` (ACK!=closure), `fixedCadenceTimer`+`useFixedCadenceInterval`; multi-account/zerodha files N/A |
+| `13a6b21` truthful persistence, integrity checker, EOD semantics | **PORTED** — `evidenceIntegrityCheck`, `persistenceHealth` (serverStorageMode/durabilityAtRisk), `eodEvidenceReport` (ET); `capitalAllocationResearch`/`forwardEvidenceLearning`/`strategyRegimePerformance` protected/deferred |
+| `31e280c` VERIFY LIVE SESSION diagnostic center | **PORTED (model)** — `liveDiagnostics`; UI panel deferred |
+| `820d4ba` incident alerting core + guardian verdict | **PORTED (core)** — `alertIncidentTracker` + `guardianState`; `alertAdapter` (Telegram/ntfy) NOT ported (external-service/free-tier) |
+| `86d7d52` Session Guardian cycle + routes | **PORTED (log-only)** — `sessionGuardian` + `guardianRoutes` (LOG emitter, no external channel) |
+| `ea54ce1` free-tier durability model (docs+test) | **N/A** (docs) |
+| `0c643b9` docs | **N/A** |
+
+Reference HEADs: GoldenGate `86d7d52`; MarineDrive `HEAD`. GoldenGate remains read-only; all implementation in MarineDrive only.

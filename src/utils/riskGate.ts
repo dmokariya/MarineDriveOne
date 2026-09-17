@@ -262,12 +262,15 @@ export function calculateRiskBasedQuantity(
   const validLotSize = Math.max(1, instrumentMasterLotSize || 1);
 
   const riskPerLotINR = +(priceDistance * validLotSize).toFixed(2);
+  // Hard risk ceiling: the number of lots the risk budget can actually fund.
   const baseLots = Math.floor(riskBudgetINR / Math.max(1, riskPerLotINR));
-  
+
   // Apply Kelly sizing scaling factor to lot count
   const kellyMultiplier = kelly.halfKellyFraction > 0 ? Math.min(2.0, Math.max(0.5, kelly.halfKellyFraction * 4.0)) : 1.0;
   const scaledLots = Math.round(baseLots * (targetPrice ? kellyMultiplier : 1.0));
-  let lotCount = Math.max(1, scaledLots > 0 ? scaledLots : baseLots);
+  // Fail-closed: Kelly may only reduce exposure within the risk-budget ceiling. It must
+  // never force a lot the budget cannot fund — zero affordable lots means NO TRADE.
+  let lotCount = Math.max(0, Math.min(baseLots, scaledLots));
 
   // Cap with Maximum Premium at Risk (e.g. 8% of equity or max $15,000)
   const effectiveMaxPremium = maxPremiumAtRiskINR || Math.min(15000, safeEquity * 0.08);
@@ -589,6 +592,18 @@ export function evaluatePreTradeRiskGate(params: RiskGateValidationParams): PreT
     signal.targetPrice,
     signal.winProbabilityPct || 62
   );
+
+  // Fail-closed sizing: if the risk budget cannot fund a single lot, there is NO TRADE.
+  if (sizing.quantity <= 0) {
+    return {
+      approved: false,
+      rejectionCode: 'INSUFFICIENT_RISK_BUDGET',
+      reason: `Risk budget $${sizing.riskBudgetINR.toFixed(2)} cannot fund one ${lotSize}-unit lot ($${sizing.riskPerLotINR.toFixed(2)} risk/lot). NO TRADE.`,
+      goldenGateScore: signal.goldenGateScore,
+      attribution: signal.strategyAttribution,
+      timestampMs: nowMs
+    };
+  }
 
   return {
     approved: true,

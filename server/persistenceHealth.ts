@@ -25,6 +25,13 @@ export interface PersistenceHealthSnapshot {
   eodRevisionCount: number;
   permanentStoreStatus: 'UNVERIFIED';
   explicitDataDirConfigured: boolean;
+  /** Truthful server storage mode (ephemeral container disk vs configured volume). */
+  serverStorageMode: 'PERSISTENT_VOLUME_CONFIGURED' | 'EPHEMERAL_SERVER_STORAGE';
+  /** True when a critical write cannot be shown to have reached durable storage. */
+  durabilityAtRisk: boolean;
+  /** Best-effort recovery surfaces (read-only). */
+  riskStatePresent: boolean;
+  journalEntriesPresent: number;
   notes: string[];
 }
 
@@ -80,8 +87,31 @@ export function getPersistenceHealthSnapshot(): PersistenceHealthSnapshot {
     notes.push('working-store-verified; permanent Firestore durability is NOT verifiable from this server check');
   }
   const explicitDataDirConfigured = Boolean(process.env.MARINEDRIVE_DATA_DIR || process.env.GOLDENGATE_DATA_DIR);
+  const serverStorageMode: PersistenceHealthSnapshot['serverStorageMode'] =
+    explicitDataDirConfigured ? 'PERSISTENT_VOLUME_CONFIGURED' : 'EPHEMERAL_SERVER_STORAGE';
   if (!explicitDataDirConfigured) {
     notes.push('ephemeral-data-dir: MARINEDRIVE_DATA_DIR unset; server working stores are on the ephemeral container filesystem and will not survive instance replacement');
+  }
+
+  // Read-only recovery surfaces: is risk state / journal history present on disk?
+  let riskStatePresent = false;
+  let journalEntriesPresent = 0;
+  try {
+    riskStatePresent = fs.existsSync(path.join(DATA_DIR, 'server_risk_state.json'));
+  } catch { /* best effort */ }
+  try {
+    const journalPath = path.join(DATA_DIR, 'trade_journal.json');
+    if (fs.existsSync(journalPath)) {
+      const parsed = JSON.parse(fs.readFileSync(journalPath, 'utf8'));
+      journalEntriesPresent = Array.isArray(parsed) ? parsed.length : 0;
+    }
+  } catch { /* best effort */ }
+
+  // Durability is at risk whenever the server working copy is ephemeral AND this
+  // server cannot itself prove the permanent archive exists (no Firestore admin).
+  const durabilityAtRisk = serverStorageMode === 'EPHEMERAL_SERVER_STORAGE';
+  if (durabilityAtRisk) {
+    notes.push('durability-at-risk: server storage is ephemeral; permanent durability depends on the client-side Firestore archive and a browser being open to push');
   }
 
   return {
@@ -95,6 +125,10 @@ export function getPersistenceHealthSnapshot(): PersistenceHealthSnapshot {
     eodRevisionCount,
     permanentStoreStatus: 'UNVERIFIED',
     explicitDataDirConfigured,
+    serverStorageMode,
+    durabilityAtRisk,
+    riskStatePresent,
+    journalEntriesPresent,
     notes
   };
 }

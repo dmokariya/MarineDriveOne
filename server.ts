@@ -21,6 +21,7 @@ import { registerAiRoutes } from "./server/routes/aiRoutes.js";
 import { registerAlpacaRoutes } from "./server/routes/alpacaRoutes.js";
 import { registerDataFileRoutes } from "./server/routes/dataFileRoutes.js";
 import { registerObservabilityRoutes } from "./server/routes/observabilityRoutes.js";
+import { registerGuardianRoutes } from "./server/routes/guardianRoutes.js";
 import { registerShadowSampleRoutes } from "./server/routes/shadowSampleRoutes.js";
 import { registerLearningPipelineRoutes } from "./server/routes/learningPipelineRoutes.js";
 import { registerVerificationRoutes } from "./server/routes/verificationRoutes.js";
@@ -156,6 +157,7 @@ async function startServer() {
   registerAlpacaRoutes(app, requireTerminalAuth);
   registerDataFileRoutes(app, requireTerminalAuth);
   registerObservabilityRoutes(app, requireTerminalAuth);
+  registerGuardianRoutes(app, requireTerminalAuth, () => terminalAuth.configured);
   registerVerificationRoutes(app, requireTerminalAuth, requireOperatorAuth as any);
   // API misses must never fall through to the HTML application shell.
   app.use('/api', (_req, res) => res.status(404).json({ success: false, message: 'API route not found on this deployment.' }));

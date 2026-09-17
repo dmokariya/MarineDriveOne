@@ -278,6 +278,7 @@ export type RejectionCode =
   | 'REENTRY_COOLDOWN_ACTIVE'
   | 'DUPLICATE_SIGNAL_IDEMPOTENT'
   | 'SERVER_KILL_SWITCH_ACTIVE'
+  | 'INSUFFICIENT_RISK_BUDGET'
   | 'CHOPPY_REGIME_OPTION_BUY_BLOCKED';
 
 export type TimeOfDayBucket =
@@ -945,28 +946,32 @@ export type OiBuildupType = 'LONG_BUILDUP' | 'SHORT_COVERING' | 'SHORT_BUILDUP' 
 
 export interface StrikeOiDetail {
   strike: number;
-  callOi: number;
-  putOi: number;
-  callOiChange: number;
-  putOiChange: number;
-  callLtp: number;
-  putLtp: number;
+  callOi: number | null;
+  putOi: number | null;
+  callOiChange: number | null;
+  putOiChange: number | null;
+  callLtp: number | null;
+  putLtp: number | null;
   callBuildup: OiBuildupType;
   putBuildup: OiBuildupType;
 }
 
+export type OptionDataStatus = 'VERIFIED' | 'UNAVAILABLE';
+
 export interface OptionChainConfirmation {
-  pcr: number; // Put-Call Ratio
+  pcr: number | null; // Put-Call Ratio (null when verified OI is unavailable)
   pcrRegime: 'STRONG_SUPPORT' | 'MILD_BULLISH' | 'NEUTRAL' | 'MILD_BEARISH' | 'STRONG_RESISTANCE';
-  maxPainStrike: number;
-  highCallOiStrike: number;
-  highPutOiStrike: number;
-  callOiChange: 'LONG_BUILDUP' | 'SHORT_COVERING' | 'CALL_WRITING' | 'LONG_UNWINDING';
-  putOiChange: 'PUT_WRITING' | 'PUT_BUYING' | 'SHORT_COVERING' | 'PUT_UNWINDING';
+  maxPainStrike: number | null;
+  highCallOiStrike: number | null;
+  highPutOiStrike: number | null;
+  callOiChange: 'LONG_BUILDUP' | 'SHORT_COVERING' | 'CALL_WRITING' | 'LONG_UNWINDING' | 'UNAVAILABLE';
+  putOiChange: 'PUT_WRITING' | 'PUT_BUYING' | 'SHORT_COVERING' | 'PUT_UNWINDING' | 'UNAVAILABLE';
   dominantBuildup: OiBuildupType;
   pcrSentimentScore: number; // -100 to +100
-  ivPercentile: number;
+  ivPercentile: number | null;
   ivSanityPassed: boolean;
+  oiStatus: OptionDataStatus;
+  ivStatus: OptionDataStatus;
   bias: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
   activeStrikes?: StrikeOiDetail[];
   summary: string;
