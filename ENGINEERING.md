@@ -18,10 +18,10 @@
 
 ## Instruction ownership
 
-- `docs/CODE_MAP.md` contains code ownership and navigation only.
-- `PROJECT_LEDGER.md` is the compact source of truth for unfinished task status, ownership, and the single next action.
-- This `ENGINEERING.md` is authoritative for repository-wide search, editing, safety, complexity, and verification rules.
-- `state.json` contains machine-readable project snapshot. Read it first for instant context; fallback to `PROJECT_LEDGER.md` for task details.
+- `docs/CODE_MAP.md` owns code navigation, including the §0 issue→owner quick index; open the detailed sections only when a quick-index row is insufficient.
+- `PROJECT_LEDGER.md` is the compact source of truth for unfinished task status, ownership, and the single next action; read it for `TARGETED_FIX` and `DEEP_AUDIT` only.
+- This `ENGINEERING.md` is the rulebook, authoritative for repository-wide search, editing, safety, complexity, and verification rules.
+- `state.json` contains the machine-readable project snapshot; read it only when a task needs build/test/file-size state.
 - `docs/CODE_MAP.md` owns the day-to-day engineering workflow: start small, execution independence, no safety-gate bypass, diagnostics-first, verification cadence, test side-effect hygiene, and concise reporting.
 - Keep each rule in its owning file; reference it elsewhere instead of copying it.
 
@@ -63,7 +63,7 @@ The app's learning system (`shadowEvidence.ts`, `probabilityCalibrator.ts`, `sha
 
 ## Project-ledger protocol
 
-- Before selecting work, read `PROJECT_LEDGER.md` and work only on the single item marked `NEXT` unless the user explicitly overrides it.
+- Before selecting work in a `TARGETED_FIX` or `DEEP_AUDIT` task, read `PROJECT_LEDGER.md` and work only on the single item marked `NEXT` unless the user explicitly overrides it. `QUICK_QUESTION` and `LATEST_COMMIT_REVIEW` do not read the ledger.
 - Before editing, change that item to `IN_PROGRESS`. At handoff, record files, verification, commit, remaining uncertainty, and the next action.
 - Code changes are `FIXED_UNVERIFIED` until the item's named evidence passes. Never use `VERIFIED` as a synonym for “implemented.”
 - Record newly discovered unrelated problems in the ledger instead of fixing them or relying on chat history.
@@ -81,14 +81,14 @@ The app's learning system (`shadowEvidence.ts`, `probabilityCalibrator.ts`, `sha
 
 ## Fast-edit protocol (highest priority)
 
-1. Before spending significant build effort, state the problem, files likely involved, risk, and smallest proposed phase. For a multi-file or trading-logic change, wait for approval unless the user explicitly said to implement it.
-2. Search by exact symbol or route first. Read only 20–50 lines around relevant matches.
-3. Do not open an entire file over 800 lines. Use targeted ranges and `docs/CODE_MAP.md`.
-4. Do not read `data/*.json`, SQLite databases, generated reports, `dist/`, `build/`, `coverage/`, or `node_modules/` unless the task explicitly concerns that artifact.
-5. Work on one subsystem per phase. Do not scan the full repository for a localized request.
-6. If the same approach fails twice, stop. Report the exact failure and likely cause; do not start a trial-and-error loop.
-7. Keep responses concise: changed files, verification performed, remaining uncertainty.
-8. Search & Exploration Time Boundary: Do not spend more than 30 seconds looking for something that is not found quickly. Never scan the entire codebase or inspect dozens of files looking for a UI fixture or text. If an element or location is not found in 1-2 direct targeted searches, STOP immediately and ask the user for clarification, file/component details, or guidance.
+2. Before spending significant build effort, state the problem, files likely involved, risk, and smallest proposed phase. For a multi-file or trading-logic change, wait for approval unless the user explicitly said to implement it.
+3. Search by exact symbol or route first. Read only 20–50 lines around relevant matches.
+4. Do not open an entire file over 800 lines. Use targeted ranges and `docs/CODE_MAP.md`.
+5. Do not read `data/*.json`, SQLite databases, generated reports, `dist/`, `build/`, `coverage/`, or `node_modules/` unless the task explicitly concerns that artifact.
+6. Work on one subsystem per phase. Do not scan the full repository for a localized request.
+7. If the same approach fails twice, stop. Report the exact failure and likely cause; do not start a trial-and-error loop.
+8. Keep responses concise: changed files, verification performed, remaining uncertainty.
+9. Search & Exploration Time Boundary: Do not spend more than 30 seconds looking for something that is not found quickly. Never scan the entire codebase or inspect dozens of files looking for a UI fixture or text. If an element or location is not found in 1-2 direct targeted searches, STOP immediately and ask the user for clarification, file/component details, or guidance.
 
 ## File-size and modularity rules
 
@@ -119,7 +119,7 @@ Treat these as orchestration or compatibility entry points:
 ## Safe workflow
 
 1. Check the latest Git state and preserve unrelated changes.
-2. Identify the owning module using `docs/CODE_MAP.md` and exact search.
+2. Identify the owning module via the `docs/CODE_MAP.md` §0 issue→owner quick index first; use the detailed sections and exact search only when the row is insufficient.
 3. State the intended change before a high-risk or multi-file modification.
 4. Make the smallest coherent edit.
 5. Run the narrowest relevant test first.

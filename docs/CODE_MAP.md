@@ -1,5 +1,39 @@
 # MarineDrive / MarineDrive Terminal - Code Map & Navigation Directory
 
+## 0. Issue → owner quick index
+
+Start here for a fix; open the detailed sections below only when a row is not enough. Run the narrowest listed test for the change.
+
+| User issue | First file / module | Second place if required | Relevant test |
+|---|---|---|---|
+| Google / operator auth, lockout, terminal session | `server/terminalAuth.ts` | `server/utils/googleIdToken.ts`, `server/operatorAuth.ts`, `src/components/TerminalSecurityLock.tsx` | `test/terminalAuthentication.ts`, `test/operatorAuthSignature.ts`, `test/googleIdToken.ts` |
+| Alpaca credentials / environment / paper-live selection | `server/adapters/alpacaAdapter.ts` | `server/routes/alpacaRoutes.ts`, `src/components/AlpacaConnectionModal.tsx` | `test/alpacaCredentialsPersistence.ts`, `test/alpacaConnectionModal.ts` |
+| Alpaca diagnostics / "why is it failing" | `server/alpacaDiagnostics.ts` | `server/routes/alpacaRoutes.ts` (`/api/alpaca/diagnose`) | `test/liveArmAndDiagnostics.ts` |
+| Market-data entitlement / feed tier (IEX/SIP/OPRA) | `server/adapters/alpacaAdapter.ts` (`getEntitlements`) | `server/utils/alpacaStream.ts` (`classifyFeedProvenance`) | `test/alpacaApiContract.ts`, `test/alpacaStream.ts` |
+| REST quotes (freshness, missing, trust) | `server/serverQuoteProvider.ts` | `server/alpacaQuoteMapping.ts`, `src/hooks/useAlpacaHttpSync.ts` | `test/alpacaQuoteFreshness.ts`, `test/alpacaApiContract.ts` |
+| WebSocket / feed transport | `server/utils/alpacaStream.ts` | `server/utils/alpacaStreamProtocol.ts`, `src/utils/alpacaStreamManager.ts`, `src/hooks/useAlpacaStreamSync.ts` | `test/alpacaStream.ts` |
+| US market sessions / ET clock / holidays | `server/utils/usMarketSession.ts` | `src/utils/etClock.ts`, `src/utils/marketCalendar.ts`, `src/utils/usTradingCalendar.ts` | `test/marketCalendar.ts`, `test/marketSessionReplay.ts` |
+| Options / OCC contracts / expiry | `src/utils/occOptionParser.ts` | `src/utils/quant/symbolParser.ts`, `src/utils/optionEngine.ts` | `test/occOptionParser.ts`, `test/candidateUniverseAndExpiry.ts` |
+| Scanner / candidates / universe | `src/utils/quant/signalScanner.ts` | `src/utils/quant/candidateUniverse.ts`, `src/utils/autoTraderCandidatePolicy.ts` | `test/candidateUniverseAndExpiry.ts`, `test/quoteCoverage.ts` |
+| AutoTrader lifecycle / cycles / not trading | `src/hooks/useAutoTraderEngine.ts` | `server/autoTraderExecutor.ts`, `server/autoTraderState.ts`, `src/utils/autoTraderDiagnostics.ts` | `test/automationTickReliability.ts`, `test/serverAutoTraderExecutor.ts` |
+| Browser vs server ownership / double-dispatch | `src/hooks/useAutoTraderOwnership.ts` | `src/utils/autoTraderOwnership.ts`, `src/utils/outboxOwnership.ts`, `src/hooks/useAutoTraderServerState.ts` | `test/autoTraderOwnership.ts`, `test/autoTraderServerState.ts` |
+| Shadow mode / capacity / verification | `src/utils/autoTraderCapacity.ts` | `src/utils/shadowExecutionPreparation.ts`, `src/utils/shadowLifecycleTracker.ts`, `src/utils/shadowEvidence.ts` | `test/shadowPolicyBroadness.ts`, `test/shadowLifecycle.ts`, `test/shadowExitUnverified.ts` |
+| Paper mode | `server/adapters/alpacaAdapter.ts` (env resolution) | `src/components/AlpacaConnectionHeader.tsx` | `test/alpacaCredentialsPersistence.ts`, `test/alpacaApiContract.ts` |
+| LIVE arming / readiness | `server/liveArmStore.ts` | `src/components/LiveArmConfirmModal.tsx`, `src/utils/readinessTree.ts` | `test/liveArmAndDiagnostics.ts`, `test/readinessTree.ts` |
+| Entries | `src/utils/alpacaEntryResolution.ts` | `src/utils/alpacaEntryExecution.ts`, `src/utils/livePositionConstructor.ts` | `test/alpacaEntryResolution.ts` |
+| Exits / square-off / trailing | `src/utils/alpacaExitExecution.ts` | `src/hooks/usePositionManager.ts`, `src/utils/liveExitResolution.ts`, `src/utils/dualLegComboExit.ts` | `test/shadowExitUnverified.ts`, `test/closureLifecycle.ts` |
+| Risk gates / governor / daily loss | `src/utils/riskGate.ts` | `src/utils/portfolioRiskGovernor.ts`, `src/utils/positionRiskGuardian.ts`, `server/riskEnforcement.ts` | `test/portfolioRiskGovernor.ts`, `test/serverRiskEnforcement.ts` |
+| USD accounting / fees / sizing | `src/utils/usTransactionCosts.ts` | `src/utils/riskGate.ts` (`calculateTransactionCosts`) | `test/optionsAndSizingMath.ts` |
+| Reconciliation | `src/utils/alpacaReconciliation.ts` | `src/utils/brokerReconciliation.ts`, `src/utils/reconciliationHealth.ts`, `src/hooks/useAlpacaHttpSync.ts` | `test/alpacaReconciliation.ts`, `test/brokerReconciliationAndSafety.ts` |
+| Positions / orders | `src/hooks/usePositionManager.ts` | `src/utils/alpacaOrderApi.ts`, `src/components/positions/*` | `test/alpacaOrderApi.ts`, `test/alpacaOrderIdempotency.ts` |
+| Evidence / trusted outcomes | `src/utils/shadowEvidence.ts` | `server/tradeEvidenceStore.ts`, `server/routes/tradeEvidenceRoutes.ts` | `test/evidenceIntegrity.ts`, `test/evidenceChainEndToEnd.ts` |
+| Forward evidence / learning eligibility | `src/utils/forwardEvidence.ts` | `src/utils/learningEligibility.ts`, `src/utils/learningPipelineOrchestrator.ts`, `src/utils/probabilityCalibrator.ts` | `test/forwardEvidence.ts`, `test/learningPipelineOrchestrator.ts` |
+| Champion / Challenger research | `src/utils/championEvaluation.ts` | `src/utils/learningDashboardComputation.ts`, `src/components/ChampionChallengerPanel.tsx` | `test/championEvaluation.ts`, `test/championLifecycleIntegration.ts` |
+| Alerts (Telegram / email / incidents) | `server/alertPipeline.ts` | `server/alertIncidentTracker.ts`, `src/utils/alertEmit.ts`, `src/utils/clientAlertBridge.ts` | `test/alertPipeline.ts`, `test/clientAlertBridge.ts` |
+| Mobile Ops dashboard | `src/components/MobileOperatorDashboard.tsx` | `src/components/OperationsCenterModal.tsx`, `server/routes/operationsRoutes.ts` | `test/reactComponentInfrastructure.ts` |
+| Learning scheduler | `server/learningScheduler.ts` | `server/routes/learningPipelineRoutes.ts` | `test/learningRuntimeSeparation.ts`, `test/learningPipelineOrchestrator.ts` |
+| Cloud Run / deployment / startup | `server.ts` | `index.html` (bootstrap), `docs/DEPLOYMENT_TODO.md`, `docs/READINESS_CHECKLIST.md` | `test/pushQualityHardening.ts` |
+
 Reliability owners: `server/terminalAuth.ts` owns signed terminal sessions; `src/hooks/useAutoTraderOwnership.ts` and `src/utils/autoTraderOwnership.ts` own browser dispatch exclusivity/offline notices; `src/utils/outboxOwnership.ts` owns durable retry account matching. `scripts/run-tests.mjs` owns isolated suite execution. Deployment handoff: `docs/BATCH_HANDOFF.md`.
 Remix context: MarineDrive is the Alpaca/US terminal remix of GoldenGate (the primary upstream app). Bug-fixes from GoldenGate are selectively ported; India/Zerodha specifics are discarded.
 
@@ -14,7 +48,9 @@ This index map allows instant, 1-step navigation across the entire codebase with
 
 ## How to Use This Map
 
-Tracking documents: completed summaries live in `/docs/COMPLETED_LEDGER.md`; environment and market-session checks live in `/docs/READINESS_CHECKLIST.md`. Runtime full-auto Shadow proof lives in `/docs/RUNTIME_SHADOW_PROOF_CHECKLIST.md`. Read them only when the task concerns their scope. Self-serve verification checklists for each FIXED_UNVERIFIED item live in `/docs/verification/` (README + TEMPLATE + one file per item) — click through each in the live environment to capture real runtime/deployment evidence.
+Use §0 above to locate the owning subsystem; use the detailed sections below only when a row is not enough. Current work status and the single next action live in `/PROJECT_LEDGER.md`; repository-wide search, editing, safety, and verification rules live in `/ENGINEERING.md`; the day-to-day engineering workflow (start small, execution independence, diagnostics-first, verification cadence, test hygiene, concise reports) lives in `/docs/CODE_MAP.md`. Update this map whenever code ownership moves.
+
+Tracking documents: completed summaries live in `/docs/COMPLETED_LEDGER.md`; implemented-but-unverified detail lives in `/docs/FIXED_UNVERIFIED_LEDGER.md`; environment and market-session checks live in `/docs/READINESS_CHECKLIST.md`. Runtime full-auto Shadow proof lives in `/docs/RUNTIME_SHADOW_PROOF_CHECKLIST.md`. Read them only when the task concerns their scope. Self-serve verification checklists for each FIXED_UNVERIFIED item live in `/docs/verification/` (README + TEMPLATE + one file per item) — click through each in the live environment to capture real runtime/deployment evidence.
 
 Founder/product memory lives in `/docs/FOUNDER_JOURNEY.md`; update it when Dinesh's thinking, roadmap, or tradeoff decisions materially change.
 

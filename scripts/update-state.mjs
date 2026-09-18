@@ -1,4 +1,4 @@
-// Auto-generates state.json — machine-readable project snapshot.
+// Auto-generates state.json (compact snapshot) + state-files.json (per-file line map).
 // Generated, not hand-maintained. Existing docs remain the source of truth.
 // Uses only node builtins (fs, child_process, os, path). Never alters trading logic.
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
@@ -7,6 +7,7 @@ import path from 'node:path';
 
 const ROOT = process.cwd();
 const STATE_PATH = path.join(ROOT, 'state.json');
+const FILES_PATH = path.join(ROOT, 'state-files.json');
 const RUNNER_PATH = path.join(ROOT, 'scripts', 'run-tests.mjs');
 const LEDGER_PATH = path.join(ROOT, 'PROJECT_LEDGER.md');
 const COUNT_EXTS = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs']);
@@ -89,13 +90,19 @@ function main() {
   } catch {
     prev = {};
   }
+  let prevPrints = {};
+  try {
+    if (existsSync(FILES_PATH)) prevPrints = JSON.parse(readFileSync(FILES_PATH, 'utf8')).fileFingerprints || {};
+  } catch {
+    prevPrints = {};
+  }
+  if (Object.keys(prevPrints).length === 0 && prev.fileFingerprints) prevPrints = prev.fileFingerprints;
 
   const src = summarizeDir('src');
   const server = summarizeDir('server');
   const test = summarizeDir('test');
   const fingerprints = { ...src.fingerprints, ...server.fingerprints, ...test.fingerprints };
 
-  const prevPrints = prev.fileFingerprints || {};
   const recentChanges = [];
   for (const [file, lines] of Object.entries(fingerprints)) {
     if (!(file in prevPrints)) recentChanges.push(`${file} (new, ${lines} lines)`);
@@ -126,11 +133,11 @@ function main() {
     inProgress: prev.inProgress || [],
     blockedOn: prev.blockedOn || [],
     recentChanges: recentChanges.slice(0, MAX_RECENT_CHANGES),
-    fileFingerprints: fingerprints,
     freeTierGuard: { maxShadowPositions: 100, maxLivePositions: 5, currentState: 'shadow-only' }
   };
 
   writeFileSync(STATE_PATH, JSON.stringify(state, null, 2) + '\n');
+  writeFileSync(FILES_PATH, JSON.stringify({ fileFingerprints: fingerprints }, null, 2) + '\n');
   console.log(
     `[ai-state] Updated state.json (commit ${state.lastCommit}, ` +
     `${state.totalSourceFiles} files, src ${state.totalLinesSrc} + server ${state.totalLinesServer} + test ${state.totalLinesTest} lines, ` +
