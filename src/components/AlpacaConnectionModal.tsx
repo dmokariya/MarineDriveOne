@@ -13,6 +13,7 @@ import {
   Clock,
   Trash2
 } from 'lucide-react';
+import { getTerminalAuthHeaders } from '../utils/authSession';
 
 export interface AlpacaConnectionModalProps {
   isOpen: boolean;
@@ -134,7 +135,7 @@ export function AlpacaConnectionModal({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-terminal-session': localStorage.getItem('terminal_session_token') || ''
+          ...getTerminalAuthHeaders()
         },
         body: JSON.stringify({
           apiKey: apiKeyInput.trim(),
@@ -146,7 +147,7 @@ export function AlpacaConnectionModal({
 
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        throw new Error(data.error || 'Failed to authenticate and save Alpaca credentials');
+        throw new Error(data.error || data.message || 'Failed to authenticate and save Alpaca credentials');
       }
 
       setSaveFeedback({
@@ -171,7 +172,7 @@ export function AlpacaConnectionModal({
       const res = await fetch('/api/alpaca/credentials', {
         method: 'DELETE',
         headers: {
-          'x-terminal-session': localStorage.getItem('terminal_session_token') || ''
+          ...getTerminalAuthHeaders()
         }
       });
       const data = await res.json();
@@ -191,7 +192,7 @@ export function AlpacaConnectionModal({
     try {
       const res = await fetch('/api/alpaca/diagnose', {
         headers: {
-          'x-terminal-session': localStorage.getItem('terminal_session_token') || ''
+          ...getTerminalAuthHeaders()
         }
       });
       const data = await res.json();

@@ -28,7 +28,7 @@ Object.defineProperty(globalThis, 'navigator', {
 });
 
 const React = await import('react');
-const { render, cleanup, fireEvent } = await import('@testing-library/react');
+const { render, cleanup, fireEvent, act } = await import('@testing-library/react');
 const { AlpacaConnectionModal } = await import('../src/components/AlpacaConnectionModal.js');
 
 let passed = 0;
@@ -110,6 +110,60 @@ function hostInput(container: HTMLElement): HTMLInputElement {
   assert.equal(hostInput(container).value, 'https://api.alpaca.markets', 'manual endpoint edit must survive a poll');
   cleanup();
   passed++;
+}
+
+// 3. The credential save must authenticate with the canonical terminal headers
+// (Authorization / x-terminal-token), not the retired `x-terminal-session` header.
+// A mismatch makes the server 401 and the modal reports a generic failure even
+// when the Alpaca keys are valid.
+{
+  g.localStorage = dom.window.localStorage;
+  g.sessionStorage = dom.window.sessionStorage;
+  dom.window.localStorage.setItem('marinedrive_terminal_auth_token', 'test-token-123');
+
+  const paperConfig = { configured: true, env: 'PAPER', paper: true, baseUrl: 'https://paper-api.alpaca.markets' };
+  const calls: Array<{ url: string; init?: RequestInit }> = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    calls.push({ url: String(url), init });
+    return {
+      ok: true,
+      json: async () => ({ ok: true, account: { status: 'ACTIVE' } })
+    } as unknown as Response;
+  }) as typeof fetch;
+
+  try {
+    const { container } = render(
+      React.createElement(AlpacaConnectionModal, { ...baseProps, config: paperConfig })
+    );
+    openSetup(container);
+
+    const keyInput = Array.from(container.querySelectorAll('input'))
+      .find((i) => (i as HTMLInputElement).placeholder.startsWith('PK')) as HTMLInputElement;
+    const secretInput = container.querySelector('input[type="password"]') as HTMLInputElement;
+    assert.ok(keyInput && secretInput, 'key and secret inputs should render');
+    fireEvent.change(keyInput, { target: { value: 'PKTESTKEY' } });
+    fireEvent.change(secretInput, { target: { value: 'testsecret' } });
+
+    const form = container.querySelector('form');
+    assert.ok(form, 'credential form should render');
+    await act(async () => {
+      fireEvent.submit(form as HTMLFormElement);
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    const credCall = calls.find((c) => c.url === '/api/alpaca/credentials');
+    assert.ok(credCall, 'credentials endpoint should be called');
+    const headers = (credCall!.init?.headers || {}) as Record<string, string>;
+    assert.equal(headers['x-terminal-token'], 'test-token-123', 'canonical x-terminal-token must be sent');
+    assert.equal(headers['Authorization'], 'Bearer test-token-123', 'Bearer token must be sent');
+    assert.equal(headers['x-terminal-session'], undefined, 'retired x-terminal-session header must not be sent');
+    cleanup();
+    passed++;
+  } finally {
+    globalThis.fetch = originalFetch;
+    dom.window.localStorage.removeItem('marinedrive_terminal_auth_token');
+  }
 }
 
 console.log(`Alpaca connection modal: ${passed} tests passed, 0 failed, 0 skipped.`);
