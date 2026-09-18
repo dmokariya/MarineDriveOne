@@ -1,7 +1,7 @@
 // src/utils/strategies/oscillatorReversion.ts
 // Oscillator-based mean-reversion & divergence strategies (Phase 2).
 
-import { evaluateCandleIndicators, calculateStochastic, calculateCCI, calculateWilliamsR, calculateMFI, calculateOBVSeries } from '../technicalIndicators';
+import { evaluateCandleIndicators, calculateStochastic, calculateCCI, calculateMFI, calculateOBVSeries } from '../technicalIndicators';
 import type { DefinedStrategyRule } from '../strategyTypes';
 
 export const oscillatorReversionStrategies: Record<string, DefinedStrategyRule> = {
@@ -68,39 +68,6 @@ export const oscillatorReversionStrategies: Record<string, DefinedStrategyRule> 
       const stopLossPrice = +(direction === 'BUY' ? currentLtp - ind.atr14 * 0.8 : currentLtp + ind.atr14 * 0.8).toFixed(2);
       const targetPrice = +(direction === 'BUY' ? currentLtp + ind.atr14 * 1.5 : currentLtp - ind.atr14 * 1.5).toFixed(2);
       return { isQualified: true, direction, modelScore: 64, stopLossPrice, targetPrice, rationale: `CCI reversion from ${cci}.` };
-    }
-  },
-
-  WILLIAMS_R_EXTREME_V1: {
-    version: 'WILLIAMS_R_EXTREME_V1',
-    name: 'Williams %R Extreme',
-    description: 'Fade a Williams %R extreme (below -80 oversold / above -20 overbought).',
-    intendedTimeframe: '5m',
-    riskRewardTarget: 1.5,
-    maxHoldingDurationMins: 20,
-    entryConditionsDescription: ['Williams %R below -80 (bull) or above -20 (bear)'],
-    stopLossRule: '0.8 ATR beyond entry',
-    profitTargetRule: '1.5x Risk distance',
-    invalidationRule: 'Williams %R persisting at the extreme',
-    timeStopRule: 'Exit after 20 minutes',
-    evaluateSignal: (candles, currentLtp) => {
-      const ind = evaluateCandleIndicators(candles);
-      if (ind.status === 'MISSING_DATA' || !ind.atr14) {
-        return { isQualified: false, direction: 'BUY', modelScore: 0, stopLossPrice: 0, targetPrice: 0, rationale: 'Missing Williams %R data', invalidationReason: 'Insufficient candle history' };
-      }
-      const wr = calculateWilliamsR(candles);
-      if (wr === undefined) {
-        return { isQualified: false, direction: 'BUY', modelScore: 0, stopLossPrice: 0, targetPrice: 0, rationale: 'Missing Williams %R data', invalidationReason: 'Insufficient candle history' };
-      }
-      const bull = wr <= -80;
-      const bear = wr >= -20;
-      if (!bull && !bear) {
-        return { isQualified: false, direction: 'BUY', modelScore: 29, stopLossPrice: 0, targetPrice: 0, rationale: `Williams %R ${wr} in neutral zone.` };
-      }
-      const direction: 'BUY' | 'SELL' = bull ? 'BUY' : 'SELL';
-      const stopLossPrice = +(direction === 'BUY' ? currentLtp - ind.atr14 * 0.8 : currentLtp + ind.atr14 * 0.8).toFixed(2);
-      const targetPrice = +(direction === 'BUY' ? currentLtp + ind.atr14 * 1.5 : currentLtp - ind.atr14 * 1.5).toFixed(2);
-      return { isQualified: true, direction, modelScore: 65, stopLossPrice, targetPrice, rationale: `Williams %R extreme ${wr}.` };
     }
   },
 

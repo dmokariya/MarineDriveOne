@@ -33,6 +33,7 @@ import {
 } from '../src/utils/autoTraderCandidatePolicy.js';
 import { availableAutoSlots } from '../src/utils/autoTraderCapacity.js';
 import { rankAutoTraderCandidates } from '../src/utils/autoTraderShadowRotation.js';
+import { getExecutedTodayByStrategy, recordStrategyExecution } from '../src/utils/strategyCoverage.js';
 import { prepareShadowPositionEntry, prepareShadowPositionExit } from '../src/utils/shadowExecutionPreparation.js';
 import { evaluatePortfolioRiskGovernor } from '../src/utils/portfolioRiskGovernor.js';
 import { evaluateAllOpenPositionsRisk } from '../src/utils/positionRiskGuardian.js';
@@ -776,7 +777,7 @@ export async function runServerExecutionCycle(): Promise<ServerCycleSummary> {
       const slots = availableAutoSlots(currentOpen, 'SHADOW', maxConcurrentPositions);
       if (slots > 0 && eligible.length > 0) {
         const batchLimit = Math.min(slots, eligible.length, MAX_BATCH_PER_CYCLE);
-        const batch = rankAutoTraderCandidates(eligible, 'SHADOW', batchLimit);
+        const batch = rankAutoTraderCandidates(eligible, 'SHADOW', batchLimit, { executedTodayByStrategy: getExecutedTodayByStrategy() });
         for (const signal of batch) {
           const key = signal.symbol.toUpperCase();
           if (inFlightSymbols.has(key)) continue;
@@ -786,6 +787,7 @@ export async function runServerExecutionCycle(): Promise<ServerCycleSummary> {
             if (position) {
               entriesExecuted += 1;
               sessionTradesCount += 1;
+              recordStrategyExecution(signal.strategyVersion);
             }
           } catch (err: unknown) {
             errors.push(`Entry ${signal.symbol}: ${err instanceof Error ? err.message : String(err)}`);

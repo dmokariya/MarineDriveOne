@@ -39,44 +39,6 @@ export const volumePatternStrategies: Record<string, DefinedStrategyRule> = {
     }
   },
 
-  VOLUME_CLIMAX_REVERSAL_V1: {
-    version: 'VOLUME_CLIMAX_REVERSAL_V1',
-    name: 'Volume-Climax Reversal',
-    description: 'A >= 2.5x volume climax combined with a reversal candle at the band extreme.',
-    intendedTimeframe: '5m',
-    riskRewardTarget: 1.8,
-    maxHoldingDurationMins: 25,
-    entryConditionsDescription: ['Volume >= 2.5x average (climax)', 'Hammer/shooting-star/engulfing reversal candle at the Bollinger extreme'],
-    stopLossRule: 'Beyond the reversal candle extreme',
-    profitTargetRule: '1.8x Risk distance',
-    invalidationRule: 'Close beyond the reversal extreme',
-    timeStopRule: 'Exit after 25 minutes',
-    evaluateSignal: (candles, currentLtp) => {
-      const ind = evaluateCandleIndicators(candles);
-      if (ind.status === 'MISSING_DATA' || !ind.atr14 || candles.length < 22) {
-        return { isQualified: false, direction: 'BUY', modelScore: 0, stopLossPrice: 0, targetPrice: 0, rationale: 'Missing volume data', invalidationReason: 'Insufficient candle history' };
-      }
-      const n = candles.length;
-      const avgVol = candles.slice(n - 21, n - 1).reduce((a, c) => a + (c.volume || 1), 0) / 20;
-      const curVol = candles[n - 1].volume || 1;
-      const climax = curVol >= avgVol * 2.5;
-      const patterns = detectCandlePatterns(candles);
-      const last = candles[n - 1];
-      const nearLower = ind.lowerBollinger !== undefined && last.close <= ind.lowerBollinger * 1.005;
-      const nearUpper = ind.upperBollinger !== undefined && last.close >= ind.upperBollinger * 0.995;
-      const bull = climax && (patterns.hammer || patterns.bullishEngulfing) && nearLower;
-      const bear = climax && (patterns.shootingStar || patterns.bearishEngulfing) && nearUpper;
-      if (!bull && !bear) {
-        return { isQualified: false, direction: 'BUY', modelScore: 28, stopLossPrice: 0, targetPrice: 0, rationale: 'No volume-climax reversal.' };
-      }
-      const direction: 'BUY' | 'SELL' = bull ? 'BUY' : 'SELL';
-      const extreme = bull ? last.low : last.high;
-      const stopLossPrice = +(direction === 'BUY' ? extreme - ind.atr14 * 0.3 : extreme + ind.atr14 * 0.3).toFixed(2);
-      const targetPrice = +(direction === 'BUY' ? currentLtp + ind.atr14 * 1.8 : currentLtp - ind.atr14 * 1.8).toFixed(2);
-      return { isQualified: true, direction, modelScore: 70, stopLossPrice, targetPrice, rationale: `Volume-climax reversal (${(curVol / avgVol).toFixed(1)}x average).` };
-    }
-  },
-
   HEIKIN_ASHI_TREND_V1: {
     version: 'HEIKIN_ASHI_TREND_V1',
     name: 'Heikin-Ashi Trend Continuation',

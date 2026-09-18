@@ -17,6 +17,7 @@ import { emitEvidenceSafely } from '../utils/executionBoundary.js';
 import { ReconciliationReport } from '../utils/brokerReconciliation.js';
 import { evaluateAutoTraderCandidatePolicy, isAutoTraderSignalLifecycleEligible } from '../utils/autoTraderCandidatePolicy.js';
 import { rankAutoTraderCandidates } from '../utils/autoTraderShadowRotation.js';
+import { getExecutedTodayByStrategy, recordStrategyExecution } from '../utils/strategyCoverage.js';
 import { evaluateCasClosingFlowPortfolio } from '../utils/casStrategy.js';
 import { validateTradeCountObjective } from '../config/tradingPhilosophy.js';
 import {
@@ -422,7 +423,8 @@ export function useAutoTraderEngine({
           const batchToExecute = rankAutoTraderCandidates(
             highlyConfidentCandidates,
             tradingMode,
-            maxBatchCount
+            maxBatchCount,
+            tradingMode === 'SHADOW' ? { executedTodayByStrategy: getExecutedTodayByStrategy() } : undefined
           );
           if (tradingMode === 'SHADOW' && highlyConfidentCandidates.length > batchToExecute.length) {
             // Non-trading selection-set replay: observe only; a throw here must never
@@ -475,7 +477,10 @@ export function useAutoTraderEngine({
                 // GGMD-15: count a session trade only on ACCEPTED entry (true),
                 // never on an upfront reservation — a rejected execution must not
                 // inflate the completed-trade count.
-                if (accepted && setSessionTradesCount) setSessionTradesCount(prev => prev + 1);
+                if (accepted) {
+                  if (setSessionTradesCount) setSessionTradesCount(prev => prev + 1);
+                  recordStrategyExecution(topSig.strategyVersion);
+                }
               })
               .catch((err: any) => {
                 console.warn('[AutoTrader] Entry execution failed:', err?.message || err);

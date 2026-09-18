@@ -1,5 +1,6 @@
 import { LiveTradeSignal } from '../types.js';
 import { calibrateStrategyProbability } from '../utils/probabilityCalibrator.js';
+import { strategyCoveragePriority } from './strategyCoverage.js';
 import {
   championResearchBoost,
   type ChallengerResearchContext,
@@ -22,13 +23,19 @@ export interface ShadowResearchContext {
   priorityAdjustments?: ReadonlyMap<string, number>;
   /** Read-only audit trail from the orchestrator, for logging only. */
   pipelineAudit?: readonly string[];
+  /**
+   * Read-only per-strategy ET-day executed counts (broad-exploration coverage).
+   * When present in SHADOW mode, under-quota strategies rank ahead so every
+   * strategy gets exercised; LIVE and the no-context path are byte-identical.
+   */
+  executedTodayByStrategy?: ReadonlyMap<string, number>;
 }
 
 function candidateRank(
   signal: LiveTradeSignal,
   shadowMode: boolean,
   research?: ShadowResearchContext
-): [number, number, number, number] {
+): [number, number, number, number, number] {
   const baseEv = signal.netExpectedValueINR ?? signal.likelihoodCalculation?.expectedValueINR ?? 0;
   const baseRR = signal.riskRewardRatio ?? 0;
   const baseGS = signal.goldenGateScore ?? 0;
@@ -90,7 +97,15 @@ function candidateRank(
     }
   }
 
-  return [adjEV, adjRR, adjGS, isTrusted ? 1 : 0];
+  // Broad-exploration strategy coverage: in SHADOW mode with a coverage map,
+  // under-quota strategies rank first (0) so every strategy gets exercised at
+  // least DAILY_STRATEGY_COVERAGE_QUOTA times; over-quota (1) and unstrategized
+  // (2) follow. Absent a map (LIVE/tests), neutral priority = 1.
+  const coverage = shadowMode && research?.executedTodayByStrategy
+    ? strategyCoveragePriority(signal.strategyVersion, research.executedTodayByStrategy.get(signal.strategyVersion || '') ?? 0)
+    : 1;
+
+  return [coverage, adjEV, adjRR, adjGS, isTrusted ? 1 : 0];
 }
 
 function compareSignals(a: LiveTradeSignal, b: LiveTradeSignal, shadowMode: boolean, research?: ShadowResearchContext): number {

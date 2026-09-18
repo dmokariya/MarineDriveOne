@@ -1,7 +1,7 @@
 // src/utils/strategies/channelBreakout.ts
 // Channel & breakout strategies (Phase 2).
 
-import { evaluateCandleIndicators, calculateDonchian, calculateKeltnerChannel, calculateSMA } from '../technicalIndicators';
+import { evaluateCandleIndicators, calculateDonchian, calculateKeltnerChannel } from '../technicalIndicators';
 import type { DefinedStrategyRule } from '../strategyTypes';
 
 export const channelBreakoutStrategies: Record<string, DefinedStrategyRule> = {
@@ -140,42 +140,6 @@ export const channelBreakoutStrategies: Record<string, DefinedStrategyRule> = {
       const stopLossPrice = +(direction === 'BUY' ? band - ind.atr14 * 0.5 : band + ind.atr14 * 0.5).toFixed(2);
       const targetPrice = ch.middle;
       return { isQualified: true, direction, modelScore: 67, stopLossPrice, targetPrice, rationale: `Keltner mean-reversion ${direction} at band $${band.toFixed(2)} toward middle $${ch.middle.toFixed(2)}.` };
-    }
-  },
-
-  SMA_ENVELOPE_FADE_V1: {
-    version: 'SMA_ENVELOPE_FADE_V1',
-    name: 'SMA Envelope Fade',
-    description: 'Fade a move to the +/-2% SMA-20 envelope in a non-trending regime back toward the SMA.',
-    intendedTimeframe: '5m',
-    riskRewardTarget: 1.5,
-    maxHoldingDurationMins: 20,
-    entryConditionsDescription: ['Price at the +2% (sell) / -2% (buy) SMA-20 envelope', 'No strong trend'],
-    stopLossRule: '0.5 ATR beyond the envelope',
-    profitTargetRule: 'SMA-20',
-    invalidationRule: 'ADX >= 25',
-    timeStopRule: 'Exit after 20 minutes',
-    evaluateSignal: (candles, currentLtp) => {
-      const ind = evaluateCandleIndicators(candles);
-      if (ind.status === 'MISSING_DATA' || !ind.atr14 || (ind.adx14 !== undefined && ind.adx14 >= 25)) {
-        return { isQualified: false, direction: 'BUY', modelScore: 0, stopLossPrice: 0, targetPrice: 0, rationale: 'Trending; envelope fade not applicable.', invalidationReason: 'ADX above range threshold' };
-      }
-      const sma20 = calculateSMA(candles, 20);
-      if (sma20 === undefined) {
-        return { isQualified: false, direction: 'BUY', modelScore: 0, stopLossPrice: 0, targetPrice: 0, rationale: 'Missing SMA data', invalidationReason: 'Insufficient candle history' };
-      }
-      const upper = sma20 * 1.02;
-      const lower = sma20 * 0.98;
-      const bull = currentLtp <= lower;
-      const bear = currentLtp >= upper;
-      if (!bull && !bear) {
-        return { isQualified: false, direction: 'BUY', modelScore: 34, stopLossPrice: 0, targetPrice: 0, rationale: `Inside SMA envelope [$${lower.toFixed(2)} - $${upper.toFixed(2)}].` };
-      }
-      const direction: 'BUY' | 'SELL' = bull ? 'BUY' : 'SELL';
-      const band = bull ? lower : upper;
-      const stopLossPrice = +(direction === 'BUY' ? band - ind.atr14 * 0.5 : band + ind.atr14 * 0.5).toFixed(2);
-      const targetPrice = sma20;
-      return { isQualified: true, direction, modelScore: 66, stopLossPrice, targetPrice, rationale: `SMA envelope fade ${direction} at $${band.toFixed(2)} toward SMA20 $${sma20.toFixed(2)}.` };
     }
   }
 };
