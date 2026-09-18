@@ -279,8 +279,8 @@ function hostInput(container: HTMLElement): HTMLInputElement {
     openSetup(container);
 
     assert.ok(
-      (container.textContent || '').includes('survive restarts'),
-      'env credentials must be labelled durable'
+      (container.textContent || '').includes('take priority'),
+      'env credentials must warn that they override saved keys'
     );
 
     const testBtn = Array.from(container.querySelectorAll('button'))
@@ -305,8 +305,7 @@ function hostInput(container: HTMLElement): HTMLInputElement {
   }
 }
 
-// 7. "Save Keys" persists server-side without probing and keeps the typed keys
-// in the form so Verify can use them immediately.
+// 7. "Test & Save Keys" probes Alpaca first (no saveOnly) and only then persists.
 {
   g.localStorage = dom.window.localStorage;
   g.sessionStorage = dom.window.sessionStorage;
@@ -320,7 +319,7 @@ function hostInput(container: HTMLElement): HTMLInputElement {
     return {
       ok: true,
       status: 200,
-      json: async () => ({ ok: true, saved: true, verified: false, message: 'Alpaca PAPER credentials saved. Click Verify & Connect to confirm.' })
+      json: async () => ({ ok: true, account: { status: 'ACTIVE' } })
     } as unknown as Response;
   }) as typeof fetch;
 
@@ -336,19 +335,16 @@ function hostInput(container: HTMLElement): HTMLInputElement {
     fireEvent.change(keyInput, { target: { value: 'PKTESTKEY' } });
     fireEvent.change(secretInput, { target: { value: 'testsecret' } });
 
-    const saveBtn = Array.from(container.querySelectorAll('button'))
-      .find((b) => (b.textContent || '').includes('Save Keys')) as HTMLElement;
-    assert.ok(saveBtn, 'Save Keys button should exist');
-
+    const form = container.querySelector('form');
+    assert.ok(form, 'credential form should render');
     await act(async () => {
-      fireEvent.click(saveBtn);
+      fireEvent.submit(form as HTMLFormElement);
       await new Promise((r) => setTimeout(r, 0));
     });
 
-    assert.equal(bodies.length, 1, 'save should hit the credentials endpoint once');
-    assert.equal(bodies[0].saveOnly, true, 'save must not probe Alpaca (saveOnly)');
-    assert.ok((container.textContent || '').includes('credentials saved'), 'save feedback must confirm storage');
-    assert.equal(keyInput.value, 'PKTESTKEY', 'typed key must be retained after save');
+    assert.equal(bodies.length, 1, 'test-and-save should hit the credentials endpoint once');
+    assert.equal(bodies[0].saveOnly, undefined, 'the primary action must probe Alpaca, not save blindly');
+    assert.ok((container.textContent || '').includes('Connected!'), 'success feedback must confirm the connection');
     cleanup();
     passed++;
   } finally {
@@ -357,8 +353,8 @@ function hostInput(container: HTMLElement): HTMLInputElement {
   }
 }
 
-// 8. When credentials are managed by server secrets (env), the modal must be
-// read/diagnostic-only: key inputs and Save/Verify disabled, Test enabled.
+// 8. When server secrets are active, fields stay editable (so the operator can
+// still test), but the modal must warn that env credentials take priority.
 {
   const envConfig = {
     configured: true,
@@ -375,24 +371,17 @@ function hostInput(container: HTMLElement): HTMLInputElement {
   openSetup(container);
 
   const keyInput = Array.from(container.querySelectorAll('input'))
-    .find((i) => (i as HTMLInputElement).placeholder.includes('Managed')) as HTMLInputElement;
+    .find((i) => (i as HTMLInputElement).placeholder.startsWith('PK')) as HTMLInputElement;
   const secretInput = container.querySelector('input[type="password"]') as HTMLInputElement;
-  const saveBtn = Array.from(container.querySelectorAll('button'))
-    .find((b) => (b.textContent || '').includes('Save Keys')) as HTMLButtonElement;
-  const verifyBtn = Array.from(container.querySelectorAll('button'))
-    .find((b) => (b.textContent || '').includes('Verify & Connect')) as HTMLButtonElement;
   const testBtn = Array.from(container.querySelectorAll('button'))
     .find((b) => (b.textContent || '').includes('Test Saved Connection')) as HTMLButtonElement;
 
-  assert.ok(keyInput && secretInput && saveBtn && verifyBtn && testBtn, 'all controls should render');
-  assert.equal(keyInput.disabled, true, 'key input must be read-only under server secrets');
-  assert.equal(secretInput.disabled, true, 'secret input must be read-only under server secrets');
-  assert.equal(saveBtn.disabled, true, 'Save Keys must be disabled under server secrets');
-  assert.equal(verifyBtn.disabled, true, 'Verify must be disabled under server secrets');
-  assert.equal(testBtn.disabled, false, 'Test Saved Connection must remain available');
+  assert.ok(keyInput && secretInput && testBtn, 'all controls should render');
+  assert.equal(keyInput.disabled, false, 'key input must remain editable');
+  assert.equal(secretInput.disabled, false, 'secret input must remain editable');
   assert.ok(
-    (container.textContent || '').includes('managed by server secrets'),
-    'modal must state credentials are managed by server secrets'
+    (container.textContent || '').includes('take priority'),
+    'modal must warn that server secrets take priority'
   );
   cleanup();
   passed++;
