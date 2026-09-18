@@ -64,6 +64,32 @@ test('missing option open interest fails closed', () => {
   assert.match(result.reason, /open interest/i);
 });
 
+test('SHADOW option with zero open interest is still executable (OI relaxed for shadow only)', () => {
+  const result = evaluateExecutionQuoteEligibility({
+    quote: { ...baseQuote, oi: 0 },
+    direction: 'BUY',
+    quantity: 25,
+    requireOpenInterest: true,
+    nowMs: NOW,
+    tradingMode: 'SHADOW'
+  });
+  assert.equal(result.approved, true);
+  assert.equal(result.verificationStatus, 'VERIFIED_REAL_DEPTH');
+});
+
+test('LIVE option with zero open interest still fails closed (OI never relaxed for live)', () => {
+  const result = evaluateExecutionQuoteEligibility({
+    quote: { ...baseQuote, oi: 0 },
+    direction: 'BUY',
+    quantity: 25,
+    requireOpenInterest: true,
+    nowMs: NOW,
+    tradingMode: 'LIVE'
+  });
+  assert.equal(result.approved, false);
+  assert.match(result.reason, /open interest/i);
+});
+
 test('unverified quote source fails closed', () => {
   const result = evaluate({ ...baseQuote, source: 'SHADOW_SIMULATED' });
   assert.equal(result.approved, false);

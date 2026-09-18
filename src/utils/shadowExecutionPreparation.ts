@@ -55,7 +55,8 @@ export function prepareShadowPositionEntry(
     direction: signal.direction,
     quantity,
     requireOpenInterest: isOption,
-    nowMs
+    nowMs,
+    tradingMode: 'SHADOW'
   });
 
   if (!eligibility.approved) {
@@ -132,7 +133,8 @@ export function prepareShadowPositionExit(
     direction: exitDirection,
     quantity: pos.quantity,
     requireOpenInterest: isOption,
-    nowMs
+    nowMs,
+    tradingMode: 'SHADOW'
   });
 
   const tokenMatches =

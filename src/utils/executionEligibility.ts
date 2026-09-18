@@ -66,7 +66,7 @@ export function evaluateExecutionQuoteEligibility(params: {
   if (bestBid <= 0 || bestAsk <= 0 || bestAsk < bestBid) return reject('Verified two-sided bid/ask depth is missing or malformed.');
   if (executableDepth < quantity) return reject(`Executable depth ${executableDepth} is below required quantity ${quantity}.`);
   if (volume <= 0) return reject('Verified market volume is missing or zero.');
-  if (requireOpenInterest && oi <= 0) return reject('Verified option open interest is missing or zero.');
+  if (tradingMode !== 'SHADOW' && requireOpenInterest && oi <= 0) return reject('Verified option open interest is missing or zero.');
 
   // P1 Data Gate: spread check - mode aware
   const spreadINR = +(bestAsk - bestBid).toFixed(2);

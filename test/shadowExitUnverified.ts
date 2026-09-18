@@ -83,9 +83,11 @@ const optGood = prepareShadowPositionExit(optionPos, optQuote, undefined, now);
 assert.equal(optGood.approved, true);
 assert.equal(optGood.executableExitPrice, 5.2);
 
-// 7. Option with missing OI -> blocked (never invent OI).
+// 7. Option with missing OI still closes in SHADOW (OI relaxed for Shadow
+//    exploration only; LIVE keeps the strict OI gate — see executionReliability.ts).
 const optNoOi = prepareShadowPositionExit(optionPos, liveQuote({ instrumentToken: 222, lotSize: 100, lastPrice: 5.25, depth: { buy: [{ price: 5.2, quantity: 200 }], sell: [{ price: 5.25, quantity: 200 }] } }), undefined, now);
-assert.equal(optNoOi.approved, false);
+assert.equal(optNoOi.approved, true, 'shadow option exit no longer blocked solely by missing OI');
+assert.equal(optNoOi.executableExitPrice, 5.2);
 
 // 8. Custom reason still carried through on a successful exit.
 const custom = prepareShadowPositionExit(basePos(), liveQuote(), 'TARGET_HIT', now);

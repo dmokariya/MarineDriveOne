@@ -295,7 +295,8 @@ export function useAutoTraderEngine({
             quote: candidateQuote as any,
             direction: sig.direction,
             quantity: candidateQuantity,
-            requireOpenInterest: candidateIsOption
+            requireOpenInterest: candidateIsOption,
+            tradingMode
           });
           const isTradableSource = executionEligibility.approved;
 
