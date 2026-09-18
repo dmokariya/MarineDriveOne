@@ -28,8 +28,8 @@ function trendSeries(base: number, slope: number, n = 40): CandleData[] {
 const bullish = trendSeries(100, 0.3);
 const bearish = trendSeries(100, -0.3);
 
-// 1. A genuine, expanded universe (>= 12 distinct strategies).
-assert.ok(STRATEGY_COUNT >= 12, `expected >= 12 strategies, got ${STRATEGY_COUNT}`);
+// 1. A genuine, expanded universe (>= 37 distinct strategies).
+assert.ok(STRATEGY_COUNT >= 37, `expected >= 37 strategies, got ${STRATEGY_COUNT}`);
 
 // 2. Every strategy carries full rule metadata and evaluates without throwing.
 for (const [version, rule] of Object.entries(STRATEGY_REGISTRY)) {

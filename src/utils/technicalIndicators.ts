@@ -254,3 +254,258 @@ export function evaluateCandleIndicators(candles?: CandleData[]): CalculatedIndi
     rationale: `Candle stack verified across ${candles.length} bars. EMA 9/21: ${ema9}/${ema21}, True VWAP: $${vwapRes?.vwap}, RSI: ${rsi14}, ADX: ${adxRes?.adx || 'N/A'}.`
   };
 }
+
+// ---------------------------------------------------------------------------
+// Expanded indicator primitives (Phase 1 of the strategy-universe expansion).
+// Each is pure, fail-closed (undefined when history is insufficient), and
+// independently unit-testable. None of these alter trading behavior by themselves.
+// ---------------------------------------------------------------------------
+
+/** Full EMA series aligned to the input length (NaN before the warm-up period). */
+function emaSeries(values: number[], period: number): number[] {
+  const out = new Array<number>(values.length).fill(NaN);
+  if (values.length < period) return out;
+  const k = 2 / (period + 1);
+  let ema = values.slice(0, period).reduce((a, b) => a + b, 0) / period;
+  out[period - 1] = ema;
+  for (let i = period; i < values.length; i++) {
+    ema = values[i] * k + ema * (1 - k);
+    out[i] = ema;
+  }
+  return out;
+}
+
+/** Simple Moving Average of closes. */
+export function calculateSMA(candles: CandleData[], period: number): number | undefined {
+  if (!candles || candles.length < period) return undefined;
+  return +(candles.slice(-period).reduce((a, c) => a + c.close, 0) / period).toFixed(2);
+}
+
+export interface MacdResult {
+  macdLine: number;
+  signalLine: number;
+  histogram: number;
+  prevMacdLine: number;
+  prevSignalLine: number;
+  prevHistogram: number;
+}
+
+/** MACD (12/26/9): line, signal line and histogram, plus previous-bar values for cross detection. */
+export function calculateMACD(candles: CandleData[], fast = 12, slow = 26, signal = 9): MacdResult | undefined {
+  if (!candles || candles.length < slow + signal) return undefined;
+  const closes = candles.map((c) => c.close);
+  const fastEma = emaSeries(closes, fast);
+  const slowEma = emaSeries(closes, slow);
+  const macd = closes.map((_, i) => fastEma[i] - slowEma[i]);
+  const signalLine = emaSeries(macd.map((v) => (Number.isNaN(v) ? 0 : v)), signal);
+  const n = macd.length;
+  const line = macd[n - 1];
+  const sig = signalLine[n - 1];
+  const prevLine = macd[n - 2];
+  const prevSig = signalLine[n - 2];
+  return {
+    macdLine: +line.toFixed(4),
+    signalLine: +sig.toFixed(4),
+    histogram: +(line - sig).toFixed(4),
+    prevMacdLine: +prevLine.toFixed(4),
+    prevSignalLine: +prevSig.toFixed(4),
+    prevHistogram: +(prevLine - prevSig).toFixed(4)
+  };
+}
+
+export interface StochasticResult {
+  k: number;
+  d: number;
+  prevK: number;
+  prevD: number;
+}
+
+/** Stochastic oscillator (14/3/3). */
+export function calculateStochastic(candles: CandleData[], period = 14, smoothK = 3): StochasticResult | undefined {
+  if (!candles || candles.length < period + smoothK) return undefined;
+  const n = candles.length;
+  const rawKs: number[] = [];
+  for (let i = period - 1; i < n; i++) {
+    const highs = candles.slice(i - period + 1, i + 1).map((c) => c.high);
+    const lows = candles.slice(i - period + 1, i + 1).map((c) => c.low);
+    const hh = Math.max(...highs);
+    const ll = Math.min(...lows);
+    const c = candles[i].close;
+    rawKs.push(hh === ll ? 50 : ((c - ll) / (hh - ll)) * 100);
+  }
+  const ks: number[] = [];
+  for (let i = smoothK - 1; i < rawKs.length; i++) {
+    ks.push(rawKs.slice(i - smoothK + 1, i + 1).reduce((a, b) => a + b, 0) / smoothK);
+  }
+  const ds: number[] = [];
+  for (let i = smoothK - 1; i < ks.length; i++) {
+    ds.push(ks.slice(i - smoothK + 1, i + 1).reduce((a, b) => a + b, 0) / smoothK);
+  }
+  const k = ks[ks.length - 1];
+  const d = ds[ds.length - 1];
+  return {
+    k: +k.toFixed(1),
+    d: +d.toFixed(1),
+    prevK: +(ks.length >= 2 ? ks[ks.length - 2] : k).toFixed(1),
+    prevD: +(ds.length >= 2 ? ds[ds.length - 2] : d).toFixed(1)
+  };
+}
+
+/** Commodity Channel Index (20). */
+export function calculateCCI(candles: CandleData[], period = 20): number | undefined {
+  if (!candles || candles.length < period) return undefined;
+  const tps = candles.slice(-period).map((c) => (c.high + c.low + c.close) / 3);
+  const sma = tps.reduce((a, b) => a + b, 0) / period;
+  const md = tps.reduce((a, b) => a + Math.abs(b - sma), 0) / period;
+  if (md === 0) return 0;
+  const tp = tps[tps.length - 1];
+  return +((tp - sma) / (0.015 * md)).toFixed(1);
+}
+
+/** Williams %R (14) — bounded -100..0. */
+export function calculateWilliamsR(candles: CandleData[], period = 14): number | undefined {
+  if (!candles || candles.length < period) return undefined;
+  const highs = candles.slice(-period).map((c) => c.high);
+  const lows = candles.slice(-period).map((c) => c.low);
+  const hh = Math.max(...highs);
+  const ll = Math.min(...lows);
+  const close = candles[candles.length - 1].close;
+  if (hh === ll) return -50;
+  return +(((hh - close) / (hh - ll)) * -100).toFixed(1);
+}
+
+/** Money Flow Index (14). */
+export function calculateMFI(candles: CandleData[], period = 14): number | undefined {
+  if (!candles || candles.length <= period) return undefined;
+  let posFlow = 0;
+  let negFlow = 0;
+  for (let i = candles.length - period; i < candles.length; i++) {
+    const tp = (candles[i].high + candles[i].low + candles[i].close) / 3;
+    const rawMF = tp * Math.max(1, candles[i].volume || 1);
+    const prevTp = (candles[i - 1].high + candles[i - 1].low + candles[i - 1].close) / 3;
+    if (tp > prevTp) posFlow += rawMF;
+    else if (tp < prevTp) negFlow += rawMF;
+  }
+  if (negFlow === 0) return 100;
+  return +(100 - 100 / (1 + posFlow / negFlow)).toFixed(1);
+}
+
+/** On-Balance Volume — cumulative series (aligned to candles, index 0 = 0). */
+export function calculateOBVSeries(candles: CandleData[]): number[] | undefined {
+  if (!candles || candles.length === 0) return undefined;
+  const out = new Array<number>(candles.length).fill(0);
+  for (let i = 1; i < candles.length; i++) {
+    const v = Math.max(1, candles[i].volume || 1);
+    if (candles[i].close > candles[i - 1].close) out[i] = out[i - 1] + v;
+    else if (candles[i].close < candles[i - 1].close) out[i] = out[i - 1] - v;
+    else out[i] = out[i - 1];
+  }
+  return out;
+}
+
+export interface ChannelResult {
+  upper: number;
+  lower: number;
+  middle: number;
+}
+
+/** Donchian channel (highest high / lowest low over `period` bars). */
+export function calculateDonchian(candles: CandleData[], period = 20): ChannelResult | undefined {
+  if (!candles || candles.length < period) return undefined;
+  const slice = candles.slice(-period);
+  const upper = Math.max(...slice.map((c) => c.high));
+  const lower = Math.min(...slice.map((c) => c.low));
+  return { upper: +upper.toFixed(2), lower: +lower.toFixed(2), middle: +((upper + lower) / 2).toFixed(2) };
+}
+
+/** Keltner channel (EMA of typical price ± ATR multiplier). */
+export function calculateKeltnerChannel(candles: CandleData[], period = 20, atrMult = 2): ChannelResult | undefined {
+  if (!candles || candles.length <= period) return undefined;
+  const tps = candles.slice(-period).map((c) => (c.high + c.low + c.close) / 3);
+  const k = 2 / (period + 1);
+  let ema = tps.slice(0, period).reduce((a, b) => a + b, 0) / period;
+  for (let i = period; i < tps.length; i++) ema = tps[i] * k + ema * (1 - k);
+  const atr = calculateATR(candles, 14);
+  if (atr === undefined) return undefined;
+  return { upper: +(ema + atrMult * atr).toFixed(2), lower: +(ema - atrMult * atr).toFixed(2), middle: +ema.toFixed(2) };
+}
+
+/** Ichimoku Tenkan-sen (9) and Kijun-sen (26). */
+export function calculateIchimoku(candles: CandleData[]): { tenkanSen: number; kijunSen: number } | undefined {
+  if (!candles || candles.length < 26) return undefined;
+  const tenkan = (Math.max(...candles.slice(-9).map((c) => c.high)) + Math.min(...candles.slice(-9).map((c) => c.low))) / 2;
+  const kijun = (Math.max(...candles.slice(-26).map((c) => c.high)) + Math.min(...candles.slice(-26).map((c) => c.low))) / 2;
+  return { tenkanSen: +tenkan.toFixed(2), kijunSen: +kijun.toFixed(2) };
+}
+
+/** Hull Moving Average. */
+export function calculateHullMA(candles: CandleData[], period = 9): number | undefined {
+  if (!candles || candles.length < period) return undefined;
+  const closes = candles.map((c) => c.close);
+  const half = Math.floor(period / 2);
+  const sqrtP = Math.floor(Math.sqrt(period));
+  const wma = (arr: number[]): number => {
+    let num = 0;
+    let den = 0;
+    for (let i = 0; i < arr.length; i++) {
+      num += arr[i] * (i + 1);
+      den += i + 1;
+    }
+    return num / den;
+  };
+  // Raw HMA series = 2*WMA(n/2) - WMA(n), computed at each valid index.
+  const raw: number[] = [];
+  for (let i = period - 1; i < closes.length; i++) {
+    const halfSlice = closes.slice(i - half + 1, i + 1);
+    const fullSlice = closes.slice(i - period + 1, i + 1);
+    raw.push(2 * wma(halfSlice) - wma(fullSlice));
+  }
+  // HMA = WMA of the raw series over sqrt(period).
+  return +wma(raw.slice(-sqrtP)).toFixed(2);
+}
+
+export interface HeikinAshiCandle {
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+}
+
+/** Heikin-Ashi transform (aligned to input candles). */
+export function toHeikinAshi(candles: CandleData[]): HeikinAshiCandle[] {
+  const out: HeikinAshiCandle[] = [];
+  for (let i = 0; i < candles.length; i++) {
+    const c = candles[i];
+    const haClose = (c.open + c.high + c.low + c.close) / 4;
+    const haOpen = i === 0 ? (c.open + c.close) / 2 : (out[i - 1].open + out[i - 1].close) / 2;
+    const haHigh = Math.max(c.high, haOpen, haClose);
+    const haLow = Math.min(c.low, haOpen, haClose);
+    out.push({ open: +haOpen.toFixed(2), high: +haHigh.toFixed(2), low: +haLow.toFixed(2), close: +haClose.toFixed(2) });
+  }
+  return out;
+}
+
+export interface CandlePatterns {
+  hammer: boolean;
+  shootingStar: boolean;
+  bullishEngulfing: boolean;
+  bearishEngulfing: boolean;
+}
+
+/** Detect single-candle reversal patterns on the latest candle. */
+export function detectCandlePatterns(candles: CandleData[]): CandlePatterns {
+  const none: CandlePatterns = { hammer: false, shootingStar: false, bullishEngulfing: false, bearishEngulfing: false };
+  if (!candles || candles.length < 2) return none;
+  const c = candles[candles.length - 1];
+  const prev = candles[candles.length - 2];
+  const body = Math.abs(c.close - c.open);
+  const upperWick = c.high - Math.max(c.open, c.close);
+  const lowerWick = Math.min(c.open, c.close) - c.low;
+  const range = c.high - c.low;
+  const smallBody = body <= range * 0.3;
+  const hammer = smallBody && lowerWick >= body * 2 && upperWick <= body * 1.0;
+  const shootingStar = smallBody && upperWick >= body * 2 && lowerWick <= body * 1.0;
+  const bullishEngulfing = c.close > c.open && prev.close < prev.open && c.open <= prev.close && c.close >= prev.open;
+  const bearishEngulfing = c.close < c.open && prev.close > prev.open && c.open >= prev.close && c.close <= prev.open;
+  return { hammer, shootingStar, bullishEngulfing, bearishEngulfing };
+}

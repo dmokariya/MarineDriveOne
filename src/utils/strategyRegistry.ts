@@ -4,50 +4,14 @@
 
 import { CandleData } from '../types';
 import { evaluateCandleIndicators, calculateEMA, calculateRSI } from './technicalIndicators';
+import type { StrategyVersion, StrategySignalResult, DefinedStrategyRule } from './strategyTypes';
+import { trendMomentumStrategies } from './strategies/trendMomentum';
+import { channelBreakoutStrategies } from './strategies/channelBreakout';
+import { oscillatorReversionStrategies } from './strategies/oscillatorReversion';
+import { volumePatternStrategies } from './strategies/volumePattern';
+import { levelReversionStrategies } from './strategies/levelReversion';
 
-export type StrategyVersion =
-  | 'ORB_BREAKOUT_V1'
-  | 'VWAP_PULLBACK_V1'
-  | 'MEAN_REVERSION_V1'
-  | 'EMA_TREND_PULLBACK_V1'
-  | 'BREAKOUT_RETEST_V1'
-  | 'RSI_DIVERGENCE_V1'
-  | 'ATR_VOLATILITY_BREAKOUT_V1'
-  | 'MOMENTUM_SURGE_V1'
-  | 'BULL_FLAG_BREAKOUT_V1'
-  | 'RANGE_FADE_V1'
-  | 'EMA_CROSS_MOMENTUM_V1'
-  | 'EXHAUSTION_REVERSAL_V1';
-
-export interface StrategySignalResult {
-  isQualified: boolean;
-  direction: 'BUY' | 'SELL';
-  modelScore: number; // 0 to 100
-  stopLossPrice: number;
-  targetPrice: number;
-  rationale: string;
-  invalidationReason?: string;
-}
-
-export interface DefinedStrategyRule {
-  version: StrategyVersion;
-  name: string;
-  description: string;
-  intendedTimeframe: '5m' | '15m';
-  riskRewardTarget: number;
-  maxHoldingDurationMins: number;
-  entryConditionsDescription: string[];
-  stopLossRule: string;
-  profitTargetRule: string;
-  invalidationRule: string;
-  timeStopRule: string;
-  evaluateSignal: (
-    candles: CandleData[],
-    currentLtp: number,
-    rvol: number,
-    isOption: boolean
-  ) => StrategySignalResult;
-}
+export type { StrategyVersion, StrategySignalResult, DefinedStrategyRule } from './strategyTypes';
 
 export const STRATEGY_REGISTRY: Record<string, DefinedStrategyRule> = {
   ORB_BREAKOUT_V1: {
@@ -606,7 +570,13 @@ export const STRATEGY_REGISTRY: Record<string, DefinedStrategyRule> = {
       const targetPrice = ind.trueVWAP;
       return { isQualified: true, direction, modelScore: 69, stopLossPrice, targetPrice, rationale: `Exhaustion ${bullReversal ? 'lower' : 'upper'} wick reversal (RSI ${ind.rsi14}) fading toward VWAP $${ind.trueVWAP}.` };
     }
-  }
+  },
+
+  ...trendMomentumStrategies,
+  ...channelBreakoutStrategies,
+  ...oscillatorReversionStrategies,
+  ...volumePatternStrategies,
+  ...levelReversionStrategies
 };
 
 /**
