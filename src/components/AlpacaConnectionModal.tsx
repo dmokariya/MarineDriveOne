@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   ShieldCheck,
@@ -84,18 +84,29 @@ export function AlpacaConnectionModal({
   const [diagRunning, setDiagRunning] = useState(false);
   const [diagResult, setDiagResult] = useState<DiagnosticResult | null>(null);
   const [diagError, setDiagError] = useState<string | null>(null);
+  const userTouchedRef = useRef(false);
+  const prevOpenRef = useRef(false);
 
+  // Reset operator intent only when the modal transitions closed → open, and
+  // clear feedback then (never on a background config poll, which would wipe a
+  // just-shown save error and snap the selection back to the server's env).
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && !prevOpenRef.current) {
+      userTouchedRef.current = false;
       setSaveFeedback(null);
-      if (config?.env === 'LIVE') {
-        setEnvChoice('LIVE');
-        setBaseUrlInput(config?.baseUrl || 'https://api.alpaca.markets');
-      } else {
-        setEnvChoice('PAPER');
-        setBaseUrlInput(config?.baseUrl || 'https://paper-api.alpaca.markets');
-      }
     }
+    if (!isOpen) userTouchedRef.current = false;
+    prevOpenRef.current = isOpen;
+  }, [isOpen]);
+
+  // Seed the form from server state ONLY until the operator touches it. The
+  // header replaces `config` with a new object on every 30s poll; without this
+  // guard that poll silently switches the form back to the server's PAPER env.
+  useEffect(() => {
+    if (!isOpen || userTouchedRef.current || !config) return;
+    const env = config.env === 'LIVE' ? 'LIVE' : 'PAPER';
+    setEnvChoice(env);
+    setBaseUrlInput(config.baseUrl || (env === 'LIVE' ? 'https://api.alpaca.markets' : 'https://paper-api.alpaca.markets'));
   }, [isOpen, config]);
 
   if (!isOpen) return null;
@@ -103,6 +114,7 @@ export function AlpacaConnectionModal({
   const isConnected = account && account.status === 'ACTIVE';
 
   const selectEnvironment = (env: 'PAPER' | 'LIVE') => {
+    userTouchedRef.current = true;
     setEnvChoice(env);
     setBaseUrlInput(env === 'LIVE' ? 'https://api.alpaca.markets' : 'https://paper-api.alpaca.markets');
   };
@@ -445,7 +457,7 @@ export function AlpacaConnectionModal({
                   type="text"
                   placeholder="https://paper-api.alpaca.markets"
                   value={baseUrlInput}
-                  onChange={(e) => setBaseUrlInput(e.target.value)}
+                  onChange={(e) => { userTouchedRef.current = true; setBaseUrlInput(e.target.value); }}
                   className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-mono text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
                   autoComplete="off"
                   spellCheck="false"
