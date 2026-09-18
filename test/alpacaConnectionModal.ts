@@ -166,4 +166,86 @@ function hostInput(container: HTMLElement): HTMLInputElement {
   }
 }
 
+// 4. A terminal-auth rejection (body uses message/errorType, not error) must
+// surface the real reason instead of a generic "Diagnostics failed".
+{
+  g.localStorage = dom.window.localStorage;
+  g.sessionStorage = dom.window.sessionStorage;
+  dom.window.localStorage.setItem('marinedrive_terminal_auth_token', 'test-token-123');
+
+  const paperConfig = { configured: true, env: 'PAPER', paper: true, baseUrl: 'https://paper-api.alpaca.markets' };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => ({
+    ok: false,
+    status: 401,
+    json: async () => ({
+      success: false,
+      errorType: 'UNAUTHORIZED_API_CALL',
+      message: 'Valid terminal session required.'
+    })
+  })) as unknown as typeof fetch;
+
+  try {
+    const { container } = render(
+      React.createElement(AlpacaConnectionModal, { ...baseProps, config: paperConfig })
+    );
+    const diagTab = Array.from(container.querySelectorAll('button'))
+      .find((b) => (b.textContent || '').includes('Live Diagnostics')) as HTMLElement;
+    assert.ok(diagTab, 'Live Diagnostics tab should exist');
+
+    await act(async () => {
+      fireEvent.click(diagTab);
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    const text = container.textContent || '';
+    assert.ok(
+      text.includes('terminal session is invalid or expired'),
+      'a 401 must explain the session problem, not a generic failure'
+    );
+    assert.ok(!text.includes('errorType'), 'raw error codes must never be shown');
+    cleanup();
+    passed++;
+  } finally {
+    globalThis.fetch = originalFetch;
+    dom.window.localStorage.removeItem('marinedrive_terminal_auth_token');
+  }
+}
+
+// 5. A network failure must produce a plain-English, actionable message.
+{
+  g.localStorage = dom.window.localStorage;
+  g.sessionStorage = dom.window.sessionStorage;
+  dom.window.localStorage.setItem('marinedrive_terminal_auth_token', 'test-token-123');
+
+  const paperConfig = { configured: true, env: 'PAPER', paper: true, baseUrl: 'https://paper-api.alpaca.markets' };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => {
+    throw new TypeError('Failed to fetch');
+  }) as unknown as typeof fetch;
+
+  try {
+    const { container } = render(
+      React.createElement(AlpacaConnectionModal, { ...baseProps, config: paperConfig })
+    );
+    const diagTab = Array.from(container.querySelectorAll('button'))
+      .find((b) => (b.textContent || '').includes('Live Diagnostics')) as HTMLElement;
+    assert.ok(diagTab, 'Live Diagnostics tab should exist');
+
+    await act(async () => {
+      fireEvent.click(diagTab);
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    const text = container.textContent || '';
+    assert.ok(text.includes('Cannot reach the MarineDrive API'), 'network failure must be explained plainly');
+    assert.ok(!text.includes('Failed to fetch'), 'raw fetch error must not be shown');
+    cleanup();
+    passed++;
+  } finally {
+    globalThis.fetch = originalFetch;
+    dom.window.localStorage.removeItem('marinedrive_terminal_auth_token');
+  }
+}
+
 console.log(`Alpaca connection modal: ${passed} tests passed, 0 failed, 0 skipped.`);

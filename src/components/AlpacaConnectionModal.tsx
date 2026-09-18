@@ -15,6 +15,30 @@ import {
 } from 'lucide-react';
 import { getTerminalAuthHeaders } from '../utils/authSession';
 
+/**
+ * Turn a failed /api/alpaca/diagnose response into a plain-English reason the
+ * operator can act on. Never surfaces raw error codes or parse errors.
+ */
+export function describeDiagnosticHttpError(status: number, data: unknown): string {
+  const body = (data || {}) as { message?: unknown; error?: unknown; errorType?: unknown };
+  const serverMessage = typeof body.message === 'string' ? body.message : (typeof body.error === 'string' ? body.error : '');
+  const errorType = typeof body.errorType === 'string' ? body.errorType : '';
+
+  if (status === 401 || errorType === 'UNAUTHORIZED_API_CALL') {
+    return 'Your terminal session is invalid or expired. Sign in again, then re-run the check.';
+  }
+  if (status === 403) {
+    return 'This operator is not authorized. Check the MARINEDRIVE_OPERATOR_ALLOWLIST on the server.';
+  }
+  if (status === 503 || errorType === 'TERMINAL_AUTH_NOT_CONFIGURED') {
+    return 'Terminal authentication is not configured on the server. Set TERMINAL_MASTER_HASH (or TERMINAL_PASSWORD) plus the operator allowlist, then restart.';
+  }
+  if (serverMessage) {
+    return `Alpaca diagnostic could not run: ${serverMessage}`;
+  }
+  return `Alpaca diagnostic could not run (server returned HTTP ${status}). Check the server logs.`;
+}
+
 export interface AlpacaConnectionModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -190,14 +214,28 @@ export function AlpacaConnectionModal({
     setDiagRunning(true);
     setDiagError(null);
     try {
-      const res = await fetch('/api/alpaca/diagnose', {
-        headers: {
-          ...getTerminalAuthHeaders()
-        }
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Diagnostics failed');
-      setDiagResult(data);
+      let res: Response;
+      try {
+        res = await fetch('/api/alpaca/diagnose', {
+          headers: {
+            ...getTerminalAuthHeaders()
+          }
+        });
+      } catch {
+        throw new Error('Cannot reach the MarineDrive API. Confirm the server is running and you are on the correct URL.');
+      }
+
+      let data: unknown;
+      try {
+        data = await res.json();
+      } catch {
+        throw new Error(`MarineDrive API returned an unreadable response (HTTP ${res.status}). Check the server logs.`);
+      }
+
+      if (!res.ok) {
+        throw new Error(describeDiagnosticHttpError(res.status, data));
+      }
+      setDiagResult(data as DiagnosticResult);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       setDiagError(msg);
