@@ -248,4 +248,61 @@ function hostInput(container: HTMLElement): HTMLInputElement {
   }
 }
 
+// 6. With server-provided (env) credentials, the modal must offer a "Test Saved
+// Connection" button that verifies without re-typing keys, and show the durable
+// env source clearly.
+{
+  g.localStorage = dom.window.localStorage;
+  g.sessionStorage = dom.window.sessionStorage;
+  dom.window.localStorage.setItem('marinedrive_terminal_auth_token', 'test-token-123');
+
+  const envConfig = {
+    configured: true,
+    env: 'PAPER',
+    paper: true,
+    baseUrl: 'https://paper-api.alpaca.markets',
+    credentialSource: 'ENV_ALPACA',
+    maskedKey: 'AKQ***S5OA'
+  };
+
+  const calls: string[] = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (url: string) => {
+    calls.push(String(url));
+    return { ok: true, status: 200, json: async () => ({ ok: true, account: { status: 'ACTIVE' } }) } as unknown as Response;
+  }) as typeof fetch;
+
+  try {
+    const { container } = render(
+      React.createElement(AlpacaConnectionModal, { ...baseProps, config: envConfig })
+    );
+    openSetup(container);
+
+    assert.ok(
+      (container.textContent || '').includes('survive restarts'),
+      'env credentials must be labelled durable'
+    );
+
+    const testBtn = Array.from(container.querySelectorAll('button'))
+      .find((b) => (b.textContent || '').includes('Test Saved Connection')) as HTMLElement;
+    assert.ok(testBtn, 'Test Saved Connection button should exist for configured credentials');
+
+    await act(async () => {
+      fireEvent.click(testBtn);
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    assert.ok(calls.includes('/api/alpaca/account'), 'test must probe the account endpoint');
+    assert.ok(
+      (container.textContent || '').includes('Connected using server credentials'),
+      'success feedback must name the server credential source'
+    );
+    cleanup();
+    passed++;
+  } finally {
+    globalThis.fetch = originalFetch;
+    dom.window.localStorage.removeItem('marinedrive_terminal_auth_token');
+  }
+}
+
 console.log(`Alpaca connection modal: ${passed} tests passed, 0 failed, 0 skipped.`);

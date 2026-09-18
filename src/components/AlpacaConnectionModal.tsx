@@ -137,6 +137,7 @@ export function AlpacaConnectionModal({
   if (!isOpen) return null;
 
   const isConnected = account && account.status === 'ACTIVE';
+  const isEnvSource = ['ENV_ALPACA', 'ENV_APCA', 'ENV_KEY_ID'].includes(config?.credentialSource || '');
 
   const selectEnvironment = (env: 'PAPER' | 'LIVE') => {
     userTouchedRef.current = true;
@@ -180,6 +181,47 @@ export function AlpacaConnectionModal({
       });
       setApiKeyInput('');
       setApiSecretInput('');
+      if (onSuccessRefresh) onSuccessRefresh();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setSaveFeedback({ ok: false, msg });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  /**
+   * Re-probe the credentials already configured on the server (env vars on Cloud
+   * Run/preview environment, or the saved file) WITHOUT requiring the operator to re-type
+   * keys. This is the durable path: server env credentials survive restarts.
+   */
+  const handleTestSavedConnection = async () => {
+    setSaving(true);
+    setSaveFeedback(null);
+    try {
+      let res: Response;
+      try {
+        res = await fetch('/api/alpaca/account', { headers: { ...getTerminalAuthHeaders() } });
+      } catch {
+        throw new Error('Cannot reach the MarineDrive API. Confirm the server is running and you are on the correct URL.');
+      }
+      let data: any;
+      try {
+        data = await res.json();
+      } catch {
+        throw new Error(`MarineDrive API returned an unreadable response (HTTP ${res.status}). Check the server logs.`);
+      }
+      if (!res.ok) {
+        if (res.status === 401) {
+          throw new Error('Your terminal session is invalid or expired. Sign in again, then retry.');
+        }
+        throw new Error(data.error || data.message || `Alpaca account check failed (HTTP ${res.status}).`);
+      }
+      const status = data.account?.status || 'UNKNOWN';
+      setSaveFeedback({
+        ok: true,
+        msg: `Connected using server credentials (${config?.credentialSource || 'UNKNOWN'}). Account status: ${status}.`
+      });
       if (onSuccessRefresh) onSuccessRefresh();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -434,6 +476,25 @@ export function AlpacaConnectionModal({
                 </p>
               </div>
 
+              {isEnvSource ? (
+                <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/30 p-3 text-[11px] text-emerald-300 flex items-start gap-2">
+                  <Server className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                  <span>
+                    Credentials come from the server environment (Cloud Run / preview environment secrets) and survive restarts.
+                    No need to re-enter keys — use <strong>Test Saved Connection</strong>.
+                  </span>
+                </div>
+              ) : config?.credentialSource === 'FILE' ? (
+                <div className="rounded-lg border border-amber-500/40 bg-amber-950/30 p-3 text-[11px] text-amber-300 flex items-start gap-2">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                  <span>
+                    Keys are saved to the server's disk, which is ephemeral on Cloud Run / preview environment and is cleared when the
+                    instance restarts. For durability, set <span className="font-mono">ALPACA_API_KEY</span> and{' '}
+                    <span className="font-mono">ALPACA_API_SECRET</span> as Cloud Run secrets.
+                  </span>
+                </div>
+              ) : null}
+
               {/* Environment Choice */}
               <div className="space-y-1.5">
                 <label className="text-[11px] font-semibold text-slate-300">
@@ -553,18 +614,31 @@ export function AlpacaConnectionModal({
               )}
 
               {/* Action Buttons */}
-              <div className="flex items-center justify-between pt-2">
-                {config?.credentialSource === 'FILE' ? (
-                  <button
-                    type="button"
-                    onClick={handleClearCredentials}
-                    disabled={saving}
-                    className="flex items-center gap-1.5 rounded-lg border border-rose-900/60 text-rose-400 hover:bg-rose-950/40 px-3 py-2 transition-colors text-xs"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Clear Stored File Keys
-                  </button>
-                ) : <div />}
+              <div className="flex items-center justify-between gap-2 pt-2">
+                <div className="flex items-center gap-2">
+                  {config?.configured && (
+                    <button
+                      type="button"
+                      onClick={handleTestSavedConnection}
+                      disabled={saving}
+                      className="flex items-center gap-1.5 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 disabled:opacity-50 px-3 py-2 transition-colors text-xs"
+                    >
+                      <Activity className="h-3.5 w-3.5" />
+                      Test Saved Connection
+                    </button>
+                  )}
+                  {config?.credentialSource === 'FILE' && (
+                    <button
+                      type="button"
+                      onClick={handleClearCredentials}
+                      disabled={saving}
+                      className="flex items-center gap-1.5 rounded-lg border border-rose-900/60 text-rose-400 hover:bg-rose-950/40 px-3 py-2 transition-colors text-xs"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Clear Stored File Keys
+                    </button>
+                  )}
+                </div>
 
                 <button
                   type="submit"
