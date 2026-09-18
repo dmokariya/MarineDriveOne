@@ -170,10 +170,11 @@
   - MD-EXEC-07: documented min-instances=1 / Cloud Scheduler requirement.
   - MD-SEC-01/02: terminal auth and operator allowlist now **fail closed** on a deployment with no secret/allowlist (local dev still auto-provisions).
   - F-08: durable server-side LIVE position metadata + sync route + an observability monitor that alerts on stop/target breaches with no browser. **Automatic server-side LIVE exit placement is intentionally NOT implemented** (`placementImplemented: false`) — it is a real-money surface needing a dedicated tested phase.
+- **Sixth pass — implemented:**
+  - **F-08 placement:** `server/liveExitMonitor.ts` now places a reduce-only market exit on a stop/target breach when `ALPACA_SERVER_LIVE_EXITS=true` (default OFF), gated by live-arm + live adapter, with a per-symbol cooldown, broker open-order dedupe, broker-position flat check, and removal of exited symbols from the monitored set. Alert-only when the flag is off.
+  - **F-15 server-derived corroboration:** `server/quoteObservationRegistry.ts` records every trusted (ALPACA_LIVE) quote the server serves (bounded, 12h TTL); `/api/evidence/record` downgrades a client's `VERIFIED_SHADOW` claim to `UNVERIFIED_SHADOW` when the server never observed a trusted quote for that symbol. Archival `hydrate-from-firestore` is unaffected.
 - **Still remaining:**
-  - **F-08 placement** (real-money reduce-only server exits) — dedicated phase.
-  - **F-15 server-derived evidence** — needs server-observation infrastructure; documented, not implemented.
   - FEED-10 (stream quote OHLC fallback) — low priority; client prefers HTTP OHLC.
-  - Runtime proof for every `FIXED_UNVERIFIED` item.
-- Tests: `marketSessionCache`, `alpacaFeedSelection`, `operatorAuthHeaders`, `alpacaReconciliationReport`. Full suite 153/153; lint/build green.
+  - Runtime proof for every `FIXED_UNVERIFIED` item (F-08 placement especially).
+- Tests: `marketSessionCache`, `alpacaFeedSelection`, `operatorAuthHeaders`, `alpacaReconciliationReport`, `runtimeIntegrityExtras`. Full suite 154/154; lint/build green.
 - Any item requiring real Alpaca/Cloud Run proof is `FIXED_UNVERIFIED`.

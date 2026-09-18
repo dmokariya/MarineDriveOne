@@ -43,6 +43,7 @@ import { getServerBuildIdentity } from '../../src/buildIdentity.js';
 import { notify } from '../alertPipeline.js';
 import { createRequireTerminalAndOperatorAuth } from '../operatorAuth.js';
 import { saveLivePositions } from '../livePositionStore.js';
+import { recordTrustedQuoteObservation } from '../quoteObservationRegistry.js';
 
 // ---------------------------------------------------------------------------
 // Canonical API contracts (Issue 1) — single typed shape, no `any` hiding.
@@ -662,8 +663,18 @@ export function registerAlpacaRoutes(
         }
       }
       const quotes: Array<AlpacaQuoteOut | AlpacaOptionSnapshotOut> = [];
-      for (const s of equitySymbols) quotes.push(mapAlpacaSnapshot(s, equityMap[s], adapter.dataFeed, optionEntitled));
-      for (const s of optionSymbols) quotes.push(mapOptionSnapshot(s, optionMap[s], adapter.dataFeed, optionEntitled, optionOiMap[s]));
+      // F-15: record server-observed trusted quotes so client evidence claims can
+      // be corroborated against something the server actually saw.
+      for (const s of equitySymbols) {
+        const mapped = mapAlpacaSnapshot(s, equityMap[s], adapter.dataFeed, optionEntitled);
+        if (mapped.source === 'ALPACA_LIVE') recordTrustedQuoteObservation(s);
+        quotes.push(mapped);
+      }
+      for (const s of optionSymbols) {
+        const mapped = mapOptionSnapshot(s, optionMap[s], adapter.dataFeed, optionEntitled, optionOiMap[s]);
+        if (mapped.source === 'ALPACA_LIVE') recordTrustedQuoteObservation(s);
+        quotes.push(mapped);
+      }
       res.json({ ok: true, quotes });
 
       // SRV-006: advance simulated rejected-trade outcomes from these genuine

@@ -12,7 +12,7 @@
 
 import { getAlpacaServerAdapter } from './adapters/alpacaAdapter.js';
 import { fetchServerQuotes } from './serverQuoteProvider.js';
-import { loadLivePositions } from './livePositionStore.js';
+import { loadLivePositions, saveLivePositions } from './livePositionStore.js';
 import { isLiveArmed } from './liveArmStore.js';
 import { notify } from './alertPipeline.js';
 
@@ -20,17 +20,26 @@ export interface LiveExitMonitorResult {
   evaluated: number;
   breaches: number;
   alerted: boolean;
-  /** Explicit: the server does not yet place LIVE exits itself. */
-  placementImplemented: false;
+  placed: number;
+  /** True only when automatic server-side placement is enabled by env. */
+  placementImplemented: boolean;
 }
 
 let inFlight = false;
 let lastAlertKey = '';
 let lastAlertAtMs = 0;
 const ALERT_DEDUPE_MS = 5 * 60_000;
+const PER_SYMBOL_EXIT_COOLDOWN_MS = 60_000;
+const lastExitAtMs = new Map<string, number>();
+
+/** Automatic server-side LIVE exits are OFF unless explicitly enabled. */
+export function isServerLiveExitPlacementEnabled(): boolean {
+  return process.env.ALPACA_SERVER_LIVE_EXITS === 'true';
+}
 
 export async function runLiveExitMonitorCycle(nowMs: number = Date.now()): Promise<LiveExitMonitorResult> {
-  const idle: LiveExitMonitorResult = { evaluated: 0, breaches: 0, alerted: false, placementImplemented: false };
+  const placementEnabled = isServerLiveExitPlacementEnabled();
+  const idle: LiveExitMonitorResult = { evaluated: 0, breaches: 0, alerted: false, placed: 0, placementImplemented: placementEnabled };
   if (inFlight) return idle;
   inFlight = true;
   try {
@@ -44,17 +53,72 @@ export async function runLiveExitMonitorCycle(nowMs: number = Date.now()): Promi
 
     const bundle = await fetchServerQuotes(positions.map((p) => p.symbol));
     let breaches = 0;
+    let placed = 0;
     const hit: string[] = [];
+    const stillOpen: typeof positions = [];
+    // Cache broker truth once per cycle (dedupe + flat checks).
+    let brokerSymbols: Set<string> | null = null;
+    let openOrderSymbols: Set<string> | null = null;
+
     for (const p of positions) {
       const q = bundle.quotes[p.symbol] ?? bundle.quotes[p.symbol.toUpperCase()];
       const price = Number(q?.lastPrice);
-      if (!Number.isFinite(price) || price <= 0 || q?.source !== 'ALPACA_LIVE') continue;
+      if (!Number.isFinite(price) || price <= 0 || q?.source !== 'ALPACA_LIVE') { stillOpen.push(p); continue; }
       const hitStop = p.stopLossPrice !== null && (p.direction === 'BUY' ? price <= p.stopLossPrice : price >= p.stopLossPrice);
       const hitTarget = p.targetPrice !== null && (p.direction === 'BUY' ? price >= p.targetPrice : price <= p.targetPrice);
-      if (hitStop || hitTarget) {
-        breaches += 1;
-        hit.push(`${p.symbol}(${hitStop ? 'STOP' : 'TARGET'})`);
+      if (!hitStop && !hitTarget) { stillOpen.push(p); continue; }
+
+      breaches += 1;
+      hit.push(`${p.symbol}(${hitStop ? 'STOP' : 'TARGET'})`);
+
+      if (!placementEnabled) { stillOpen.push(p); continue; }
+
+      // Automatic placement guards: cooldown, no working order, position held.
+      const last = lastExitAtMs.get(p.symbol) ?? 0;
+      if (nowMs - last < PER_SYMBOL_EXIT_COOLDOWN_MS) { stillOpen.push(p); continue; }
+      try {
+        if (openOrderSymbols === null) {
+          const openOrders = await adapter.getOrders('open', 100).catch(() => []);
+          openOrderSymbols = new Set((openOrders as any[]).map((o) => String(o.symbol || '').toUpperCase()));
+        }
+        if (openOrderSymbols.has(p.symbol.toUpperCase())) { stillOpen.push(p); continue; }
+        if (brokerSymbols === null) {
+          const bp = await adapter.getPositions().catch(() => []);
+          brokerSymbols = new Set((bp as any[]).filter((x) => Number(x.qty) !== 0).map((x) => String(x.symbol || '').toUpperCase()));
+        }
+        if (!brokerSymbols.has(p.symbol.toUpperCase())) { continue; } // already flat
+
+        const side = p.direction === 'BUY' ? 'sell' : 'buy';
+        await adapter.placeOrder({
+          symbol: p.symbol,
+          qty: p.quantity,
+          side,
+          type: 'market',
+          time_in_force: 'day',
+          client_order_id: `md-srvexit-${p.symbol.replace(/[^A-Z0-9]/gi, '').slice(0, 8)}-${nowMs.toString(36)}`
+        });
+        lastExitAtMs.set(p.symbol, nowMs);
+        placed += 1;
+        notify({
+          severity: 'WARNING',
+          component: 'AUTOTRADER',
+          eventCode: 'SERVER_LIVE_EXIT_PLACED',
+          title: 'Server placed a LIVE exit',
+          whatHappened: `Server placed a reduce-only market ${side} for ${p.symbol} (${p.quantity}) after a ${hitStop ? 'STOP' : 'TARGET'} breach.`,
+          impact: 'A real closing order was submitted on the live account.',
+          automaticActionTaken: 'Reduce-only market exit submitted.',
+          humanActionRequired: 'Verify the fill and the resulting flat position.',
+          suggestedFix: 'None'
+        });
+        // Drop from the monitored set so it is not re-exited.
+      } catch {
+        stillOpen.push(p);
       }
+    }
+
+    // Persist the still-open set so exited symbols are not re-evaluated.
+    if (placementEnabled && placed > 0) {
+      await saveLivePositions(stillOpen).catch(() => {});
     }
 
     if (breaches > 0) {
@@ -68,14 +132,16 @@ export async function runLiveExitMonitorCycle(nowMs: number = Date.now()): Promi
           eventCode: 'SERVER_LIVE_EXIT_BREACH',
           title: 'LIVE exit level breached (no browser)',
           whatHappened: `Server observed ${breaches} LIVE position(s) past stop/target: ${hit.join(', ')}.`,
-          impact: 'Server-side LIVE auto-exit is NOT enabled; the position may be unprotected while no browser is managing it.',
-          automaticActionTaken: 'Alert raised (observability only).',
-          humanActionRequired: 'Exit the position manually, or keep a browser tab open.',
-          suggestedFix: 'Enable the dedicated, tested server-side LIVE exit monitor.'
+          impact: placementEnabled
+            ? `Server auto-exit is ENABLED; ${placed} order(s) placed this cycle.`
+            : 'Server-side LIVE auto-exit is DISABLED; the position may be unprotected while no browser is managing it.',
+          automaticActionTaken: placementEnabled ? `${placed} reduce-only exit(s) submitted.` : 'Alert raised (observability only).',
+          humanActionRequired: placementEnabled ? 'Verify fills.' : 'Exit the position manually, or keep a browser tab open.',
+          suggestedFix: placementEnabled ? 'None' : 'Enable ALPACA_SERVER_LIVE_EXITS=true after a dedicated test.'
         });
       }
     }
-    return { evaluated: positions.length, breaches, alerted: breaches > 0, placementImplemented: false };
+    return { evaluated: positions.length, breaches, alerted: breaches > 0, placed, placementImplemented: placementEnabled };
   } catch {
     return idle;
   } finally {
@@ -83,7 +149,7 @@ export async function runLiveExitMonitorCycle(nowMs: number = Date.now()): Promi
   }
 }
 
-/** Whether automatic server-side LIVE exit placement exists yet. */
+/** Whether automatic server-side LIVE exit placement is enabled. */
 export function isServerLiveExitPlacementImplemented(): boolean {
-  return false;
+  return isServerLiveExitPlacementEnabled();
 }

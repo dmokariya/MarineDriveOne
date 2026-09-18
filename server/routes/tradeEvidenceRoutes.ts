@@ -9,6 +9,7 @@ import {
 } from '../tradeEvidenceStore.js';
 import { saveEodLearningDigest } from '../eodLearningDigest.js';
 import { recordMarineDriveMetric, withTelemetrySpan } from '../telemetry.js';
+import { hasRecentTrustedQuoteObservation } from '../quoteObservationRegistry.js';
 
 function getReqUserId(req: any): string {
   const headerUser = req.headers['x-user-id'] || req.headers['x-client-uid'];
@@ -90,7 +91,20 @@ async function recordEvidenceOutcome(req: any, res: any): Promise<void> {
       });
       return;
     }
-    const outcomeWithUser = { ...outcome, userId: outcome.userId || userId };
+    // F-15: the server must not accept a client's self-certified "verified"
+    // claim for a symbol it never observed a trusted quote for. Downgrade the
+    // claim (never delete the record) so fabricated verification cannot enter
+    // trusted calibration. Archival hydrate-from-firestore is a separate path.
+    const outcomeWithUser: any = { ...outcome, userId: outcome.userId || userId };
+    const claimsVerified = outcomeWithUser.quoteSource === 'ALPACA_LIVE' && outcomeWithUser.executionQuality === 'VERIFIED_SHADOW';
+    if (claimsVerified) {
+      const corroborated = hasRecentTrustedQuoteObservation(String(outcomeWithUser.symbol || ''));
+      outcomeWithUser.serverCorroborated = corroborated;
+      if (!corroborated) {
+        outcomeWithUser.executionQuality = 'UNVERIFIED_SHADOW';
+        console.warn(`[Evidence] Uncorroborated verified claim for ${outcomeWithUser.symbol} — downgraded to UNVERIFIED_SHADOW (server never observed a trusted quote).`);
+      }
+    }
     const saved = recordOutcomeToDb(outcomeWithUser);
     if (!saved.success) {
       res.status(400).json({ success: false, message: saved.error || 'Failed to persist outcome.' });

@@ -14,6 +14,7 @@
 // fabricated one.
 
 import { getAlpacaServerAdapter } from './adapters/alpacaAdapter.js';
+import { recordTrustedQuoteObservation } from './quoteObservationRegistry.js';
 import { isOptionSymbol, parseOCCSymbol } from '../src/utils/occOptionParser.js';
 import {
   mapAlpacaSnapshot,
@@ -152,12 +153,12 @@ export async function fetchServerQuotes(symbols: string[]): Promise<ServerQuoteB
   let trusted = 0;
   for (const symbol of equitySymbols) {
     const mapped = mapAlpacaSnapshot(symbol, equitySnapshots[symbol], adapter.dataFeed, optionEntitled);
-    if (mapped.source === 'ALPACA_LIVE') trusted += 1;
+    if (mapped.source === 'ALPACA_LIVE') { trusted += 1; recordTrustedQuoteObservation(symbol); }
     quotes[symbol] = toNormalizedQuote(mapped);
   }
   for (const symbol of optionSymbols) {
     const mapped = mapAlpacaOptionSnapshot(symbol, optionSnapshots[symbol], adapter.dataFeed, optionEntitled, optionOi[symbol]);
-    if (mapped.source === 'ALPACA_LIVE') trusted += 1;
+    if (mapped.source === 'ALPACA_LIVE') { trusted += 1; recordTrustedQuoteObservation(symbol); }
     quotes[symbol] = toNormalizedQuote(mapped);
   }
 
