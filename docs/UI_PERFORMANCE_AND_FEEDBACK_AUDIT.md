@@ -19,28 +19,59 @@ Owner: `PROJECT_LEDGER.md` (status/next action). This doc owns the detailed find
 No fix here touches the protected learning files or changes trading, risk, sizing,
 eligibility or evidence semantics.
 
-## STATUS (2026-09-17)
+## STATUS (2026-09-18)
 
 **Implemented:** UX-001…005 (Phase A, all) · CORR-001…007 (Phase B, all) ·
-PERF-001, PERF-004, PERF-008 · SRV-001, SRV-002.
+PERF-001…008 (Phase C, all) · SRV-001…006 (Phase D, all) · TEST-001…003 (Phase E, all).
 
-**STILL PENDING (not yet written):**
-- **Phase C:** PERF-002 (decouple per-signal Black-Scholes from the 3 s commit),
-  PERF-003 (`React.memo` on hot leaves + `ContractSparkline` `candles = []` default),
-  PERF-005 (throttle `localStorage` `JSON.stringify` writes), PERF-006 (lazy-load
-  `SniperHubScreen`/`PositionsDeskScreen`; main chunk is still 1.6 MB),
-  PERF-007 (pause pollers on `document.hidden` + de-duplicate `/api/alpaca/account`).
-- **Phase D:** SRV-003 (`dataFileLogger` read/parse/write-whole-file per request),
-  SRV-004 (serial Alpaca awaits in `/api/alpaca/quotes`; `getOpenInterest` fan-out),
-  SRV-005 (unbounded `download-all-bundle` / `/orders` / `/journal` / `/audit-logs`),
-  SRV-006 (dead `updateRejectedTradesWithLivePrice` — rejected trades stay `TRACKING`).
-- **Phase E:** TEST-001 (no React/component test infrastructure), TEST-002
-  (`run-tests.mjs` breaks on first failure), TEST-003 (`test/googleIdToken.ts` unregistered).
+Phase C — frontend performance:
+- **PERF-002** (HIGH): per-signal `evaluateContractQuantMetrics` (Black-Scholes/IV/
+  confluence) is now computed once per poll *outside* the `setLiveSignals` updater
+  (StrictMode double-invokes updaters, which doubled the work) and memoized on a
+  conservative input signature in `useAlpacaHttpSync.ts`.
+- **PERF-003** (MED): `React.memo` on the hot leaves — `SignalCardItem`,
+  `PositionsTable`, `ClosedTradesTable`, `OrderHistoryTable`, `ContractCatalog`,
+  `LiveTickerBar`, `ContractSparkline`; stable empty-array defaults so the memos and
+  `useMemo`s can hold; the `Math.random()` sparkline fallback replaced with
+  deterministic geometry (it redrew a different shape every render).
+- **PERF-005** (MED): positions/orderHistory persistence coalesced into one deferred
+  write per burst plus a `pagehide` flush, instead of a synchronous
+  `JSON.stringify` + write on every change (writes were also removed from inside the
+  broker-sync state updaters).
+- **PERF-006** (MED): `SniperHubScreen` / `PositionsDeskScreen` / `QuantResearchScreen`
+  lazy-loaded behind one `Suspense`. Measured: main chunk **1,596 kB → 1,300 kB**
+  (438 kB → 357 kB gzip); `SniperHubScreen` 86.9 kB and `PositionsDeskScreen` 70.2 kB
+  now split out.
+- **PERF-007** (LOW): every poller now skips while `document.hidden`; `/api/alpaca/account`
+  is fetched through a shared, coalesced `fetchAlpacaAccountShared` so the header and
+  the LIVE-mode gate issue one request per cycle.
 
-**Also unfixed (flagged, not yet actioned):** `EmergencyStopModal.tsx` body copy still
-references "Zerodha" in the kill-switch description line (the surrounding action copy
-was neutralized, but the list item at ~line 70 remains). Verification status for every
-implemented item is `FIXED_UNVERIFIED` — no runtime click-through has been observed.
+Phase D — server:
+- **SRV-003** (MED): `dataFileLogger` reads are served from an mtime-validated
+  in-memory cache (writes stay atomic/synchronous, so durability is unchanged).
+- **SRV-004** (MED): the independent entitlements/stock/option awaits in
+  `/api/alpaca/quotes` run concurrently; the `getOpenInterest` fan-out
+  (~25 roots × 3 pages) runs with bounded concurrency (5) instead of serially.
+- **SRV-005** (LOW): `/orders`, `/journal`, `/audit-logs` gained `limit`/`offset`
+  (default 500, max 2000) and `download-all-bundle` is capped by file count and rows.
+- **SRV-006** (LOW): the never-called single-symbol `updateRejectedTradesWithLivePrice`
+  was replaced by a batched, wired `updateRejectedTradesWithLivePrices` (called from
+  the quotes route after the response). The rejected-trade record now carries
+  `evaluatedPrice`/`simulatedTargetPrice`/`simulatedStopLossPrice` and defaults to
+  `TRACKING`, so outcomes can actually leave `TRACKING`.
+
+Phase E — test infrastructure:
+- **TEST-001** (HIGH): jsdom + `@testing-library/react` added; `test/reactComponentInfrastructure.ts`
+  proves a real component render, deterministic sparkline geometry, and `renderHook`.
+- **TEST-002** (MED): `scripts/run-tests.mjs` now records a failing suite and continues
+  instead of `break`-ing (one failure used to hide every remaining suite).
+- **TEST-003** (LOW): `test/googleIdToken.ts` is registered in the runner.
+
+**Also fixed:** `EmergencyStopModal.tsx` kill-switch copy now says Alpaca, not Zerodha.
+
+Verification status for every implemented item is `FIXED_UNVERIFIED` — the code-level
+evidence (tsc / lint / build / suite) is green but no runtime click-through has been
+observed.
 
 ---
 

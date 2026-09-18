@@ -175,7 +175,15 @@ export function usePositionManager({
           rejectionDetail: shadowPortfolioRisk.reasonCodes.join(', '),
           score: signal.goldenGateScore || 0,
           delta: signal.greeks?.delta,
-          rvol: signal.priceAction?.rvol || 0
+          rvol: signal.priceAction?.rvol || 0,
+          // SRV-006: without the evaluated price and the simulated target/stop the
+          // record could never leave TRACKING (the server advances the outcome from
+          // genuine quote prices, which requires these bounds).
+          evaluatedPrice: prep.fillPrice,
+          currentPrice: prep.fillPrice,
+          simulatedTargetPrice: signal.targetPrice,
+          simulatedStopLossPrice: signal.stopLossPrice,
+          simulatedOutcomeStatus: 'TRACKING'
         })
       }).catch((err: any) => {
         console.warn('[PositionManager] record-rejected-trade write failed:', err?.message || err);

@@ -16,6 +16,7 @@ import { etDateKey, etMinutesOfDay, ET_TIMEZONE } from '../../src/utils/etClock.
 import { getMarketSessionET } from '../utils/usMarketSession.js';
 import { evaluateServerRiskAdmission } from '../riskEnforcement.js';
 import { parseOCCSymbol, buildOCCSymbol, isTradableOptionContract, isOptionSymbol, US_OPTION_LOT_SIZE } from '../../src/utils/occOptionParser.js';
+import { updateRejectedTradesWithLivePrices } from '../dataFileLogger.js';
 
 // ---------------------------------------------------------------------------
 // Canonical API contracts (Issue 1) — single typed shape, no `any` hiding.
@@ -408,30 +409,47 @@ export function registerAlpacaRoutes(
       const upper = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean))];
       const equitySymbols = upper.filter((s) => !isOptionSymbol(s));
       const optionSymbols = upper.filter((s) => isOptionSymbol(s));
-      const entitlements = await adapter.getEntitlements();
+      // SRV-004: entitlements, stock snapshots and option snapshots are
+      // independent, but were awaited one after another — three serial
+      // round-trips per 3s poll. Only the OI lookup depends on the entitlement
+      // result, so it stays sequenced after. Failure semantics are unchanged
+      // (option snapshots remain fail-soft; a credentials/stock failure still 502s).
+      const [entitlements, equitySnapshots, optionSnapshots] = await Promise.all([
+        adapter.getEntitlements(),
+        equitySymbols.length > 0 ? adapter.getStockSnapshots(equitySymbols) : Promise.resolve({} as Record<string, unknown>),
+        optionSymbols.length > 0
+          ? adapter.getOptionSnapshots(optionSymbols.slice(0, MAX_OPTION_SNAPSHOT_SYMBOLS)).catch(() => ({}) as Record<string, unknown>)
+          : Promise.resolve({} as Record<string, unknown>)
+      ]);
       const optionEntitled = entitlements?.options === true;
-
-      const equityMap = equitySymbols.length > 0 ? await adapter.getStockSnapshots(equitySymbols) : {};
-      let optionMap: Record<string, unknown> = {};
+      const equityMap = equitySnapshots as Record<string, unknown>;
+      const optionMap = optionSnapshots as Record<string, unknown>;
       let optionOiMap: Record<string, number> = {};
-      if (optionSymbols.length > 0) {
+      if (optionSymbols.length > 0 && optionEntitled) {
         try {
-          optionMap = await adapter.getOptionSnapshots(optionSymbols.slice(0, MAX_OPTION_SNAPSHOT_SYMBOLS));
+          optionOiMap = await adapter.getOpenInterest(optionSymbols);
         } catch {
-          optionMap = {};
-        }
-        if (optionEntitled) {
-          try {
-            optionOiMap = await adapter.getOpenInterest(optionSymbols);
-          } catch {
-            optionOiMap = {};
-          }
+          optionOiMap = {};
         }
       }
       const quotes: Array<AlpacaQuoteOut | AlpacaOptionSnapshotOut> = [];
-      for (const s of equitySymbols) quotes.push(mapSnapshot(s, (equityMap as Record<string, unknown>)[s], adapter.dataFeed, optionEntitled));
+      for (const s of equitySymbols) quotes.push(mapSnapshot(s, equityMap[s], adapter.dataFeed, optionEntitled));
       for (const s of optionSymbols) quotes.push(mapOptionSnapshot(s, optionMap[s], adapter.dataFeed, optionEntitled, optionOiMap[s]));
       res.json({ ok: true, quotes });
+
+      // SRV-006: advance simulated rejected-trade outcomes from these genuine
+      // prices (research-only; never affects the response or the trading path).
+      try {
+        const prices: Record<string, number> = {};
+        for (const q of quotes) {
+          const sym = String((q as { symbol?: unknown }).symbol || '');
+          const px = Number((q as { lastPrice?: unknown }).lastPrice);
+          if (sym && Number.isFinite(px) && px > 0) prices[sym] = px;
+        }
+        if (Object.keys(prices).length > 0) updateRejectedTradesWithLivePrices(prices);
+      } catch {
+        // fire-and-forget: a rejected-trade bookkeeping failure must not fail quotes
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Alpaca snapshots fetch failed';
       res.status(502).json({ ok: false, error: msg });

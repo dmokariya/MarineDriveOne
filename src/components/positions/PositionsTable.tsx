@@ -13,7 +13,7 @@ interface PositionsTableProps {
   onSelectPosition?: (position: ActivePosition) => void;
 }
 
-export const PositionsTable: React.FC<PositionsTableProps> = ({
+const PositionsTableBase: React.FC<PositionsTableProps> = ({
   openPositions,
   quotes,
   onExitPosition,
@@ -338,3 +338,6 @@ export const PositionsTable: React.FC<PositionsTableProps> = ({
     </div>
   );
 };
+
+// PERF-003: pure presentation leaf — memoized against unrelated parent re-renders.
+export const PositionsTable = React.memo(PositionsTableBase);

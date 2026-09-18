@@ -21,6 +21,24 @@ import {
   saveAiMarkdownReportToDisk
 } from "../dataFileLogger.js";
 
+// SRV-005: these list endpoints returned every retained record with no bound.
+// Apply a default cap plus explicit `limit`/`offset` so a large log can never be
+// dumped in a single response. Aggregate stats are still computed over the full
+// retained set (only the returned rows are paginated).
+const DEFAULT_LIST_LIMIT = 500;
+const MAX_LIST_LIMIT = 2000;
+
+function readPaging(req: express.Request): { limit: number; offset: number } {
+  const query = req.query as Record<string, unknown>;
+  const rawLimit = Number(query.limit);
+  const rawOffset = Number(query.offset);
+  const limit = Number.isFinite(rawLimit) && rawLimit > 0
+    ? Math.min(Math.floor(rawLimit), MAX_LIST_LIMIT)
+    : DEFAULT_LIST_LIMIT;
+  const offset = Number.isFinite(rawOffset) && rawOffset > 0 ? Math.floor(rawOffset) : 0;
+  return { limit, offset };
+}
+
 export function registerDataFileRoutes(
   app: express.Express,
   requireTerminalAuth: (req: express.Request, res: express.Response, next: express.NextFunction) => void
@@ -40,7 +58,16 @@ export function registerDataFileRoutes(
     try {
       const mode = (req.query.mode as 'SHADOW' | 'LIVE' | 'ALL') || 'ALL';
       const data = getStoredOrders(mode);
-      res.json({ success: true, ...data });
+      const { limit, offset } = readPaging(req);
+      res.json({
+        success: true,
+        liveOrders: data.liveOrders.slice(offset, offset + limit),
+        shadowOrders: data.shadowOrders.slice(offset, offset + limit),
+        allOrders: data.allOrders.slice(offset, offset + limit),
+        total: data.allOrders.length,
+        limit,
+        offset
+      });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err.message });
     }
@@ -107,7 +134,16 @@ export function registerDataFileRoutes(
     try {
       const mode = (req.query.mode as 'SHADOW' | 'LIVE' | 'ALL') || 'ALL';
       const data = getStoredJournal(mode);
-      res.json({ success: true, ...data });
+      const { limit, offset } = readPaging(req);
+      res.json({
+        success: true,
+        entries: data.entries.slice(offset, offset + limit),
+        liveStats: data.liveStats,
+        shadowStats: data.shadowStats,
+        total: data.entries.length,
+        limit,
+        offset
+      });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err.message });
     }
@@ -149,6 +185,9 @@ export function registerDataFileRoutes(
         id: rejected.id || `rej-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
         createdAtMs: Date.now(),
         timestamp: new Date().toLocaleTimeString(),
+        // SRV-006: default to TRACKING so the quote-driven outcome updater has a
+        // record to advance (the client overrides with its own value when sent).
+        simulatedOutcomeStatus: 'TRACKING',
         ...rejected
       });
       res.json({ success: true, rejectedTrade: saved });
@@ -219,7 +258,9 @@ export function registerDataFileRoutes(
   app.get("/api/data-files/audit-logs", requireTerminalAuth, (req, res) => {
     try {
       const logs = getStoredAuditLogs();
-      res.json({ success: true, count: logs.length, auditLogs: logs });
+      const { limit, offset } = readPaging(req);
+      const page = logs.slice(offset, offset + limit);
+      res.json({ success: true, count: page.length, total: logs.length, limit, offset, auditLogs: page });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err.message });
     }
@@ -316,19 +357,26 @@ export function registerDataFileRoutes(
     try {
       const dataDir = (process.env.MARINEDRIVE_DATA_DIR || process.env.GOLDENGATE_DATA_DIR || path.join(process.cwd(), 'data'));
       const bundle: Record<string, any> = {};
-      
+      // SRV-005: bound the bundle — cap the number of files included and the rows
+      // taken from each array, so this cannot serialize the entire data directory.
+      const MAX_BUNDLE_FILES = 25;
+      let includedFiles = 0;
+
       if (fs.existsSync(dataDir)) {
         const files = fs.readdirSync(dataDir);
         for (const file of files) {
+          if (includedFiles >= MAX_BUNDLE_FILES) break;
           if (file.endsWith('.json') && !file.includes('..') && !file.startsWith('.')) {
             const resolvedPath = path.resolve(dataDir, file);
             if (resolvedPath.startsWith(dataDir)) {
               try {
                 const content = fs.readFileSync(resolvedPath, 'utf-8');
-                bundle[file] = JSON.parse(content);
+                const parsed = JSON.parse(content);
+                bundle[file] = Array.isArray(parsed) ? parsed.slice(-MAX_LIST_LIMIT) : parsed;
               } catch {
                 bundle[file] = fs.readFileSync(resolvedPath, 'utf-8');
               }
+              includedFiles++;
             }
           }
         }

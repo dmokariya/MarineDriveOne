@@ -38,7 +38,7 @@ interface ContractCatalogProps {
   isSideBySide?: boolean;
 }
 
-export const ContractCatalog: React.FC<ContractCatalogProps> = ({
+const ContractCatalogBase: React.FC<ContractCatalogProps> = ({
   contracts,
   liveQuotes,
   positions,
@@ -192,5 +192,8 @@ export const ContractCatalog: React.FC<ContractCatalogProps> = ({
     </div>
   );
 };
+
+// PERF-003: pure presentation leaf — memoized against unrelated parent re-renders.
+export const ContractCatalog = React.memo(ContractCatalogBase);
 
 export default ContractCatalog;

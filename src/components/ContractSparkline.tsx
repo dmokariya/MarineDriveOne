@@ -14,13 +14,20 @@ interface ContractSparklineProps {
   showTooltip?: boolean;
 }
 
-export const ContractSparkline: React.FC<ContractSparklineProps> = ({
+// PERF-003: a stable default. `candles = []` created a brand-new array on every
+// render, so the `pricePoints` useMemo below could never hold a cache hit.
+const EMPTY_CANDLES: NonNullable<ContractSparklineProps['candles']> = [];
+const EMPTY_POSITIONS: NonNullable<ContractSparklineProps['positions']> = [];
+const EMPTY_ORDERS: NonNullable<ContractSparklineProps['orderHistory']> = [];
+const EMPTY_SIGNALS: NonNullable<ContractSparklineProps['liveSignals']> = [];
+
+const ContractSparklineBase: React.FC<ContractSparklineProps> = ({
   symbol,
-  candles = [],
+  candles = EMPTY_CANDLES,
   currentLtp = 0,
-  positions = [],
-  orderHistory = [],
-  liveSignals = [],
+  positions = EMPTY_POSITIONS,
+  orderHistory = EMPTY_ORDERS,
+  liveSignals = EMPTY_SIGNALS,
   width = 110,
   height = 36,
   showTooltip = true
@@ -44,7 +51,9 @@ export const ContractSparkline: React.FC<ContractSparklineProps> = ({
       const base = currentLtp;
       const pts = [];
       for (let i = 8; i >= 0; i--) {
-        const jitter = (Math.sin(i * 1.5) * 0.004 + (Math.random() - 0.5) * 0.003) * base;
+        // Deterministic pseudo-history: a random jitter made the sparkline redraw a
+        // different shape on every render (and on every StrictMode double-render).
+        const jitter = (Math.sin(i * 1.5) * 0.004 + Math.sin(i * 2.7) * 0.0015) * base;
         const close = Math.max(0.05, +(base - jitter).toFixed(2));
         const high = +(close * 1.002).toFixed(2);
         const low = +(close * 0.998).toFixed(2);
@@ -267,3 +276,7 @@ export const ContractSparkline: React.FC<ContractSparklineProps> = ({
     </div>
   );
 };
+
+// PERF-003: pure presentational leaf — memoize so quote churn elsewhere in the
+// tree does not force it to recompute its sparkline geometry and markers.
+export const ContractSparkline = React.memo(ContractSparklineBase);

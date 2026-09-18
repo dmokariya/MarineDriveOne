@@ -512,8 +512,15 @@ async function runAllTests() {
     'Dual strategy: UI disables both execution paths and exposes unavailable LTPs'
   );
   const connectionHeaderSource = readFileSync(new URL('../src/components/AlpacaConnectionHeader.tsx', import.meta.url), 'utf8');
+  // PERF-007: the account fetch moved into the shared, coalesced helper so the
+  // header and the LIVE-mode gate issue one authenticated request per cycle. The
+  // invariant is unchanged: the request is terminal-authenticated and carries no
+  // browser keys — assert it at its new (single) location.
+  const apiClientSource = readFileSync(new URL('../src/utils/apiClient.ts', import.meta.url), 'utf8');
   assert(
-    connectionHeaderSource.includes("fetch('/api/alpaca/account'") && connectionHeaderSource.includes('getTerminalAuthHeaders()'),
+    apiClientSource.includes("fetch('/api/alpaca/account'") &&
+      apiClientSource.includes('getTerminalAuthHeaders()') &&
+      connectionHeaderSource.includes('fetchAlpacaAccountShared'),
     'Alpaca connection: frontend fetches account via terminal-auth (no browser keys)'
   );
   assert(

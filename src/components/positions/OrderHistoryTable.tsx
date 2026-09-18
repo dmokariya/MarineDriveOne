@@ -8,7 +8,7 @@ interface OrderHistoryTableProps {
   quotes: Record<string, any>;
 }
 
-export const OrderHistoryTable: React.FC<OrderHistoryTableProps> = ({
+const OrderHistoryTableBase: React.FC<OrderHistoryTableProps> = ({
   orders,
   quotes
 }) => {
@@ -155,3 +155,6 @@ export const OrderHistoryTable: React.FC<OrderHistoryTableProps> = ({
     </div>
   );
 };
+
+// PERF-003: pure presentation leaf — memoized against unrelated parent re-renders.
+export const OrderHistoryTable = React.memo(OrderHistoryTableBase);

@@ -12,7 +12,7 @@ interface ClosedTradesTableProps {
   bookFilter: 'ALL' | 'REAL_KITE' | 'SHADOW_QUANT';
 }
 
-export const ClosedTradesTable: React.FC<ClosedTradesTableProps> = ({
+const ClosedTradesTableBase: React.FC<ClosedTradesTableProps> = ({
   todayTradesForBook,
   totalGrossPnL,
   totalCostsToday,
@@ -141,3 +141,6 @@ export const ClosedTradesTable: React.FC<ClosedTradesTableProps> = ({
     </div>
   );
 };
+
+// PERF-003: pure presentation leaf — memoized against unrelated parent re-renders.
+export const ClosedTradesTable = React.memo(ClosedTradesTableBase);

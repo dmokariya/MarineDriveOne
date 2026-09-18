@@ -18,6 +18,62 @@ export interface ApiFetchResult<T = any> {
   error?: string;
 }
 
+export interface SharedAlpacaAccountResult {
+  ok: boolean;
+  status: number;
+  /** Parsed JSON body, or null when the response was not JSON / could not be parsed. */
+  data: Record<string, any> | null;
+  /** True when the server answered with a non-JSON body (HTML misroute, SPA fallback). */
+  nonJson: boolean;
+}
+
+// PERF-007: both the connection header and the LIVE-mode gate hook poll
+// /api/alpaca/account on independent 30s timers that start together, so every
+// cycle issued the same request twice. Coalesce concurrent callers and share a
+// very short cache (shorter than the poll) so one cycle = one request. Manual
+// refreshes pass { bypassCache: true } to force a live read.
+const ALPACA_ACCOUNT_SHARED_TTL_MS = 5000;
+let alpacaAccountInFlight: Promise<SharedAlpacaAccountResult> | null = null;
+let alpacaAccountCached: { atMs: number; result: SharedAlpacaAccountResult } | null = null;
+
+export function fetchAlpacaAccountShared(
+  options: { bypassCache?: boolean } = {}
+): Promise<SharedAlpacaAccountResult> {
+  const now = Date.now();
+  if (!options.bypassCache && alpacaAccountCached && now - alpacaAccountCached.atMs < ALPACA_ACCOUNT_SHARED_TTL_MS) {
+    return Promise.resolve(alpacaAccountCached.result);
+  }
+  if (alpacaAccountInFlight) return alpacaAccountInFlight;
+
+  alpacaAccountInFlight = (async () => {
+    try {
+      const res = await fetch('/api/alpaca/account', { headers: { ...getTerminalAuthHeaders() } });
+      const contentType = res.headers.get('content-type') || '';
+      let data: Record<string, any> | null = null;
+      let nonJson = false;
+      if (contentType.includes('application/json')) {
+        try {
+          const parsed = await res.json();
+          data = parsed && typeof parsed === 'object' ? parsed : null;
+        } catch {
+          data = null;
+        }
+      } else {
+        nonJson = true;
+      }
+      const result: SharedAlpacaAccountResult = { ok: res.ok, status: res.status, data, nonJson };
+      alpacaAccountCached = { atMs: Date.now(), result };
+      return result;
+    } catch (err: any) {
+      return { ok: false, status: 0, data: null, nonJson: false };
+    } finally {
+      alpacaAccountInFlight = null;
+    }
+  })();
+
+  return alpacaAccountInFlight;
+}
+
 /**
  * Standardized authenticated fetch utility for all backend REST communications.
  */

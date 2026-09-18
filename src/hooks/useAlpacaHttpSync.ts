@@ -66,6 +66,70 @@ function scheduleStreamRender(fn: () => void): void {
   });
 }
 
+// PERF-002: per-signal quant evaluation (Black-Scholes / IV / confluence) is the
+// most expensive work on the 3s poll, and it used to run INSIDE the setLiveSignals
+// state updater — which React StrictMode invokes twice, doubling the work. It is
+// now computed once per poll outside the updater and memoized on a conservative
+// input signature (every field the evaluator reads + a one-minute time bucket so
+// expiry/theta math still refreshes). Identical inputs therefore never recompute.
+const SIGNAL_EVAL_CACHE_MAX = 400;
+const signalEvalCache = new Map<string, Partial<LiveTradeSignal>>();
+const candleIdentityIds = new WeakMap<object, number>();
+let candleIdentitySeq = 0;
+
+function candleIdentity(candles: unknown): number {
+  if (!candles || typeof candles !== 'object') return 0;
+  let id = candleIdentityIds.get(candles as object);
+  if (id === undefined) {
+    id = ++candleIdentitySeq;
+    candleIdentityIds.set(candles as object, id);
+  }
+  return id;
+}
+
+function buildSignalEvalKey(
+  symbol: string,
+  price: number,
+  quote: any,
+  spots: Record<string, number> | undefined,
+  candles: unknown
+): string {
+  const s = spots || {};
+  return [
+    symbol,
+    price,
+    quote?.lastPrice ?? '',
+    quote?.changePct ?? '',
+    quote?.volume ?? '',
+    quote?.pcr ?? '',
+    quote?.depth?.buy?.[0]?.price ?? '',
+    quote?.depth?.sell?.[0]?.price ?? '',
+    s.SPY ?? '', s.QQQ ?? '', s.DIA ?? '', s.IWM ?? '', s.VIX ?? '', s.XLK ?? '', s.XLF ?? '',
+    candleIdentity(candles),
+    Math.floor(Date.now() / 60_000)
+  ].join('|');
+}
+
+function cachedSignalEvaluation(
+  key: string,
+  compute: () => Partial<LiveTradeSignal>
+): Partial<LiveTradeSignal> {
+  const hit = signalEvalCache.get(key);
+  if (hit) {
+    // Refresh insertion order so the bound evicts the least-recently-used entry.
+    signalEvalCache.delete(key);
+    signalEvalCache.set(key, hit);
+    return hit;
+  }
+  const result = compute();
+  signalEvalCache.set(key, result);
+  if (signalEvalCache.size > SIGNAL_EVAL_CACHE_MAX) {
+    const oldest = signalEvalCache.keys().next().value;
+    if (oldest !== undefined) signalEvalCache.delete(oldest);
+  }
+  return result;
+}
+
 export function useAlpacaHttpSync({
   tradingMode,
   autoSyncQuotes,
@@ -418,76 +482,100 @@ export function useAlpacaHttpSync({
           })
         );
 
+        // PERF-002: compute each quoted signal's metrics ONCE, before the state
+        // updater (StrictMode double-invokes updaters, so doing this inside doubled
+        // the Black-Scholes work) and behind a memoized input cache.
+        const signalEvaluations = new Map<string, {
+          evaluated: Partial<LiveTradeSignal>;
+          liveLtp: number;
+          isValidSetup: boolean;
+          nowMs: number;
+          startsFreshLifecycle: boolean;
+          hasCandleHistory: boolean;
+        }>();
+        for (const sig of current.liveSignals) {
+          const q = lookupLiveQuote(sig.symbol, sig.zerodhaPayload?.tradingsymbol, data.quotes);
+          if (!(q && typeof q.lastPrice === 'number' && q.lastPrice > 0)) continue;
+          const liveLtp = q.lastPrice;
+          const parsedContract = parseContractSymbol(sig.symbol);
+          const matchedCandles = candlesCache[sig.symbol] ||
+            candlesCache[parsedContract.cleanSym] ||
+            candlesCache[parsedContract.underlying] ||
+            (parsedContract.isNifty ? (candlesCache['SPY'] || candlesCache['NIFTY']) : undefined) ||
+            (parsedContract.isBankNifty ? (candlesCache['QQQ'] || candlesCache['BANKNIFTY']) : undefined) ||
+            (parsedContract.isFinNifty ? (candlesCache['FINNIFTY'] || candlesCache['DIA']) : undefined) ||
+            (parsedContract.isMidcpNifty ? candlesCache['MIDCPNIFTY'] : undefined) ||
+            (parsedContract.isSensex ? candlesCache['SENSEX'] : undefined);
+
+          const evaluated = cachedSignalEvaluation(
+            buildSignalEvalKey(sig.symbol, liveLtp, q, data.spotIndices, matchedCandles),
+            () => evaluateContractQuantMetrics(sig.symbol, liveLtp, q, data.spotIndices, matchedCandles)
+          );
+          const isValidSetup = evaluated.isBadTradeWarning !== true &&
+            Number(evaluated.executableEntryPrice || liveLtp) > 0 &&
+            Number(evaluated.spotPriceUsed) > 0 &&
+            (evaluated.candleStatus === 'VALID' || evaluated.candleStatus === 'DERIVED') &&
+            (evaluated.executionVerdict === 'EXECUTE_ORDER' || !evaluated.executionRejectionReason);
+          const nowMs = Date.now();
+          const priorExpiryMs = sig.expiresAtMs || ((sig.generatedAtMs || 0) + (sig.validDurationMins || 15) * 60_000);
+          signalEvaluations.set(sig.symbol, {
+            evaluated,
+            liveLtp,
+            isValidSetup,
+            nowMs,
+            startsFreshLifecycle: isValidSetup && (sig.status === 'DISCARDED' || priorExpiryMs <= nowMs),
+            hasCandleHistory: !!(matchedCandles && matchedCandles.length >= 25)
+          });
+        }
+
         // Update liveSignals with real-time LTP & dynamic quant re-evaluation
         setLiveSignals((prevSignals) =>
           prevSignals.map((sig) => {
-            const q = lookupLiveQuote(sig.symbol, sig.zerodhaPayload?.tradingsymbol, data.quotes);
-            if (q && typeof q.lastPrice === 'number' && q.lastPrice > 0) {
-              const liveLtp = q.lastPrice;
-              const parsedContract = parseContractSymbol(sig.symbol);
-              const matchedCandles = candlesCache[sig.symbol] ||
-                candlesCache[parsedContract.cleanSym] ||
-                candlesCache[parsedContract.underlying] ||
-                (parsedContract.isNifty ? (candlesCache['SPY'] || candlesCache['NIFTY']) : undefined) ||
-                (parsedContract.isBankNifty ? (candlesCache['QQQ'] || candlesCache['BANKNIFTY']) : undefined) ||
-                (parsedContract.isFinNifty ? (candlesCache['FINNIFTY'] || candlesCache['DIA']) : undefined) ||
-                (parsedContract.isMidcpNifty ? candlesCache['MIDCPNIFTY'] : undefined) ||
-                (parsedContract.isSensex ? candlesCache['SENSEX'] : undefined);
-
-              const evaluated = evaluateContractQuantMetrics(sig.symbol, liveLtp, q, data.spotIndices, matchedCandles);
-              const isValidSetup = evaluated.isBadTradeWarning !== true &&
-                Number(evaluated.executableEntryPrice || liveLtp) > 0 &&
-                Number(evaluated.spotPriceUsed) > 0 &&
-                (evaluated.candleStatus === 'VALID' || evaluated.candleStatus === 'DERIVED') &&
-                (evaluated.executionVerdict === 'EXECUTE_ORDER' || !evaluated.executionRejectionReason);
-              const nowMs = Date.now();
-              const priorExpiryMs = sig.expiresAtMs || ((sig.generatedAtMs || 0) + (sig.validDurationMins || 15) * 60_000);
-              const startsFreshLifecycle = isValidSetup && (sig.status === 'DISCARDED' || priorExpiryMs <= nowMs);
-
-              return {
-                ...sig,
-                id: startsFreshLifecycle ? `refreshed-${sig.symbol.replace(/\s+/g, '-')}-${nowMs}` : sig.id,
-                status: isValidSetup ? 'ACTIVE' : 'DISCARDED',
-                generatedAtMs: startsFreshLifecycle ? nowMs : sig.generatedAtMs,
-                expiresAtMs: startsFreshLifecycle ? nowMs + (sig.validDurationMins || 15) * 60_000 : sig.expiresAtMs,
-                timestamp: startsFreshLifecycle ? new Date(nowMs).toLocaleTimeString() : sig.timestamp,
-                source: 'ALPACA_LIVE',
-                currentLtp: liveLtp,
-                entryPrice: evaluated.executableEntryPrice || liveLtp,
-                targetPrice: evaluated.targetPrice,
-                stopLossPrice: evaluated.stopLossPrice,
-                winProbabilityPct: evaluated.winProbabilityPct,
-                riskRewardRatio: evaluated.riskRewardRatio,
-                confidenceLevel: evaluated.confidenceLevel,
-                isMustTakeTrade: evaluated.isMustTakeTrade,
-                mustTakeReason: evaluated.mustTakeReason,
-                isBadTradeWarning: evaluated.isBadTradeWarning,
-                badTradeReason: evaluated.badTradeReason,
-                isCounterTrend: evaluated.isCounterTrend,
-                greeks: evaluated.greeks,
-                likelihoodCalculation: evaluated.likelihoodCalculation,
-                laymanReason: evaluated.laymanReason,
-                spotPriceUsed: evaluated.spotPriceUsed,
-                underlyingSymbol: evaluated.underlyingSymbol,
-                marketRegime: evaluated.marketRegime,
-                candleStatus: evaluated.candleStatus || (matchedCandles && matchedCandles.length >= 25 ? 'VALID' : 'DERIVED'),
-                strategyVersion: evaluated.strategyVersion,
-                isStrategyQualified: evaluated.isStrategyQualified !== false,
-                executableEntryPrice: evaluated.executableEntryPrice || liveLtp,
-                spreadPct: evaluated.spreadPct || sig.spreadPct || 0.1,
-                executionVerdict: evaluated.executionVerdict || 'EXECUTE_ORDER',
-                executionRejectionReason: evaluated.executionRejectionReason,
-                goldenGateScore: evaluated.goldenGateScore ?? sig.goldenGateScore,
-                strategyAttribution: evaluated.strategyAttribution || sig.strategyAttribution,
-                netExpectedValueINR: evaluated.netExpectedValueINR ?? sig.netExpectedValueINR,
-                transactionCostINR: evaluated.transactionCostINR ?? sig.transactionCostINR,
-                zerodhaPayload: sig.zerodhaPayload ? {
-                  ...sig.zerodhaPayload,
-                  price: evaluated.executableEntryPrice || liveLtp
-                } : undefined
-              };
-            }
-            return sig;
+            const pre = signalEvaluations.get(sig.symbol);
+            if (!pre) return sig;
+            const { evaluated, liveLtp, isValidSetup, nowMs, startsFreshLifecycle, hasCandleHistory } = pre;
+            return {
+              ...sig,
+              id: startsFreshLifecycle ? `refreshed-${sig.symbol.replace(/\s+/g, '-')}-${nowMs}` : sig.id,
+              status: isValidSetup ? 'ACTIVE' : 'DISCARDED',
+              generatedAtMs: startsFreshLifecycle ? nowMs : sig.generatedAtMs,
+              expiresAtMs: startsFreshLifecycle ? nowMs + (sig.validDurationMins || 15) * 60_000 : sig.expiresAtMs,
+              timestamp: startsFreshLifecycle ? new Date(nowMs).toLocaleTimeString() : sig.timestamp,
+              source: 'ALPACA_LIVE',
+              currentLtp: liveLtp,
+              entryPrice: evaluated.executableEntryPrice || liveLtp,
+              targetPrice: evaluated.targetPrice,
+              stopLossPrice: evaluated.stopLossPrice,
+              winProbabilityPct: evaluated.winProbabilityPct,
+              riskRewardRatio: evaluated.riskRewardRatio,
+              confidenceLevel: evaluated.confidenceLevel,
+              isMustTakeTrade: evaluated.isMustTakeTrade,
+              mustTakeReason: evaluated.mustTakeReason,
+              isBadTradeWarning: evaluated.isBadTradeWarning,
+              badTradeReason: evaluated.badTradeReason,
+              isCounterTrend: evaluated.isCounterTrend,
+              greeks: evaluated.greeks,
+              likelihoodCalculation: evaluated.likelihoodCalculation,
+              laymanReason: evaluated.laymanReason,
+              spotPriceUsed: evaluated.spotPriceUsed,
+              underlyingSymbol: evaluated.underlyingSymbol,
+              marketRegime: evaluated.marketRegime,
+              candleStatus: evaluated.candleStatus || (hasCandleHistory ? 'VALID' : 'DERIVED'),
+              strategyVersion: evaluated.strategyVersion,
+              isStrategyQualified: evaluated.isStrategyQualified !== false,
+              executableEntryPrice: evaluated.executableEntryPrice || liveLtp,
+              spreadPct: evaluated.spreadPct || sig.spreadPct || 0.1,
+              executionVerdict: evaluated.executionVerdict || 'EXECUTE_ORDER',
+              executionRejectionReason: evaluated.executionRejectionReason,
+              goldenGateScore: evaluated.goldenGateScore ?? sig.goldenGateScore,
+              strategyAttribution: evaluated.strategyAttribution || sig.strategyAttribution,
+              netExpectedValueINR: evaluated.netExpectedValueINR ?? sig.netExpectedValueINR,
+              transactionCostINR: evaluated.transactionCostINR ?? sig.transactionCostINR,
+              zerodhaPayload: sig.zerodhaPayload ? {
+                ...sig.zerodhaPayload,
+                price: evaluated.executableEntryPrice || liveLtp
+              } : undefined
+            };
           })
         );
 
@@ -540,6 +628,9 @@ export function useAlpacaHttpSync({
     if (!autoSyncQuotes) return;
 
     const interval = setInterval(() => {
+      // PERF-007: a hidden tab still triggers renders and network churn it cannot
+      // show. Skip the poll while backgrounded; the next tick resumes on focus.
+      if (typeof document !== 'undefined' && document.hidden) return;
       handleFetchLiveQuotes(true);
     }, 3000);
 
@@ -583,7 +674,9 @@ export function useAlpacaHttpSync({
         const byId = new Map<string, ActivePosition>();
         for (const p of merged) byId.set(p.id, p);
         const deduped = [...byId.values()];
-        localStorage.setItem('marinedrive_positions', JSON.stringify(deduped));
+        // PERF-005: persistence is owned by App's coalesced writer; writing here too
+        // meant a synchronous JSON.stringify inside a (StrictMode double-invoked)
+        // state updater.
         return deduped;
       });
 
@@ -591,7 +684,7 @@ export function useAlpacaHttpSync({
         // GGMD orderHistoryMerge: additive, never drops a locally-finalized order;
         // a broker/older copy can never downgrade an EXITED order or erase exit metadata.
         const merged = mergeLiveOrders(prev, liveAlpacaOrders);
-        localStorage.setItem('marinedrive_order_history', JSON.stringify(merged));
+        // PERF-005: persistence is owned by App's coalesced writer (see above).
         // GGMD-011: record discrete order-lifecycle events (fire-and-forget; never blocks).
         recordOrderLifecycleDiff(prev, merged);
         return merged;

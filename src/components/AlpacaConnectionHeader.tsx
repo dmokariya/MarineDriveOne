@@ -10,6 +10,7 @@ import {
   Layers
 } from 'lucide-react';
 import { getTerminalAuthHeaders, clearTerminalAuthToken } from '../utils/authSession';
+import { fetchAlpacaAccountShared } from '../utils/apiClient';
 import { AlpacaAccount } from '../types/alpaca';
 import { formatCurrency } from '../config/marketProfile';
 import {
@@ -119,8 +120,13 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
     };
     fetchClock();
     fetchCalendar();
-    const clockTimer = setInterval(fetchClock, 30000);
-    const calendarTimer = setInterval(fetchCalendar, 10 * 60 * 1000);
+    // PERF-007: hidden tabs must not keep polling the server for display-only data.
+    const tick = (fn: () => void) => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      fn();
+    };
+    const clockTimer = setInterval(() => tick(fetchClock), 30000);
+    const calendarTimer = setInterval(() => tick(fetchCalendar), 10 * 60 * 1000);
     return () => {
       cancelled = true;
       clearInterval(clockTimer);
@@ -146,9 +152,11 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
       const configData = await readJson(configRes);
       if (configData) setConfig(configData as Exclude<typeof config, null>);
 
-      // 2. Fetch account info (terminal-authenticated, Issue 2) — unwrap canonical { account, gate }
-      const accountRes = await fetch('/api/alpaca/account', { headers: { ...getTerminalAuthHeaders() } });
-      const raw = await readJson(accountRes);
+      // 2. Fetch account info (terminal-authenticated, Issue 2) — unwrap canonical { account, gate }.
+      // Shared + coalesced with the LIVE-mode gate hook so the two 30s pollers
+      // issue one request per cycle; a manual refresh bypasses the short cache.
+      const accountRes = await fetchAlpacaAccountShared({ bypassCache: isManual });
+      const raw = accountRes.data;
       // NOTE: check the HTTP status BEFORE treating the body as an account. The
       // server's error bodies (`503 credentials not configured`, `502 broker
       // error`) are valid JSON, so they used to satisfy an `if (raw)` check and
@@ -180,7 +188,7 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
         if (isManual) {
           onTriggerFeedback?.(`Alpaca synced: Status ${acct?.status || 'UNKNOWN'}, Cash $${Number(acct?.cash || 0).toLocaleString()}`);
         }
-      } else if (!(accountRes.headers.get('content-type') || '').includes('application/json')) {
+      } else if (accountRes.nonJson) {
         setError('API unreachable — server returned HTML (check the server is running on this port)');
       } else {
         setError('Alpaca account response was not valid JSON');
@@ -197,8 +205,11 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
     fetchStatus();
     const handleAuth = () => fetchStatus(true);
     window.addEventListener('marinedrive:authenticated', handleAuth);
-    // Poll account status every 30 seconds
-    const timer = setInterval(() => fetchStatus(false), 30000);
+    // Poll account status every 30 seconds (skipped while the tab is hidden).
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      fetchStatus(false);
+    }, 30000);
     return () => {
       window.removeEventListener('marinedrive:authenticated', handleAuth);
       clearInterval(timer);

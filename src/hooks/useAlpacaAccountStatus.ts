@@ -4,7 +4,7 @@
 // selection) without storing broker keys in the browser.
 
 import { useState, useEffect } from 'react';
-import { getTerminalAuthHeaders } from '../utils/authSession';
+import { fetchAlpacaAccountShared } from '../utils/apiClient';
 
 export interface AlpacaAccountStatus {
   isConnected: boolean;
@@ -19,13 +19,13 @@ export function useAlpacaAccountStatus(): AlpacaAccountStatus {
     let cancelled = false;
     const check = async () => {
       try {
-        const res = await fetch('/api/alpaca/account', { headers: { ...getTerminalAuthHeaders() } });
+        // Shared with AlpacaConnectionHeader so one 30s cycle issues one request.
+        const res = await fetchAlpacaAccountShared();
         if (!res.ok) {
           if (!cancelled) setIsConnected(false);
           return;
         }
-        const raw = await res.json();
-        const acct = (raw.account ?? raw.raw ?? raw) as Record<string, any>;
+        const acct = (res.data?.account ?? res.data?.raw ?? res.data) as Record<string, any>;
         if (cancelled) return;
         setAccount(acct);
         setIsConnected(Boolean(acct && acct.status === 'ACTIVE'));
@@ -34,7 +34,11 @@ export function useAlpacaAccountStatus(): AlpacaAccountStatus {
       }
     };
     check();
-    const timer = setInterval(check, 30000);
+    const timer = setInterval(() => {
+      // PERF-007: don't poll the broker from a hidden tab.
+      if (typeof document !== 'undefined' && document.hidden) return;
+      check();
+    }, 30000);
     return () => {
       cancelled = true;
       clearInterval(timer);

@@ -85,7 +85,7 @@ export const EmergencyStopModal: React.FC<EmergencyStopModalProps> = ({
               <li className="flex items-start space-x-2">
                 <span className="text-rose-400 font-bold">•</span>
                 <span>
-                  <strong>Squareoff Active Positions ({activePositionsCount}):</strong> Immediately sends Market Squareoff Orders to Zerodha for all open positions.
+                  <strong>Squareoff Active Positions ({activePositionsCount}):</strong> Immediately sends Market Squareoff Orders to Alpaca for all open positions.
                 </span>
               </li>
               <li className="flex items-start space-x-2">

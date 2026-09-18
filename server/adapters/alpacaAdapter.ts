@@ -447,23 +447,36 @@ readonly wsUrl: string;
       if (parsed.isValid) roots.add(parsed.rootSymbol);
     }
 
-    for (const root of [...roots].slice(0, 25)) {
-      try {
-        let pageToken: string | undefined;
-        for (let page = 0; page < 3; page += 1) {
-          const res = await this.getOptionContracts({ underlyingSymbols: [root], status: 'active', limit: 1000, pageToken });
-          for (const c of res.contracts) {
-            const sym = String(c.symbol || '').toUpperCase();
-            const oi = Number(c.open_interest);
-            if (sym && Number.isFinite(oi) && oi >= 0) this.oiCache.set(sym, { oi, atMs: now });
+    // SRV-004: these per-underlying contract fetches were fully sequential (up to
+    // 25 roots × 3 pages ≈ 75 serial round-trips per poll). Run them with a small
+    // bounded concurrency: the poll no longer serializes behind ~75 network calls,
+    // while simultaneous requests to Alpaca stay capped.
+    const rootsToFetch = [...roots].slice(0, 25);
+    const OI_ROOT_CONCURRENCY = 5;
+    let cursor = 0;
+    const fetchRoot = async (): Promise<void> => {
+      while (cursor < rootsToFetch.length) {
+        const root = rootsToFetch[cursor++];
+        try {
+          let pageToken: string | undefined;
+          for (let page = 0; page < 3; page += 1) {
+            const res = await this.getOptionContracts({ underlyingSymbols: [root], status: 'active', limit: 1000, pageToken });
+            for (const c of res.contracts) {
+              const sym = String(c.symbol || '').toUpperCase();
+              const oi = Number(c.open_interest);
+              if (sym && Number.isFinite(oi) && oi >= 0) this.oiCache.set(sym, { oi, atMs: now });
+            }
+            if (!res.nextPageToken) break;
+            pageToken = res.nextPageToken;
           }
-          if (!res.nextPageToken) break;
-          pageToken = res.nextPageToken;
+        } catch {
+          // fail-soft: leave OI unresolved for this underlying
         }
-      } catch {
-        // fail-soft: leave OI unresolved for this underlying
       }
-    }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(OI_ROOT_CONCURRENCY, rootsToFetch.length) }, fetchRoot)
+    );
 
     if (this.oiCache.size > AlpacaServerAdapter.OI_CACHE_MAX) {
       const excess = this.oiCache.size - AlpacaServerAdapter.OI_CACHE_MAX;

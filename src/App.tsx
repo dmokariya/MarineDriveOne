@@ -13,9 +13,7 @@ import { syncEmpiricalOutcomesFromServer, hydrateEmpiricalOutcomesFromDurableSou
 import { getTerminalAuthHeaders } from './utils/authSession';
 import { sanitizeTerminalLogMessage } from './utils/securitySanitizer';
 import { AlpacaConnectionHeader } from './components/AlpacaConnectionHeader';
-import { SniperHubScreen } from './screens/SniperHubScreen';
-import { PositionsDeskScreen } from './screens/PositionsDeskScreen';
-import { QuantResearchScreen } from './screens/QuantResearchScreen';
+import { LazyLoadingFallback } from './components/LazyLoadingFallback';
 import { LiveTickerBar } from './components/LiveTickerBar';
 import { UnifiedPnLDashboard } from './components/UnifiedPnLDashboard';
 import { ToastContainer, ToastNotification } from './components/ToastContainer';
@@ -40,6 +38,19 @@ import { buildShadowCapacityReport } from './utils/autoTraderCapacityReport';imp
 import { readUiFlags, UiFlags } from './utils/terminalSettingsStore';
 import { ToastPosition, BlockedReasonMode } from './components/ToastContainer';
 import type { ShadowCapacityReport } from './utils/autoTraderCapacityReport';
+
+// PERF-006: the three workspace screens pull the quant engine, the option-chain
+// labs and firebase/auth into the initial bundle. Load them on first use so the
+// shell (header, ticker, lock gate) paints without waiting for them.
+const SniperHubScreen = React.lazy(() =>
+  import('./screens/SniperHubScreen').then((m) => ({ default: m.SniperHubScreen }))
+);
+const PositionsDeskScreen = React.lazy(() =>
+  import('./screens/PositionsDeskScreen').then((m) => ({ default: m.PositionsDeskScreen }))
+);
+const QuantResearchScreen = React.lazy(() =>
+  import('./screens/QuantResearchScreen').then((m) => ({ default: m.QuantResearchScreen }))
+);
 
 export default function App() {
   // Live-read user-preferred UI/diagnostics flags (safe local prefs only).
@@ -258,14 +269,28 @@ export default function App() {
     }
   });
 
-  // Save Positions & Orders to LocalStorage
+  // PERF-005: positions/orderHistory change several times a second while quotes
+  // flow, and each change used to trigger a synchronous JSON.stringify + write.
+  // Coalesce into one deferred write per burst, and flush on pagehide so the
+  // latest state is never lost when the tab closes.
+  const persistPositionsAndOrders = () => {
+    try {
+      localStorage.setItem('marinedrive_positions', JSON.stringify(positions));
+      localStorage.setItem('marinedrive_order_history', JSON.stringify(orderHistory));
+    } catch {
+      // Quota / blocked storage: the global quota shield handles the common case.
+    }
+  };
   useEffect(() => {
-    localStorage.setItem('marinedrive_positions', JSON.stringify(positions));
-  }, [positions]);
+    const timer = setTimeout(persistPositionsAndOrders, 750);
+    return () => clearTimeout(timer);
+  }, [positions, orderHistory]);
 
   useEffect(() => {
-    localStorage.setItem('marinedrive_order_history', JSON.stringify(orderHistory));
-  }, [orderHistory]);
+    const flush = () => persistPositionsAndOrders();
+    window.addEventListener('pagehide', flush);
+    return () => window.removeEventListener('pagehide', flush);
+  }, [positions, orderHistory]);
 
   // Durable in-flight open-position evidence checkpoint (survives refresh/wipe).
   useOpenPositionEvidenceCheckpoint({ positions, setPositions, enabled: true });
@@ -818,7 +843,9 @@ export default function App() {
 
       {/* Primary Body Content Area with Dynamic Active Screen Switching */}
       <main className="flex-1 p-3 sm:p-5 max-w-[1920px] mx-auto w-full space-y-4">
-        
+        {/* PERF-006: lazy-loaded tab screens suspend into this fallback. */}
+        <React.Suspense fallback={<LazyLoadingFallback />}>
+
         {/* TAB 1: SNIPER HUB */}
         {activeTab === 'SNIPER_HUB' && (
           <SniperHubScreen
@@ -905,6 +932,7 @@ export default function App() {
             handleExecuteSignalShadow={handleExecuteSignalShadow}
           />
         )}
+        </React.Suspense>
 
       </main>
 

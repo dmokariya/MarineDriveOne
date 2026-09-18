@@ -31,7 +31,7 @@ interface TickerItem {
 
 const INDEX_ORDER = ['SPY', 'QQQ', 'DIA', 'IWM', 'VIX'];
 
-export const LiveTickerBar: React.FC<LiveTickerBarProps> = ({
+const LiveTickerBarBase: React.FC<LiveTickerBarProps> = ({
   quotes,
   spotIndices,
   lastQuoteSyncTime,
@@ -228,3 +228,6 @@ export const LiveTickerBar: React.FC<LiveTickerBarProps> = ({
     </div>
   );
 };
+
+// PERF-003: pure presentation leaf — memoized against unrelated parent re-renders.
+export const LiveTickerBar = React.memo(LiveTickerBarBase);

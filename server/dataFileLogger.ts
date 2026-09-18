@@ -150,16 +150,42 @@ function ensureDataDir(): void {
   }
 }
 
-// Generic file reader
+const MAX_RETAINED_RECORDS = 2000;
+
+// SRV-003: these log files were read, parsed and rewritten in full on every
+// request. Keep the parsed contents in memory so a read no longer re-reads and
+// JSON.parses the whole file; the cache is validated against the file's
+// mtime+size so an out-of-band change still reloads. Writes stay atomic and
+// synchronous, so durability is unchanged. No lock is required: Node runs this
+// module single-threaded and every filesystem op here is synchronous, so two
+// requests can never interleave a read-modify-write.
+interface FileCacheEntry {
+  mtimeMs: number;
+  size: number;
+  list: unknown[];
+}
+const fileCache = new Map<string, FileCacheEntry>();
+
+// Generic file reader (cache-backed)
 function readFileSafe<T>(filePath: string, defaultVal: T[] = []): T[] {
   try {
     ensureDataDir();
-    if (fs.existsSync(filePath)) {
-      const content = fs.readFileSync(filePath, 'utf-8');
-      const parsed = JSON.parse(content);
-      return Array.isArray(parsed) ? parsed : defaultVal;
+    if (!fs.existsSync(filePath)) {
+      fileCache.delete(filePath);
+      return defaultVal;
     }
-    return defaultVal;
+    const stat = fs.statSync(filePath);
+    const cached = fileCache.get(filePath);
+    if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+      // Shallow copy so a caller mutating the result cannot corrupt the cache.
+      return cached.list.slice() as T[];
+    }
+    const content = fs.readFileSync(filePath, 'utf-8');
+    const parsed = JSON.parse(content);
+    const list = Array.isArray(parsed) ? parsed : defaultVal;
+    const bounded = list.slice(-MAX_RETAINED_RECORDS);
+    fileCache.set(filePath, { mtimeMs: stat.mtimeMs, size: stat.size, list: bounded });
+    return bounded.slice() as T[];
   } catch (err: any) {
     console.warn(`[DataFileLogger] Error reading ${filePath}:`, err.message);
     return defaultVal;
@@ -168,11 +194,14 @@ function readFileSafe<T>(filePath: string, defaultVal: T[] = []): T[] {
 
 // Generic file writer with atomic temp write
 function writeFileSafe<T>(filePath: string, data: T[]): void {
+  const bounded = data.slice(-MAX_RETAINED_RECORDS);
   try {
     ensureDataDir();
     const tempFile = `${filePath}.tmp`;
-    fs.writeFileSync(tempFile, JSON.stringify(data.slice(-2000), null, 2), 'utf-8');
+    fs.writeFileSync(tempFile, JSON.stringify(bounded, null, 2), 'utf-8');
     fs.renameSync(tempFile, filePath);
+    const stat = fs.statSync(filePath);
+    fileCache.set(filePath, { mtimeMs: stat.mtimeMs, size: stat.size, list: bounded });
   } catch (err: any) {
     console.error(`[DataFileLogger] Error writing to ${filePath}:`, err.message);
   }
@@ -329,40 +358,44 @@ export function getStoredRejectedTrades(): StoredRejectedTradeRecord[] {
   return readFileSafe<StoredRejectedTradeRecord>(FILES.REJECTED_TRADES);
 }
 
-// Update rejected trade price outcomes when market ticks
-export function updateRejectedTradesWithLivePrice(symbol: string, currentPrice: number): void {
+// SRV-006: a single-symbol updater existed here but was never called, so every
+// rejected trade stayed TRACKING forever and the rejection-quality loop received
+// no outcome. This batched form is wired into the quote route (server-driven) so
+// genuine Alpaca prices advance the simulated outcomes. It writes only when an
+// outcome actually flips, so a 3s quote poll does not rewrite the file needlessly.
+export function updateRejectedTradesWithLivePrices(prices: Record<string, number>): number {
   const list = readFileSafe<StoredRejectedTradeRecord>(FILES.REJECTED_TRADES);
-  let updated = false;
+  let updated = 0;
 
   for (const item of list) {
-    if (item.symbol === symbol && item.simulatedOutcomeStatus === 'TRACKING') {
-      item.currentPrice = currentPrice;
-      const isLong = item.direction === 'BUY';
-      const entry = item.evaluatedPrice;
+    if (item.simulatedOutcomeStatus !== 'TRACKING') continue;
+    const currentPrice = prices[item.symbol];
+    if (!Number.isFinite(currentPrice) || currentPrice <= 0) continue;
+    const entry = item.evaluatedPrice;
+    if (!(entry > 0)) continue;
 
-      const pnlDiff = isLong ? currentPrice - entry : entry - currentPrice;
-      item.hypotheticalPnL = +(pnlDiff * 50).toFixed(2);
-      item.hypotheticalPnLPct = +((pnlDiff / entry) * 100).toFixed(2);
+    const isLong = item.direction === 'BUY';
+    const pnlDiff = isLong ? currentPrice - entry : entry - currentPrice;
+    item.currentPrice = currentPrice;
+    // Percentage is price-derived and honest; the stored record carries no
+    // quantity/lot, so an absolute hypothetical P&L would require inventing one.
+    item.hypotheticalPnLPct = +((pnlDiff / entry) * 100).toFixed(2);
 
-      if (isLong && currentPrice >= item.simulatedTargetPrice) {
-        item.simulatedOutcomeStatus = 'WOULD_HAVE_WON';
-        updated = true;
-      } else if (!isLong && currentPrice <= item.simulatedTargetPrice) {
-        item.simulatedOutcomeStatus = 'WOULD_HAVE_WON';
-        updated = true;
-      } else if (isLong && currentPrice <= item.simulatedStopLossPrice) {
-        item.simulatedOutcomeStatus = 'WOULD_HAVE_LOST';
-        updated = true;
-      } else if (!isLong && currentPrice >= item.simulatedStopLossPrice) {
-        item.simulatedOutcomeStatus = 'WOULD_HAVE_LOST';
-        updated = true;
-      }
+    const hitTarget = isLong ? currentPrice >= item.simulatedTargetPrice : currentPrice <= item.simulatedTargetPrice;
+    const hitStop = isLong ? currentPrice <= item.simulatedStopLossPrice : currentPrice >= item.simulatedStopLossPrice;
+    if (hitTarget) {
+      item.simulatedOutcomeStatus = 'WOULD_HAVE_WON';
+      updated++;
+    } else if (hitStop) {
+      item.simulatedOutcomeStatus = 'WOULD_HAVE_LOST';
+      updated++;
     }
   }
 
-  if (updated) {
+  if (updated > 0) {
     writeFileSafe(FILES.REJECTED_TRADES, list);
   }
+  return updated;
 }
 
 // ----------------------------------------------------------------------------

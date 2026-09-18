@@ -30,6 +30,8 @@ const suites = [
   "test/telemetryAuth.ts",
   "test/quantConfluenceAndRisk.ts",
   "test/uiSafety.ts",
+  "test/reactComponentInfrastructure.ts",
+  "test/dataFileLoggerStore.ts",
   "test/eodAutomation.ts",
   "test/collectionRetention.ts",
   "test/keyMarketLevels.ts",
@@ -58,6 +60,7 @@ const suites = [
   "test/liveDiagnosticsAndEod.ts",
   "test/terminalAuthentication.ts",
   "test/operatorAuthSignature.ts",
+  "test/googleIdToken.ts",
   "test/autoTraderOwnership.ts",
   "test/expiryBoundary.ts",
   "test/brokerCredentialStorage.ts",
@@ -143,6 +146,7 @@ const suites = [
 const root = mkdtempSync(path.join(tmpdir(), 'marinedrive-tests-'));
 const tsxBin = path.join(process.cwd(), 'node_modules', '.bin', process.platform === 'win32' ? 'tsx.cmd' : 'tsx');
 let passed = 0;
+const failedSuites = [];
 try {
   for (const suite of suites) {
     const dataDir = path.join(root, path.basename(suite, '.ts'));
@@ -152,16 +156,24 @@ try {
       env: { ...process.env, GOLDENGATE_DATA_DIR: dataDir, MARINEDRIVE_DATA_DIR: dataDir }
     });
     if (result.status !== 0) {
+      // TEST-002: a single failure used to `break`, silently skipping every
+      // remaining suite (so one broken file hid the rest of the run). Record it
+      // and keep going so the summary reflects the whole suite.
       console.error(`FAILED: ${suite}`, result.error?.message || '');
+      failedSuites.push(suite);
       process.exitCode = 1;
-      break;
+      continue;
     }
     passed++;
   }
-  console.log(`Suite summary: ${passed}/${suites.length} passed; ${process.exitCode ? 1 : 0} failed; ${suites.length - passed - (process.exitCode ? 1 : 0)} not run.`);
+  const notRun = suites.length - passed - failedSuites.length;
+  console.log(`Suite summary: ${passed}/${suites.length} passed; ${failedSuites.length} failed; ${notRun} not run.`);
+  if (failedSuites.length > 0) {
+    console.error(`Failed suites (${failedSuites.length}):\n  ${failedSuites.join('\n  ')}`);
+  }
 
   // Update build-state snapshot with test pass/fail counts
-  const result = spawnSync(tsxBin, ['scripts/update-state.mjs', '--passed=' + passed, '--failed=' + (suites.length - passed - (process.exitCode ? 1 : 0))], {
+  const result = spawnSync(tsxBin, ['scripts/update-state.mjs', '--passed=' + passed, '--failed=' + failedSuites.length], {
     stdio: 'pipe',
     env: { ...process.env, GOLDENGATE_DATA_DIR: '', MARINEDRIVE_DATA_DIR: '' }
   });

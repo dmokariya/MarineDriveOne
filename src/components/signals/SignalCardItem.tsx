@@ -38,7 +38,7 @@ export interface SignalCardItemProps {
   getLotSize: (symbol: string) => number;
 }
 
-export const SignalCardItem: React.FC<SignalCardItemProps> = ({
+const SignalCardItemBase: React.FC<SignalCardItemProps> = ({
   signal,
   quotes,
   currentTimeMs,
@@ -1023,3 +1023,7 @@ export const SignalCardItem: React.FC<SignalCardItemProps> = ({
     </div>
   );
 };
+
+// PERF-003: hot signal card — memoized so quote churn for OTHER symbols does not
+// force every card to re-render.
+export const SignalCardItem = React.memo(SignalCardItemBase);
