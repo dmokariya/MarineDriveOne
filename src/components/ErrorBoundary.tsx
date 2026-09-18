@@ -48,8 +48,10 @@ export class ErrorBoundary extends Component<Props, State> {
 
   private handleResetCacheAndReload = () => {
     try {
-      // Clear non-critical keys while preserving broker keys
-      const keysToKeep = ['zerodha_api_key', 'zerodha_api_secret', 'alpaca_api_key', 'alpaca_api_secret'];
+      // Clear non-critical keys while preserving legacy broker keys.
+      // Alpaca secrets are never stored in the browser (server env/file only),
+      // so there is nothing Alpaca-specific to preserve here.
+      const keysToKeep = ['zerodha_api_key', 'zerodha_api_secret'];
       const preserved: Record<string, string> = {};
       for (const k of keysToKeep) {
         const val = localStorage.getItem(k);

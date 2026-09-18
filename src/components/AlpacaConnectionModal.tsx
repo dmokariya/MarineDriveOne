@@ -191,6 +191,53 @@ export function AlpacaConnectionModal({
   };
 
   /**
+   * Persist the typed keys server-side without probing Alpaca, so the operator
+   * can store keys even while the broker is unreachable and verify afterwards.
+   * Inputs are intentionally NOT cleared so Verify can use them immediately.
+   */
+  const handleSaveKeys = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    if (!apiKeyInput.trim() || !apiSecretInput.trim()) {
+      setSaveFeedback({ ok: false, msg: 'Both API Key ID and Secret Key are required.' });
+      return;
+    }
+    setSaving(true);
+    setSaveFeedback(null);
+    try {
+      const res = await fetch('/api/alpaca/credentials', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...getTerminalAuthHeaders()
+        },
+        body: JSON.stringify({
+          apiKey: apiKeyInput.trim(),
+          apiSecret: apiSecretInput.trim(),
+          environment: envChoice,
+          baseUrl: baseUrlInput.trim(),
+          saveOnly: true
+        })
+      });
+      let data: any;
+      try {
+        data = await res.json();
+      } catch {
+        throw new Error(`MarineDrive API returned an unreadable response (HTTP ${res.status}). Check the server logs.`);
+      }
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || data.message || 'Failed to save Alpaca credentials');
+      }
+      setSaveFeedback({ ok: true, msg: data.message || 'Keys saved. Click Verify & Connect to confirm.' });
+      if (onSuccessRefresh) onSuccessRefresh();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setSaveFeedback({ ok: false, msg });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  /**
    * Re-probe the credentials already configured on the server (env vars on Cloud
    * Run/preview environment, or the saved file) WITHOUT requiring the operator to re-type
    * keys. This is the durable path: server env credentials survive restarts.
@@ -472,7 +519,9 @@ export function AlpacaConnectionModal({
                   Universal Alpaca Credential Setup
                 </span>
                 <p className="text-slate-400 text-[11px] leading-relaxed">
-                  Enter your Alpaca credentials below. The server will immediately authenticate with Alpaca REST, store them securely in server storage (mode 0600), and refresh the heartbeat without needing a container reboot.
+                  Enter your Alpaca credentials below. <strong>Save Keys</strong> stores them server-side (mode 0600) without
+                  contacting Alpaca, so you can save first. <strong>Verify &amp; Connect</strong> then probes Alpaca and activates
+                  the connection. On Cloud Run the server disk is ephemeral — set the keys as Cloud Run secrets for durability.
                 </p>
               </div>
 
@@ -480,8 +529,8 @@ export function AlpacaConnectionModal({
                 <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/30 p-3 text-[11px] text-emerald-300 flex items-start gap-2">
                   <Server className="h-3.5 w-3.5 shrink-0 mt-0.5" />
                   <span>
-                    Credentials come from the server environment (Cloud Run / preview environment secrets) and survive restarts.
-                    No need to re-enter keys — use <strong>Test Saved Connection</strong>.
+                    Credentials are managed by server secrets (Cloud Run / preview environment) and survive restarts. Saving and
+                    re-entering keys are disabled here — use <strong>Test Saved Connection</strong> to confirm the connection.
                   </span>
                 </div>
               ) : config?.credentialSource === 'FILE' ? (
@@ -577,10 +626,11 @@ export function AlpacaConnectionModal({
                 </label>
                 <input
                   type="text"
-                  placeholder="PK... or AK..."
+                  placeholder={isEnvSource ? 'Managed by server secrets' : 'PK... or AK...'}
                   value={apiKeyInput}
                   onChange={(e) => setApiKeyInput(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-mono text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+                  disabled={isEnvSource}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-mono text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
                   autoComplete="off"
                   spellCheck="false"
                 />
@@ -593,10 +643,11 @@ export function AlpacaConnectionModal({
                 </label>
                 <input
                   type="password"
-                  placeholder="Enter your Alpaca API Secret Key"
+                  placeholder={isEnvSource ? 'Managed by server secrets' : 'Enter your Alpaca API Secret Key'}
                   value={apiSecretInput}
                   onChange={(e) => setApiSecretInput(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-mono text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+                  disabled={isEnvSource}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-mono text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
                   autoComplete="off"
                 />
               </div>
@@ -640,14 +691,28 @@ export function AlpacaConnectionModal({
                   )}
                 </div>
 
-                <button
-                  type="submit"
-                  disabled={saving || !apiKeyInput.trim() || !apiSecretInput.trim()}
-                  className="flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-semibold px-4 py-2 text-xs transition-colors"
-                >
-                  {saving ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                  {saving ? 'Validating with Alpaca...' : 'Verify & Connect Alpaca'}
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleSaveKeys}
+                    disabled={saving || isEnvSource || !apiKeyInput.trim() || !apiSecretInput.trim()}
+                    title={isEnvSource ? 'Credentials are managed by server secrets.' : undefined}
+                    className="flex items-center gap-1.5 rounded-lg border border-slate-700 text-slate-200 hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2 text-xs font-semibold transition-colors"
+                  >
+                    <Key className="h-3.5 w-3.5" />
+                    Save Keys
+                  </button>
+
+                  <button
+                    type="submit"
+                    disabled={saving || isEnvSource || !apiKeyInput.trim() || !apiSecretInput.trim()}
+                    title={isEnvSource ? 'Credentials are managed by server secrets.' : undefined}
+                    className="flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold px-4 py-2 text-xs transition-colors"
+                  >
+                    {saving ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                    {saving ? 'Validating with Alpaca...' : 'Verify & Connect Alpaca'}
+                  </button>
+                </div>
               </div>
             </form>
           )}

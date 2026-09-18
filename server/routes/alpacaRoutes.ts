@@ -256,47 +256,61 @@ export function registerAlpacaRoutes(
         ? (baseUrl === ALPACA_LIVE_BASE_URL ? 'LIVE' : 'PAPER')
         : requestedEnvironment;
 
-      // Test credentials with an ephemeral adapter against Alpaca REST
-      const testAdapter = new AlpacaServerAdapter({
-        apiKey,
-        apiSecret,
-        isPaper: environment === 'PAPER',
-        baseUrlOverride: baseUrl
-      });
+      // `saveOnly` persists the keys without a broker probe, so the operator can
+      // store keys even while Alpaca is unreachable and verify afterwards. The
+      // default (verify) path still probes first and refuses to store bad keys.
+      const saveOnly = body.saveOnly === true;
 
-      const account = await testAdapter.getAccount().catch((err: Error) => {
-        throw new Error(`Alpaca REST validation failed: ${err.message}`);
-      });
+      let account: any = null;
+      if (!saveOnly) {
+        // Test credentials with an ephemeral adapter against Alpaca REST
+        const testAdapter = new AlpacaServerAdapter({
+          apiKey,
+          apiSecret,
+          isPaper: environment === 'PAPER',
+          baseUrlOverride: baseUrl
+        });
+        account = await testAdapter.getAccount().catch((err: Error) => {
+          throw new Error(`Alpaca REST validation failed: ${err.message}`);
+        });
+      }
 
-      // Verification succeeded: persist to data/alpaca_credentials.json (chmod 0600)
+      // Persist to data/alpaca_credentials.json (chmod 0600). On Cloud Run this
+      // disk is ephemeral; env vars/secrets remain the durable source.
       saveAlpacaCredentialsFile({ apiKey, apiSecret, environment, baseUrl });
       adapter = resetAlpacaServerAdapter();
-      alpacaHeartbeat.probe(true).catch(() => {});
+      if (!saveOnly) alpacaHeartbeat.probe(true).catch(() => {});
 
       notify({
         severity: 'INFO',
         component: 'ALPACA',
         eventCode: 'CREDENTIALS_CONFIGURED',
         title: 'Alpaca credentials configured',
-        whatHappened: `Operator configured Alpaca ${environment} credentials (${adapter.maskedKey}).`,
-        impact: 'Alpaca connection established.',
-        automaticActionTaken: 'Heartbeat refreshed, server adapter reloaded.',
-        humanActionRequired: 'None',
+        whatHappened: `Operator ${saveOnly ? 'saved' : 'configured'} Alpaca ${environment} credentials (${adapter.maskedKey}).`,
+        impact: saveOnly ? 'Credentials stored; verification pending.' : 'Alpaca connection established.',
+        automaticActionTaken: saveOnly ? 'Server adapter reloaded.' : 'Heartbeat refreshed, server adapter reloaded.',
+        humanActionRequired: saveOnly ? 'Run Verify & Connect to confirm the connection.' : 'None',
         suggestedFix: 'None'
       });
 
       res.json({
         ok: true,
-        message: `Alpaca ${environment} credentials verified and saved successfully.`,
+        saved: true,
+        verified: !saveOnly,
+        message: saveOnly
+          ? `Alpaca ${environment} credentials saved. Click Verify & Connect to confirm.`
+          : `Alpaca ${environment} credentials verified and saved successfully.`,
         credentialSource: adapter.credentialSource,
         maskedKey: adapter.maskedKey,
         baseUrl: adapter.baseUrl,
-        account: {
-          status: account.status,
-          currency: account.currency,
-          buyingPower: account.buyingPower,
-          cash: account.cash
-        }
+        account: account
+          ? {
+              status: account.status,
+              currency: account.currency,
+              buyingPower: account.buyingPower,
+              cash: account.cash
+            }
+          : null
       });
     } catch (err: any) {
       res.status(400).json({

@@ -305,4 +305,97 @@ function hostInput(container: HTMLElement): HTMLInputElement {
   }
 }
 
+// 7. "Save Keys" persists server-side without probing and keeps the typed keys
+// in the form so Verify can use them immediately.
+{
+  g.localStorage = dom.window.localStorage;
+  g.sessionStorage = dom.window.sessionStorage;
+  dom.window.localStorage.setItem('marinedrive_terminal_auth_token', 'test-token-123');
+
+  const paperConfig = { configured: false, env: 'PAPER', paper: true, baseUrl: 'https://paper-api.alpaca.markets' };
+  const bodies: any[] = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body || '{}')));
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true, saved: true, verified: false, message: 'Alpaca PAPER credentials saved. Click Verify & Connect to confirm.' })
+    } as unknown as Response;
+  }) as typeof fetch;
+
+  try {
+    const { container } = render(
+      React.createElement(AlpacaConnectionModal, { ...baseProps, config: paperConfig })
+    );
+    openSetup(container);
+
+    const keyInput = Array.from(container.querySelectorAll('input'))
+      .find((i) => (i as HTMLInputElement).placeholder.startsWith('PK')) as HTMLInputElement;
+    const secretInput = container.querySelector('input[type="password"]') as HTMLInputElement;
+    fireEvent.change(keyInput, { target: { value: 'PKTESTKEY' } });
+    fireEvent.change(secretInput, { target: { value: 'testsecret' } });
+
+    const saveBtn = Array.from(container.querySelectorAll('button'))
+      .find((b) => (b.textContent || '').includes('Save Keys')) as HTMLElement;
+    assert.ok(saveBtn, 'Save Keys button should exist');
+
+    await act(async () => {
+      fireEvent.click(saveBtn);
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    assert.equal(bodies.length, 1, 'save should hit the credentials endpoint once');
+    assert.equal(bodies[0].saveOnly, true, 'save must not probe Alpaca (saveOnly)');
+    assert.ok((container.textContent || '').includes('credentials saved'), 'save feedback must confirm storage');
+    assert.equal(keyInput.value, 'PKTESTKEY', 'typed key must be retained after save');
+    cleanup();
+    passed++;
+  } finally {
+    globalThis.fetch = originalFetch;
+    dom.window.localStorage.removeItem('marinedrive_terminal_auth_token');
+  }
+}
+
+// 8. When credentials are managed by server secrets (env), the modal must be
+// read/diagnostic-only: key inputs and Save/Verify disabled, Test enabled.
+{
+  const envConfig = {
+    configured: true,
+    env: 'LIVE',
+    paper: false,
+    baseUrl: 'https://api.alpaca.markets',
+    credentialSource: 'ENV_ALPACA',
+    maskedKey: 'AKQ***S5OA'
+  };
+
+  const { container } = render(
+    React.createElement(AlpacaConnectionModal, { ...baseProps, config: envConfig })
+  );
+  openSetup(container);
+
+  const keyInput = Array.from(container.querySelectorAll('input'))
+    .find((i) => (i as HTMLInputElement).placeholder.includes('Managed')) as HTMLInputElement;
+  const secretInput = container.querySelector('input[type="password"]') as HTMLInputElement;
+  const saveBtn = Array.from(container.querySelectorAll('button'))
+    .find((b) => (b.textContent || '').includes('Save Keys')) as HTMLButtonElement;
+  const verifyBtn = Array.from(container.querySelectorAll('button'))
+    .find((b) => (b.textContent || '').includes('Verify & Connect')) as HTMLButtonElement;
+  const testBtn = Array.from(container.querySelectorAll('button'))
+    .find((b) => (b.textContent || '').includes('Test Saved Connection')) as HTMLButtonElement;
+
+  assert.ok(keyInput && secretInput && saveBtn && verifyBtn && testBtn, 'all controls should render');
+  assert.equal(keyInput.disabled, true, 'key input must be read-only under server secrets');
+  assert.equal(secretInput.disabled, true, 'secret input must be read-only under server secrets');
+  assert.equal(saveBtn.disabled, true, 'Save Keys must be disabled under server secrets');
+  assert.equal(verifyBtn.disabled, true, 'Verify must be disabled under server secrets');
+  assert.equal(testBtn.disabled, false, 'Test Saved Connection must remain available');
+  assert.ok(
+    (container.textContent || '').includes('managed by server secrets'),
+    'modal must state credentials are managed by server secrets'
+  );
+  cleanup();
+  passed++;
+}
+
 console.log(`Alpaca connection modal: ${passed} tests passed, 0 failed, 0 skipped.`);
