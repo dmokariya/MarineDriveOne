@@ -22,6 +22,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { SecretManagerServiceClient } from '@google-cloud/secret-manager';
+import { EncryptedVaultCredentialStore, isVaultKeyConfigured } from './credentialVault.js';
 
 export interface StoredAlpacaCredential {
   apiKey: string;
@@ -34,7 +35,7 @@ export interface StoredAlpacaCredential {
 }
 
 export interface AlpacaCredentialStore {
-  readonly kind: 'SECRET_MANAGER' | 'LOCAL_FILE' | 'NONE';
+  readonly kind: 'ENCRYPTED_VAULT' | 'SECRET_MANAGER' | 'LOCAL_FILE' | 'NONE';
   /** True when the store survives Cloud Run instance/revision replacement. */
   readonly durable: boolean;
   get(): Promise<StoredAlpacaCredential | null>;
@@ -159,16 +160,41 @@ function isNotFoundOrDenied(err: unknown): boolean {
 export class SecretManagerCredentialStore implements AlpacaCredentialStore {
   readonly kind = 'SECRET_MANAGER' as const;
   readonly durable = true;
+  private readonly projectId: string;
+  private readonly secretName: string;
   private readonly secretPath: string;
   private readonly client: SecretManagerServiceClient;
 
   constructor(projectId: string, secretName: string, client?: SecretManagerServiceClient) {
+    this.projectId = projectId;
+    this.secretName = secretName;
     this.secretPath = `projects/${projectId}/secrets/${secretName}`;
     this.client = client ?? new SecretManagerServiceClient();
   }
 
   private get secretResourceName(): string {
     return this.secretPath;
+  }
+
+  /**
+   * Opt-in self-provisioning: create the secret container when missing. Off by
+   * default because the least-privilege runtime IAM intentionally does NOT
+   * include secretmanager.secrets.create. Enable with
+   * ALPACA_CREDENTIALS_AUTOCREATE=true (and grant the create permission) or run
+   * scripts/setup-alpaca-secret.sh once.
+   */
+  private async ensureSecretExists(): Promise<void> {
+    try {
+      await this.client.createSecret({
+        parent: `projects/${this.projectId}`,
+        secretId: this.secretName,
+        secret: { replication: { automatic: {} } }
+      });
+    } catch (err) {
+      // ALREADY_EXISTS (6) is fine: another writer created it first.
+      if ((err as { code?: unknown })?.code === 6 || (err as { code?: unknown })?.code === 'ALREADY_EXISTS') return;
+      throw err;
+    }
   }
 
   async get(): Promise<StoredAlpacaCredential | null> {
@@ -189,23 +215,48 @@ export class SecretManagerCredentialStore implements AlpacaCredentialStore {
 
   async set(cred: StoredAlpacaCredential): Promise<void> {
     const payload = JSON.stringify({ version: 1, ...cred });
-    // Requires roles/secretmanager.secretVersionAdder on THIS secret only.
-    // The container must already exist (a separate, narrowly-scoped action).
-    await this.client.addSecretVersion({
+    const writeVersion = () => this.client.addSecretVersion({
       parent: this.secretResourceName,
       payload: { data: Buffer.from(payload, 'utf8') }
     });
+
+    // Requires roles/secretmanager.secretVersionAdder on THIS secret only.
+    // The container must already exist (a separate, narrowly-scoped action),
+    // unless self-provisioning is explicitly enabled.
+    try {
+      await writeVersion();
+      return;
+    } catch (err) {
+      if (!isNotFoundOrDenied(err)) throw err;
+      if (process.env.ALPACA_CREDENTIALS_AUTOCREATE !== 'true') {
+        throw new Error(
+          `Secret Manager secret "${this.secretResourceName}" was not found or is not writable. ` +
+          `Run scripts/setup-alpaca-secret.sh once, or set ALPACA_CREDENTIALS_AUTOCREATE=true and grant ` +
+          `secretmanager.secrets.create. See docs/DEPLOYMENT_TODO.md §4a-1.`
+        );
+      }
+    }
+
+    // Self-provision then retry the write.
+    await this.ensureSecretExists();
+    await writeVersion();
   }
 
   async delete(): Promise<void> {
     // Revocation tombstone supersedes the credential without requiring
     // secretmanager.versions.destroy (secretVersionManager). The resolver
-    // treats a revoked record as absent.
+    // treats a revoked record as absent. A missing secret means nothing to
+    // revoke, so it is not an error.
     const payload = JSON.stringify({ version: 1, revoked: true, updatedAt: new Date().toISOString() });
-    await this.client.addSecretVersion({
-      parent: this.secretResourceName,
-      payload: { data: Buffer.from(payload, 'utf8') }
-    });
+    try {
+      await this.client.addSecretVersion({
+        parent: this.secretResourceName,
+        payload: { data: Buffer.from(payload, 'utf8') }
+      });
+    } catch (err) {
+      if (isNotFoundOrDenied(err)) return;
+      throw err;
+    }
   }
 }
 
@@ -234,7 +285,12 @@ export class NoopCredentialStore implements AlpacaCredentialStore {
     return null;
   }
   async set(_cred: StoredAlpacaCredential): Promise<void> {
-    throw new Error('No durable credential store is configured on this deployment.');
+    throw new Error(
+      'No durable credential store is configured on this deployment. ' +
+      'On Cloud Run set ALPACA_CREDENTIALS_SECRET (and ALPACA_CREDENTIALS_PROJECT/GOOGLE_CLOUD_PROJECT) and create that ' +
+      'Secret Manager secret — see docs/DEPLOYMENT_TODO.md §4a-1. ' +
+      'For local development, run with NODE_ENV!=production or set ALPACA_ALLOW_LOCAL_FILE=true.'
+    );
   }
   async delete(): Promise<void> {
     /* nothing stored */
@@ -247,6 +303,11 @@ export class NoopCredentialStore implements AlpacaCredentialStore {
  * deployment never silently starts writing secrets somewhere unexpected.
  */
 export function createAlpacaCredentialStore(): AlpacaCredentialStore {
+  // Preferred production store: AES-256-GCM encrypted vault in a browser-denied
+  // Firestore collection (requires only MARINEDRIVE_CREDENTIAL_ENCRYPTION_KEY).
+  if (isVaultKeyConfigured()) {
+    return new EncryptedVaultCredentialStore();
+  }
   const secretName = (process.env.ALPACA_CREDENTIALS_SECRET || '').trim();
   const projectId = resolveSecretManagerProjectId();
   if (secretName && projectId) {

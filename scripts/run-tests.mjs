@@ -60,6 +60,7 @@ const suites = [
   "test/alpacaHeartbeat.ts",
   "test/alpacaCredentialsPersistence.ts",
   "test/alpacaDurableCredentials.ts",
+  "test/alpacaCredentialVault.ts",
   "test/alpacaConnectionState.ts",
   "test/alpacaConnectionModal.ts",
   "test/liveDiagnosticsAndEod.ts",
