@@ -18,6 +18,7 @@ import {
   type StoredAlpacaCredential,
   type AlpacaCredentialStore
 } from '../credentialStore.js';
+import { fetchWithTimeout } from '../utils/fetchWithTimeout.js';
 
 export interface AlpacaServerConfig {
   apiKey?: string;
@@ -367,7 +368,7 @@ export class AlpacaServerAdapter {
 
   async getAccount(): Promise<any> {
     if (!this.hasCredentials()) return { status: 'MISSING_CREDENTIALS' };
-    const res = await fetch(`${this.baseUrl}/v2/account`, { headers: this.getHeaders() });
+    const res = await fetchWithTimeout(`${this.baseUrl}/v2/account`, { headers: this.getHeaders() });
     if (!res.ok) {
       const err = await res.json().catch(() => ({})) as any;
       throw new Error(err.message || `Failed to fetch account: HTTP ${res.status}`);
@@ -377,14 +378,14 @@ export class AlpacaServerAdapter {
 
   async getPositions(): Promise<any[]> {
     if (!this.hasCredentials()) return [];
-    const res = await fetch(`${this.baseUrl}/v2/positions`, { headers: this.getHeaders() });
+    const res = await fetchWithTimeout(`${this.baseUrl}/v2/positions`, { headers: this.getHeaders() });
     if (!res.ok) throw new Error(`Failed to fetch positions: HTTP ${res.status}`);
     return res.json();
   }
 
   async getOrders(status = 'all', limit = 50): Promise<any[]> {
     if (!this.hasCredentials()) return [];
-    const res = await fetch(`${this.baseUrl}/v2/orders?status=${status}&limit=${limit}`, { headers: this.getHeaders() });
+    const res = await fetchWithTimeout(`${this.baseUrl}/v2/orders?status=${status}&limit=${limit}`, { headers: this.getHeaders() });
     if (!res.ok) throw new Error(`Failed to fetch orders: HTTP ${res.status}`);
     return res.json();
   }
@@ -394,7 +395,7 @@ export class AlpacaServerAdapter {
     const params = new URLSearchParams();
     params.set('asset_class', 'us_equity');
     params.set('status', find?.status || 'active');
-    const res = await fetch(`${this.baseUrl}/v2/assets?${params.toString()}`, { headers: this.getHeaders() });
+    const res = await fetchWithTimeout(`${this.baseUrl}/v2/assets?${params.toString()}`, { headers: this.getHeaders() });
     if (!res.ok) throw new Error(`Failed to fetch assets: HTTP ${res.status}`);
     return res.json();
   }
@@ -459,7 +460,7 @@ export class AlpacaServerAdapter {
     if (order.stop_price !== undefined && order.stop_price !== '') payload.stop_price = String(order.stop_price);
     if (order.extended_hours !== undefined) payload.extended_hours = order.extended_hours;
 
-    const res = await fetch(`${this.baseUrl}/v2/orders`, {
+    const res = await fetchWithTimeout(`${this.baseUrl}/v2/orders`, {
       method: 'POST',
       headers: this.getHeaders(),
       body: JSON.stringify(payload)
@@ -473,7 +474,7 @@ export class AlpacaServerAdapter {
 
   async cancelOrder(orderId: string): Promise<boolean> {
     if (!this.hasCredentials()) return false;
-    const res = await fetch(`${this.baseUrl}/v2/orders/${encodeURIComponent(orderId)}`, {
+    const res = await fetchWithTimeout(`${this.baseUrl}/v2/orders/${encodeURIComponent(orderId)}`, {
       method: 'DELETE',
       headers: this.getHeaders()
     });
@@ -487,7 +488,7 @@ export class AlpacaServerAdapter {
 
   async getStockSnapshot(symbol: string): Promise<any> {
     if (!this.hasCredentials()) throw new Error('Alpaca credentials unavailable.');
-    const res = await fetch(`${this.dataUrl}/v2/stocks/${encodeURIComponent(symbol)}/snapshot?feed=${this.equityFeedParam}`, {
+    const res = await fetchWithTimeout(`${this.dataUrl}/v2/stocks/${encodeURIComponent(symbol)}/snapshot?feed=${this.equityFeedParam}`, {
       headers: this.getHeaders()
     });
     if (!res.ok) throw new Error(`Failed to fetch snapshot for ${symbol}: HTTP ${res.status}`);
@@ -501,7 +502,7 @@ export class AlpacaServerAdapter {
     const syms = encodeURIComponent(unique.join(','));
     // Explicit feed: Alpaca otherwise applies its own default, which can
     // silently differ from the app's selected feed (SIP vs IEX).
-    const res = await fetch(`${this.dataUrl}/v2/stocks/snapshots?symbols=${syms}&feed=${this.equityFeedParam}`, {
+    const res = await fetchWithTimeout(`${this.dataUrl}/v2/stocks/snapshots?symbols=${syms}&feed=${this.equityFeedParam}`, {
       headers: this.getHeaders()
     });
     if (!res.ok) throw new Error(`Failed to fetch snapshots: HTTP ${res.status}`);
@@ -522,7 +523,7 @@ export class AlpacaServerAdapter {
         limit: String(Math.max(1, Math.min(limit, 1000))),
         feed
       });
-      return fetch(`${this.dataUrl}/v2/stocks/${encodeURIComponent(symbol)}/bars?${params.toString()}`, {
+      return fetchWithTimeout(`${this.dataUrl}/v2/stocks/${encodeURIComponent(symbol)}/bars?${params.toString()}`, {
         headers: this.getHeaders()
       });
     };
@@ -548,7 +549,7 @@ export class AlpacaServerAdapter {
   async getScreenerMostActives(top = 100, by: 'volume' | 'trades' = 'volume'): Promise<any> {
     if (!this.hasCredentials()) throw new Error('Alpaca credentials unavailable.');
     const params = new URLSearchParams({ by, top: String(Math.max(1, Math.min(top, 100))) });
-    const res = await fetch(`${this.dataUrl}/v1beta1/screener/stocks/most-actives?${params.toString()}`, {
+    const res = await fetchWithTimeout(`${this.dataUrl}/v1beta1/screener/stocks/most-actives?${params.toString()}`, {
       headers: this.getHeaders()
     });
     if (!res.ok) throw new Error(`Failed to fetch most-actives: HTTP ${res.status}`);
@@ -563,7 +564,7 @@ export class AlpacaServerAdapter {
   async getScreenerMovers(top = 50): Promise<any> {
     if (!this.hasCredentials()) throw new Error('Alpaca credentials unavailable.');
     const params = new URLSearchParams({ top: String(Math.max(1, Math.min(top, 50))) });
-    const res = await fetch(`${this.dataUrl}/v1beta1/screener/stocks/movers?${params.toString()}`, {
+    const res = await fetchWithTimeout(`${this.dataUrl}/v1beta1/screener/stocks/movers?${params.toString()}`, {
       headers: this.getHeaders()
     });
     if (!res.ok) throw new Error(`Failed to fetch movers: HTTP ${res.status}`);
@@ -588,7 +589,7 @@ export class AlpacaServerAdapter {
     }
     if (!this.hasCredentials()) { this.entitlementsCache = null; return null; }
     try {
-      const res = await fetch(`${this.dataUrl}/v1beta1/options/snapshots/SPY?feed=opra&limit=1`, {
+      const res = await fetchWithTimeout(`${this.dataUrl}/v1beta1/options/snapshots/SPY?feed=opra&limit=1`, {
         headers: this.getHeaders()
       });
       if (!res.ok && res.status !== 401 && res.status !== 403) {
@@ -644,7 +645,7 @@ export class AlpacaServerAdapter {
     if (params.limit) searchParams.set('limit', String(Math.min(params.limit, 1000)));
     if (params.pageToken) searchParams.set('page_token', params.pageToken);
 
-    const res = await fetch(`${this.baseUrl}/v2/options/contracts?${searchParams.toString()}`, {
+    const res = await fetchWithTimeout(`${this.baseUrl}/v2/options/contracts?${searchParams.toString()}`, {
       headers: this.getHeaders()
     });
     if (!res.ok) {
@@ -664,7 +665,7 @@ export class AlpacaServerAdapter {
    */
   async getOptionContract(occSymbol: string): Promise<any | null> {
     if (!this.hasCredentials()) throw new Error('Alpaca credentials unavailable.');
-    const res = await fetch(`${this.baseUrl}/v2/options/contracts/${encodeURIComponent(occSymbol)}`, {
+    const res = await fetchWithTimeout(`${this.baseUrl}/v2/options/contracts/${encodeURIComponent(occSymbol)}`, {
       headers: this.getHeaders()
     });
     if (res.status === 404) return null;
@@ -765,7 +766,7 @@ export class AlpacaServerAdapter {
     const searchParams = new URLSearchParams();
     searchParams.set('symbols', unique.join(','));
     searchParams.set('feed', feed);
-    return fetch(`${this.dataUrl}/v1beta1/options/snapshots?${searchParams.toString()}`, {
+    return fetchWithTimeout(`${this.dataUrl}/v1beta1/options/snapshots?${searchParams.toString()}`, {
       headers: this.getHeaders()
     });
   }
@@ -850,7 +851,7 @@ export async function applyEntitledDataFeed(adapter: AlpacaServerAdapter): Promi
   if (explicit === 'SIP' || explicit === 'IEX') return adapter.dataFeed;
   if (!adapter.hasCredentials()) return adapter.dataFeed;
   try {
-    const res = await fetch(`${adapter.dataUrl}/v2/stocks/AAPL/snapshot?feed=sip`, {
+    const res = await fetchWithTimeout(`${adapter.dataUrl}/v2/stocks/AAPL/snapshot?feed=sip`, {
       headers: adapter.getHeaders()
     });
     if (res.ok) adapter.setDataFeed('SIP');

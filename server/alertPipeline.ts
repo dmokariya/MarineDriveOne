@@ -13,6 +13,7 @@
 // fire-and-forget so it can never block trading, exits or risk admission.
 
 import { IncidentTracker, type AlertEvent, type AlertSeverity, type IncidentState } from './alertIncidentTracker.js';
+import { fetchWithTimeout } from './utils/fetchWithTimeout.js';
 
 export type AlertChannel = 'telegram' | 'email';
 
@@ -121,16 +122,6 @@ export function formatAlertText(event: AlertEvent): string {
   ].join('\n');
 }
 
-async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), DELIVERY_TIMEOUT_MS);
-  try {
-    return await fetch(url, { ...init, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 async function deliverTelegram(event: AlertEvent): Promise<void> {
   const { token, chatId } = telegramConfig();
   if (!token || !chatId) throw new Error('telegram not configured');
@@ -138,7 +129,7 @@ async function deliverTelegram(event: AlertEvent): Promise<void> {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ chat_id: chatId, text: formatAlertText(event), disable_web_page_preview: true })
-  });
+  }, DELIVERY_TIMEOUT_MS);
   if (!res.ok) throw new Error(`telegram HTTP ${res.status}`);
 }
 
@@ -151,7 +142,7 @@ async function deliverEmail(event: AlertEvent): Promise<void> {
       method: 'POST',
       headers: { Authorization: `Bearer ${em.apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ from: em.from, to: [em.to], subject: `[MarineDrive] ${event.title}`, text: formatAlertText(event) })
-    });
+    }, DELIVERY_TIMEOUT_MS);
     if (!res.ok) throw new Error(`email HTTP ${res.status}`);
     return;
   }
@@ -160,7 +151,7 @@ async function deliverEmail(event: AlertEvent): Promise<void> {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ subject: `[MarineDrive] ${event.title}`, text: formatAlertText(event), event })
-    });
+    }, DELIVERY_TIMEOUT_MS);
     if (!res.ok) throw new Error(`email webhook HTTP ${res.status}`);
     return;
   }
