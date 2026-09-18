@@ -237,21 +237,21 @@ export const MobileOperatorDashboard: React.FC = () => {
           <span className={`font-black text-xs ${style.text}`}>{autoTrader.actual}</span>
         </div>
         <div className="mt-2 grid grid-cols-2 gap-2 text-[10px]">
-          <div className="bg-slate-900/50 rounded p-2">
+          <div className="bg-slate-900/30 rounded p-2">
             <div className="text-slate-400">MODE</div>
             <div className="font-bold text-white">{autoTrader.effectiveMode}</div>
           </div>
-          <div className="bg-slate-900/50 rounded p-2">
+          <div className="bg-slate-900/30 rounded p-2">
             <div className="text-slate-400">CYCLES</div>
             <div className="font-bold text-white">{autoTrader.cycleCount}</div>
           </div>
-          <div className="bg-slate-900/50 rounded p-2">
+          <div className="bg-slate-900/30 rounded p-2">
             <div className="text-slate-400">HEARTBEAT</div>
             <div className="font-bold text-white">
               {autoTrader.heartbeatAgeMs === null ? '—' : `${Math.round(autoTrader.heartbeatAgeMs / 1000)}s`}
             </div>
           </div>
-          <div className="bg-slate-900/50 rounded p-2">
+          <div className="bg-slate-900/30 rounded p-2">
             <div className="text-slate-400">LIVE ARM</div>
             <div className="font-bold">{autoTrader.liveArmActive ? '⚠️ ARMED' : 'SAFE'}</div>
           </div>
@@ -299,19 +299,19 @@ export const MobileOperatorDashboard: React.FC = () => {
           </span>
         </div>
         <div className="grid grid-cols-2 gap-2 text-[10px]">
-          <div className="bg-slate-900/50 rounded p-2">
+          <div className="bg-slate-900/30 rounded p-2">
             <div className="text-slate-400">TELEGRAM</div>
             <div className="font-bold">{tg?.configured ? '✓ CONFIGURED' : '✗ NOT CONFIGURED'}</div>
           </div>
-          <div className="bg-slate-900/50 rounded p-2">
+          <div className="bg-slate-900/30 rounded p-2">
             <div className="text-slate-400">EMAIL</div>
             <div className="font-bold">{em?.configured ? '✓ CONFIGURED' : '✗ NOT CONFIGURED'}</div>
           </div>
-          <div className="bg-slate-900/50 rounded p-2">
+          <div className="bg-slate-900/30 rounded p-2">
             <div className="text-slate-400">DELIVERED</div>
             <div className="font-bold text-emerald-400">{alerts.delivered}</div>
           </div>
-          <div className="bg-slate-900/50 rounded p-2">
+          <div className="bg-slate-900/30 rounded p-2">
             <div className="text-slate-400">FAILED</div>
             <div className="font-bold text-rose-400">{alerts.failed}</div>
           </div>
@@ -326,16 +326,16 @@ export const MobileOperatorDashboard: React.FC = () => {
   };
 
   return (
-    <div className="bg-[#0A101D] border border-cyan-800/50 rounded-lg p-4 space-y-3 text-slate-200 text-xs font-mono overflow-hidden">
+    <div className="bg-[#0A101D] border border-slate-700/60 rounded-lg p-4 space-y-3 text-slate-200 text-xs font-mono overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-cyan-900/50 pb-3">
+      <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
         <div className="flex items-center gap-2">
-          <div className="p-2 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-600/50">
+          <div className="p-2 rounded bg-slate-800/60 text-cyan-400/80 border border-slate-700/60">
             <Smartphone className="w-5 h-5" />
           </div>
           <div>
             <h3 className="font-black text-white text-sm uppercase tracking-wider">Mobile Ops</h3>
-            <p className="text-[10px] text-cyan-300/70">
+            <p className="text-[10px] text-slate-500">
               build {ops?.buildSha?.slice(0, 7) || 'unknown'} · {autoTrader?.effectiveMode || 'SHADOW'}
             </p>
           </div>
@@ -343,7 +343,7 @@ export const MobileOperatorDashboard: React.FC = () => {
         <div className="flex items-center gap-1">
           <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
             isSessionAuthenticated()
-              ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+              ? 'bg-emerald-950/40 text-emerald-300/90 border border-emerald-800/50'
               : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
           }`}>
             {isSessionAuthenticated() ? 'SIGNED IN' : 'NOT SIGNED IN'}
@@ -377,17 +377,17 @@ export const MobileOperatorDashboard: React.FC = () => {
 
       {/* P&L at a glance — real Alpaca account equity + summed position uPL. */}
       <div className="grid grid-cols-3 gap-2 text-[10px]">
-        <div className="bg-slate-900/50 rounded p-2 border border-slate-700">
+        <div className="bg-slate-900/30 rounded p-2 border border-slate-800/70">
           <div className="text-slate-400">OPEN POS</div>
           <div className="font-bold text-white text-sm">{pnl.openPositions}</div>
         </div>
-        <div className="bg-slate-900/50 rounded p-2 border border-slate-700">
+        <div className="bg-slate-900/30 rounded p-2 border border-slate-800/70">
           <div className="text-slate-400">UNREALIZED</div>
           <div className={`font-bold text-sm ${(pnl.unrealizedPl ?? 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
             {pnl.unrealizedPl === null ? '—' : `$${pnl.unrealizedPl.toFixed(2)}`}
           </div>
         </div>
-        <div className="bg-slate-900/50 rounded p-2 border border-slate-700">
+        <div className="bg-slate-900/30 rounded p-2 border border-slate-800/70">
           <div className="text-slate-400">EQUITY</div>
           <div className="font-bold text-white text-sm">{pnl.equity === null ? '—' : `$${pnl.equity.toLocaleString('en-US', { maximumFractionDigits: 0 })}`}</div>
         </div>

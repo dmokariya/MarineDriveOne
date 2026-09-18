@@ -37,7 +37,7 @@ const SESSION_TONE_CLASS: Record<SessionTone, string> = {
 };
 
 const FEED_TONE_CLASS: Record<FeedTone, string> = {
-  live: 'bg-emerald-950/60 text-emerald-300 border-emerald-600/40',
+  live: 'bg-emerald-950/40 text-emerald-300/90 border-emerald-800/50',
   fallback: 'bg-amber-950/50 text-amber-300 border-amber-600/40',
   degraded: 'bg-amber-950/50 text-amber-300 border-amber-600/40',
   idle: 'bg-slate-800/80 text-slate-400 border-slate-700',
@@ -291,7 +291,7 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
                   className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold border ${FEED_TONE_CLASS[connectionBadge.tone]}`}
                 >
                   <span className={`h-1.5 w-1.5 rounded-full ${
-                    connectionBadge.tone === 'live' ? 'bg-emerald-400 animate-pulse'
+                    connectionBadge.tone === 'live' ? 'bg-emerald-400'
                       : connectionBadge.tone === 'down' ? 'bg-rose-400'
                         : connectionBadge.tone === 'degraded' || connectionBadge.tone === 'fallback' ? 'bg-amber-400'
                           : 'bg-slate-500'
@@ -305,8 +305,8 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
                   Connecting Alpaca...
                 </span>
               ) : isConnected ? (
-                <span className="inline-flex items-center gap-1 rounded bg-emerald-950/60 px-2 py-0.5 text-[10px] font-semibold text-emerald-400 border border-emerald-500/40">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span className="inline-flex items-center gap-1 rounded bg-emerald-950/40 px-2 py-0.5 text-[10px] font-semibold text-emerald-300/90 border border-emerald-800/50">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                   ALPACA: {config?.env || 'PAPER'} ACTIVE
                 </span>
               ) : error ? (
@@ -334,7 +334,7 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
               className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold border ${FEED_TONE_CLASS[feedDisplay.tone]} hover:opacity-90 transition cursor-pointer`}
               title={`Market data transport: ${wsStatus || 'DISCONNECTED'}${lastQuoteSyncTime ? ` · last quote sync ${lastQuoteSyncTime}` : ''} (Click for details)`}
             >
-              <span className={`h-1.5 w-1.5 rounded-full ${feedDisplay.tone === 'live' ? 'bg-emerald-400 animate-pulse' : feedDisplay.tone === 'down' ? 'bg-rose-400' : 'bg-slate-500'}`} />
+              <span className={`h-1.5 w-1.5 rounded-full ${feedDisplay.tone === 'live' ? 'bg-emerald-400' : feedDisplay.tone === 'down' ? 'bg-rose-400' : 'bg-slate-500'}`} />
               {feedDisplay.label}
               <span className="text-[9px] text-slate-500 font-mono ml-0.5">({feedDisplay.detail})</span>
             </button>
@@ -346,7 +346,7 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
               className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold border ${SESSION_TONE_CLASS[sessionDisplay.tone]} hover:opacity-90 transition cursor-pointer`}
               title={`US Market: ${sessionDisplay.detail}. Regular hours: 09:30 - 16:00 ET (Click for session details)`}
             >
-              <span className={`h-1.5 w-1.5 rounded-full ${sessionDisplay.isRegularOpen ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
+              <span className={`h-1.5 w-1.5 rounded-full ${sessionDisplay.isRegularOpen ? 'bg-emerald-400' : 'bg-slate-500'}`} />
               {sessionDisplay.label}
               <span className="text-[9px] text-slate-500 font-mono ml-0.5">({sessionDisplay.detail})</span>
             </button>
@@ -359,8 +359,8 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
             <span
               className={`hidden lg:inline-flex rounded px-1.5 py-0.5 text-[10px] font-semibold border ${
                 config?.feedTier === 'SIP_CORE'
-                  ? 'bg-emerald-950/60 text-emerald-300 border-emerald-600/40'
-                  : 'bg-amber-950/50 text-amber-300 border-amber-600/40'
+                  ? 'bg-emerald-950/40 text-emerald-300/90 border-emerald-800/50'
+                  : 'bg-slate-800/60 text-slate-400 border-slate-700/50'
               }`}
               title={`Market data feed: ${config?.feedTier || 'IEX_FREE'} (${
                 config?.optionEntitlement === 'OPRA'
