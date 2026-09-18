@@ -140,7 +140,8 @@ function hostInput(container: HTMLElement): HTMLInputElement {
 
     const keyInput = Array.from(container.querySelectorAll('input'))
       .find((i) => (i as HTMLInputElement).placeholder.startsWith('PK')) as HTMLInputElement;
-    const secretInput = container.querySelector('input[type="password"]') as HTMLInputElement;
+    const secretInput = Array.from(container.querySelectorAll('input'))
+      .find((i) => (i as HTMLInputElement).placeholder.includes('Secret')) as HTMLInputElement;
     assert.ok(keyInput && secretInput, 'key and secret inputs should render');
     fireEvent.change(keyInput, { target: { value: 'PKTESTKEY' } });
     fireEvent.change(secretInput, { target: { value: 'testsecret' } });
@@ -331,7 +332,8 @@ function hostInput(container: HTMLElement): HTMLInputElement {
 
     const keyInput = Array.from(container.querySelectorAll('input'))
       .find((i) => (i as HTMLInputElement).placeholder.startsWith('PK')) as HTMLInputElement;
-    const secretInput = container.querySelector('input[type="password"]') as HTMLInputElement;
+    const secretInput = Array.from(container.querySelectorAll('input'))
+      .find((i) => (i as HTMLInputElement).placeholder.includes('Secret')) as HTMLInputElement;
     fireEvent.change(keyInput, { target: { value: 'PKTESTKEY' } });
     fireEvent.change(secretInput, { target: { value: 'testsecret' } });
 
@@ -344,7 +346,7 @@ function hostInput(container: HTMLElement): HTMLInputElement {
 
     assert.equal(bodies.length, 1, 'test-and-save should hit the credentials endpoint once');
     assert.equal(bodies[0].saveOnly, undefined, 'the primary action must probe Alpaca, not save blindly');
-    assert.ok((container.textContent || '').includes('Connected!'), 'success feedback must confirm the connection');
+    assert.ok((container.textContent || '').includes('Saved and active'), 'success feedback must confirm the save and activation');
     cleanup();
     passed++;
   } finally {
@@ -372,7 +374,8 @@ function hostInput(container: HTMLElement): HTMLInputElement {
 
   const keyInput = Array.from(container.querySelectorAll('input'))
     .find((i) => (i as HTMLInputElement).placeholder.startsWith('PK')) as HTMLInputElement;
-  const secretInput = container.querySelector('input[type="password"]') as HTMLInputElement;
+  const secretInput = Array.from(container.querySelectorAll('input'))
+    .find((i) => (i as HTMLInputElement).placeholder.includes('Secret')) as HTMLInputElement;
   const testBtn = Array.from(container.querySelectorAll('button'))
     .find((b) => (b.textContent || '').includes('Test Saved Connection')) as HTMLButtonElement;
 

@@ -19,6 +19,8 @@ import { registerRegimeMatrixRoutes } from "./server/routes/regimeMatrixRoutes.j
 import { registerPersistenceRoutes } from "./server/routes/persistenceRoutes.js";
 import { registerAiRoutes } from "./server/routes/aiRoutes.js";
 import { registerAlpacaRoutes, getAlpacaStreamHub } from "./server/routes/alpacaRoutes.js";
+import { hydrateAlpacaAdapterFromStore } from "./server/adapters/alpacaAdapter.js";
+import { getAlpacaCredentialStore } from "./server/credentialStore.js";
 import { registerDataFileRoutes } from "./server/routes/dataFileRoutes.js";
 import { registerObservabilityRoutes } from "./server/routes/observabilityRoutes.js";
 import { registerGuardianRoutes } from "./server/routes/guardianRoutes.js";
@@ -188,6 +190,24 @@ async function startServer() {
   registerShadowSampleRoutes(app, requireTerminalAuth);
   registerLearningPipelineRoutes(app, requireTerminalAuth);
   registerAiRoutes(app, requireTerminalAuth, getGeminiClient);
+
+  // Boot-time durable credential hydration: restore the operator's saved Alpaca
+  // credentials (Secret Manager in production) so the terminal reconnects with
+  // no browser interaction after a restart or instance replacement. Bounded so
+  // a slow/unavailable store cannot delay startup.
+  try {
+    const credentialStore = getAlpacaCredentialStore();
+    const restored = await Promise.race([
+      hydrateAlpacaAdapterFromStore(credentialStore),
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 8000))
+    ]);
+    console.log(
+      `[Server] Alpaca credential store: ${credentialStore.kind}${restored ? ' — durable credentials restored.' : ' — no stored credentials.'}`
+    );
+  } catch (e: any) {
+    console.warn('[Server] Alpaca credential hydration warning:', e?.message || e);
+  }
+
   const streamHub = registerAlpacaRoutes(app, requireTerminalAuth);
   registerDataFileRoutes(app, requireTerminalAuth);
   registerObservabilityRoutes(app, requireTerminalAuth);

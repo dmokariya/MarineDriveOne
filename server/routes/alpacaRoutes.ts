@@ -13,11 +13,15 @@ import {
   AlpacaServerAdapter,
   getAlpacaServerAdapter,
   resetAlpacaServerAdapter,
-  saveAlpacaCredentialsFile,
+  adapterFromStoredCredential,
   deleteAlpacaCredentialsFile,
   normalizeAlpacaBaseUrl,
   ALPACA_LIVE_BASE_URL
 } from '../adapters/alpacaAdapter.js';
+import {
+  getAlpacaCredentialStore,
+  type StoredAlpacaCredential
+} from '../credentialStore.js';
 import { AlpacaStreamHub, computeSymbolLimit } from '../utils/alpacaStream.js';
 import {
   mapAlpacaSnapshot,
@@ -171,7 +175,7 @@ export function registerAlpacaRoutes(
   requireTerminalAuth: (req: express.Request, res: express.Response, next: express.NextFunction) => void
 ): AlpacaStreamHub {
   let adapter = getAlpacaServerAdapter();
-  const streamHub = new AlpacaStreamHub(adapter);
+  const streamHub = new AlpacaStreamHub(() => getAlpacaServerAdapter());
   alpacaStreamHubInstance = streamHub;
 
   // Terminal-authenticated SSE bridge for live Alpaca stream quotes (GG-MD-WS-001).
@@ -275,11 +279,41 @@ export function registerAlpacaRoutes(
         });
       }
 
-      // Persist to data/alpaca_credentials.json (chmod 0600). On Cloud Run this
-      // disk is ephemeral; env vars/secrets remain the durable source.
-      saveAlpacaCredentialsFile({ apiKey, apiSecret, environment, baseUrl });
-      adapter = resetAlpacaServerAdapter();
+      // The verified operator identity scoping the durable record. `operatorEmail`
+      // is set by requireOperatorAuth when present; otherwise fall back to the
+      // client-reported user id (the terminal session is already allowlist-gated).
+      const operatorEmail = String(
+        (req as any).operatorEmail || req.headers['x-user-id'] || ''
+      ).trim().toLowerCase() || null;
+
+      const record: StoredAlpacaCredential = {
+        apiKey,
+        apiSecret,
+        environment,
+        baseUrl: baseUrl || (environment === 'LIVE' ? ALPACA_LIVE_BASE_URL : 'https://paper-api.alpaca.markets'),
+        operatorEmail,
+        updatedAt: new Date().toISOString()
+      };
+
+      // Durable persistence FIRST. If the store cannot persist, we must NOT
+      // report success — a credential that is not saved is the exact failure
+      // this work exists to eliminate.
+      const store = getAlpacaCredentialStore();
+      try {
+        await store.set(record);
+      } catch (persistErr: any) {
+        return res.status(500).json({
+          ok: false,
+          error: `Alpaca credentials were valid but could NOT be saved durably (${store.kind}): ${persistErr?.message || 'persistence failed'}. Nothing was changed.`
+        });
+      }
+
+      // Make the just-saved credentials the ACTIVE adapter for this instance.
+      adapter = resetAlpacaServerAdapter(adapterFromStoredCredential(record));
       if (!saveOnly) alpacaHeartbeat.probe(true).catch(() => {});
+      // Force the market-data hub to re-auth with the newly saved credentials
+      // instead of staying blocked on the old (rejected) ones.
+      streamHub.onCredentialsChanged();
 
       notify({
         severity: 'INFO',
@@ -296,10 +330,13 @@ export function registerAlpacaRoutes(
       res.json({
         ok: true,
         saved: true,
+        persisted: true,
+        storeKind: store.kind,
+        durable: store.durable,
         verified: !saveOnly,
         message: saveOnly
-          ? `Alpaca ${environment} credentials saved. Click Verify & Connect to confirm.`
-          : `Alpaca ${environment} credentials verified and saved successfully.`,
+          ? `Alpaca ${environment} credentials saved (${store.kind}). Click Verify & Connect to confirm.`
+          : `Alpaca ${environment} credentials verified and saved successfully (${store.kind}).`,
         credentialSource: adapter.credentialSource,
         maskedKey: adapter.maskedKey,
         baseUrl: adapter.baseUrl,
@@ -323,11 +360,22 @@ export function registerAlpacaRoutes(
   /**
    * DELETE /api/alpaca/credentials — Authenticated operator clears stored keys.
    */
-  app.delete('/api/alpaca/credentials', requireTerminalAuth, (_req, res) => {
+  app.delete('/api/alpaca/credentials', requireTerminalAuth, async (_req, res) => {
+    const store = getAlpacaCredentialStore();
+    try {
+      await store.delete();
+    } catch (err: any) {
+      return res.status(500).json({
+        ok: false,
+        error: `Could not revoke the stored Alpaca credentials (${store.kind}): ${err?.message || 'delete failed'}`
+      });
+    }
+    // Also clear any local dev copy so a stale file cannot resurrect them.
     deleteAlpacaCredentialsFile();
     adapter = resetAlpacaServerAdapter();
     alpacaHeartbeat.probe(true).catch(() => {});
-    res.json({ ok: true, message: 'Stored Alpaca credentials cleared.' });
+    streamHub.onCredentialsChanged();
+    res.json({ ok: true, storeKind: store.kind, message: 'Stored Alpaca credentials revoked.' });
   });
 
   // ---------------------------------------------------------------------------

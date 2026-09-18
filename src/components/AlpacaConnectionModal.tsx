@@ -177,10 +177,11 @@ export function AlpacaConnectionModal({
 
       setSaveFeedback({
         ok: true,
-        msg: `Connected! Verified ${envChoice} account (Status: ${data.account?.status || 'ACTIVE'}).`
+        msg: `Saved and active — ${envChoice} account ${data.account?.status || 'ACTIVE'} · key ${data.maskedKey || 'saved'}. The server is now using these credentials.`
       });
-      setApiKeyInput('');
-      setApiSecretInput('');
+      // Keep the typed keys in the form so the operator can see they were
+      // retained (masked); clearing them made a successful save look like it
+      // was lost.
       if (onSuccessRefresh) onSuccessRefresh();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -580,7 +581,7 @@ export function AlpacaConnectionModal({
                   )}
                 </label>
                 <input
-                  type="text"
+                  type="password"
                   placeholder="PK... or AK..."
                   value={apiKeyInput}
                   onChange={(e) => setApiKeyInput(e.target.value)}

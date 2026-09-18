@@ -4,7 +4,7 @@
 // recovery is automatic or needs the operator.
 
 import type { Express, RequestHandler } from 'express';
-import { AlpacaServerAdapter } from '../adapters/alpacaAdapter.js';
+import { AlpacaServerAdapter, getAlpacaServerAdapter } from '../adapters/alpacaAdapter.js';
 import { getAutoTraderStatus, AUTOTRADER_STALL_THRESHOLD_MS } from '../autoTraderState.js';
 import { getAlertPipelineStatus } from '../alertPipeline.js';
 import { getPersistenceHealthSnapshot } from '../persistenceHealth.js';
@@ -24,7 +24,7 @@ export interface OpsLine {
   recovery?: 'AUTOMATIC' | 'OPERATOR' | 'NONE';
 }
 
-const adapter = new AlpacaServerAdapter();
+const getAdapter = (): AlpacaServerAdapter => getAlpacaServerAdapter();
 
 /** Honest learning-liveness derivation. Never claims ACTIVE without evidence. */
 function deriveLearning(): OpsLine {
@@ -39,7 +39,7 @@ function deriveLearning(): OpsLine {
   } catch {
     return { key: 'learning', label: 'LEARNING', value: 'DEGRADED', level: 'WARN', reason: 'Learning/persistence store unreadable.', recovery: 'OPERATOR' };
   }
-  if (!adapter.hasCredentials()) {
+  if (!getAdapter().hasCredentials()) {
     return { key: 'learning', label: 'LEARNING', value: 'WAITING', level: 'WARN', reason: 'Alpaca credentials not configured — no trusted outcomes can be produced.', recovery: 'OPERATOR' };
   }
   if (outcomesCount === 0) {
@@ -95,16 +95,16 @@ export function buildOperationsStatus(streamHub?: AlpacaStreamHub): { generatedA
   }
 
   // Alpaca connection.
-  if (!adapter.hasCredentials()) {
+  if (!getAdapter().hasCredentials()) {
     lines.push({ key: 'alpaca', label: 'ALPACA CONNECTED', value: 'NOT CONFIGURED', level: 'FAIL', reason: 'Server-side API key/secret missing.', recovery: 'OPERATOR' });
   } else {
-    const mode = arm.armed && !adapter.isPaper ? 'LIVE ARMED' : adapter.isPaper ? 'PAPER' : 'LIVE (disarmed)';
+    const mode = arm.armed && !getAdapter().isPaper ? 'LIVE ARMED' : getAdapter().isPaper ? 'PAPER' : 'LIVE (disarmed)';
     lines.push({
       key: 'alpaca',
       label: 'ALPACA CONNECTED',
       value: mode,
-      level: arm.armed && !adapter.isPaper ? 'WARN' : 'OK',
-      reason: `Bound to ${adapter.baseUrl}.`,
+      level: arm.armed && !getAdapter().isPaper ? 'WARN' : 'OK',
+      reason: `Bound to ${getAdapter().baseUrl}.`,
       recovery: 'NONE'
     });
   }
@@ -131,7 +131,7 @@ export function buildOperationsStatus(streamHub?: AlpacaStreamHub): { generatedA
 
   const entitlements = (() => {
     try {
-      return adapter.feedTier;
+      return getAdapter().feedTier;
     } catch {
       return 'UNKNOWN';
     }
@@ -141,7 +141,7 @@ export function buildOperationsStatus(streamHub?: AlpacaStreamHub): { generatedA
     label: 'DATA ENTITLEMENT',
     value: entitlements,
     level: 'OK',
-    reason: `Feed ${adapter.dataFeed}; OPRA entitlement probed on the diagnostics endpoint.`,
+    reason: `Feed ${getAdapter().dataFeed}; OPRA entitlement probed on the diagnostics endpoint.`,
     recovery: 'NONE'
   });
 

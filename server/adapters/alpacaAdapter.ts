@@ -8,18 +8,27 @@
 //   3. Orders fail closed: no client_order_id gaps, no trading while blocked.
 
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
 import { parseOCCSymbol } from '../../src/utils/occOptionParser.js';
+import {
+  isLocalFileStoreAllowed,
+  readLocalCredentialFile,
+  writeLocalCredentialFile,
+  deleteLocalCredentialFile,
+  type StoredAlpacaCredential,
+  type AlpacaCredentialStore
+} from '../credentialStore.js';
 
 export interface AlpacaServerConfig {
   apiKey?: string;
   apiSecret?: string;
   isPaper?: boolean;
   baseUrlOverride?: string;
+  /** Override the reported source (e.g. 'DURABLE' when hydrated from Secret Manager). */
+  credentialSourceOverride?: AlpacaCredentialSource;
 }
 
 export type AlpacaCredentialSource =
+  | 'DURABLE'
   | 'CONFIG'
   | 'ENV_ALPACA'
   | 'ENV_APCA'
@@ -84,7 +93,7 @@ export function resolveAlpacaCredentials(config?: Partial<AlpacaServerConfig>): 
       apiKey: config.apiKey.trim(),
       apiSecret: config.apiSecret.trim(),
       isPaper,
-      source: 'CONFIG',
+      source: config.credentialSourceOverride ?? 'CONFIG',
       baseUrl,
       maskedKey: maskAlpacaKey(config.apiKey)
     };
@@ -141,32 +150,27 @@ export function resolveAlpacaCredentials(config?: Partial<AlpacaServerConfig>): 
     };
   }
 
-  // 3. Persistent server data file (data/alpaca_credentials.json)
-  try {
-    const credPath = path.join(process.cwd(), 'data', 'alpaca_credentials.json');
-    if (fs.existsSync(credPath)) {
-      const raw = fs.readFileSync(credPath, 'utf8');
-      const data = JSON.parse(raw);
-      const fKey = String(data.apiKey || data.keyId || '').trim();
-      const fSecret = String(data.apiSecret || data.secretKey || '').trim();
-      if (fKey && fSecret) {
-        const storedBaseUrl = normalizeAlpacaBaseUrl(data.baseUrl);
-        const isPaper = storedBaseUrl
-          ? storedBaseUrl === ALPACA_PAPER_BASE_URL
-          : (data.environment ? String(data.environment).toUpperCase() !== 'LIVE' : data.isPaper !== false);
-        const baseUrl = normalizeAlpacaBaseUrl(config?.baseUrlOverride) || storedBaseUrl || (isPaper ? ALPACA_PAPER_BASE_URL : ALPACA_LIVE_BASE_URL);
-        return {
-          apiKey: fKey,
-          apiSecret: fSecret,
-          isPaper,
-          source: 'FILE',
-          baseUrl,
-          maskedKey: maskAlpacaKey(fKey)
-        };
-      }
+  // 3. LOCAL DEVELOPMENT file (data/alpaca_credentials.json). Disabled in
+  //    production unless explicitly opted in, so an old ephemeral file can never
+  //    masquerade as production durability. Production durability is the
+  //    Secret Manager store, hydrated at boot (see hydrateAlpacaAdapterFromStore).
+  if (isLocalFileStoreAllowed()) {
+    const stored = readLocalCredentialFile();
+    if (stored) {
+      const isPaper = stored.environment !== 'LIVE';
+      const baseUrl =
+        normalizeAlpacaBaseUrl(config?.baseUrlOverride) ||
+        normalizeAlpacaBaseUrl(stored.baseUrl) ||
+        (isPaper ? ALPACA_PAPER_BASE_URL : ALPACA_LIVE_BASE_URL);
+      return {
+        apiKey: stored.apiKey,
+        apiSecret: stored.apiSecret,
+        isPaper,
+        source: 'FILE',
+        baseUrl,
+        maskedKey: maskAlpacaKey(stored.apiKey)
+      };
     }
-  } catch {
-    // Fail soft if data/alpaca_credentials.json cannot be read
   }
 
   // 4. Default / Unconfigured
@@ -182,17 +186,17 @@ export function resolveAlpacaCredentials(config?: Partial<AlpacaServerConfig>): 
   };
 }
 
+/**
+ * LOCAL-DEV-ONLY file write. Production durability is the Secret Manager store.
+ * Kept as a compatibility wrapper (tests + local development).
+ */
 export function saveAlpacaCredentialsFile(creds: {
   apiKey: string;
   apiSecret: string;
   environment?: 'PAPER' | 'LIVE';
   baseUrl?: string;
+  operatorEmail?: string | null;
 }): void {
-  const dir = path.join(process.cwd(), 'data');
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
-  const target = path.join(dir, 'alpaca_credentials.json');
   // A supplied endpoint is authoritative for paper vs live; otherwise fall back
   // to the explicit environment. The canonical host is always persisted so the
   // stored file stays self-consistent.
@@ -200,28 +204,18 @@ export function saveAlpacaCredentialsFile(creds: {
   const environment = storedBaseUrl
     ? (storedBaseUrl === ALPACA_LIVE_BASE_URL ? 'LIVE' : 'PAPER')
     : ((creds.environment || 'PAPER').toUpperCase() === 'LIVE' ? 'LIVE' : 'PAPER');
-  const payload = {
+  writeLocalCredentialFile({
     apiKey: creds.apiKey.trim(),
     apiSecret: creds.apiSecret.trim(),
     environment,
-    isPaper: environment !== 'LIVE',
     baseUrl: storedBaseUrl || (environment === 'LIVE' ? ALPACA_LIVE_BASE_URL : ALPACA_PAPER_BASE_URL),
+    operatorEmail: creds.operatorEmail ?? null,
     updatedAt: new Date().toISOString()
-  };
-  fs.writeFileSync(target, JSON.stringify(payload, null, 2), { encoding: 'utf8', mode: 0o600 });
+  });
 }
 
 export function deleteAlpacaCredentialsFile(): boolean {
-  try {
-    const target = path.join(process.cwd(), 'data', 'alpaca_credentials.json');
-    if (fs.existsSync(target)) {
-      fs.unlinkSync(target);
-      return true;
-    }
-  } catch {
-    // ignore
-  }
-  return false;
+  return deleteLocalCredentialFile();
 }
 
 export interface AlpacaAccountState {
@@ -767,4 +761,32 @@ export function getAlpacaServerAdapter(): AlpacaServerAdapter {
 export function resetAlpacaServerAdapter(newAdapter?: AlpacaServerAdapter): AlpacaServerAdapter {
   serverAdapterSingleton = newAdapter ?? new AlpacaServerAdapter();
   return serverAdapterSingleton;
+}
+
+/** Build the active adapter from an explicitly-resolved credential record. */
+export function adapterFromStoredCredential(stored: StoredAlpacaCredential): AlpacaServerAdapter {
+  return new AlpacaServerAdapter({
+    apiKey: stored.apiKey,
+    apiSecret: stored.apiSecret,
+    isPaper: stored.environment === 'PAPER',
+    baseUrlOverride: stored.baseUrl,
+    credentialSourceOverride: 'DURABLE'
+  });
+}
+
+/**
+ * Boot hydration: load the durable operator credential (Secret Manager in
+ * production) and make it the active adapter. Returns true when a durable
+ * credential was restored. Never throws — a missing/unreachable store simply
+ * leaves the env/local-dev fallback in place.
+ */
+export async function hydrateAlpacaAdapterFromStore(store: AlpacaCredentialStore): Promise<boolean> {
+  try {
+    const stored = await store.get();
+    if (!stored) return false;
+    serverAdapterSingleton = adapterFromStoredCredential(stored);
+    return true;
+  } catch {
+    return false;
+  }
 }

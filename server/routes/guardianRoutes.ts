@@ -11,11 +11,11 @@ import { getPersistenceHealthSnapshot } from '../persistenceHealth.js';
 import { getOutcomesFromDb } from '../tradeEvidenceStore.js';
 import { getRiskState } from '../riskStore.js';
 import { getMarketSessionET } from '../utils/usMarketSession.js';
-import { AlpacaServerAdapter } from '../adapters/alpacaAdapter.js';
+import { getAlpacaServerAdapter } from '../adapters/alpacaAdapter.js';
 import { AlpacaStreamHub } from '../utils/alpacaStream.js';
 import { alpacaHeartbeat } from '../alpacaHeartbeat.js';
 
-const alpacaAdapter = new AlpacaServerAdapter();
+
 
 /** Latest client-reported signals (from the operator-UI heartbeat). */
 interface ClientSignals {
@@ -53,7 +53,7 @@ export function registerGuardianRoutes(
       }
     })();
 
-    const alpacaSessionPresent = alpacaAdapter.hasCredentials();
+    const alpacaSessionPresent = getAlpacaServerAdapter().hasCredentials();
 
     // Real authenticated REST probe (cached, bounded). This is what lets the
     // guardian report ALPACA_REST truthfully instead of a hardcoded NOT_RUN, and

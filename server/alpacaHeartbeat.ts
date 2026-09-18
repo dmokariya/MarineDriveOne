@@ -9,7 +9,7 @@
 //
 // Observability only: it never places orders, changes risk, or touches learning.
 
-import { AlpacaServerAdapter } from './adapters/alpacaAdapter.js';
+import { getAlpacaServerAdapter } from './adapters/alpacaAdapter.js';
 
 export type AlpacaProbeResult = 'OK' | 'AUTH_REJECTED' | 'TRANSPORT_ERROR' | 'RATE_LIMITED' | 'NOT_RUN';
 
@@ -86,7 +86,7 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T
 }
 
 export class AlpacaHeartbeat {
-  private readonly adapter: AlpacaHeartbeatAdapter;
+  private readonly adapterOverride?: AlpacaHeartbeatAdapter;
   private readonly ttlMs: number;
   private readonly timeoutMs: number;
   private readonly now: () => number;
@@ -94,10 +94,17 @@ export class AlpacaHeartbeat {
   private inFlight: Promise<AlpacaHeartbeatSnapshot> | null = null;
 
   constructor(options: AlpacaHeartbeatOptions = {}) {
-    this.adapter = options.adapter ?? new AlpacaServerAdapter();
+    // Tests may inject a fixed adapter. In production we resolve the process
+    // singleton on every probe, so operator-saved credentials take effect
+    // immediately instead of being shadowed by an adapter captured at startup.
+    this.adapterOverride = options.adapter;
     this.ttlMs = options.ttlMs ?? HEARTBEAT_TTL_MS;
     this.timeoutMs = options.timeoutMs ?? HEARTBEAT_TIMEOUT_MS;
     this.now = options.now ?? (() => Date.now());
+  }
+
+  private get adapter(): AlpacaHeartbeatAdapter {
+    return this.adapterOverride ?? getAlpacaServerAdapter();
   }
 
   /** Last known snapshot without performing I/O (for sync guardian reads). */

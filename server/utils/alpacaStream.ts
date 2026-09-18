@@ -252,7 +252,7 @@ interface PerSymbolCache {
 }
 
 export class AlpacaStreamHub {
-  private readonly adapter: AlpacaServerAdapter;
+  private readonly adapterProvider: () => AlpacaServerAdapter;
   private readonly clients = new Map<Response, PerClient>();
   private readonly latestBySymbol = new Map<string, PerSymbolCache>();
   private socket: WebSocket | null = null;
@@ -274,8 +274,15 @@ export class AlpacaStreamHub {
   private sseHeartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private pendingBySymbol = new Map<string, AlpacaStreamQuote>();
 
-  constructor(adapter: AlpacaServerAdapter) {
-    this.adapter = adapter;
+  constructor(adapter: AlpacaServerAdapter | (() => AlpacaServerAdapter)) {
+    // Accept a getter so the hub always reads the current process adapter;
+    // otherwise an operator-saved credential would be shadowed by the adapter
+    // captured when the hub was constructed at startup.
+    this.adapterProvider = typeof adapter === 'function' ? adapter : () => adapter;
+  }
+
+  private get adapter(): AlpacaServerAdapter {
+    return this.adapterProvider();
   }
 
   get statusValue(): AlpacaHubStatus {
@@ -430,6 +437,27 @@ export class AlpacaStreamHub {
       this.writeTo(only, 'status', payload);
     } else {
       for (const res of Array.from(this.clients.keys())) this.writeTo(res, 'status', payload);
+    }
+  }
+
+  /**
+   * Credentials changed (operator saved new keys): clear the auth-failure
+   * exhaustion so the hub stops being permanently blocked, and force a fresh
+   * connection that authenticates with the current adapter.
+   */
+  onCredentialsChanged(): void {
+    this.retryBlocked = false;
+    this.authFails = 0;
+    this.attempts = 0;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    if (this.socket) {
+      // handleClose will reschedule a reconnect now that retryBlocked is false.
+      try { this.socket.close(); } catch { /* already closed */ }
+    } else if (this.clients.size > 0) {
+      this.start();
     }
   }
 

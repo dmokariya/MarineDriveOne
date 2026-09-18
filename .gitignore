@@ -8,6 +8,11 @@ coverage/
 !.env.example
 
 # Runtime SQLite and data stores (Point 21)
+# SECURITY: broker credential files must NEVER be committed. This file holds
+# plaintext Alpaca keys/secrets (local development only; ephemeral on Cloud Run).
+data/alpaca_credentials.json
+data/*credential*.json
+data/*secret*.json
 data/trade_evidence.sqlite
 data/trade_evidence.sqlite-journal
 data/orders_live.json
