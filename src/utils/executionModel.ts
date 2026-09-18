@@ -183,21 +183,11 @@ export function computeExecutionQualityLearning(): {
   // Average fill quality delta (positive = costs worse than expected)
   const avgDelta = +(measured.reduce((acc, r) => acc + (r.fillQualityDeltaPct as number), 0) / measured.length).toFixed(2);
   
-  // Win rate by liquidity bucket
+  // Win rate by liquidity bucket — NOT MEASURED HERE. A "win" requires a realized
+  // trade outcome joined to the execution-quality record, which this store does
+  // not carry. Returning 0% rates would present an unmeasured value as data, so
+  // the map is intentionally empty (UNAVAILABLE) until a real outcome join exists.
   const winRateByLiquidity: Record<string, number> = {};
-  const liquidityWinLoss: Record<string, { wins: number; total: number }> = {};
-  for (const r of canonicalRecords) {
-    const bucket = r.liquidityBucket;
-    if (!liquidityWinLoss[bucket]) liquidityWinLoss[bucket] = { wins: 0, total: 0 };
-    liquidityWinLoss[bucket].total++;
-    // A "win" here means fillQualityDeltaPct < 0 (costs better than expected)
-    // But we need realized outcome... for now use placeholder
-    liquidityWinLoss[bucket].wins += 0; // placeholder - would need outcome data
-  }
-  
-  for (const [bucket, stats] of Object.entries(liquidityWinLoss)) {
-    winRateByLiquidity[bucket] = stats.total > 0 ? +(stats.wins / stats.total * 100).toFixed(1) : 0;
-  }
   
   // Cost degradation by regime (simplified)
   const costDegradationByRegime: Record<string, number> = {};

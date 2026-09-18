@@ -47,10 +47,52 @@ test('real interval hook survives 250ms quote renders and uses latest callback; 
   assert.equal(seen.length, 5);
 });
 
-test('both entry and risk workers use the stable hook', () => {
+test('useStableInterval fires one catch-up cycle when a backgrounded tab returns to the foreground', async () => {
+  const source = readFileSync('src/hooks/useStableInterval.ts', 'utf8').replace(/^import .*from 'react';\n/, '');
+  const harness = `
+    let ref, deps, cleanup, timer;
+    const listeners = {};
+    const document = {
+      visibilityState: 'visible',
+      addEventListener: (type, cb) => { (listeners[type] ||= []).push(cb); },
+      removeEventListener: (type, cb) => { listeners[type] = (listeners[type] || []).filter(fn => fn !== cb); }
+    };
+    const useRef = value => ref || (ref = { current: value });
+    const useLayoutEffect = cb => cb();
+    const useEffect = (cb, next) => {
+      if (!deps || next[0] !== deps[0] || next[1] !== deps[1]) { cleanup?.(); cleanup = cb(); deps = next; }
+    };
+    const setInterval = (cb, delay) => { timer = { cb, delay }; return timer; };
+    const clearInterval = id => { if (timer === id) timer = undefined; };
+    export function setVisibilityState(v) { document.visibilityState = v; }
+    export function dispatchVisibility() { (listeners['visibilitychange'] || []).forEach(cb => cb()); }
+    export function unmount() { cleanup?.(); }
+  `;
+  const compiled = await transform(harness + source, { loader: 'ts', format: 'esm' });
+  const hook = await import(`data:text/javascript;base64,${Buffer.from(compiled.code).toString('base64')}`);
+  let cycles = 0;
+  hook.useStableInterval(() => { cycles += 1; }, 2500, true);
+  // Returning to the foreground runs exactly one immediate catch-up cycle.
+  hook.setVisibilityState('visible');
+  hook.dispatchVisibility();
+  assert.equal(cycles, 1);
+  // A hidden->visibilitychange must NOT run a cycle.
+  hook.setVisibilityState('hidden');
+  hook.dispatchVisibility();
+  assert.equal(cycles, 1);
+  // Unmount removes the listener.
+  hook.unmount();
+  hook.setVisibilityState('visible');
+  hook.dispatchVisibility();
+  assert.equal(cycles, 1);
+});
+
+test('both entry and risk workers use the stable hook with foreground catch-up', () => {
   for (const name of ['useAutoTraderEngine', 'usePositionManager']) {
     const source = readFileSync(`src/hooks/${name}.ts`, 'utf8');
     assert.match(source, /useStableInterval\(\(\) =>/);
+    // GG-ZERO-IDLE-02: both workers opt into the foreground catch-up cycle.
+    assert.match(source, /catchUpOnVisible|, true\);/);
     assert.doesNotMatch(source, /setInterval\(/);
   }
   const risk = readFileSync('src/hooks/usePositionManager.ts', 'utf8');

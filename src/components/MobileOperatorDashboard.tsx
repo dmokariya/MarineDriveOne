@@ -5,9 +5,11 @@ import {
   Bell,
   CheckCircle2,
   Loader2,
+  Play,
   PlugZap,
   ShieldCheck,
   Smartphone,
+  Square,
   Trash2,
   XCircle,
   Zap,
@@ -85,14 +87,23 @@ export const MobileOperatorDashboard: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [killSwitchBusy, setKillSwitchBusy] = useState(false);
+  const [modeBusy, setModeBusy] = useState(false);
+  const [pnl, setPnl] = useState<{ equity: number | null; unrealizedPl: number | null; openPositions: number }>({
+    equity: null,
+    unrealizedPl: null,
+    openPositions: 0
+  });
 
   const loadAll = useCallback(async () => {
     try {
       setError(null);
-      const [opsRes, atRes, alertsRes] = await Promise.all([
-        fetch('/api/operations/status', { headers: { ...getTerminalAuthHeaders() } }),
-        fetch('/api/autotrader/status', { headers: { ...getTerminalAuthHeaders() } }),
-        fetch('/api/alerts/status', { headers: { ...getTerminalAuthHeaders() } }),
+      const headers = { ...getTerminalAuthHeaders() };
+      const [opsRes, atRes, alertsRes, acctRes, posRes] = await Promise.all([
+        fetch('/api/operations/status', { headers }),
+        fetch('/api/autotrader/status', { headers }),
+        fetch('/api/alerts/status', { headers }),
+        fetch('/api/alpaca/account', { headers }).catch(() => null),
+        fetch('/api/alpaca/positions', { headers }).catch(() => null),
       ]);
 
       if (opsRes.ok) {
@@ -107,6 +118,27 @@ export const MobileOperatorDashboard: React.FC = () => {
         const data = await alertsRes.json();
         if (data) setAlerts(data);
       }
+      // Honest P&L: real Alpaca account equity + summed position unrealized P&L.
+      let equity: number | null = null;
+      if (acctRes?.ok) {
+        const acct = await acctRes.json().catch(() => null);
+        const raw = acct?.account?.equity ?? acct?.raw?.equity;
+        if (raw !== undefined && Number.isFinite(Number(raw))) equity = Number(raw);
+      }
+      let unrealizedPl: number | null = null;
+      let openPositions = 0;
+      if (posRes?.ok) {
+        const pos = await posRes.json().catch(() => null);
+        const list = Array.isArray(pos?.positions) ? pos.positions : [];
+        openPositions = list.length;
+        if (list.length > 0) {
+          const sum = list.reduce((acc: number, p: any) => acc + (Number(p?.unrealized_pl) || 0), 0);
+          unrealizedPl = +sum.toFixed(2);
+        } else {
+          unrealizedPl = 0;
+        }
+      }
+      setPnl({ equity, unrealizedPl, openPositions });
     } catch (err: any) {
       setError(err?.message || 'Failed to load dashboard');
     } finally {
@@ -145,6 +177,29 @@ export const MobileOperatorDashboard: React.FC = () => {
       setError(err?.message || 'Kill switch failed');
     } finally {
       setKillSwitchBusy(false);
+    }
+  };
+
+  const toggleAutoTrader = async () => {
+    setModeBusy(true);
+    try {
+      const running = !autoTrader?.desiredRunning;
+      const headers = { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() };
+      const res = await fetch('/api/autotrader/state', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ running, mode: autoTrader?.desiredMode || 'SHADOW' })
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.message || data?.error || `AutoTrader ${running ? 'START' : 'STOP'} failed (HTTP ${res.status})`);
+      }
+      if (data?.status) setAutoTrader(data.status);
+      await loadAll();
+    } catch (err: any) {
+      setError(err?.message || 'AutoTrader toggle failed');
+    } finally {
+      setModeBusy(false);
     }
   };
 
@@ -304,6 +359,39 @@ export const MobileOperatorDashboard: React.FC = () => {
 
       {/* AutoTrader Card */}
       {getAutoTraderCard()}
+
+      {/* START/STOP — server-authoritative desired state. Touch target >=44px. */}
+      <button
+        onClick={toggleAutoTrader}
+        disabled={modeBusy}
+        className={`w-full min-h-[44px] py-3 rounded-lg border font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-50 ${
+          autoTrader?.desiredRunning
+            ? 'bg-amber-600/20 border-amber-500/50 text-amber-200 hover:bg-amber-600/30'
+            : 'bg-emerald-600/20 border-emerald-500/50 text-emerald-200 hover:bg-emerald-600/30'
+        }`}
+      >
+        {autoTrader?.desiredRunning ? <Square className="w-5 h-5" /> : <Play className="w-5 h-5" />}
+        <span className="text-sm">{autoTrader?.desiredRunning ? 'STOP AUTO-TRADE' : 'START AUTO-TRADE'}</span>
+        {modeBusy && <Loader2 className="w-4 h-4 animate-spin" />}
+      </button>
+
+      {/* P&L at a glance — real Alpaca account equity + summed position uPL. */}
+      <div className="grid grid-cols-3 gap-2 text-[10px]">
+        <div className="bg-slate-900/50 rounded p-2 border border-slate-700">
+          <div className="text-slate-400">OPEN POS</div>
+          <div className="font-bold text-white text-sm">{pnl.openPositions}</div>
+        </div>
+        <div className="bg-slate-900/50 rounded p-2 border border-slate-700">
+          <div className="text-slate-400">UNREALIZED</div>
+          <div className={`font-bold text-sm ${(pnl.unrealizedPl ?? 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+            {pnl.unrealizedPl === null ? '—' : `$${pnl.unrealizedPl.toFixed(2)}`}
+          </div>
+        </div>
+        <div className="bg-slate-900/50 rounded p-2 border border-slate-700">
+          <div className="text-slate-400">EQUITY</div>
+          <div className="font-bold text-white text-sm">{pnl.equity === null ? '—' : `$${pnl.equity.toLocaleString('en-US', { maximumFractionDigits: 0 })}`}</div>
+        </div>
+      </div>
 
       {/* Core Operations Grid */}
       <div className="grid grid-cols-2 gap-2">

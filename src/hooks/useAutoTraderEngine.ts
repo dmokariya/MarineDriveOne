@@ -494,5 +494,5 @@ export function useAutoTraderEngine({
           });
         }
       }
-  }, isAutoTrading ? 2500 : null);
+  }, isAutoTrading ? 2500 : null, true);
 }

@@ -197,7 +197,22 @@ export function recordHeartbeat(hb: AutoTraderHeartbeat, nowMs: number = Date.no
   };
   lastHeartbeatAtMs = nowMs;
   state = { ...state, cycleCount: state.cycleCount + 1 };
-  if (recoveryState === 'AWAITING_EXECUTOR' || recoveryState === 'NEEDS_OPERATOR') recoveryState = 'RECOVERED';
+  const wasRecovering = recoveryState === 'AWAITING_EXECUTOR' || recoveryState === 'NEEDS_OPERATOR';
+  if (wasRecovering) {
+    recoveryState = 'RECOVERED';
+    // AutoTrader RECOVER alert: cycles resumed after a stall/awaiting-executor gap.
+    notify({
+      severity: 'RECOVERY',
+      component: 'AUTOTRADER',
+      eventCode: 'AUTOTRADER_RECOVERED',
+      title: 'AutoTrader recovered',
+      whatHappened: 'Cycles resumed and are reporting on cadence after a stall.',
+      impact: 'None.',
+      automaticActionTaken: 'Recovery detected from a fresh cycle heartbeat.',
+      humanActionRequired: 'None.',
+      suggestedFix: 'No action required.'
+    });
+  }
   if (stallReason) stallReason = null;
   lastStallNotified = false;
   return getAutoTraderStatus(nowMs);

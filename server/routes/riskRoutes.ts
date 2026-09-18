@@ -8,6 +8,7 @@ import {
   updateRiskParameters
 } from '../riskStore.js';
 import { createRequireTerminalAndOperatorAuth } from '../operatorAuth.js';
+import { notify } from '../alertPipeline.js';
 import {
   addPendingSquareOff,
   getPendingSquareOffs,
@@ -48,6 +49,31 @@ export function registerRiskRoutes(app: Express, requireTerminalAuth: RequestHan
     const { active, reason, isGlobalMaster } = req.body;
     const updatedState = setServerKillSwitch(!!active, reason, userId, !!isGlobalMaster);
     console.log(`[Server Risk Guard] Kill Switch toggled for ${userId} to ${updatedState.isServerKillSwitchActive}. Reason: ${reason || 'Manual user toggle'}`);
+    // Server-side alert so a kill-switch activation/deactivation is delivered even
+    // with no browser open (dedup/cooldown handled by the pipeline).
+    notify(updatedState.isServerKillSwitchActive
+      ? {
+          severity: 'CRITICAL',
+          component: 'RISK',
+          eventCode: 'KILL_SWITCH',
+          title: 'Emergency kill switch ENGAGED (server)',
+          whatHappened: `Kill switch activated for ${userId}: ${reason || 'manual operator toggle'}.`,
+          impact: 'All new order routing is blocked until disengaged.',
+          automaticActionTaken: 'Server risk admission now rejects new exposure; reduce-only closes remain allowed.',
+          humanActionRequired: 'Review positions; disengage only after confirming the reason is resolved.',
+          suggestedFix: 'Reconcile positions, then disengage the kill switch when safe.'
+        }
+      : {
+          severity: 'RECOVERY',
+          component: 'RISK',
+          eventCode: 'KILL_SWITCH',
+          title: 'Emergency kill switch disengaged (server)',
+          whatHappened: `Kill switch deactivated for ${userId}.`,
+          impact: 'Order routing is active again (subject to all other gates).',
+          automaticActionTaken: 'Server risk admission resumed normal evaluation.',
+          humanActionRequired: 'None.',
+          suggestedFix: 'No action required.'
+        });
     res.json({
       success: true,
       userId: updatedState.userId || userId,

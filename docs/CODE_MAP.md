@@ -23,7 +23,8 @@ Cross-app sharing documents: `/docs/CROSS_APP_LEARNING_PROTOCOL.md` defines what
 ## 1. Top-Level Entry Points & Hooks
 - `src/App.tsx`: Top-level orchestration, state providers, layout shell & modal routing (~875 lines; further extraction pending).
 - `src/hooks/useAutoTraderEngine.ts`: Autonomous trade scanner loop, funnel ranking & auto-entry policy.
-- `src/hooks/useStableInterval.ts`: Quote-independent scheduling with latest committed callbacks for entry and risk workers.
+- `src/hooks/useStableInterval.ts`: Quote-independent scheduling with latest committed callbacks for entry and risk workers. Optional `catchUpOnVisible` fires one immediate cycle when a backgrounded/throttled tab returns to the foreground (wired into `useAutoTraderEngine` + `usePositionManager`) so an app-open loop never silently idles.
+- `src/components/MobileOperatorDashboard.tsx`: phone/tablet operator console (`block lg:hidden`) — server-authoritative AutoTrader status, START/STOP, real Alpaca P&L/equity, ops lines, alert channels, and a real server kill switch (≥44px targets).
 - `src/utils/autoTraderCapacity.ts`: Separate bounded manual/automatic Shadow capacity; existing global Live cap.
 - `src/utils/executionBoundary.ts`: Thin typed boundary between execution and learning/audit side effects. `emitEvidenceSafely` guarantees a journal/counterfactual/Firestore/telemetry side effect can never throw into, delay, or break order placement, risk logic, or exits; failures are recorded into a bounded non-trading buffer. Never changes trading behavior.
 - `src/utils/autoTraderDiagnostics.ts`: Pure, bounded observation of WHY the AutoTrader did not trade (rejection reason categories), with `observed = eligible + blocked` reconcile invariant and a single-slot publisher for read-only debug UI; never affects trading.

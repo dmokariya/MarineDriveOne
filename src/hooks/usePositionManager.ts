@@ -111,7 +111,7 @@ export function usePositionManager({
             if (exit.position.mode === 'SHADOW') exitsInFlight.current.delete(exit.position.id);
           });
       }
-  }, 2000);
+  }, 2000, true);
 
   // Execute Shadow Paper Trade
   const handleExecuteSignalShadow = async (signal: LiveTradeSignal, origin: 'MANUAL' | 'AUTO' = 'MANUAL'): Promise<boolean> => {
