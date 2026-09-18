@@ -390,4 +390,38 @@ function hostInput(container: HTMLElement): HTMLInputElement {
   passed++;
 }
 
+// 9. Browser-saved keys resolve as DURABLE, so the modal must expose a clear
+// action for DURABLE (not only FILE); env-managed keys must not offer it.
+{
+  const durableConfig = {
+    configured: true,
+    env: 'PAPER',
+    paper: true,
+    baseUrl: 'https://paper-api.alpaca.markets',
+    credentialSource: 'DURABLE',
+    maskedKey: 'PK1***DEF'
+  };
+
+  const { container, rerender } = render(
+    React.createElement(AlpacaConnectionModal, { ...baseProps, config: durableConfig })
+  );
+  openSetup(container);
+
+  const clearBtn = Array.from(container.querySelectorAll('button'))
+    .find((b) => (b.textContent || '').includes('Clear Stored Keys')) as HTMLElement;
+  assert.ok(clearBtn, 'a DURABLE credential must offer a clear action');
+
+  rerender(
+    React.createElement(AlpacaConnectionModal, {
+      ...baseProps,
+      config: { ...durableConfig, credentialSource: 'ENV_ALPACA' }
+    })
+  );
+  const envClearBtn = Array.from(container.querySelectorAll('button'))
+    .find((b) => (b.textContent || '').includes('Clear Stored Keys')) as HTMLElement;
+  assert.equal(envClearBtn, undefined, 'env-managed keys must not offer a clear action');
+  cleanup();
+  passed++;
+}
+
 console.log(`Alpaca connection modal: ${passed} tests passed, 0 failed, 0 skipped.`);

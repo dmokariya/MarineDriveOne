@@ -138,6 +138,9 @@ export function AlpacaConnectionModal({
 
   const isConnected = account && account.status === 'ACTIVE';
   const isEnvSource = ['ENV_ALPACA', 'ENV_APCA', 'ENV_KEY_ID'].includes(config?.credentialSource || '');
+  // Browser-saved keys resolve as DURABLE (durable store), not FILE. Both must
+  // expose a clear action so the operator can forget keys and re-enter them.
+  const canClearStoredKeys = config?.credentialSource === 'FILE' || config?.credentialSource === 'DURABLE';
 
   const selectEnvironment = (env: 'PAPER' | 'LIVE') => {
     userTouchedRef.current = true;
@@ -238,7 +241,7 @@ export function AlpacaConnectionModal({
   };
 
   const handleClearCredentials = async () => {
-    if (!confirm('Clear stored Alpaca credentials on server disk?')) return;
+    if (!confirm('Clear the saved Alpaca credentials? You can then enter new keys (e.g. to switch PAPER ↔ LIVE).')) return;
     setSaving(true);
     try {
       const res = await fetch('/api/alpaca/credentials', {
@@ -641,7 +644,7 @@ export function AlpacaConnectionModal({
                       Test Saved Connection
                     </button>
                   )}
-                  {config?.credentialSource === 'FILE' && (
+                  {canClearStoredKeys && (
                     <button
                       type="button"
                       onClick={handleClearCredentials}
@@ -649,7 +652,7 @@ export function AlpacaConnectionModal({
                       className="flex items-center gap-1.5 rounded-lg border border-rose-900/60 text-rose-400 hover:bg-rose-950/40 px-3 py-2 transition-colors text-xs"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                      Clear Stored File Keys
+                      Clear Stored Keys
                     </button>
                   )}
                 </div>
