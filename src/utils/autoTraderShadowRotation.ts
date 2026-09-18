@@ -62,17 +62,23 @@ function candidateRank(
 
     const sampleSize = histOutcomes.sampleSize;
     const empWinRate = histOutcomes.empiricalWinRatePct;
-    const hasValidated = histOutcomes.hasValidatedSample;
+    const netExpectancy = histOutcomes.netExpectancyINR;
 
-    // Adjustment factors - soft, bounded influence
-    if (hasValidated && sampleSize >= 100) {
-      // Well-validated strategy: modest boost if evidence supports the thesis
-      const evidenceBoost = Math.min(10, (empWinRate - 50) * 0.2); // max +10 pts if win rate > 50%
-      adjGS = baseGS + evidenceBoost;
-    } else if (hasValidated && sampleSize >= 30) {
-      // Preliminary evidence: smaller adjustment
-      const evidenceBoost = Math.min(5, (empWinRate - 50) * 0.1); // max +5 pts
-      adjGS = baseGS + evidenceBoost;
+    // Continuous, bounded, confidence-scaled evidence adjustment. A strategy with
+    // a validated win rate above/below 50% gets a soft GS delta that grows with
+    // sample size (full confidence at >=100 trusted outcomes). Bounded to
+    // [-10, +12] GS points, SHADOW-only, and can only nudge order within the
+    // eligible set — it never eliminates a candidate and never affects LIVE.
+    const confidence = Math.max(0, Math.min(1, (sampleSize - 20) / 80));
+    if (confidence > 0) {
+      const winEdge = Math.max(-10, Math.min(12, (empWinRate - 50) * 0.3));
+      let evidenceBoost = winEdge * confidence;
+      // A profitable per-trade expectancy adds a small, bounded tilt so a strategy
+      // that actually makes money is preferred over a break-even one.
+      if (Number.isFinite(netExpectancy) && netExpectancy !== 0) {
+        evidenceBoost += Math.sign(netExpectancy) * 2 * confidence;
+      }
+      adjGS = baseGS + Math.max(-10, Math.min(12, evidenceBoost));
     }
     // If NOT trusted (mixed origin, LIVE mode, unknown regime), no adjustment - preserve originals
   }
