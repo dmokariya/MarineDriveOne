@@ -130,15 +130,17 @@ export async function runAlpacaDiagnostic(deps: AlpacaDiagnosticDeps): Promise<A
 
   // Layer 3 — server-side credential custody.
   const hasCreds = adapter.hasCredentials();
+  const credSource = (adapter as unknown as { credentialSource?: string }).credentialSource || 'UNKNOWN';
+  const maskedKey = (adapter as unknown as { maskedKey?: string }).maskedKey || 'NOT_CONFIGURED';
   layers.push({
     layer: 'alpaca_credentials',
     status: hasCreds ? 'PASS' : 'FAIL',
     detail: hasCreds
-      ? 'Server-side Alpaca API key and secret are present (values not exposed).'
+      ? `Server-side Alpaca credentials present via ${credSource} (key: ${maskedKey}).`
       : 'Alpaca API key/secret are missing on the server.'
   });
   if (!hasCreds) {
-    hints.push('Set ALPACA_API_KEY and ALPACA_API_SECRET in the deployed revision (preview environment / Cloud Run secrets).');
+    hints.push('Set ALPACA_API_KEY/APCA_API_KEY_ID in Cloud Run/preview environment secrets, or configure keys directly via the terminal header.');
   }
 
   // Layer 4 — environment binding (paper vs live host).

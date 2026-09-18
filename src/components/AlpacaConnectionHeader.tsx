@@ -7,13 +7,15 @@ import {
   DollarSign,
   TrendingUp,
   Activity,
-  Layers
+  Layers,
+  Key
 } from 'lucide-react';
 import { getTerminalAuthHeaders, clearTerminalAuthToken } from '../utils/authSession';
 import { fetchAlpacaAccountShared } from '../utils/apiClient';
 import { useAlpacaConnectionHeartbeat } from '../hooks/useAlpacaConnectionHeartbeat';
 import { AlpacaAccount } from '../types/alpaca';
 import { formatCurrency } from '../config/marketProfile';
+import { AlpacaConnectionModal } from './AlpacaConnectionModal';
 import {
   AlpacaClockSnapshot,
   CalendarDay,
@@ -79,7 +81,11 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
     dataFeed?: string;
     feedTier?: string;
     optionEntitlement?: string;
+    credentialSource?: string;
+    maskedKey?: string;
+    configured?: boolean;
   } | null>(null);
+  const [showDetailsModal, setShowDetailsModal] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -267,66 +273,76 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
 
           {/* Broker Connection Status Badge */}
           <div className="flex items-center gap-1.5">
-            {heartbeatDisplay ? (
-              <span
-                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold border ${FEED_TONE_CLASS[heartbeatDisplay.tone]}`}
-                title={heartbeatDisplay.reason}
-              >
-                <span className={`h-1.5 w-1.5 rounded-full ${
-                  heartbeatDisplay.tone === 'live' ? 'bg-emerald-400 animate-pulse'
-                    : heartbeatDisplay.tone === 'down' ? 'bg-rose-400'
-                      : heartbeatDisplay.tone === 'degraded' || heartbeatDisplay.tone === 'fallback' ? 'bg-amber-400'
-                        : 'bg-slate-500'
-                }`} />
-                {heartbeatDisplay.label}
-                <span className="text-[9px] text-slate-500 font-mono ml-0.5">({heartbeatDisplay.detail})</span>
-              </span>
-            ) : loading ? (
-              <span className="inline-flex items-center gap-1 rounded bg-slate-800/80 px-2 py-0.5 text-[10px] text-slate-400 border border-slate-700">
-                <RefreshCw className="h-2.5 w-2.5 animate-spin" />
-                Connecting Alpaca...
-              </span>
-            ) : isConnected ? (
-              <span className="inline-flex items-center gap-1 rounded bg-emerald-950/60 px-2 py-0.5 text-[10px] font-semibold text-emerald-400 border border-emerald-500/40">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                ALPACA: {config?.env || 'PAPER'} ACTIVE
-              </span>
-            ) : error ? (
-              <span className="inline-flex items-center gap-1 rounded bg-amber-950/60 px-2 py-0.5 text-[10px] font-semibold text-amber-400 border border-amber-500/40">
-                <AlertTriangle className="h-2.5 w-2.5" />
-                ALPACA: {error}
-              </span>
-            ) : config?.hasApiKey ? (
-              <span className="inline-flex items-center gap-1 rounded bg-amber-950/60 px-2 py-0.5 text-[10px] font-semibold text-amber-400 border border-amber-500/40">
-                <AlertTriangle className="h-2.5 w-2.5" />
-                ALPACA: NOT CONNECTED
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 rounded bg-rose-950/60 px-2 py-0.5 text-[10px] font-semibold text-rose-300 border border-rose-500/40">
-                <AlertTriangle className="h-2.5 w-2.5" />
-                KEYS MISSING
-              </span>
-            )}
+            <button
+              type="button"
+              onClick={() => setShowDetailsModal(true)}
+              className="flex items-center text-left transition hover:opacity-90 cursor-pointer focus:outline-none"
+              title="Click to view Alpaca connection details, 24/7 status, diagnostics, and setup"
+            >
+              {heartbeatDisplay ? (
+                <span
+                  className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold border ${FEED_TONE_CLASS[heartbeatDisplay.tone]}`}
+                >
+                  <span className={`h-1.5 w-1.5 rounded-full ${
+                    heartbeatDisplay.tone === 'live' ? 'bg-emerald-400 animate-pulse'
+                      : heartbeatDisplay.tone === 'down' ? 'bg-rose-400'
+                        : heartbeatDisplay.tone === 'degraded' || heartbeatDisplay.tone === 'fallback' ? 'bg-amber-400'
+                          : 'bg-slate-500'
+                  }`} />
+                  {heartbeatDisplay.label}
+                  <span className="text-[9px] text-slate-500 font-mono ml-0.5">({heartbeatDisplay.detail})</span>
+                </span>
+              ) : loading ? (
+                <span className="inline-flex items-center gap-1 rounded bg-slate-800/80 px-2 py-0.5 text-[10px] text-slate-400 border border-slate-700">
+                  <RefreshCw className="h-2.5 w-2.5 animate-spin" />
+                  Connecting Alpaca...
+                </span>
+              ) : isConnected ? (
+                <span className="inline-flex items-center gap-1 rounded bg-emerald-950/60 px-2 py-0.5 text-[10px] font-semibold text-emerald-400 border border-emerald-500/40">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  ALPACA: {config?.env || 'PAPER'} ACTIVE
+                </span>
+              ) : error ? (
+                <span className="inline-flex items-center gap-1 rounded bg-amber-950/60 px-2 py-0.5 text-[10px] font-semibold text-amber-400 border border-amber-500/40">
+                  <AlertTriangle className="h-2.5 w-2.5" />
+                  ALPACA: {error}
+                </span>
+              ) : config?.hasApiKey ? (
+                <span className="inline-flex items-center gap-1 rounded bg-amber-950/60 px-2 py-0.5 text-[10px] font-semibold text-amber-400 border border-amber-500/40">
+                  <AlertTriangle className="h-2.5 w-2.5" />
+                  ALPACA: NOT CONNECTED
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded bg-rose-950/60 px-2 py-0.5 text-[10px] font-semibold text-rose-300 border border-rose-500/40">
+                  <AlertTriangle className="h-2.5 w-2.5" />
+                  KEYS MISSING
+                </span>
+              )}
+            </button>
 
             {/* Feed liveness — idle off-hours reads calm, "down" during open reads as a fault */}
-            <span
-              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold border ${FEED_TONE_CLASS[feedDisplay.tone]}`}
-              title={`Market data transport: ${wsStatus || 'DISCONNECTED'}${lastQuoteSyncTime ? ` · last quote sync ${lastQuoteSyncTime}` : ''}`}
+            <button
+              type="button"
+              onClick={() => setShowDetailsModal(true)}
+              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold border ${FEED_TONE_CLASS[feedDisplay.tone]} hover:opacity-90 transition cursor-pointer`}
+              title={`Market data transport: ${wsStatus || 'DISCONNECTED'}${lastQuoteSyncTime ? ` · last quote sync ${lastQuoteSyncTime}` : ''} (Click for details)`}
             >
               <span className={`h-1.5 w-1.5 rounded-full ${feedDisplay.tone === 'live' ? 'bg-emerald-400 animate-pulse' : feedDisplay.tone === 'down' ? 'bg-rose-400' : 'bg-slate-500'}`} />
               {feedDisplay.label}
               <span className="text-[9px] text-slate-500 font-mono ml-0.5">({feedDisplay.detail})</span>
-            </span>
+            </button>
 
             {/* US Market Session Badge — server ET clock, holiday-aware, with countdown */}
-            <span
-              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold border ${SESSION_TONE_CLASS[sessionDisplay.tone]}`}
-              title={`US Market: ${sessionDisplay.detail}. Regular hours: 09:30 - 16:00 ET`}
+            <button
+              type="button"
+              onClick={() => setShowDetailsModal(true)}
+              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold border ${SESSION_TONE_CLASS[sessionDisplay.tone]} hover:opacity-90 transition cursor-pointer`}
+              title={`US Market: ${sessionDisplay.detail}. Regular hours: 09:30 - 16:00 ET (Click for session details)`}
             >
               <span className={`h-1.5 w-1.5 rounded-full ${sessionDisplay.isRegularOpen ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
               {sessionDisplay.label}
               <span className="text-[9px] text-slate-500 font-mono ml-0.5">({sessionDisplay.detail})</span>
-            </span>
+            </button>
 
             <span className="hidden lg:inline-flex rounded bg-slate-800/60 px-1.5 py-0.5 text-[10px] text-slate-400 border border-slate-700/50">
               ENV: {config?.env || 'PAPER'}
@@ -384,8 +400,18 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
           </div>
         )}
 
-        {/* Rightmost Controls: Refresh & Alpaca Dashboard Link */}
+        {/* Rightmost Controls: Setup, Refresh & Alpaca Dashboard Link */}
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowDetailsModal(true)}
+            className="flex items-center gap-1 rounded border border-indigo-700/60 bg-indigo-950/40 px-2 py-1 text-[10px] text-indigo-300 shadow-sm transition hover:border-indigo-500 hover:bg-indigo-900/60 cursor-pointer"
+            title="Configure Alpaca connection or view diagnostics"
+          >
+            <Key className="h-3 w-3" />
+            <span className="hidden md:inline">Alpaca Setup</span>
+          </button>
+
           <button
             type="button"
             onClick={() => fetchStatus(true)}
@@ -410,6 +436,17 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
           </a>
         </div>
       </div>
+
+      {/* Alpaca Connection, Diagnostics, and Credential Setup Modal */}
+      <AlpacaConnectionModal
+        isOpen={showDetailsModal}
+        onClose={() => setShowDetailsModal(false)}
+        config={config}
+        account={account}
+        heartbeatDisplay={heartbeatDisplay}
+        sessionDisplay={sessionDisplay}
+        onSuccessRefresh={() => fetchStatus(true)}
+      />
     </header>
   );
 };

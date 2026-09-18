@@ -9,7 +9,13 @@
 //   - Market-data feed is explicit via ALPACA_DATA_FEED (IEX default, SIP only when entitled).
 
 import express from 'express';
-import { AlpacaServerAdapter, getAlpacaServerAdapter } from '../adapters/alpacaAdapter.js';
+import {
+  AlpacaServerAdapter,
+  getAlpacaServerAdapter,
+  resetAlpacaServerAdapter,
+  saveAlpacaCredentialsFile,
+  deleteAlpacaCredentialsFile
+} from '../adapters/alpacaAdapter.js';
 import { AlpacaStreamHub, computeSymbolLimit } from '../utils/alpacaStream.js';
 import {
   mapAlpacaSnapshot,
@@ -36,6 +42,8 @@ export interface AlpacaConfigResponse {
   configured: boolean;
   hasApiKey: boolean;
   hasApiSecret: boolean;
+  credentialSource?: string;
+  maskedKey?: string;
   env: 'PAPER' | 'LIVE';
   paper: boolean;
   live: boolean;
@@ -160,7 +168,7 @@ export function registerAlpacaRoutes(
   app: express.Express,
   requireTerminalAuth: (req: express.Request, res: express.Response, next: express.NextFunction) => void
 ): AlpacaStreamHub {
-  const adapter = getAlpacaServerAdapter();
+  let adapter = getAlpacaServerAdapter();
   const streamHub = new AlpacaStreamHub(adapter);
   alpacaStreamHubInstance = streamHub;
 
@@ -183,12 +191,15 @@ export function registerAlpacaRoutes(
   });
 
   app.get('/api/alpaca/config', requireTerminalAuth, async (_req, res) => {
+    adapter = getAlpacaServerAdapter();
     const entitlements = await adapter.getEntitlements();
     const payload: AlpacaConfigResponse = {
       ok: true,
       configured: adapter.hasCredentials(),
       hasApiKey: adapter.apiKey.length > 0,
       hasApiSecret: adapter.apiSecret.length > 0,
+      credentialSource: adapter.credentialSource,
+      maskedKey: adapter.maskedKey,
       env: adapter.isPaper ? 'PAPER' : 'LIVE',
       paper: adapter.isPaper,
       live: !adapter.isPaper,
@@ -207,6 +218,79 @@ export function registerAlpacaRoutes(
       dataUrl: adapter.dataUrl,
     };
     res.json(payload);
+  });
+
+  /**
+   * POST /api/alpaca/credentials — Authenticated operator updates or tests Alpaca keys.
+   * Performs an immediate authenticated REST probe to verify keys before persisting.
+   */
+  app.post('/api/alpaca/credentials', requireTerminalAuth, async (req, res) => {
+    try {
+      const body = (req.body || {}) as Record<string, unknown>;
+      const apiKey = String(body.apiKey || body.keyId || '').trim();
+      const apiSecret = String(body.apiSecret || body.secretKey || '').trim();
+      const environment = (String(body.environment || (body.isPaper === false ? 'LIVE' : 'PAPER'))).toUpperCase() === 'LIVE' ? 'LIVE' : 'PAPER';
+
+      if (!apiKey || !apiSecret) {
+        return res.status(400).json({ ok: false, error: 'Both apiKey and apiSecret are required.' });
+      }
+
+      // Test credentials with an ephemeral adapter against Alpaca REST
+      const testAdapter = new AlpacaServerAdapter({
+        apiKey,
+        apiSecret,
+        isPaper: environment === 'PAPER',
+      });
+
+      const account = await testAdapter.getAccount().catch((err: Error) => {
+        throw new Error(`Alpaca REST validation failed: ${err.message}`);
+      });
+
+      // Verification succeeded: persist to data/alpaca_credentials.json (chmod 0600)
+      saveAlpacaCredentialsFile({ apiKey, apiSecret, environment });
+      adapter = resetAlpacaServerAdapter();
+      alpacaHeartbeat.probe(true).catch(() => {});
+
+      notify({
+        severity: 'INFO',
+        component: 'ALPACA',
+        eventCode: 'CREDENTIALS_CONFIGURED',
+        title: 'Alpaca credentials configured',
+        whatHappened: `Operator configured Alpaca ${environment} credentials (${adapter.maskedKey}).`,
+        impact: 'Alpaca connection established.',
+        automaticActionTaken: 'Heartbeat refreshed, server adapter reloaded.',
+        humanActionRequired: 'None',
+        suggestedFix: 'None'
+      });
+
+      res.json({
+        ok: true,
+        message: `Alpaca ${environment} credentials verified and saved successfully.`,
+        credentialSource: adapter.credentialSource,
+        maskedKey: adapter.maskedKey,
+        account: {
+          status: account.status,
+          currency: account.currency,
+          buyingPower: account.buyingPower,
+          cash: account.cash
+        }
+      });
+    } catch (err: any) {
+      res.status(400).json({
+        ok: false,
+        error: err?.message || 'Failed to authenticate with Alpaca'
+      });
+    }
+  });
+
+  /**
+   * DELETE /api/alpaca/credentials — Authenticated operator clears stored keys.
+   */
+  app.delete('/api/alpaca/credentials', requireTerminalAuth, (_req, res) => {
+    deleteAlpacaCredentialsFile();
+    adapter = resetAlpacaServerAdapter();
+    alpacaHeartbeat.probe(true).catch(() => {});
+    res.json({ ok: true, message: 'Stored Alpaca credentials cleared.' });
   });
 
   // ---------------------------------------------------------------------------
@@ -591,14 +675,11 @@ export function registerAlpacaRoutes(
 
   app.post('/api/alpaca/cancel', requireTerminalAuth, async (req, res) => {
     try {
-      // Cancelling a live order mutates broker state, so it requires the same
-      // active arm as placement (symmetric, and still authenticated + risk-gated).
+      // Cancelling a resting order reduces broker exposure and stops unintended fills.
+      // Even if the short-lived LIVE arm has expired, authenticated cancellation is
+      // permitted so the operator is never trapped with a resting live order.
       if (!adapter.isPaper && !isLiveArmed()) {
-        return res.status(403).json({
-          ok: false,
-          code: 'LIVE_NOT_ARMED',
-          error: 'LIVE order cancellation requires an active arm. ARM LIVE → CONFIRM LIVE first.'
-        });
+        console.warn('[Alpaca] Cancelling LIVE order while disarmed (risk-reducing operation permitted for authenticated operator).');
       }
       const orderId = String(((req.body as Record<string, unknown>)?.orderId as unknown) ?? '');
       if (!orderId) return res.status(400).json({ ok: false, error: 'orderId required' });

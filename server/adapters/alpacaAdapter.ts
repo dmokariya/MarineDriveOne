@@ -8,6 +8,8 @@
 //   3. Orders fail closed: no client_order_id gaps, no trading while blocked.
 
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { parseOCCSymbol } from '../../src/utils/occOptionParser.js';
 
 export interface AlpacaServerConfig {
@@ -15,6 +17,167 @@ export interface AlpacaServerConfig {
   apiSecret?: string;
   isPaper?: boolean;
   baseUrlOverride?: string;
+}
+
+export type AlpacaCredentialSource =
+  | 'CONFIG'
+  | 'ENV_ALPACA'
+  | 'ENV_APCA'
+  | 'ENV_KEY_ID'
+  | 'FILE'
+  | 'NONE';
+
+export interface ResolvedAlpacaCredentials {
+  apiKey: string;
+  apiSecret: string;
+  isPaper: boolean;
+  source: AlpacaCredentialSource;
+  baseUrl: string;
+  maskedKey: string;
+}
+
+export function maskAlpacaKey(key: string): string {
+  const trimmed = key.trim();
+  if (!trimmed) return 'NOT_CONFIGURED';
+  if (trimmed.length <= 6) return '***';
+  return `${trimmed.slice(0, 3)}***${trimmed.slice(-3)}`;
+}
+
+export function resolveAlpacaCredentials(config?: Partial<AlpacaServerConfig>): ResolvedAlpacaCredentials {
+  // 1. Explicit config override
+  if (config?.apiKey && config?.apiSecret) {
+    const isPaper = config.isPaper !== false && (process.env.ALPACA_ENV || 'PAPER').toUpperCase() !== 'LIVE';
+    const baseUrl = config.baseUrlOverride || (isPaper ? 'https://paper-api.alpaca.markets' : 'https://api.alpaca.markets');
+    return {
+      apiKey: config.apiKey.trim(),
+      apiSecret: config.apiSecret.trim(),
+      isPaper,
+      source: 'CONFIG',
+      baseUrl,
+      maskedKey: maskAlpacaKey(config.apiKey)
+    };
+  }
+
+  // 2. Multi-source Environment Variables (Standard Alpaca aliases)
+  const envKey = (
+    process.env.ALPACA_API_KEY ||
+    process.env.APCA_API_KEY_ID ||
+    process.env.ALPACA_KEY_ID ||
+    process.env.APCA_API_KEY ||
+    process.env.VITE_ALPACA_API_KEY ||
+    ''
+  ).trim();
+
+  const envSecret = (
+    process.env.ALPACA_API_SECRET ||
+    process.env.APCA_API_SECRET_KEY ||
+    process.env.ALPACA_SECRET_KEY ||
+    process.env.APCA_API_SECRET ||
+    process.env.VITE_ALPACA_API_SECRET ||
+    ''
+  ).trim();
+
+  if (envKey && envSecret) {
+    let source: AlpacaCredentialSource = 'ENV_ALPACA';
+    if (process.env.APCA_API_KEY_ID) source = 'ENV_APCA';
+    else if (process.env.ALPACA_KEY_ID) source = 'ENV_KEY_ID';
+
+    const envFlag = (
+      process.env.ALPACA_ENV ||
+      process.env.APCA_API_ENV ||
+      process.env.APCA_ENV ||
+      process.env.ALPACA_ENVIRONMENT ||
+      ''
+    ).trim().toUpperCase();
+
+    const baseUrlSetting = (process.env.APCA_API_BASE_URL || '').trim();
+    let isPaper = true;
+    if (envFlag === 'LIVE') {
+      isPaper = false;
+    } else if (baseUrlSetting && !baseUrlSetting.includes('paper')) {
+      isPaper = false;
+    }
+
+    const baseUrl = config?.baseUrlOverride || baseUrlSetting || (isPaper ? 'https://paper-api.alpaca.markets' : 'https://api.alpaca.markets');
+    return {
+      apiKey: envKey,
+      apiSecret: envSecret,
+      isPaper,
+      source,
+      baseUrl,
+      maskedKey: maskAlpacaKey(envKey)
+    };
+  }
+
+  // 3. Persistent server data file (data/alpaca_credentials.json)
+  try {
+    const credPath = path.join(process.cwd(), 'data', 'alpaca_credentials.json');
+    if (fs.existsSync(credPath)) {
+      const raw = fs.readFileSync(credPath, 'utf8');
+      const data = JSON.parse(raw);
+      const fKey = String(data.apiKey || data.keyId || '').trim();
+      const fSecret = String(data.apiSecret || data.secretKey || '').trim();
+      if (fKey && fSecret) {
+        const isPaper = data.environment ? String(data.environment).toUpperCase() !== 'LIVE' : data.isPaper !== false;
+        const baseUrl = config?.baseUrlOverride || data.baseUrl || (isPaper ? 'https://paper-api.alpaca.markets' : 'https://api.alpaca.markets');
+        return {
+          apiKey: fKey,
+          apiSecret: fSecret,
+          isPaper,
+          source: 'FILE',
+          baseUrl,
+          maskedKey: maskAlpacaKey(fKey)
+        };
+      }
+    }
+  } catch {
+    // Fail soft if data/alpaca_credentials.json cannot be read
+  }
+
+  // 4. Default / Unconfigured
+  const isPaper = config?.isPaper !== false && (process.env.ALPACA_ENV || 'PAPER').toUpperCase() !== 'LIVE';
+  const baseUrl = config?.baseUrlOverride || (isPaper ? 'https://paper-api.alpaca.markets' : 'https://api.alpaca.markets');
+  return {
+    apiKey: '',
+    apiSecret: '',
+    isPaper,
+    source: 'NONE',
+    baseUrl,
+    maskedKey: 'NOT_CONFIGURED'
+  };
+}
+
+export function saveAlpacaCredentialsFile(creds: {
+  apiKey: string;
+  apiSecret: string;
+  environment?: 'PAPER' | 'LIVE';
+}): void {
+  const dir = path.join(process.cwd(), 'data');
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  const target = path.join(dir, 'alpaca_credentials.json');
+  const payload = {
+    apiKey: creds.apiKey.trim(),
+    apiSecret: creds.apiSecret.trim(),
+    environment: (creds.environment || 'PAPER').toUpperCase(),
+    isPaper: (creds.environment || 'PAPER').toUpperCase() !== 'LIVE',
+    updatedAt: new Date().toISOString()
+  };
+  fs.writeFileSync(target, JSON.stringify(payload, null, 2), { encoding: 'utf8', mode: 0o600 });
+}
+
+export function deleteAlpacaCredentialsFile(): boolean {
+  try {
+    const target = path.join(process.cwd(), 'data', 'alpaca_credentials.json');
+    if (fs.existsSync(target)) {
+      fs.unlinkSync(target);
+      return true;
+    }
+  } catch {
+    // ignore
+  }
+  return false;
 }
 
 export interface AlpacaAccountState {
@@ -69,9 +232,11 @@ export class AlpacaServerAdapter {
   readonly isPaper: boolean;
   readonly baseUrl: string;
   readonly dataUrl: string;
-readonly wsUrl: string;
+  readonly wsUrl: string;
   readonly dataFeed: AlpacaDataFeed;
   readonly feedTier: AlpacaFeedTier;
+  readonly credentialSource: AlpacaCredentialSource;
+  readonly maskedKey: string;
   private entitlementsCache: AlpacaEntitlements | null = null;
   private entitlementsFetchedAtMs = 0;
   // Open interest is a daily metric: cache it per OCC symbol with a long TTL and
@@ -82,10 +247,13 @@ readonly wsUrl: string;
   private static readonly OI_CACHE_MAX = 4000;
 
   constructor(config?: Partial<AlpacaServerConfig>) {
-    this.apiKey = (config?.apiKey || process.env.ALPACA_API_KEY || '').trim();
-    this.apiSecret = (config?.apiSecret || process.env.ALPACA_API_SECRET || '').trim();
-    this.isPaper = config?.isPaper !== false && (process.env.ALPACA_ENV || 'PAPER').toUpperCase() !== 'LIVE';
-    this.baseUrl = config?.baseUrlOverride || (this.isPaper ? 'https://paper-api.alpaca.markets' : 'https://api.alpaca.markets');
+    const resolved = resolveAlpacaCredentials(config);
+    this.apiKey = resolved.apiKey;
+    this.apiSecret = resolved.apiSecret;
+    this.isPaper = resolved.isPaper;
+    this.baseUrl = resolved.baseUrl;
+    this.credentialSource = resolved.source;
+    this.maskedKey = resolved.maskedKey;
     this.dataUrl = 'https://data.alpaca.markets';
     this.dataFeed = resolveAlpacaDataFeed((config as unknown as { dataFeed?: string })?.dataFeed);
     this.feedTier = resolveAlpacaFeedTier(this.dataFeed);
@@ -549,5 +717,10 @@ let serverAdapterSingleton: AlpacaServerAdapter | null = null;
 
 export function getAlpacaServerAdapter(): AlpacaServerAdapter {
   if (!serverAdapterSingleton) serverAdapterSingleton = new AlpacaServerAdapter();
+  return serverAdapterSingleton;
+}
+
+export function resetAlpacaServerAdapter(newAdapter?: AlpacaServerAdapter): AlpacaServerAdapter {
+  serverAdapterSingleton = newAdapter ?? new AlpacaServerAdapter();
   return serverAdapterSingleton;
 }

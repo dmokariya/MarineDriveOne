@@ -759,7 +759,11 @@ export async function runServerExecutionCycle(): Promise<ServerCycleSummary> {
 
 // ─── Loop ────────────────────────────────────────────────────────────────────
 
+let isCycleRunning = false;
+
 async function tick(): Promise<void> {
+  if (isCycleRunning) return;
+  isCycleRunning = true;
   try {
     const status = getAutoTraderStatus();
     if (!status.desiredRunning) return;
@@ -770,6 +774,8 @@ async function tick(): Promise<void> {
     await runServerExecutionCycle();
   } catch {
     // A loop failure must never crash the server; the watchdog will surface a stall.
+  } finally {
+    isCycleRunning = false;
   }
 }
 

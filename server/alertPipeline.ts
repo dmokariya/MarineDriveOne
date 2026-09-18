@@ -202,25 +202,33 @@ function scheduleRetry(): void {
   }
 }
 
+let isFlushing = false;
+
 async function flushOutbox(): Promise<void> {
-  while (outbox.length > 0) {
-    const item = outbox[0];
-    try {
-      await deliver(item.event);
-      outbox.shift();
-      delivered += 1;
-      lastDeliveryAtMs = Date.now();
-    } catch (err) {
-      item.attempts += 1;
-      lastError = err instanceof Error ? err.message : 'delivery failed';
-      if (item.attempts >= MAX_ATTEMPTS) {
+  if (isFlushing) return;
+  isFlushing = true;
+  try {
+    while (outbox.length > 0) {
+      const item = outbox[0];
+      try {
+        await deliver(item.event);
         outbox.shift();
-        failed += 1;
+        delivered += 1;
+        lastDeliveryAtMs = Date.now();
+      } catch (err) {
+        item.attempts += 1;
+        lastError = err instanceof Error ? err.message : 'delivery failed';
+        if (item.attempts >= MAX_ATTEMPTS) {
+          outbox.shift();
+          failed += 1;
+        }
       }
+      if (outbox.length > 0 && outbox[0].attempts > 0) break; // back off, retry later
     }
-    if (outbox.length > 0 && outbox[0].attempts > 0) break; // back off, retry later
+    if (outbox.length > 0 && outbox[0].attempts > 0) scheduleRetry();
+  } finally {
+    isFlushing = false;
   }
-  if (outbox.length > 0 && outbox[0].attempts > 0) scheduleRetry();
 }
 
 /**

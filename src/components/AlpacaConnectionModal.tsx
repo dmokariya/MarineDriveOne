@@ -1,0 +1,607 @@
+import React, { useState, useEffect } from 'react';
+import {
+  X,
+  ShieldCheck,
+  AlertTriangle,
+  RefreshCw,
+  Key,
+  CheckCircle2,
+  ExternalLink,
+  Activity,
+  Server,
+  Zap,
+  Clock,
+  Trash2
+} from 'lucide-react';
+
+export interface AlpacaConnectionModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  config: {
+    configured?: boolean;
+    env?: string;
+    paper?: boolean;
+    baseUrl?: string;
+    wsUrl?: string;
+    dataFeed?: string;
+    feedTier?: string;
+    optionEntitlement?: string;
+    credentialSource?: string;
+    maskedKey?: string;
+  } | null;
+  account: {
+    id?: string;
+    status?: string;
+    currency?: string;
+    buying_power?: string;
+    portfolio_value?: string;
+    cash?: string;
+  } | null;
+  heartbeatDisplay: {
+    label: string;
+    detail: string;
+    tone: string;
+    reason: string;
+    streamLabel: string;
+    streamDetail: string;
+  } | null;
+  sessionDisplay: {
+    label: string;
+    detail: string;
+    tone: string;
+    isRegularOpen: boolean;
+  };
+  onSuccessRefresh?: () => void;
+}
+
+interface DiagnosticResult {
+  overall: 'HEALTHY' | 'DEGRADED' | 'NOT_CONFIGURED' | 'FAILED';
+  layers: Array<{
+    layer: string;
+    status: 'PASS' | 'WARN' | 'FAIL' | 'SKIPPED';
+    detail: string;
+    latencyMs?: number;
+  }>;
+  hints: string[];
+}
+
+export function AlpacaConnectionModal({
+  isOpen,
+  onClose,
+  config,
+  account,
+  heartbeatDisplay,
+  sessionDisplay,
+  onSuccessRefresh
+}: AlpacaConnectionModalProps): React.JSX.Element | null {
+  const [activeTab, setActiveTab] = useState<'status' | 'setup' | 'diagnostics'>('status');
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [apiSecretInput, setApiSecretInput] = useState('');
+  const [envChoice, setEnvChoice] = useState<'PAPER' | 'LIVE'>('PAPER');
+  const [saving, setSaving] = useState(false);
+  const [saveFeedback, setSaveFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [diagRunning, setDiagRunning] = useState(false);
+  const [diagResult, setDiagResult] = useState<DiagnosticResult | null>(null);
+  const [diagError, setDiagError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setSaveFeedback(null);
+      if (config?.env === 'LIVE') {
+        setEnvChoice('LIVE');
+      } else {
+        setEnvChoice('PAPER');
+      }
+    }
+  }, [isOpen, config]);
+
+  if (!isOpen) return null;
+
+  const isConnected = account && account.status === 'ACTIVE';
+
+  const handleSaveCredentials = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!apiKeyInput.trim() || !apiSecretInput.trim()) {
+      setSaveFeedback({ ok: false, msg: 'Both API Key ID and Secret Key are required.' });
+      return;
+    }
+
+    setSaving(true);
+    setSaveFeedback(null);
+
+    try {
+      const res = await fetch('/api/alpaca/credentials', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-terminal-session': localStorage.getItem('terminal_session_token') || ''
+        },
+        body: JSON.stringify({
+          apiKey: apiKeyInput.trim(),
+          apiSecret: apiSecretInput.trim(),
+          environment: envChoice
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Failed to authenticate and save Alpaca credentials');
+      }
+
+      setSaveFeedback({
+        ok: true,
+        msg: `Connected! Verified ${envChoice} account (Status: ${data.account?.status || 'ACTIVE'}).`
+      });
+      setApiKeyInput('');
+      setApiSecretInput('');
+      if (onSuccessRefresh) onSuccessRefresh();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setSaveFeedback({ ok: false, msg });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleClearCredentials = async () => {
+    if (!confirm('Clear stored Alpaca credentials on server disk?')) return;
+    setSaving(true);
+    try {
+      const res = await fetch('/api/alpaca/credentials', {
+        method: 'DELETE',
+        headers: {
+          'x-terminal-session': localStorage.getItem('terminal_session_token') || ''
+        }
+      });
+      const data = await res.json();
+      setSaveFeedback({ ok: true, msg: data.message || 'Credentials removed.' });
+      if (onSuccessRefresh) onSuccessRefresh();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setSaveFeedback({ ok: false, msg });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const runDiagnostics = async () => {
+    setDiagRunning(true);
+    setDiagError(null);
+    try {
+      const res = await fetch('/api/alpaca/diagnose', {
+        headers: {
+          'x-terminal-session': localStorage.getItem('terminal_session_token') || ''
+        }
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Diagnostics failed');
+      setDiagResult(data);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setDiagError(msg);
+    } finally {
+      setDiagRunning(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-xl border border-slate-700 bg-[#0F172A] shadow-2xl text-slate-200">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600/20 text-indigo-400 ring-1 ring-indigo-500/30">
+              <Activity className="h-4 w-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-white flex items-center gap-2">
+                Alpaca Broker Connection & Diagnostics
+                <span className={`text-[10px] px-2 py-0.5 rounded font-mono font-bold uppercase border ${
+                  isConnected
+                    ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40'
+                    : 'bg-amber-950/80 text-amber-300 border-amber-500/40'
+                }`}>
+                  {isConnected ? `${config?.env || 'PAPER'} CONNECTED` : 'KEYS / SETUP REQUIRED'}
+                </span>
+              </h2>
+              <p className="text-[11px] text-slate-400">
+                Authoritative server-side US Equity & Options connection state
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Tab Selection */}
+        <div className="flex border-b border-slate-800 px-5 text-xs font-semibold">
+          <button
+            onClick={() => setActiveTab('status')}
+            className={`flex items-center gap-1.5 border-b-2 py-3 px-3 transition-colors ${
+              activeTab === 'status'
+                ? 'border-indigo-500 text-indigo-400'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Server className="h-3.5 w-3.5" />
+            Connection Status
+          </button>
+          <button
+            onClick={() => setActiveTab('setup')}
+            className={`flex items-center gap-1.5 border-b-2 py-3 px-3 transition-colors ${
+              activeTab === 'setup'
+                ? 'border-indigo-500 text-indigo-400'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Key className="h-3.5 w-3.5" />
+            Configure Keys
+          </button>
+          <button
+            onClick={() => {
+              setActiveTab('diagnostics');
+              if (!diagResult && !diagRunning) runDiagnostics();
+            }}
+            className={`flex items-center gap-1.5 border-b-2 py-3 px-3 transition-colors ${
+              activeTab === 'diagnostics'
+                ? 'border-indigo-500 text-indigo-400'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            Live Diagnostics
+          </button>
+        </div>
+
+        {/* Body Content */}
+        <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
+          {activeTab === 'status' && (
+            <div className="space-y-4">
+              {/* Informative Off-Hours Banner */}
+              <div className="rounded-lg border border-slate-700/60 bg-slate-900/60 p-3.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-200 flex items-center gap-1.5">
+                    <Clock className="h-3.5 w-3.5 text-indigo-400" />
+                    Market Session & 24/7 Always-On Connection
+                  </span>
+                  <span className={`text-[10px] px-2 py-0.5 rounded font-mono font-bold ${
+                    sessionDisplay.isRegularOpen
+                      ? 'bg-emerald-950 text-emerald-300 border border-emerald-500/40'
+                      : 'bg-slate-800 text-slate-300 border border-slate-700'
+                  }`}>
+                    {sessionDisplay.label}: {sessionDisplay.detail}
+                  </span>
+                </div>
+                <p className="text-slate-400 leading-relaxed text-[11px]">
+                  <strong>Always-On REST API:</strong> The Alpaca REST trading API is online 24/7. Account balances, open positions, order histories, and order submission queues remain active regardless of market hours.
+                </p>
+                <p className="text-slate-400 leading-relaxed text-[11px]">
+                  <strong>Off-Hours Market Stream:</strong> When US equity and options markets are closed (regular hours 09:30 - 16:00 ET, weekends, holidays), market-data streams naturally show <span className="text-slate-300 font-mono">STREAM: IDLE</span>. This is normal and expected — it is <em>not</em> a broker disconnection.
+                </p>
+              </div>
+
+              {/* Server State Matrix */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-lg border border-slate-800 bg-[#0A101D] p-3 space-y-1">
+                  <div className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">
+                    REST API Host
+                  </div>
+                  <div className="font-mono text-slate-200 truncate" title={config?.baseUrl}>
+                    {config?.baseUrl || 'https://paper-api.alpaca.markets'}
+                  </div>
+                  <div className="text-[10px] text-emerald-400 flex items-center gap-1">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    24/7 REST Endpoint Ready
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-slate-800 bg-[#0A101D] p-3 space-y-1">
+                  <div className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">
+                    Credential Custody
+                  </div>
+                  <div className="font-mono text-slate-200">
+                    {config?.credentialSource || 'NOT_SET'} ({config?.maskedKey || 'No keys'})
+                  </div>
+                  <div className="text-[10px] text-slate-400">
+                    Checked: env vars (ALPACA_API_KEY, APCA_API_KEY_ID) & server data
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-slate-800 bg-[#0A101D] p-3 space-y-1">
+                  <div className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">
+                    Account Status
+                  </div>
+                  <div className="font-mono text-slate-200 flex items-center gap-2">
+                    <span className={isConnected ? 'text-emerald-400' : 'text-amber-400'}>
+                      {account?.status || (config?.configured ? 'CHECKING...' : 'UNCONFIGURED')}
+                    </span>
+                    {account?.currency && <span className="text-slate-500">({account.currency})</span>}
+                  </div>
+                  <div className="text-[10px] text-slate-400">
+                    Cash: ${account?.cash ? parseFloat(account.cash).toLocaleString() : '0.00'} · BP: ${account?.buying_power ? parseFloat(account.buying_power).toLocaleString() : '0.00'}
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-slate-800 bg-[#0A101D] p-3 space-y-1">
+                  <div className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">
+                    Data Feed & Entitlements
+                  </div>
+                  <div className="font-mono text-slate-200">
+                    {config?.dataFeed || 'IEX'} ({config?.feedTier || 'IEX_FREE'})
+                  </div>
+                  <div className="text-[10px] text-slate-400">
+                    Options: {config?.optionEntitlement || 'UNKNOWN'}
+                  </div>
+                </div>
+              </div>
+
+              {/* Quick Action Buttons */}
+              <div className="flex gap-2 pt-2">
+                <button
+                  onClick={() => setActiveTab('setup')}
+                  className="flex-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2 px-3 flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Key className="h-3.5 w-3.5" />
+                  {config?.configured ? 'Update API Keys' : 'Configure API Keys Now'}
+                </button>
+                <button
+                  onClick={() => {
+                    setActiveTab('diagnostics');
+                    runDiagnostics();
+                  }}
+                  className="rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-200 py-2 px-4 flex items-center gap-1.5 transition-colors"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+                  Run Diagnostics
+                </button>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'setup' && (
+            <form onSubmit={handleSaveCredentials} className="space-y-4">
+              <div className="rounded-lg border border-slate-800 bg-[#0A101D] p-3.5 space-y-2">
+                <span className="font-bold text-slate-200 flex items-center gap-1.5">
+                  <Zap className="h-3.5 w-3.5 text-amber-400" />
+                  Universal Alpaca Credential Setup
+                </span>
+                <p className="text-slate-400 text-[11px] leading-relaxed">
+                  Enter your Alpaca credentials below. The server will immediately authenticate with Alpaca REST, store them securely in server storage (mode 0600), and refresh the heartbeat without needing a container reboot.
+                </p>
+              </div>
+
+              {/* Environment Choice */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold text-slate-300">
+                  Trading Environment
+                </label>
+                <div className="flex gap-3">
+                  <label className={`flex-1 flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-colors ${
+                    envChoice === 'PAPER'
+                      ? 'border-emerald-500/60 bg-emerald-950/20 text-emerald-300'
+                      : 'border-slate-800 bg-slate-900/40 text-slate-400 hover:border-slate-700'
+                  }`}>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="radio"
+                        name="alpaca_env"
+                        value="PAPER"
+                        checked={envChoice === 'PAPER'}
+                        onChange={() => setEnvChoice('PAPER')}
+                        className="text-emerald-500 focus:ring-0"
+                      />
+                      <div>
+                        <div className="font-bold text-xs">Paper Trading (Recommended)</div>
+                        <div className="text-[10px] text-slate-400">paper-api.alpaca.markets</div>
+                      </div>
+                    </div>
+                  </label>
+
+                  <label className={`flex-1 flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-colors ${
+                    envChoice === 'LIVE'
+                      ? 'border-rose-500/60 bg-rose-950/20 text-rose-300'
+                      : 'border-slate-800 bg-slate-900/40 text-slate-400 hover:border-slate-700'
+                  }`}>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="radio"
+                        name="alpaca_env"
+                        value="LIVE"
+                        checked={envChoice === 'LIVE'}
+                        onChange={() => setEnvChoice('LIVE')}
+                        className="text-rose-500 focus:ring-0"
+                      />
+                      <div>
+                        <div className="font-bold text-xs">Live Brokerage</div>
+                        <div className="text-[10px] text-slate-400">api.alpaca.markets (Real Capital)</div>
+                      </div>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              {/* API Key ID */}
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-300 flex items-center justify-between">
+                  <span>Alpaca API Key ID (ALPACA_API_KEY / APCA_API_KEY_ID)</span>
+                  {config?.maskedKey && (
+                    <span className="text-[10px] text-slate-500 font-mono">Current: {config.maskedKey}</span>
+                  )}
+                </label>
+                <input
+                  type="text"
+                  placeholder="PK... or AK..."
+                  value={apiKeyInput}
+                  onChange={(e) => setApiKeyInput(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-mono text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+                  autoComplete="off"
+                  spellCheck="false"
+                />
+              </div>
+
+              {/* API Secret Key */}
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-300">
+                  Alpaca Secret Key (ALPACA_API_SECRET / APCA_API_SECRET_KEY)
+                </label>
+                <input
+                  type="password"
+                  placeholder="Enter your Alpaca API Secret Key"
+                  value={apiSecretInput}
+                  onChange={(e) => setApiSecretInput(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-mono text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+                  autoComplete="off"
+                />
+              </div>
+
+              {/* Feedback banner */}
+              {saveFeedback && (
+                <div className={`rounded-lg p-3 text-xs flex items-center gap-2 ${
+                  saveFeedback.ok
+                    ? 'bg-emerald-950/60 border border-emerald-500/40 text-emerald-300'
+                    : 'bg-rose-950/60 border border-rose-500/40 text-rose-300'
+                }`}>
+                  {saveFeedback.ok ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <AlertTriangle className="h-4 w-4 shrink-0" />}
+                  <span>{saveFeedback.msg}</span>
+                </div>
+              )}
+
+              {/* Action Buttons */}
+              <div className="flex items-center justify-between pt-2">
+                {config?.credentialSource === 'FILE' ? (
+                  <button
+                    type="button"
+                    onClick={handleClearCredentials}
+                    disabled={saving}
+                    className="flex items-center gap-1.5 rounded-lg border border-rose-900/60 text-rose-400 hover:bg-rose-950/40 px-3 py-2 transition-colors text-xs"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Clear Stored File Keys
+                  </button>
+                ) : <div />}
+
+                <button
+                  type="submit"
+                  disabled={saving || !apiKeyInput.trim() || !apiSecretInput.trim()}
+                  className="flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-semibold px-4 py-2 text-xs transition-colors"
+                >
+                  {saving ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                  {saving ? 'Validating with Alpaca...' : 'Verify & Connect Alpaca'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {activeTab === 'diagnostics' && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-slate-300">
+                  Layer-by-Layer Alpaca System Health
+                </span>
+                <button
+                  onClick={runDiagnostics}
+                  disabled={diagRunning}
+                  className="flex items-center gap-1 rounded bg-slate-800 hover:bg-slate-700 px-2.5 py-1 text-[11px] text-slate-300 transition-colors"
+                >
+                  <RefreshCw className={`h-3 w-3 ${diagRunning ? 'animate-spin' : ''}`} />
+                  Re-run Check
+                </button>
+              </div>
+
+              {diagError && (
+                <div className="rounded-lg border border-rose-500/40 bg-rose-950/40 p-3 text-rose-300 text-xs flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  <span>{diagError}</span>
+                </div>
+              )}
+
+              {diagRunning && !diagResult && (
+                <div className="py-8 text-center text-slate-400 space-y-2">
+                  <RefreshCw className="h-6 w-6 animate-spin mx-auto text-indigo-400" />
+                  <p>Probing Alpaca REST, WebSocket stream, and account gate...</p>
+                </div>
+              )}
+
+              {diagResult && (
+                <div className="space-y-2">
+                  <div className={`p-2.5 rounded-lg font-bold text-xs flex items-center justify-between border ${
+                    diagResult.overall === 'HEALTHY'
+                      ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
+                      : diagResult.overall === 'DEGRADED'
+                        ? 'bg-amber-950/40 border-amber-500/40 text-amber-300'
+                        : 'bg-rose-950/40 border-rose-500/40 text-rose-300'
+                  }`}>
+                    <span>OVERALL DIAGNOSTIC STATUS</span>
+                    <span className="font-mono">{diagResult.overall}</span>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    {diagResult.layers.map((layer) => (
+                      <div
+                        key={layer.layer}
+                        className="rounded border border-slate-800 bg-[#0A101D] p-2.5 flex items-start justify-between gap-3"
+                      >
+                        <div className="space-y-0.5">
+                          <div className="font-mono text-[11px] font-bold text-slate-200">
+                            {layer.layer}
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            {layer.detail}
+                          </div>
+                        </div>
+                        <span className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[9.5px] font-bold border ${
+                          layer.status === 'PASS'
+                            ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40'
+                            : layer.status === 'WARN'
+                              ? 'bg-amber-950/80 text-amber-300 border-amber-500/40'
+                              : layer.status === 'FAIL'
+                                ? 'bg-rose-950/80 text-rose-300 border-rose-500/40'
+                                : 'bg-slate-800 text-slate-400 border-slate-700'
+                        }`}>
+                          {layer.status}
+                          {layer.latencyMs !== undefined && ` (${layer.latencyMs}ms)`}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+
+                  {diagResult.hints.length > 0 && (
+                    <div className="rounded-lg border border-amber-500/30 bg-amber-950/20 p-3 space-y-1">
+                      <div className="font-bold text-amber-300 text-[11px] flex items-center gap-1">
+                        <AlertTriangle className="h-3 w-3" />
+                        Remediation Hints
+                      </div>
+                      <ul className="list-disc list-inside text-amber-200/80 text-[10.5px] space-y-0.5">
+                        {diagResult.hints.map((hint, i) => (
+                          <li key={i}>{hint}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="border-t border-slate-800 px-5 py-3 flex items-center justify-between text-[11px] text-slate-400 bg-slate-900/40">
+          <span className="flex items-center gap-1.5">
+            <ShieldCheck className="h-3.5 w-3.5 text-indigo-400" />
+            Secrets are handled server-side only with zero browser leakage.
+          </span>
+          <button
+            onClick={onClose}
+            className="rounded-lg border border-slate-700 hover:bg-slate-800 px-3 py-1 text-slate-300 hover:text-white transition-colors"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
