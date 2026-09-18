@@ -51,6 +51,17 @@ export interface UseAutoTraderEngineProps {
   addToast: (type: 'SUCCESS' | 'ERROR' | 'INFO' | 'WARNING', title: string, message: string) => void;
   handleExecuteSignalShadow: (signal: LiveTradeSignal, origin: 'MANUAL' | 'AUTO') => Promise<boolean>;
   handleExecuteSignal: (signal: LiveTradeSignal, origin: 'MANUAL' | 'AUTO') => Promise<boolean>;
+  /**
+   * Server continuity: called once per executing cycle so the server can hold the
+   * authoritative running state and detect a stall. Must never throw or block the
+   * cycle.
+   */
+  onCycle?: (info: {
+    cycleAtMs: number;
+    openPositions: number;
+    reconciliationClean: boolean | null;
+    feedAgeMs: number | null;
+  }) => void;
 }
 
 export function useAutoTraderEngine({
@@ -75,7 +86,8 @@ export function useAutoTraderEngine({
   addLog,
   addToast,
   handleExecuteSignalShadow,
-  handleExecuteSignal
+  handleExecuteSignal,
+  onCycle
 }: UseAutoTraderEngineProps) {
   const lastAutoScannerRunRef = useRef<number>(0);
   const inFlightSymbolsRef = useRef<Set<string>>(new Set());
@@ -142,6 +154,27 @@ export function useAutoTraderEngine({
 
       reportWorker('entry', !navigator.onLine ? 'PAUSED — offline' : !ownership.current ? 'PAUSED — another tab owns automation' : 'Scanning');
       if (!ownership.current || !navigator.onLine) return;
+
+      // Server continuity heartbeat: only the owning, online executor reports, so
+      // the server's stall watchdog reflects reality rather than a stale tab.
+      if (onCycle) {
+        try {
+          const newestTickMs = Object.values(quotes || {}).reduce((max: number, q: any) => {
+            if (q?.source !== 'ALPACA_LIVE' || !(Number(q?.lastPrice) > 0)) return max;
+            return Math.max(max, Number(q?.timestampMs) || 0);
+          }, 0);
+          onCycle({
+            cycleAtMs: Date.now(),
+            openPositions: positions.filter((p) => p.status === 'OPEN').length,
+            reconciliationClean: reconciliationReport
+              ? reconciliationReport.isReconciliationClean && reconciliationReport.tradingAllowed
+              : null,
+            feedAgeMs: newestTickMs > 0 ? Date.now() - newestTickMs : null
+          });
+        } catch {
+          // never let continuity reporting affect the trading cycle
+        }
+      }
 
       // Quota Guard: Auto-pause when target trade count has been fulfilled.
       // Constitution (GG-047) forbids Live from optimizing for a target trade count;

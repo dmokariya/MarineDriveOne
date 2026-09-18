@@ -22,6 +22,10 @@ import { registerAlpacaRoutes } from "./server/routes/alpacaRoutes.js";
 import { registerDataFileRoutes } from "./server/routes/dataFileRoutes.js";
 import { registerObservabilityRoutes } from "./server/routes/observabilityRoutes.js";
 import { registerGuardianRoutes } from "./server/routes/guardianRoutes.js";
+import { registerAlertRoutes } from "./server/routes/alertRoutes.js";
+import { registerAutoTraderRoutes } from "./server/routes/autoTraderRoutes.js";
+import { registerOperationsRoutes } from "./server/routes/operationsRoutes.js";
+import { initAutoTraderState, startAutoTraderWatchdog } from "./server/autoTraderState.js";
 import { registerShadowSampleRoutes } from "./server/routes/shadowSampleRoutes.js";
 import { registerLearningPipelineRoutes } from "./server/routes/learningPipelineRoutes.js";
 import { registerVerificationRoutes } from "./server/routes/verificationRoutes.js";
@@ -75,6 +79,12 @@ async function startServer() {
   initTelemetryStore();
   initDataFileLogger();
 
+  // Server-authoritative AutoTrader continuity: load the persisted desired state
+  // and start the bounded stall watchdog. The watchdog only observes and alerts;
+  // it never places orders and never resumes LIVE (the live arm is in-memory).
+  initAutoTraderState();
+  startAutoTraderWatchdog();
+
   // US/Alpaca instrument + option-contract data is resolved from the Alpaca API
   // (server/adapters/alpacaAdapter.ts). The legacy India (NSE/BSE/NFO) instrument
   // master is intentionally NOT loaded here — see server/instrumentMaster.ts.
@@ -95,9 +105,20 @@ async function startServer() {
     return aiClient;
   }
 
-  // Health check API
-  app.get("/api/health", (req, res) => {
-    res.json({ status: "ok", mode: "full-stack" });
+  // Health check API. Unauthenticated and secret-free: proves the browser is
+  // reaching the MarineDrive backend (not a static host) and which build served
+  // it. The layered Alpaca diagnostic is at the authenticated
+  // GET /api/alpaca/diagnose.
+  app.get("/api/health", (_req, res) => {
+    const identity = getServerBuildIdentity();
+    res.setHeader("Cache-Control", "no-store");
+    res.json({
+      status: "ok",
+      mode: "full-stack",
+      api: true,
+      gitShortSha: identity.gitShortSha,
+      environment: identity.environment,
+    });
   });
 
   // Build identity & version API
@@ -158,6 +179,9 @@ async function startServer() {
   registerDataFileRoutes(app, requireTerminalAuth);
   registerObservabilityRoutes(app, requireTerminalAuth);
   registerGuardianRoutes(app, requireTerminalAuth, () => terminalAuth.configured);
+  registerAlertRoutes(app, requireTerminalAuth);
+  registerAutoTraderRoutes(app, requireTerminalAuth);
+  registerOperationsRoutes(app, requireTerminalAuth);
   registerVerificationRoutes(app, requireTerminalAuth, requireOperatorAuth as any);
   // API misses must never fall through to the HTML application shell.
   app.use('/api', (_req, res) => res.status(404).json({ success: false, message: 'API route not found on this deployment.' }));

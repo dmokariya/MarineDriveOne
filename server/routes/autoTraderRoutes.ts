@@ -1,0 +1,86 @@
+// server/routes/autoTraderRoutes.ts
+// Server-authoritative AutoTrader desired state + heartbeat. The server owns the
+// INTENT; the browser executor reports cycles. Status is the truth the UI shows,
+// so a stale tab cannot claim RUNNING on its own.
+
+import type { Express, RequestHandler } from 'express';
+import {
+  getAutoTraderStatus,
+  recordHeartbeat,
+  setDesiredState,
+  type AutoTraderMode
+} from '../autoTraderState.js';
+import { notify } from '../alertPipeline.js';
+
+export function registerAutoTraderRoutes(app: Express, requireTerminalAuth: RequestHandler): void {
+  app.get('/api/autotrader/status', requireTerminalAuth, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ success: true, status: getAutoTraderStatus() });
+  });
+
+  app.post('/api/autotrader/state', requireTerminalAuth, (req, res) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    if (typeof body.running !== 'boolean') {
+      return res.status(400).json({ success: false, message: 'running (boolean) is required' });
+    }
+    const mode = body.mode === 'LIVE' ? 'LIVE' : body.mode === 'SHADOW' ? 'SHADOW' : undefined;
+    const operator = String((req.headers['x-user-id'] as string) || '').trim() || undefined;
+    const before = getAutoTraderStatus();
+    const status = setDesiredState({
+      running: body.running,
+      mode: mode as AutoTraderMode | undefined,
+      config: body.config as Record<string, never> | undefined,
+      updatedBy: operator
+    });
+    if (!before.desiredRunning && status.desiredRunning) {
+      notify({
+        severity: 'WARNING',
+        component: 'AUTOTRADER',
+        eventCode: 'AUTOTRADER_STARTED',
+        title: `AutoTrader START requested (${status.desiredMode})`,
+        whatHappened: `Server-side desired state set to RUNNING by ${operator || 'operator'}; effective mode ${status.effectiveMode}.`,
+        impact: 'Cycles are expected to resume until STOP.',
+        automaticActionTaken: 'Desired state persisted; watchdog armed.',
+        humanActionRequired: 'Confirm cycles are reporting heartbeats.',
+        suggestedFix: 'Press STOP to halt intended operation.'
+      });
+    } else if (before.desiredRunning && !status.desiredRunning) {
+      notify({
+        severity: 'RECOVERY',
+        component: 'AUTOTRADER',
+        eventCode: 'CYCLE_STALLED',
+        title: 'AutoTrader STOP requested',
+        whatHappened: `Server-side desired state set to STOPPED by ${operator || 'operator'}.`,
+        impact: 'No further cycles are expected.',
+        automaticActionTaken: 'Stall watchdog resolved.',
+        humanActionRequired: 'None.',
+        suggestedFix: 'No action required.'
+      });
+      notify({
+        severity: 'RECOVERY',
+        component: 'AUTOTRADER',
+        eventCode: 'AUTOTRADER_STARTED',
+        title: 'AutoTrader STOPPED',
+        whatHappened: 'Operator stopped AutoTrader.',
+        impact: 'Scanning and exits handled by the executor are halted.',
+        automaticActionTaken: 'None.',
+        humanActionRequired: 'None.',
+        suggestedFix: 'No action required.'
+      });
+    }
+    res.json({ success: true, status });
+  });
+
+  app.post('/api/autotrader/heartbeat', requireTerminalAuth, (req, res) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const status = recordHeartbeat({
+      cycleAtMs: Number(body.cycleAtMs) || Date.now(),
+      positions: Number(body.positions),
+      pendingOrders: Number(body.pendingOrders),
+      reconciliationClean: typeof body.reconciliationClean === 'boolean' ? body.reconciliationClean : null,
+      feedAgeMs: Number(body.feedAgeMs),
+      note: typeof body.note === 'string' ? body.note : undefined
+    });
+    res.json({ success: true, status });
+  });
+}

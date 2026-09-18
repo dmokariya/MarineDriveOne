@@ -2,18 +2,17 @@
 // Session Guardian routes (US/Alpaca-adapted). Read-only / observational. Never place
 // orders or change trading rules. `/api/guardian/cycle` is safe to call from a free
 // Cloud Scheduler job so the guardian can run without a browser.
-// Delivery is LOG-ONLY (no external alert channel in MD's free-tier posture).
+// Delivery goes through the shared bounded alert pipeline (Telegram + email).
 
 import type { Express, RequestHandler } from 'express';
 import { sessionGuardian, type GuardianDeps } from '../sessionGuardian.js';
-import { IncidentTracker } from '../alertIncidentTracker.js';
+import { getActiveIncidents, publishAlert } from '../alertPipeline.js';
 import { getPersistenceHealthSnapshot } from '../persistenceHealth.js';
 import { getOutcomesFromDb } from '../tradeEvidenceStore.js';
 import { getRiskState } from '../riskStore.js';
 import { getMarketSessionET } from '../utils/usMarketSession.js';
 import { AlpacaServerAdapter } from '../adapters/alpacaAdapter.js';
 
-const incidentTracker = new IncidentTracker();
 const alpacaAdapter = new AlpacaServerAdapter();
 
 /** Latest client-reported signals (from the operator-UI heartbeat). */
@@ -72,9 +71,11 @@ function buildDeps(isTerminalAuthConfigured: () => boolean): GuardianDeps {
     evidencePipelineOk,
     learningPipelineOk: true,
     emitEvent: (event) => {
-      const decision = incidentTracker.onEvent(event);
-      if (decision.action !== 'NONE') {
-        console.log(`[SessionGuardian] ${decision.action} ${decision.fingerprint} (${event.severity}) — ${event.whatHappened}`);
+      // Dedup + delivery live in the shared pipeline; the log line is retained for
+      // local observability only.
+      const outcome = publishAlert(event);
+      if (outcome !== 'SUPPRESSED') {
+        console.log(`[SessionGuardian] ${outcome} ${event.component}:${event.eventCode} (${event.severity}) — ${event.whatHappened}`);
       }
     }
   };
@@ -93,7 +94,7 @@ export function registerGuardianRoutes(
       res.json({
         success: true,
         guardian: report,
-        alerts: { activeIncidents: incidentTracker.getActiveIncidents() }
+        alerts: { activeIncidents: getActiveIncidents() }
       });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err?.message || 'guardian status failed' });

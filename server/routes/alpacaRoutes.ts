@@ -17,6 +17,10 @@ import { getMarketSessionET } from '../utils/usMarketSession.js';
 import { evaluateServerRiskAdmission } from '../riskEnforcement.js';
 import { parseOCCSymbol, buildOCCSymbol, isTradableOptionContract, isOptionSymbol, US_OPTION_LOT_SIZE } from '../../src/utils/occOptionParser.js';
 import { updateRejectedTradesWithLivePrices } from '../dataFileLogger.js';
+import { armLive, disarmLive, getLiveArm, isLiveArmed } from '../liveArmStore.js';
+import { runAlpacaDiagnostic } from '../alpacaDiagnostics.js';
+import { getServerBuildIdentity } from '../../src/buildIdentity.js';
+import { notify } from '../alertPipeline.js';
 
 // ---------------------------------------------------------------------------
 // Canonical API contracts (Issue 1) — single typed shape, no `any` hiding.
@@ -29,7 +33,13 @@ export interface AlpacaConfigResponse {
   env: 'PAPER' | 'LIVE';
   paper: boolean;
   live: boolean;
+  /** Legacy field. Always false now: live orders are arm-gated, not policy-blocked. */
   liveTradingBlocked: boolean;
+  /** How real orders are handled on this deployment. */
+  liveOrderPlacement: 'PAPER' | 'ARM_REQUIRED';
+  /** Whether a live (non-paper) arm is currently active, and until when. */
+  liveArmed: boolean;
+  liveArmExpiresAtMs: number | null;
   baseUrl: string;
   wsUrl: string;
   dataFeed: 'IEX' | 'SIP';
@@ -319,10 +329,13 @@ export function registerAlpacaRoutes(
       env: adapter.isPaper ? 'PAPER' : 'LIVE',
       paper: adapter.isPaper,
       live: !adapter.isPaper,
-      // Real-money live order placement is ALWAYS disabled in this app (the order
-      // route rejects any non-paper order). This is independent of ALPACA_ENV,
-      // which only selects the account/data host.
-      liveTradingBlocked: true,
+      // Live order placement is no longer policy-prohibited: a paper deployment
+      // places paper orders directly, and a live deployment places real orders
+      // only while an explicit, expiring operator arm is active.
+      liveTradingBlocked: false,
+      liveOrderPlacement: adapter.isPaper ? 'PAPER' : 'ARM_REQUIRED',
+      liveArmed: isLiveArmed(),
+      liveArmExpiresAtMs: getLiveArm().expiresAtMs,
       baseUrl: adapter.baseUrl,
       wsUrl: adapter.wsUrl,
       dataFeed: adapter.dataFeed,
@@ -331,6 +344,76 @@ export function registerAlpacaRoutes(
       dataUrl: adapter.dataUrl,
     };
     res.json(payload);
+  });
+
+  // ---------------------------------------------------------------------------
+  // LIVE arm — explicit, expiring, never persisted. Pressing LIVE in the UI is
+  // not sufficient on its own; the server only accepts real orders while armed.
+  // ---------------------------------------------------------------------------
+  app.get('/api/alpaca/live-arm', requireTerminalAuth, (_req, res) => {
+    res.json({ ok: true, paper: adapter.isPaper, ...getLiveArm() });
+  });
+
+  app.post('/api/alpaca/live-arm', requireTerminalAuth, (req, res) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    // Step 2 of ARM LIVE → CONFIRM LIVE must be explicit on the wire.
+    if (body.confirm !== true) {
+      return res.status(400).json({ ok: false, error: 'Explicit confirmation required (confirm: true).' });
+    }
+    if (adapter.isPaper) {
+      return res.status(409).json({ ok: false, error: 'This deployment is bound to the PAPER host; no live arm is required.' });
+    }
+    const operator = String((req.headers['x-user-id'] as string) || '').trim() || undefined;
+    const ttlMs = Number(body.ttlMs);
+    const arm = armLive({ armedBy: operator, ttlMs: Number.isFinite(ttlMs) ? ttlMs : undefined });
+    notify({
+      severity: 'CRITICAL',
+      component: 'ALPACA',
+      eventCode: 'LIVE_ARMED',
+      title: 'LIVE trading ARMED',
+      whatHappened: `Real-money Alpaca order placement was armed by ${operator || 'operator'} for ${Math.round((arm.remainingMs || 0) / 1000)}s.`,
+      impact: 'Real orders can now be dispatched until the arm expires.',
+      automaticActionTaken: 'Arm will expire automatically.',
+      humanActionRequired: 'Monitor live positions closely.',
+      suggestedFix: 'Return to SHADOW to disarm immediately.'
+    });
+    res.json({ ok: true, paper: adapter.isPaper, ...arm });
+  });
+
+  app.delete('/api/alpaca/live-arm', requireTerminalAuth, (_req, res) => {
+    const off = disarmLive();
+    notify({
+      severity: 'RECOVERY',
+      component: 'ALPACA',
+      eventCode: 'LIVE_ARMED',
+      title: 'LIVE trading disarmed',
+      whatHappened: 'Live order placement was disarmed; back to SHADOW-safe operation.',
+      impact: 'No new real orders will be accepted.',
+      automaticActionTaken: 'Arm cleared.',
+      humanActionRequired: 'None.',
+      suggestedFix: 'No action required.'
+    });
+    res.json({ ok: true, paper: adapter.isPaper, ...off });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Layered production connectivity diagnostic (secret-free): names the exact
+  // layer of browser → MarineDrive API → Alpaca that is failing.
+  // ---------------------------------------------------------------------------
+  app.get('/api/alpaca/diagnose', requireTerminalAuth, async (req, res) => {
+    try {
+      const identity = getServerBuildIdentity();
+      const report = await runAlpacaDiagnostic({
+        adapter,
+        operatorIdentity: String((req.headers['x-user-id'] as string) || '').trim() || null,
+        buildSha: identity.gitShortSha
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ ok: true, ...report, paper: adapter.isPaper, liveArmed: isLiveArmed() });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'diagnostic failed';
+      res.status(500).json({ ok: false, error: msg });
+    }
   });
 
   app.get('/api/alpaca/account', requireTerminalAuth, async (_req, res) => {
@@ -520,8 +603,15 @@ export function registerAlpacaRoutes(
 
   app.post('/api/alpaca/order', requireTerminalAuth, async (req, res) => {
     try {
-      if (!adapter.isPaper) {
-        return res.status(403).json({ ok: false, error: 'LIVE order placement is not enabled for MarineDrive.' });
+      // Real-money placement is allowed only while the operator has explicitly
+      // armed it. The arm expires on its own and is never persisted, so a restart
+      // can never resume live placement. Every other gate below is unchanged.
+      if (!adapter.isPaper && !isLiveArmed()) {
+        return res.status(403).json({
+          ok: false,
+          code: 'LIVE_NOT_ARMED',
+          error: 'LIVE order placement requires an active arm. ARM LIVE → CONFIRM LIVE first.'
+        });
       }
       if (!adapter.hasCredentials()) {
         return res.status(503).json({ ok: false, error: 'Alpaca credentials not configured (server-side).' });
@@ -568,18 +658,50 @@ export function registerAlpacaRoutes(
         extended_hours: typed.extended_hours === true ? true : undefined,
       });
       res.json({ ok: true, order });
+      // Real-money fills are operator-relevant; paper orders are simulations and
+      // are intentionally not alerted (dedup would collapse bursts anyway).
+      if (!adapter.isPaper) {
+        notify({
+          severity: 'WARNING',
+          component: 'EXECUTION',
+          eventCode: 'ORDER_SUBMITTED',
+          title: `Live order submitted: ${String(typed.symbol)}`,
+          whatHappened: `${String(typed.side).toUpperCase()} ${String(typed.qty)} ${String(typed.symbol)} (${String(typed.type)}) sent to Alpaca.`,
+          impact: 'Real position may be opened or closed.',
+          automaticActionTaken: 'Order lifecycle tracking engaged.',
+          humanActionRequired: 'Monitor the order until it reaches a terminal state.',
+          suggestedFix: 'No action required.'
+        });
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Alpaca order failed';
+      if (!adapter.isPaper) {
+        notify({
+          severity: 'WARNING',
+          component: 'EXECUTION',
+          eventCode: 'ORDER_FAILED',
+          title: 'Live order failed',
+          whatHappened: `Alpaca rejected the order request: ${msg}`,
+          impact: 'The intended position may not exist.',
+          automaticActionTaken: 'None.',
+          humanActionRequired: 'Verify positions and reconcile before retrying.',
+          suggestedFix: 'Check account gate, buying power and the order payload.'
+        });
+      }
       res.status(502).json({ ok: false, error: msg });
     }
   });
 
   app.post('/api/alpaca/cancel', requireTerminalAuth, async (req, res) => {
     try {
-      // Paper-only app: never mutate live broker state. ALPACA_ENV=LIVE selects
-      // the live host for read-only account/data, so live cancels are refused too.
-      if (!adapter.isPaper) {
-        return res.status(403).json({ ok: false, error: 'LIVE order cancellation is not enabled for MarineDrive.' });
+      // Cancelling a live order mutates broker state, so it requires the same
+      // active arm as placement (symmetric, and still authenticated + risk-gated).
+      if (!adapter.isPaper && !isLiveArmed()) {
+        return res.status(403).json({
+          ok: false,
+          code: 'LIVE_NOT_ARMED',
+          error: 'LIVE order cancellation requires an active arm. ARM LIVE → CONFIRM LIVE first.'
+        });
       }
       const orderId = String(((req.body as Record<string, unknown>)?.orderId as unknown) ?? '');
       if (!orderId) return res.status(400).json({ ok: false, error: 'orderId required' });

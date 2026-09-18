@@ -27,6 +27,8 @@ import { TerminalSecurityLock, isSessionAuthenticated } from './components/Termi
 import { WorkspaceNavBar, TerminalActiveTab } from './components/WorkspaceNavBar';
 import { TerminalModalHost } from './components/TerminalModalHost';
 import { TerminalHeader } from './components/TerminalHeader';
+import { LiveArmConfirmModal } from './components/LiveArmConfirmModal';
+import { OperationsCenterModal } from './components/OperationsCenterModal';
 
 // Extracted Architectural Hooks
 import { useAlpacaHttpSync } from './hooks/useAlpacaHttpSync';
@@ -34,6 +36,7 @@ import { useOpenPositionEvidenceCheckpoint } from './hooks/useOpenPositionEviden
 import { usePositionManager } from './hooks/usePositionManager';
 import { useAutoTraderEngine } from './hooks/useAutoTraderEngine';
 import { useAlpacaAccountStatus } from './hooks/useAlpacaAccountStatus';
+import { useAutoTraderServerState } from './hooks/useAutoTraderServerState';
 import { buildShadowCapacityReport } from './utils/autoTraderCapacityReport';import { useAutomaticEodSnapshot } from './hooks/useAutomaticEodSnapshot';
 import { readUiFlags, UiFlags } from './utils/terminalSettingsStore';
 import { ToastPosition, BlockedReasonMode } from './components/ToastContainer';
@@ -221,14 +224,17 @@ export default function App() {
   }, []);
   useAutomaticEodSnapshot(!isLocked, () => setIsEodSummaryModalOpen(true));
 
-  // Trading Execution Mode
-  const [tradingMode, setTradingMode] = useState<'SHADOW' | 'LIVE'>(() => {
-    try {
-      return (localStorage.getItem('marinedrive_trading_mode') as 'SHADOW' | 'LIVE') || 'SHADOW';
-    } catch {
-      return 'SHADOW';
-    }
-  });
+  // Trading Execution Mode.
+  // Never auto-enter LIVE from persisted state: a restart always comes up
+  // SHADOW. LIVE is restored only when the SERVER reports an active, unexpired
+  // arm for this operator (see the mount effect below) — and the server's arm is
+  // in-memory only, so a server restart can never resume LIVE.
+  const [tradingMode, setTradingMode] = useState<'SHADOW' | 'LIVE'>('SHADOW');
+  const [isLiveArmModalOpen, setIsLiveArmModalOpen] = useState(false);
+  const [isOpsCenterOpen, setIsOpsCenterOpen] = useState(false);
+  const [liveArmExpiresAtMs, setLiveArmExpiresAtMs] = useState<number | null>(null);
+  // Fail-closed default: until the server says otherwise, LIVE needs an arm.
+  const [liveRequiresArm, setLiveRequiresArm] = useState(true);
 
   // Active View Tab
   const [activeTab, setActiveTab] = useState<TerminalActiveTab>('SNIPER_HUB');
@@ -391,6 +397,40 @@ export default function App() {
     handleFetchLiveQuotes
   });
 
+  // Server-authoritative AutoTrader continuity: persists START/STOP intent and
+  // receives cycle heartbeats so a stale tab cannot claim RUNNING on its own.
+  const { status: serverAutoTrader, syncDesiredState, sendHeartbeat } = useAutoTraderServerState();
+  const pendingOrdersCount = orderHistory.filter((o) => o.status === 'PENDING').length;
+  const handleAutoTraderCycle = React.useCallback(
+    (info: { cycleAtMs: number; openPositions: number; reconciliationClean: boolean | null; feedAgeMs: number | null }) => {
+      sendHeartbeat({ ...info, positions: info.openPositions, pendingOrders: pendingOrdersCount });
+    },
+    [sendHeartbeat, pendingOrdersCount]
+  );
+  // Surface the SERVER's continuity verdict, so a browser that still believes it
+  // is running is corrected by the authority instead of silently showing RUNNING.
+  const lastServerActualRef = React.useRef<string | null>(null);
+  useEffect(() => {
+    const actual = serverAutoTrader?.actual ?? null;
+    if (actual === lastServerActualRef.current) return;
+    lastServerActualRef.current = actual;
+    if (actual === 'STALLED') {
+      addToast('ERROR', 'AutoTrader STALLED', serverAutoTrader?.stallReason || 'Cycles stopped unexpectedly. Open the Operations Center.');
+    } else if (actual === 'AWAITING_EXECUTOR') {
+      addToast('WARNING', 'AutoTrader awaits an executor', serverAutoTrader?.stallReason || 'The server expects AutoTrader to be running, but no executor is reporting.');
+    }
+  }, [serverAutoTrader?.actual, serverAutoTrader?.stallReason, addToast]);
+
+  // Persist the desired state whenever START/STOP or the mode changes. The server
+  // keeps the intent (and never resumes LIVE by itself).
+  useEffect(() => {
+    void syncDesiredState(isAutoTrading, tradingMode, {
+      maxConcurrentTrades,
+      targetSessionTrades,
+      scannerFilter
+    });
+  }, [isAutoTrading, tradingMode, maxConcurrentTrades, targetSessionTrades, scannerFilter, syncDesiredState]);
+
   // 3. Phase 1 Hook: Autonomous Trade Evaluation & Funnel Ranking Loop
   useAutoTraderEngine({
     isAutoTrading,
@@ -414,7 +454,8 @@ export default function App() {
     addLog,
     addToast,
     handleExecuteSignalShadow,
-    handleExecuteSignal
+    handleExecuteSignal,
+    onCycle: handleAutoTraderCycle
   });
 
   // Initial Startup & Regression Capture Setup
@@ -580,23 +621,34 @@ export default function App() {
         triggerUserFeedback(`⛔ Cannot switch to LIVE mode: ${brokerName} connection required.`, true);
         return;
       }
-      // Server truth: this app cannot place live orders. If the server is bound to
-      // the LIVE host (paper=false), real orders are refused — so block the toggle
-      // here rather than promising orders that will 403.
+      // Ask the server how real orders are handled on this deployment: a paper
+      // deployment places paper orders directly; a live deployment requires an
+      // explicit, expiring arm.
+      let cfg: any = null;
       try {
         const res = await fetch('/api/alpaca/config', { headers: { ...getTerminalAuthHeaders() } });
-        const cfg = res.ok ? await res.json() : null;
-        if (!cfg || cfg.paper === false) {
-          addLog('SYSTEM', '⛔ LIVE MODE BLOCKED: this deployment cannot place live orders (order placement is disabled server-side).');
-          addToast('ERROR', 'Live Mode Unavailable', 'This deployment cannot place live orders. Use SHADOW mode.');
-          triggerUserFeedback('⛔ LIVE mode is disabled: this app cannot place live orders.', true);
-          return;
-        }
+        cfg = res.ok ? await res.json() : null;
       } catch {
+        cfg = null;
+      }
+      if (!cfg) {
         addToast('ERROR', 'Live Mode Unavailable', 'Could not confirm order-placement capability. Staying in SHADOW.');
         triggerUserFeedback('⛔ Could not verify live order capability. Use SHADOW mode.', true);
         return;
       }
+      const requiresArm = cfg.liveOrderPlacement === 'ARM_REQUIRED';
+      setLiveRequiresArm(requiresArm);
+      setLiveArmExpiresAtMs(typeof cfg.liveArmExpiresAtMs === 'number' ? cfg.liveArmExpiresAtMs : null);
+      if (requiresArm && cfg.liveArmed !== true) {
+        // Real-money placement needs the deliberate ARM LIVE → CONFIRM LIVE step.
+        setIsLiveArmModalOpen(true);
+        triggerUserFeedback('🔐 LIVE arming required: complete ARM LIVE → CONFIRM LIVE to enable real orders.', false);
+        return;
+      }
+    } else {
+      // Returning to SHADOW disarms immediately, server-side and client-side.
+      setLiveArmExpiresAtMs(null);
+      void fetch('/api/alpaca/live-arm', { method: 'DELETE', headers: { ...getTerminalAuthHeaders() } }).catch(() => {});
     }
     setTradingMode(newMode);
     localStorage.setItem('marinedrive_trading_mode', newMode);
@@ -608,6 +660,97 @@ export default function App() {
       triggerUserFeedback(`🔴 Switched to LIVE MODE: Real orders will be dispatched directly to your ${brokerName} broker account.`);
       addToast('WARNING', `Live ${brokerName} Mode Active`, `Real orders will execute on ${brokerName} API with actual capital.`);
     }
+  };
+
+  // Restore LIVE only when the SERVER reports an active arm (never from local
+  // storage). The server's arm is in-memory, so a restart always lands SHADOW.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/alpaca/config', { headers: { ...getTerminalAuthHeaders() } });
+        if (!res.ok) return;
+        const cfg = await res.json().catch(() => null);
+        if (cancelled || !cfg) return;
+        const requiresArm = cfg.liveOrderPlacement === 'ARM_REQUIRED';
+        setLiveRequiresArm(requiresArm);
+        if (requiresArm && cfg.liveArmed === true) {
+          setLiveArmExpiresAtMs(typeof cfg.liveArmExpiresAtMs === 'number' ? cfg.liveArmExpiresAtMs : null);
+          setTradingMode('LIVE');
+        }
+      } catch {
+        // stay SHADOW
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const revertToShadow = (reason: string, title: string) => {
+    setLiveArmExpiresAtMs(null);
+    setTradingMode('SHADOW');
+    try { localStorage.setItem('marinedrive_trading_mode', 'SHADOW'); } catch { /* ignore */ }
+    addToast('WARNING', title, reason);
+    addLog('SYSTEM', `${title}: ${reason}`);
+  };
+
+  // Automatic disarm when the arm window lapses.
+  useEffect(() => {
+    if (tradingMode !== 'LIVE' || !liveRequiresArm || liveArmExpiresAtMs === null) return;
+    const remaining = liveArmExpiresAtMs - Date.now();
+    if (remaining <= 0) {
+      revertToShadow('Live trading disarmed automatically. Back in SHADOW.', 'LIVE Arm Expired');
+      return;
+    }
+    const timer = setTimeout(() => {
+      revertToShadow('Live trading disarmed automatically. Back in SHADOW.', 'LIVE Arm Expired');
+    }, remaining);
+    return () => clearTimeout(timer);
+  }, [tradingMode, liveRequiresArm, liveArmExpiresAtMs]);
+
+  // Periodic server re-validation while LIVE: the server is the authority on
+  // whether real orders are actually accepted right now.
+  useEffect(() => {
+    if (tradingMode !== 'LIVE' || !liveRequiresArm) return;
+    const check = async () => {
+      try {
+        const res = await fetch('/api/alpaca/live-arm', { headers: { ...getTerminalAuthHeaders() } });
+        if (!res.ok) return;
+        const arm = await res.json().catch(() => null);
+        if (!arm) return;
+        if (arm.armed !== true) {
+          revertToShadow('Server reports no active live arm. Switched back to SHADOW.', 'LIVE Disarmed');
+        } else if (typeof arm.expiresAtMs === 'number') {
+          setLiveArmExpiresAtMs(arm.expiresAtMs);
+        }
+      } catch {
+        // transient: keep the current mode until the next check
+      }
+    };
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      check();
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [tradingMode, liveRequiresArm]);
+
+  // Step 2 of ARM LIVE → CONFIRM LIVE: arm on the server, then enter LIVE.
+  const handleArmLiveConfirm = async () => {
+    const res = await fetch('/api/alpaca/live-arm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() },
+      body: JSON.stringify({ confirm: true })
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.ok) {
+      throw new Error((data && data.error) || `Live arm failed (HTTP ${res.status}).`);
+    }
+    setLiveArmExpiresAtMs(typeof data.expiresAtMs === 'number' ? data.expiresAtMs : null);
+    setIsLiveArmModalOpen(false);
+    await applyTradingMode('LIVE');
+    addToast('WARNING', 'LIVE ARMED', 'Real orders are enabled until the arm expires. Return to SHADOW to disarm.');
+    addLog('SYSTEM', 'LIVE arm activated by operator.');
   };
 
   const handleDisconnectZerodha = () => {
@@ -760,6 +903,10 @@ export default function App() {
         onOpenSettings={() => {
           triggerUserFeedback('Opened Terminal Settings.');
           setIsSettingsOpen(true);
+        }}
+        onOpenOperations={() => {
+          triggerUserFeedback('Opened Operations Center.');
+          setIsOpsCenterOpen(true);
         }}
         onLock={() => {
           localStorage.removeItem('marinedrive_auth_session_expiry');
@@ -948,6 +1095,22 @@ export default function App() {
           Product of Swarnim Capital © 2026. All rights reserved.
         </div>
       </footer>
+
+      {/* Authoritative operations + connections console. */}
+      <OperationsCenterModal
+        isOpen={isOpsCenterOpen}
+        onClose={() => setIsOpsCenterOpen(false)}
+        onFeedback={triggerUserFeedback}
+        tradingMode={tradingMode}
+        isAutoTrading={isAutoTrading}
+      />
+
+      {/* Deliberate two-step live arming (ARM LIVE → CONFIRM LIVE). */}
+      <LiveArmConfirmModal
+        isOpen={isLiveArmModalOpen}
+        onClose={() => setIsLiveArmModalOpen(false)}
+        onConfirmArm={handleArmLiveConfirm}
+      />
 
       {/* Modals & Dialogs Host */}
       <TerminalModalHost

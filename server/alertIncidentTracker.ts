@@ -9,7 +9,7 @@
 //   - after recovery, a fresh occurrence is a NEW incident.
 // Telegram / ntfy / email all share the SAME incident identity (fingerprint).
 
-export type AlertSeverity = 'CRITICAL' | 'WARNING' | 'RECOVERY';
+export type AlertSeverity = 'CRITICAL' | 'WARNING' | 'INFO' | 'RECOVERY';
 
 export interface AlertEvent {
   severity: AlertSeverity;
@@ -51,7 +51,7 @@ export interface IncidentTrackerOptions {
   cooldownMs?: number;
 }
 
-const SEVERITY_RANK: Record<AlertSeverity, number> = { WARNING: 1, CRITICAL: 2, RECOVERY: 0 };
+const SEVERITY_RANK: Record<AlertSeverity, number> = { INFO: 0, WARNING: 1, CRITICAL: 2, RECOVERY: 0 };
 
 export function incidentFingerprint(component: string, eventCode: string): string {
   return `${String(component || 'UNKNOWN').toUpperCase()}:${String(eventCode || 'UNKNOWN').toUpperCase()}`;

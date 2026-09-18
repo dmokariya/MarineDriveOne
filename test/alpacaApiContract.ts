@@ -10,7 +10,12 @@ interface ExpectedConfig {
   env: 'PAPER' | 'LIVE';
   paper: boolean;
   live: boolean;
+  // Legacy field: now always false — live orders are arm-gated, not blocked.
   liveTradingBlocked: boolean;
+  // How real orders are handled on this deployment.
+  liveOrderPlacement: 'PAPER' | 'ARM_REQUIRED';
+  liveArmed: boolean;
+  liveArmExpiresAtMs: number | null;
   baseUrl: string;
   wsUrl: string;
   dataFeed: 'IEX' | 'SIP';
@@ -20,15 +25,32 @@ interface ExpectedConfig {
 test('Issue1: config contract has all canonical fields', () => {
   const sample: ExpectedConfig = {
     ok: true, configured: true, hasApiKey: true, hasApiSecret: true,
-    env: 'PAPER', paper: true, live: false, liveTradingBlocked: true,
+    env: 'PAPER', paper: true, live: false, liveTradingBlocked: false,
+    liveOrderPlacement: 'PAPER', liveArmed: false, liveArmExpiresAtMs: null,
     baseUrl: 'https://paper-api.alpaca.markets',
     wsUrl: 'wss://stream.data.alpaca.markets/v2/iex',
     dataFeed: 'IEX', dataUrl: 'https://data.alpaca.markets',
   };
   assert.equal(sample.env, 'PAPER');
   assert.equal(sample.paper, true);
-  assert.equal(sample.liveTradingBlocked, true);
+  // Live is no longer policy-blocked: a live deployment is arm-gated instead.
+  assert.equal(sample.liveTradingBlocked, false);
+  assert.equal(sample.liveOrderPlacement, 'PAPER');
   assert.equal(sample.dataFeed, 'IEX');
+});
+
+test('Issue1: a live deployment reports ARM_REQUIRED (not blocked)', () => {
+  const live: ExpectedConfig = {
+    ok: true, configured: true, hasApiKey: true, hasApiSecret: true,
+    env: 'LIVE', paper: false, live: true, liveTradingBlocked: false,
+    liveOrderPlacement: 'ARM_REQUIRED', liveArmed: false, liveArmExpiresAtMs: null,
+    baseUrl: 'https://api.alpaca.markets',
+    wsUrl: 'wss://stream.data.alpaca.markets/v2/iex',
+    dataFeed: 'IEX', dataUrl: 'https://data.alpaca.markets',
+  };
+  assert.equal(live.liveTradingBlocked, false);
+  assert.equal(live.liveOrderPlacement, 'ARM_REQUIRED');
+  assert.equal(live.liveArmed, false);
 });
 
 test('Issue1: account contract exposes flattened account + gate', () => {
@@ -50,7 +72,8 @@ test('Issue1: account contract exposes flattened account + gate', () => {
 test('Issue1: AlpacaConnectionHeader would read hasApiKey/hasApiSecret correctly', () => {
   const cfg: ExpectedConfig = {
     ok: true, configured: true, hasApiKey: true, hasApiSecret: false,
-    env: 'PAPER', paper: true, live: false, liveTradingBlocked: true,
+    env: 'PAPER', paper: true, live: false, liveTradingBlocked: false,
+    liveOrderPlacement: 'PAPER', liveArmed: false, liveArmExpiresAtMs: null,
     baseUrl: '', wsUrl: '', dataFeed: 'IEX', dataUrl: '',
   };
   assert.equal(cfg.hasApiKey, true);

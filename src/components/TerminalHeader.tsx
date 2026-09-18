@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { HelpCircle, Home, Loader2, Lock, RefreshCw, Scale, Settings } from 'lucide-react';
+import React from 'react';
+import { Activity, HelpCircle, Home, Loader2, Lock, RefreshCw, Scale, Settings } from 'lucide-react';
 import { GoogleAuthButton } from './GoogleAuthButton';
 
 interface TerminalHeaderProps {
@@ -12,6 +12,7 @@ interface TerminalHeaderProps {
   onOpenHelp: () => void;
   onOpenLegal: () => void;
   onOpenSettings: () => void;
+  onOpenOperations: () => void;
   onLock: () => void;
   onFeedback?: (msg: string, isError?: boolean) => void;
 }
@@ -25,41 +26,12 @@ export function TerminalHeader({
   onOpenHelp,
   onOpenLegal,
   onOpenSettings,
+  onOpenOperations,
   onLock,
   onFeedback
 }: TerminalHeaderProps) {
-  const [isCompactViewport, setIsCompactViewport] = useState(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-    try {
-      return window.matchMedia('(max-width: 767px)').matches;
-    } catch {
-      return false;
-    }
-  });
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    try {
-      const mediaQuery = window.matchMedia('(max-width: 767px)');
-      const updateViewport = () => setIsCompactViewport(Boolean(mediaQuery.matches));
-      updateViewport();
-
-      if (typeof mediaQuery.addEventListener === 'function') {
-        mediaQuery.addEventListener('change', updateViewport);
-        return () => mediaQuery.removeEventListener('change', updateViewport);
-      } else if (typeof (mediaQuery as any).addListener === 'function') {
-        (mediaQuery as any).addListener(updateViewport);
-        return () => (mediaQuery as any).removeListener(updateViewport);
-      }
-    } catch (err) {
-      console.warn('TerminalHeader viewport query warning:', err);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (isCompactViewport && tradingMode === 'LIVE') onChangeTradingMode('SHADOW');
-  }, [isCompactViewport, tradingMode, onChangeTradingMode]);
-
+  // LIVE is available on every viewport: the deliberate two-step ARM LIVE →
+  // CONFIRM LIVE flow is the confirmation gate, not the screen size.
   return (
     <header className="bg-[#0B132B] border-b border-[#1E293B] px-3 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-3 shadow-lg">
       <button
@@ -97,10 +69,10 @@ export function TerminalHeader({
           <button
             type="button"
             onClick={() => onChangeTradingMode('LIVE')}
-            disabled={isCompactViewport || switchingTo !== null}
+            disabled={switchingTo !== null}
             aria-busy={switchingTo === 'LIVE'}
             className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-md font-black text-xs uppercase tracking-wider transition-all disabled:cursor-not-allowed disabled:opacity-40 ${tradingMode === 'LIVE' ? 'bg-rose-600 text-white shadow-lg ring-2 ring-rose-400 animate-pulse' : 'text-slate-400 hover:text-slate-200'}`}
-            title={isCompactViewport ? 'Live trading is disabled on compact/mobile screens.' : 'Live Real Trading: Dispatches actual orders to your authenticated Alpaca account'}
+            title="Live Real Trading: requires ARM LIVE → CONFIRM LIVE, then dispatches orders to your authenticated Alpaca account"
           >
             {switchingTo === 'LIVE'
               ? <Loader2 className="w-3 h-3 shrink-0 animate-spin" />
@@ -125,6 +97,9 @@ export function TerminalHeader({
         </button>
         <button onClick={onLock} className="flex items-center space-x-1.5 bg-rose-900/40 hover:bg-rose-800/60 text-rose-300 font-bold px-2.5 sm:px-3 py-1.5 rounded text-[10.5px] sm:text-[11px] shadow border border-rose-700/50 transition-all uppercase tracking-wider active:scale-95 shrink-0" title="Lock Terminal Security Gate">
           <Lock className="w-3.5 h-3.5 text-rose-400" /><span className="hidden sm:inline">LOCK</span>
+        </button>
+        <button onClick={onOpenOperations} className="flex items-center space-x-1.5 bg-cyan-900/50 hover:bg-cyan-800/70 text-cyan-200 font-bold px-2.5 sm:px-3 py-1.5 rounded text-[10.5px] sm:text-[11px] shadow border border-cyan-600/50 transition-all uppercase tracking-wider active:scale-95 shrink-0" title="Operations Center: AutoTrader continuity, Alpaca connection, feed, learning, alerts and persistence">
+          <Activity className="w-3.5 h-3.5 text-cyan-300" /><span className="hidden sm:inline">OPS</span>
         </button>
         <button onClick={onOpenSettings} className="flex items-center space-x-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold px-2.5 sm:px-3 py-1.5 rounded text-[10.5px] sm:text-[11px] shadow border border-slate-600/50 transition-all uppercase tracking-wider active:scale-95 shrink-0" title="Terminal Settings: runtime UI, diagnostics, Shadow, quote, learning and session preferences">
           <Settings className="w-3.5 h-3.5 text-amber-400" /><span className="hidden sm:inline">SETTINGS</span>
