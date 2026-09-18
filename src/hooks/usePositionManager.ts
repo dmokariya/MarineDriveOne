@@ -114,15 +114,23 @@ export function usePositionManager({
   const handleExecuteSignalShadow = async (signal: LiveTradeSignal, origin: 'MANUAL' | 'AUTO' = 'MANUAL'): Promise<boolean> => {
     const now = Date.now();
     const exp = signal.expiresAtMs || ((signal.generatedAtMs || (now - 180000)) + 15 * 60000);
-    if (now >= exp) {
+    // A MANUAL operator may deliberately take an expired setup from the card; the
+    // AUTOTRADER never trades an expired setup (AUTO stays fail-closed). The
+    // authentic-quote gate below still applies to BOTH paths, so even an override
+    // cannot enter a Shadow position without genuine live LTP/depth.
+    const isExpired = now >= exp;
+    if (isExpired && origin !== 'MANUAL') {
       addLog('THROTTLE', `Setup for ${signal.symbol} is expired. Recalibrating fresh live quote...`, signal.symbol);
       handleDiscardAndRefreshTrade(signal.id, signal.symbol);
       return false;
     }
+    if (isExpired) {
+      addLog('SYSTEM', `⚠️ MANUAL OVERRIDE: operator is deliberately taking the expired setup for ${signal.symbol}.`, signal.symbol);
+    }
 
     // Explicit 250ms paper latency assumption; refresh quote at execution, not signal time.
     await new Promise(resolve => setTimeout(resolve, 250));
-    if (Date.now() >= exp) return false;
+    if (Date.now() >= exp && origin !== 'MANUAL') return false;
     const q = lookupLiveQuote(signal.symbol, signal.zerodhaPayload?.tradingsymbol, latestQuotes.current);
     const isLtpAvail = !!(q && typeof q.lastPrice === 'number' && q.lastPrice > 0 && q.isLtpAvailable !== false);
 
@@ -384,11 +392,18 @@ export function usePositionManager({
   const handleExecuteSignalOnAlpaca = async (signal: LiveTradeSignal, origin: 'MANUAL' | 'AUTO' = 'MANUAL'): Promise<boolean> => {
     const now = Date.now();
     const exp = signal.expiresAtMs || ((signal.generatedAtMs || (now - 180000)) + 15 * 60000);
-    if (signal.status === 'DISCARDED' || now >= exp) {
+    const isExpired = signal.status === 'DISCARDED' || now >= exp;
+    // AUTO must never trade an expired/discarded setup; a MANUAL operator may
+    // deliberately force it from the card. The live broker path still runs the
+    // arm/auth/risk gates server-side before any order is placed.
+    if (isExpired && origin !== 'MANUAL') {
       triggerUserFeedback(`⛔ Execution Blocked (Fail-Closed): Trade setup for ${signal.symbol} is expired/discarded. Recalibrating fresh setup with current LTP...`, true);
       addToast('WARNING', 'Expired Setup Blocked', `Setup for ${signal.symbol} is expired. Recalibrating fresh live quote...`);
       handleDiscardAndRefreshTrade(signal.id, signal.symbol);
       return false;
+    }
+    if (isExpired) {
+      addLog('SYSTEM', `⚠️ MANUAL OVERRIDE: operator is deliberately taking the expired/discarded setup for ${signal.symbol}.`, signal.symbol);
     }
     if (tradingMode === 'SHADOW') {
       return handleExecuteSignalShadow(signal, origin);

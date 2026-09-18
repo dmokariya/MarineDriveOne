@@ -95,7 +95,11 @@ const SignalCardItemBase: React.FC<SignalCardItemProps> = ({
   const currentOrderType = editedOrderTypes[signal.id] ?? (signal.zerodhaPayload?.order_type || 'MARKET');
   const currentPrice = editedPrices[signal.id] ?? signal.entryPrice;
   const liveQ = lookupLiveQuote(signal.symbol, signal.zerodhaPayload?.tradingsymbol, quotes);
-  const currentLtp = (liveQ && typeof liveQ.lastPrice === 'number' && liveQ.lastPrice > 0)
+  const signalLtpTs = signal.dataTimestampMs || signal.generatedAtMs || 0;
+  const quoteLtpTs = (liveQ && Number(liveQ.timestampMs)) || 0;
+  // Freshest wins: a freshly recalibrated signal carries the just-fetched LTP and
+  // must not be overridden by a poll-cached quote captured earlier.
+  const currentLtp = (liveQ && typeof liveQ.lastPrice === 'number' && liveQ.lastPrice > 0 && quoteLtpTs >= signalLtpTs)
     ? liveQ.lastPrice
     : (signal.currentLtp ?? signal.entryPrice);
   const isExpanded = !!expandedSignalIds[signal.id];
@@ -727,19 +731,60 @@ const SignalCardItemBase: React.FC<SignalCardItemProps> = ({
 
         {/* Primary & Shadow Order Execution Buttons */}
         {isExpired ? (
-          <div className="w-full">
+          <div className="w-full grid grid-cols-1 sm:grid-cols-5 gap-1.5">
             <button
               onClick={(e) => {
                 e.stopPropagation();
                 if (onDiscardAndRefreshTrade) {
                   onDiscardAndRefreshTrade(signal.id, signal.symbol);
-                  handleTriggerFeedback(`Recalibrated ${signal.symbol} with fresh live quote and new 15-minute window.`);
+                  handleTriggerFeedback(`Recalibrated ${signal.symbol} after fetching the latest LTP; new 15-minute window.`);
                 }
               }}
-              className="w-full py-2.5 bg-gradient-to-r from-amber-600 via-yellow-500 to-amber-500 hover:from-amber-500 hover:to-yellow-400 text-black font-black rounded-lg text-xs uppercase tracking-wider flex items-center justify-center space-x-2 shadow-lg transition-all active:scale-95 cursor-pointer border border-yellow-300 ring-1 ring-amber-400/40"
+              className="sm:col-span-3 py-2 bg-gradient-to-r from-amber-600 via-yellow-500 to-amber-500 hover:from-amber-500 hover:to-yellow-400 text-black font-black rounded-lg text-xs uppercase tracking-wider flex items-center justify-center space-x-2 shadow-lg transition-all active:scale-95 cursor-pointer border border-yellow-300 ring-1 ring-amber-400/40"
             >
               <RotateCcw className="w-4 h-4 text-black animate-spin-slow" />
-              <span>🔄 TRADE EXPIRED — RE-CALIBRATE WITH CURRENT LTP</span>
+              <span>🔄 RE-CALIBRATE WITH CURRENT LTP</span>
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                if (isOpenPosition) {
+                  if (onViewPositionsTab) onViewPositionsTab();
+                  return;
+                }
+                const updatedPayloadSignal: LiveTradeSignal = {
+                  ...signal,
+                  direction: isSelling ? 'SELL' : 'BUY',
+                  entryPrice: currentPrice,
+                  currentLtp: currentLtp,
+                  ...actionLevels,
+                  zerodhaPayload: {
+                    ...signal.zerodhaPayload,
+                    transaction_type: isSelling ? 'SELL' : 'BUY',
+                    quantity: currentQty,
+                    order_type: slippageGuardEnabled ? 'LIMIT' : currentOrderType,
+                    price: slippageGuardEnabled ? protectedPrice : currentPrice
+                  }
+                };
+                void runExecutionAction('EXECUTE', () => onExecuteSignalZerodha(updatedPayloadSignal));
+              }}
+              type="button"
+              disabled={isOpenPosition || pendingAction !== null}
+              aria-busy={pendingAction === 'EXECUTE'}
+              className={`sm:col-span-2 py-2 rounded-lg font-extrabold uppercase tracking-wider text-xs shadow-lg flex items-center justify-center space-x-1.5 transition-all ${
+                isOpenPosition
+                  ? 'bg-gray-800 text-gray-500 cursor-not-allowed border border-gray-700'
+                  : pendingAction === 'EXECUTE'
+                  ? 'bg-gray-800 text-gray-300 cursor-wait border border-gray-600'
+                  : 'bg-gradient-to-r from-rose-700 to-red-800 hover:from-rose-600 hover:to-red-700 text-white border border-rose-500'
+              }`}
+            >
+              {pendingAction === 'EXECUTE'
+                ? <Loader2 className="w-3.5 h-3.5 text-white shrink-0 animate-spin" />
+                : <ShieldAlert className="w-3.5 h-3.5 text-white shrink-0" />}
+              <span className="truncate">
+                {isOpenPosition ? 'POSITION RUNNING' : `⚠️ FORCE EXECUTE (${currentQty} QTY @ $${currentPrice.toFixed(2)})`}
+              </span>
             </button>
           </div>
         ) : (

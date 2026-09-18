@@ -341,7 +341,7 @@ export default function App() {
   };
 
   // Discard and Re-generate a Fresh Trade Setup
-  const handleDiscardAndRefreshTrade = (signalId: string, symbol: string) => {
+  const handleDiscardAndRefreshTrade = async (signalId: string, symbol: string) => {
     const parsedContract = parseContractSymbol(symbol);
     const matchedCandles = candlesCacheRef.current[symbol] ||
       candlesCacheRef.current[parsedContract.cleanSym] ||
@@ -350,13 +350,56 @@ export default function App() {
       (parsedContract.isBankNifty ? candlesCacheRef.current['QQQ'] : undefined) ||
       (parsedContract.isFinNifty ? candlesCacheRef.current['DIA'] : undefined);
 
-    const freshSignal = generateFreshRecalibratedSignal(symbol, quotes, spotIndices, matchedCandles);
+    // Recalibration must use the LATEST LTP, not whatever the last poll cached.
+    // Pull a dedicated fresh snapshot for this symbol and merge it into the quote
+    // map the fresh signal is built from. Falls back to the cached quote on any
+    // network/auth/parse failure rather than blocking recalibration.
+    let recalibrateQuotes = quotes;
+    try {
+      const recalibrateController = new AbortController();
+      const recalibrateTimer = setTimeout(() => recalibrateController.abort(), 12_000);
+      let recalibrateRes: Response;
+      try {
+        recalibrateRes = await fetch('/api/alpaca/quotes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() },
+          body: JSON.stringify({ symbols: [symbol] }),
+          signal: recalibrateController.signal
+        });
+      } finally {
+        clearTimeout(recalibrateTimer);
+      }
+      if (recalibrateRes.ok) {
+        const recalibrateData = await recalibrateRes.json();
+        if (recalibrateData?.ok && Array.isArray(recalibrateData.quotes) && recalibrateData.quotes.length > 0) {
+          const mergedQuotes = { ...quotes };
+          for (const freshQuote of recalibrateData.quotes) {
+            const freshKey = freshQuote?.symbol || freshQuote?.tradingsymbol;
+            if (freshKey) {
+              mergedQuotes[freshKey] = {
+                ...freshQuote,
+                instrumentToken: freshKey,
+                changePct: Number(freshQuote.changePercent) || 0,
+                lotSize: freshQuote.lotSize || (freshQuote.optionType ? 100 : 1),
+                isLtpAvailable: freshQuote.source === 'ALPACA_LIVE' && freshQuote.lastPrice > 0 && freshQuote.isStale !== true,
+                timestampMs: freshQuote.timestampMs ?? (freshQuote.timestamp ? Date.parse(freshQuote.timestamp) : undefined)
+              };
+            }
+          }
+          recalibrateQuotes = mergedQuotes;
+        }
+      }
+    } catch {
+      // Cached quote fallback; the 3s poll reconciles shortly after.
+    }
+
+    const freshSignal = generateFreshRecalibratedSignal(symbol, recalibrateQuotes, spotIndices, matchedCandles);
 
     setLiveSignals((prev) =>
       prev.map((s) => (s.id === signalId || s.symbol.toUpperCase() === symbol.toUpperCase() ? freshSignal : s))
     );
 
-    addLog('SYSTEM', `🔄 RE-CALIBRATED TRADE: Discarded stale setup for ${symbol} and generated fresh trade signal with updated prices (Entry: $${freshSignal.entryPrice}, Target: $${freshSignal.targetPrice}, SL: $${freshSignal.stopLossPrice}, LTP: $${freshSignal.currentLtp}) & new 15-min window.`, symbol);
+    addLog('SYSTEM', `🔄 RE-CALIBRATED TRADE: Discarded stale setup for ${symbol} and generated fresh trade signal from a freshly fetched quote (Entry: $${freshSignal.entryPrice}, Target: $${freshSignal.targetPrice}, SL: $${freshSignal.stopLossPrice}, LTP: $${freshSignal.currentLtp}) & new 15-min window.`, symbol);
   };
 
   // 1. Alpaca HTTP quote polling + stream merge + broker sync engine
