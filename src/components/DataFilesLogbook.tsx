@@ -754,7 +754,6 @@ export const DataFilesLogbook: React.FC<DataFilesLogbookProps> = ({
 
           {activeTab === 'READINESS_TREE' && (
             <SystemReadinessTree
-              isZerodhaConnected={isZerodhaConnected}
               quoteSource={quoteSource}
               lastQuoteSyncTime={lastQuoteSyncTime}
               liveQuotes={liveQuotes}

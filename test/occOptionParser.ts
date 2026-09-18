@@ -151,132 +151,53 @@ test('isTradableOptionContract: strike too high blocked', () => {
   assert.ok(result.reasons.includes('STRIKE_TOO_HIGH'));
 });
 
-test('isTradableOptionContract: SPY strike increment validation', () => {
+test('isTradableOptionContract: US strike tick validation (SPY)', () => {
   const futureDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-  
-  // SPY < $50: 0.5 increments
-  let result = isTradableOptionContract({
+
+  // Every multiple of the $0.50 US tick is a valid strike, at every price level.
+  // (Regression: SPY > $200 was wrongly forced to $5 steps, hiding $1 strikes.)
+  for (const strikePrice of [49.5, 150, 150.5, 250, 252, 252.5]) {
+    const result = isTradableOptionContract({
+      expirationDate: futureDate,
+      strikePrice,
+      optionType: 'call',
+      rootSymbol: 'SPY'
+    });
+    assert.equal(result.tradable, true, `SPY $${strikePrice} should be tradable`);
+  }
+
+  // Off-tick strikes are still rejected.
+  const offTick = isTradableOptionContract({
     expirationDate: futureDate,
-    strikePrice: 49.5,
+    strikePrice: 252.25,
     optionType: 'call',
     rootSymbol: 'SPY'
   });
-  assert.equal(result.tradable, true);
-  
-  result = isTradableOptionContract({
-    expirationDate: futureDate,
-    strikePrice: 49.25,
-    optionType: 'call',
-    rootSymbol: 'SPY'
-  });
-  assert.equal(result.tradable, false);
-  assert.ok(result.reasons.some(r => r.includes('STRIKE_INCREMENT')));
-  
-  // SPY $50-$200: $1 increments
-  result = isTradableOptionContract({
-    expirationDate: futureDate,
-    strikePrice: 150,
-    optionType: 'call',
-    rootSymbol: 'SPY'
-  });
-  assert.equal(result.tradable, true);
-  
-  result = isTradableOptionContract({
-    expirationDate: futureDate,
-    strikePrice: 150.5,
-    optionType: 'call',
-    rootSymbol: 'SPY'
-  });
-  assert.equal(result.tradable, false);
-  
-  // SPY > $200: $5 increments
-  result = isTradableOptionContract({
-    expirationDate: futureDate,
-    strikePrice: 250,
-    optionType: 'call',
-    rootSymbol: 'SPY'
-  });
-  assert.equal(result.tradable, true);
-  
-  result = isTradableOptionContract({
-    expirationDate: futureDate,
-    strikePrice: 252,
-    optionType: 'call',
-    rootSymbol: 'SPY'
-  });
-  assert.equal(result.tradable, false);
+  assert.equal(offTick.tradable, false);
+  assert.ok(offTick.reasons.some(r => r.includes('STRIKE_INCREMENT')));
 });
 
-test('isTradableOptionContract: AAPL strike increment validation', () => {
+test('isTradableOptionContract: US strike tick validation (AAPL)', () => {
   const futureDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-  
-  // AAPL < $50: 0.5
-  let result = isTradableOptionContract({
-    expirationDate: futureDate,
-    strikePrice: 45.5,
-    optionType: 'call',
-    rootSymbol: 'AAPL'
-  });
-  assert.equal(result.tradable, true);
-  
-  result = isTradableOptionContract({
+
+  for (const strikePrice of [45.5, 150, 150.5, 300, 301, 500, 502]) {
+    const result = isTradableOptionContract({
+      expirationDate: futureDate,
+      strikePrice,
+      optionType: 'call',
+      rootSymbol: 'AAPL'
+    });
+    assert.equal(result.tradable, true, `AAPL $${strikePrice} should be tradable`);
+  }
+
+  const offTick = isTradableOptionContract({
     expirationDate: futureDate,
     strikePrice: 45.25,
     optionType: 'call',
     rootSymbol: 'AAPL'
   });
-  assert.equal(result.tradable, false);
-  
-  // AAPL $50-$200: $1
-  result = isTradableOptionContract({
-    expirationDate: futureDate,
-    strikePrice: 150,
-    optionType: 'call',
-    rootSymbol: 'AAPL'
-  });
-  assert.equal(result.tradable, true);
-  
-  result = isTradableOptionContract({
-    expirationDate: futureDate,
-    strikePrice: 150.5,
-    optionType: 'call',
-    rootSymbol: 'AAPL'
-  });
-  assert.equal(result.tradable, false);
-  
-  // AAPL $200-$500: $2.5
-  result = isTradableOptionContract({
-    expirationDate: futureDate,
-    strikePrice: 300,
-    optionType: 'call',
-    rootSymbol: 'AAPL'
-  });
-  assert.equal(result.tradable, true);
-  
-  result = isTradableOptionContract({
-    expirationDate: futureDate,
-    strikePrice: 301,
-    optionType: 'call',
-    rootSymbol: 'AAPL'
-  });
-  assert.equal(result.tradable, false);
-  
-  // AAPL > $500: $5
-  result = isTradableOptionContract({
-    expirationDate: futureDate,
-    strikePrice: 500,
-    optionType: 'call',
-    rootSymbol: 'AAPL'
-  });
-  assert.equal(result.tradable, true);
-  
-  result = isTradableOptionContract({
-    expirationDate: futureDate,
-    strikePrice: 502,
-    optionType: 'call',
-    rootSymbol: 'AAPL'
-  });
-  assert.equal(result.tradable, false);
+  assert.equal(offTick.tradable, false);
+  assert.ok(offTick.reasons.some(r => r.includes('STRIKE_INCREMENT')));
 });
 
 test('isTradableOptionContract: expiry too far blocked', () => {

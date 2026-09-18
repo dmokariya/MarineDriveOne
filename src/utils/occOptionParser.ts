@@ -138,27 +138,15 @@ export function isTradableOptionContract(contract: {
   };
 }
 
-function getStrikeIncrement(rootSymbol: string, strikePrice: number): number {
-  const root = rootSymbol.toUpperCase();
-  
-  if (['SPY', 'QQQ', 'DIA', 'IWM', 'XLK', 'XLF', 'VIX'].includes(root)) {
-    if (strikePrice < 50) return 0.5;
-    if (strikePrice < 200) return 1;
-    return 5;
-  }
-  
-  if (root === 'AAPL' || root === 'MSFT' || root === 'NVDA' || root === 'TSLA' || 
-      root === 'AMZN' || root === 'META' || root === 'GOOGL' || root === 'GOOG') {
-    if (strikePrice < 50) return 0.5;
-    if (strikePrice < 200) return 1;
-    if (strikePrice < 500) return 2.5;
-    return 5;
-  }
-  
-  if (strikePrice < 50) return 0.5;
-  if (strikePrice < 100) return 1;
-  if (strikePrice < 200) return 2.5;
-  return 5;
+function getStrikeIncrement(_rootSymbol: string, _strikePrice: number): number {
+  // US listed equity/ETF option strikes step in $0.50 at the finest tick
+  // (liquid names use $1.00; wider ones use $2.50/$5.00). The previous
+  // India-era table forced $5 steps on SPY/QQQ above $200, which wrongly marked
+  // real $1 strikes as untradable and hid most of the chain. Validate against
+  // the smallest standard US tick so genuine strikes pass while malformed ones
+  // are still rejected. Per-root refinement may return a wider step later
+  // without changing callers.
+  return 0.5;
 }
 
 export const US_OPTION_LOT_SIZE = 100;

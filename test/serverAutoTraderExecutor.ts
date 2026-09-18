@@ -23,10 +23,12 @@ const {
   hydrateServerExecutorState,
   resetServerExecutorForTests,
   runServerExecutionCycle,
+  setServerExecutorConfig,
   setServerQuoteFetcherForTests
 } = await import('../server/autoTraderExecutor.js');
 const { getAutoTraderStatus, resetAutoTraderState, setDesiredState } = await import('../server/autoTraderState.js');
 const { armLive, disarmLive } = await import('../server/liveArmStore.js');
+const { etDateKey } = await import('../src/utils/etClock.js');
 const { initTradeEvidenceStore, getOutcomesFromDb } = await import('../server/tradeEvidenceStore.js');
 
 await initTradeEvidenceStore();
@@ -60,6 +62,22 @@ test('server executor: a quote-less cycle reports a heartbeat (RUNNING, no crash
   assert.equal(summary.exitsTriggered, 0);
   assert.equal(getAutoTraderStatus().actual, 'RUNNING');
   assert.equal(getServerExecutorStatus().cycleCount, 1);
+});
+
+test('server executor: reaching the session quota still reports a heartbeat (not STALLED)', async () => {
+  resetAutoTraderState();
+  resetServerExecutorForTests();
+  disarmLive();
+  const now = Date.now();
+  fs.writeFileSync(STATE_FILE, JSON.stringify({
+    version: 1, savedAtMs: now, sessionDateET: etDateKey(now), sessionTradesCount: 5, openPositions: [], recentlyExited: []
+  }), 'utf-8');
+  hydrateServerExecutorState(now);
+  setDesiredState({ running: true, mode: 'SHADOW' });
+  setServerExecutorConfig({ targetSessionTrades: 5 });
+  const summary = await runServerExecutionCycle();
+  assert.match(summary.errors.join(' '), /Session quota reached: 5\/5/);
+  assert.equal(getAutoTraderStatus().actual, 'RUNNING');
 });
 
 test('server executor: a hydrated Shadow position exits on target with one verified outcome', async () => {
@@ -152,6 +170,26 @@ test('server executor: a hydrated Shadow position exits on target with one verif
   assert.equal(match.tradingMode, 'SHADOW');
   assert.equal(match.quoteSource, 'ALPACA_LIVE');
   assert.ok(match.isExecutionVerified, 'outcome must be execution-verified (VERIFIED_SHADOW)');
+});
+
+test('server executor: the session quota resets when the ET trading date rolls over', async () => {
+  resetServerExecutorForTests();
+  const now = Date.now();
+  const today = etDateKey(now);
+  const yesterday = etDateKey(now - 24 * 60 * 60 * 1000);
+
+  fs.writeFileSync(STATE_FILE, JSON.stringify({
+    version: 1, savedAtMs: now, sessionDateET: yesterday, sessionTradesCount: 5, openPositions: [], recentlyExited: []
+  }), 'utf-8');
+  hydrateServerExecutorState(now);
+  assert.equal(getServerExecutorStatus().sessionTradesCount, 0, 'previous-day quota resets');
+
+  resetServerExecutorForTests();
+  fs.writeFileSync(STATE_FILE, JSON.stringify({
+    version: 1, savedAtMs: now, sessionDateET: today, sessionTradesCount: 3, openPositions: [], recentlyExited: []
+  }), 'utf-8');
+  hydrateServerExecutorState(now);
+  assert.equal(getServerExecutorStatus().sessionTradesCount, 3, 'same-day quota is retained');
 });
 
 test('server executor: stale persisted state is not hydrated', async () => {

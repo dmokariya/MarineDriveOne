@@ -40,7 +40,7 @@ import { normalizeQuantityToLot } from '../src/utils/shadowEvidence.js';
 import { deriveEvidenceDimensions } from '../src/utils/evidenceDimensions.js';
 import { EVIDENCE_CONFIG_FREEZE_VERSION } from '../src/utils/outcomeProvenance.js';
 import { calculateTransactionCosts } from '../src/utils/riskGate.js';
-import { etMinutesOfDay } from '../src/utils/etClock.js';
+import { etDateKey, etMinutesOfDay } from '../src/utils/etClock.js';
 import { fetchServerQuotes, extractSpotIndices, type ServerQuoteBundle } from './serverQuoteProvider.js';
 import { recordOutcomeToDb, type DbEmpiricalOutcome } from './tradeEvidenceStore.js';
 import { getAutoTraderStatus, recordHeartbeat, markServerExecutorInactive } from './autoTraderState.js';
@@ -109,6 +109,8 @@ interface RecentlyExited {
 interface PersistedExecutorState {
   version: 1;
   savedAtMs: number;
+  /** ET trading date (YYYY-MM-DD) the session quota counter belongs to. */
+  sessionDateET: string;
   sessionTradesCount: number;
   openPositions: ActivePosition[];
   recentlyExited: Array<[string, RecentlyExited]>;
@@ -133,6 +135,7 @@ let loopHandle: ReturnType<typeof setInterval> | null = null;
 let lastCycleAtMs: number | null = null;
 let cycleCount = 0;
 let sessionTradesCount = 0;
+let sessionDateET = '';
 let targetSessionTrades: number | null = null;
 let maxConcurrentPositions = DEFAULT_MAX_CONCURRENT;
 let lastSummary: ServerCycleSummary | null = null;
@@ -152,10 +155,29 @@ function buildExecutorStatePayload(): PersistedExecutorState {
   return {
     version: 1,
     savedAtMs: Date.now(),
+    sessionDateET: sessionDateET || etDateKey(Date.now()),
     sessionTradesCount,
     openPositions: [...openPositions.values()].slice(0, MAX_OPEN_POSITIONS),
     recentlyExited: [...recentlyExitedSymbols.entries()].slice(-MAX_RECENTLY_EXITED)
   };
+}
+
+/**
+ * Reset the per-session trade counter when the ET trading date rolls over. Without
+ * this the counter persisted forever, so once the quota was hit the executor never
+ * entered again until a restart (it still heartbeats, but scans/entries stop).
+ * Returns true when a reset occurred.
+ */
+function ensureSessionDate(nowMs: number = Date.now()): boolean {
+  const today = etDateKey(nowMs);
+  if (sessionDateET === today) return false;
+  const hadTrades = sessionTradesCount > 0;
+  sessionDateET = today;
+  if (hadTrades) {
+    sessionTradesCount = 0;
+    persistExecutorState();
+  }
+  return hadTrades;
 }
 
 function persistExecutorState(): void {
@@ -195,8 +217,13 @@ function applyHydratedExecutorState(parsed: Partial<PersistedExecutorState>, now
       if (symbol && info && typeof info.exitedAtMs === 'number') recentlyExitedSymbols.set(symbol, info);
     }
   }
-  if (Number.isFinite(parsed.sessionTradesCount as number)) {
+  const today = etDateKey(nowMs);
+  sessionDateET = today;
+  if (parsed.sessionDateET === today && Number.isFinite(parsed.sessionTradesCount as number)) {
     sessionTradesCount = Math.max(0, Math.floor(parsed.sessionTradesCount as number));
+  } else {
+    // New ET trading day (or a legacy payload without a date): quota resets.
+    sessionTradesCount = 0;
   }
   lastHydratedAtMs = nowMs;
   return { positions: restored, skipped: false };
@@ -671,6 +698,7 @@ export async function runServerExecutionCycle(): Promise<ServerCycleSummary> {
   const errors: string[] = [];
 
   try {
+    ensureSessionDate(startedAtMs);
     const status = getAutoTraderStatus();
     if (status.effectiveMode === 'LIVE') {
       return buildSummary(startedAtMs, {
@@ -684,8 +712,20 @@ export async function runServerExecutionCycle(): Promise<ServerCycleSummary> {
       });
     }
 
-    // Quota guard.
+    // Quota guard. Once the session quota is reached the executor is alive but
+    // intentionally idle, so it MUST still report a server heartbeat — otherwise
+    // the watchdog misreads an idle-by-quota executor as STALLED (and the loop
+    // never recovers until a restart resets the counter).
     if (targetSessionTrades !== null && targetSessionTrades > 0 && sessionTradesCount >= targetSessionTrades) {
+      recordHeartbeat({
+        cycleAtMs: lastCycleAtMs ?? Date.now(),
+        positions: openList().length,
+        pendingOrders: 0,
+        reconciliationClean: null,
+        feedAgeMs: null,
+        note: `server-executor quota reached ${sessionTradesCount}/${targetSessionTrades}`,
+        executor: 'server'
+      });
       return buildSummary(startedAtMs, {
         quotesRequested: 0, quotesTrusted: 0, candidatesScanned: 0, candidatesEligible: 0,
         entriesExecuted: 0, exitsTriggered: 0,
@@ -861,6 +901,7 @@ export function resetServerExecutorForTests(): void {
   lastCycleAtMs = null;
   cycleCount = 0;
   sessionTradesCount = 0;
+  sessionDateET = '';
   targetSessionTrades = null;
   maxConcurrentPositions = DEFAULT_MAX_CONCURRENT;
   lastSummary = null;

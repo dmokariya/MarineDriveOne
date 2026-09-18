@@ -150,7 +150,7 @@ export const PositionsTracker: React.FC<PositionsTrackerProps> = ({
           </div>
           <div>
             <h2 className="text-sm font-bold text-white uppercase tracking-wider flex items-center space-x-2">
-              <span>Zerodha Live Positions & Shadow Desk</span>
+              <span>Alpaca Live Positions & Shadow Desk</span>
               <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                 ACTIVE
               </span>
@@ -170,7 +170,7 @@ export const PositionsTracker: React.FC<PositionsTrackerProps> = ({
               title="Query Alpaca API for live open positions and orders"
             >
               <Zap className={`w-3.5 h-3.5 text-emerald-400 ${isSyncingBroker ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">{isSyncingBroker ? 'SYNCING...' : 'SYNC WITH ZERODHA'}</span>
+              <span className="hidden sm:inline">{isSyncingBroker ? 'SYNCING...' : 'SYNC WITH ALPACA'}</span>
             </button>
           )}
 
@@ -243,7 +243,7 @@ export const PositionsTracker: React.FC<PositionsTrackerProps> = ({
                   : 'bg-gray-900 text-emerald-400 hover:text-white border border-gray-800'
               }`}
             >
-              <span>🔴 Real Kite Book ({allOpenPositions.filter(p => p.mode === 'LIVE' || (!p.isPaper && p.orderId && !p.orderId.startsWith('SHADOW-'))).length})</span>
+              <span>🔴 Real Alpaca Book ({allOpenPositions.filter(p => p.mode === 'LIVE' || (!p.isPaper && p.orderId && !p.orderId.startsWith('SHADOW-'))).length})</span>
             </button>
             <button
               onClick={() => setBookFilter('SHADOW_QUANT')}

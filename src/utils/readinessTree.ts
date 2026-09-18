@@ -24,7 +24,7 @@ export interface ReadinessRuntimeEvidence {
   riskStateAvailable: boolean;
   killSwitchActive: boolean | null;
   regressionErrorCount: number | null;
-  isZerodhaConnected: boolean;
+  isAlpacaConnected: boolean;
   quoteSource: string;
   lastQuoteSyncTime: string;
   quotesCount: number;
@@ -86,7 +86,7 @@ export function buildReadinessTree(input: ReadinessRuntimeEvidence): ReadinessNo
       ? 'PARTIAL'
       : 'BLOCKED';
 
-  const reconciliationStatus: ReadinessStatus = !input.isZerodhaConnected
+  const reconciliationStatus: ReadinessStatus = !input.isAlpacaConnected
     ? 'UNCHECKED'
     : input.reconciliationReport?.tradingAllowed
       ? 'VERIFIED'
@@ -139,25 +139,25 @@ export function buildReadinessTree(input: ReadinessRuntimeEvidence): ReadinessNo
       'Deploy/restart Cloud Run if the health route is unavailable.', 'GET /api/health returns status=ok.', true
     ),
     leaf(
-      'kite-auth', 'Zerodha session connected', input.isZerodhaConnected ? 'VERIFIED' : 'BLOCKED', 'USER',
-      input.isZerodhaConnected ? 'The current browser session reports Kite connected.' : 'No authenticated Kite session is active.',
-      'Complete the daily Zerodha login and token exchange.', 'Run the Kite connection health check.', true
+      'alpaca-auth', 'Alpaca account connected', input.isAlpacaConnected ? 'VERIFIED' : 'BLOCKED', 'USER',
+      input.isAlpacaConnected ? 'The Alpaca account reports ACTIVE.' : 'No active Alpaca account connection.',
+      'Connect Alpaca (paper or live) from the Alpaca Setup panel.', '/api/alpaca/account must report status ACTIVE.', true
     ),
     leaf(
       'live-feed', 'Verified live quote source',
       input.quoteSource === 'ALPACA_LIVE' ? 'VERIFIED' : 'BLOCKED',
-      input.isZerodhaConnected ? 'ENGINEERING' : 'USER',
+      input.isAlpacaConnected ? 'ENGINEERING' : 'USER',
       `${input.quoteSource || 'UNKNOWN'} · ${input.quotesCount} quote records · last sync ${input.lastQuoteSyncTime || 'never'}.`,
-      'Reconnect or diagnose token, instrument mapping, WebSocket and HTTP fallback.',
+      'Reconnect or diagnose credentials, symbol mapping, WebSocket and HTTP fallback.',
       'Quote source must equal ALPACA_LIVE.', true
     ),
     leaf(
-      'instrument-master', 'Official instrument master loaded',
+      'instrument-master', 'Alpaca option contracts resolvable',
       (input.instrumentCount || 0) > 0 ? 'VERIFIED' : input.instrumentCount === 0 ? 'BLOCKED' : 'UNCHECKED',
       'PREVIEW',
-      input.instrumentCount === null ? 'Instrument endpoint has not been checked.' : `${input.instrumentCount} instruments indexed.`,
-      'Refresh the Zerodha instrument master in the deployed environment.',
-      '/api/zerodha/instruments-status count must be greater than zero.', true
+      input.instrumentCount === null ? 'Option-contract endpoint has not been checked.' : `${input.instrumentCount} option contracts indexed.`,
+      'Confirm the deployed environment can list option contracts from Alpaca.',
+      '/api/alpaca/options/contracts must return at least one contract.', true
     ),
     leaf(
       'price-errors', 'Price-feed errors controlled', input.priceErrorCount === 0 ? 'VERIFIED' : 'PARTIAL', 'ENGINEERING',
@@ -237,7 +237,7 @@ export function buildReadinessTree(input: ReadinessRuntimeEvidence): ReadinessNo
     leaf(
       'reconciliation', 'Broker reconciliation is clean', reconciliationStatus, 'SHARED',
       input.reconciliationReport?.summary || 'No current broker reconciliation report.',
-      'Resolve orphan, phantom, quantity or fill discrepancies directly against Kite.',
+      'Resolve orphan, phantom, quantity or fill discrepancies directly against Alpaca.',
       'Reconciliation report must set tradingAllowed=true.', true
     ),
     leaf(
@@ -250,7 +250,7 @@ export function buildReadinessTree(input: ReadinessRuntimeEvidence): ReadinessNo
       'controlled-pilot', 'Controlled Live pilot completed', 'UNCHECKED', 'USER',
       'No human confirmation of a minimum-size supervised Live pilot is stored.',
       'Only after Shadow maturity, execute a minimum-size supervised pilot and reconcile it.',
-      'Verify broker fills, costs, exits and evidence against Kite tradebook.', true
+      'Verify broker fills, costs, exits and evidence against the Alpaca tradebook.', true
     )
   ]);
 
@@ -295,14 +295,8 @@ export function buildReadinessTree(input: ReadinessRuntimeEvidence): ReadinessNo
     leaf(
       'env-vars', 'Required environment variables configured', 'UNCHECKED', 'PREVIEW',
       'Private environment values cannot be inspected safely from the browser tree.',
-      'Verify terminal auth, Firebase, risk secret and broker/static-egress configuration in Cloud Run.',
+      'Verify terminal auth, Firebase, risk secret and Alpaca credential configuration in Cloud Run.',
       'preview environment confirms names exist without exposing values.', true
-    ),
-    leaf(
-      'static-ip', 'Zerodha static egress requirement satisfied', 'UNCHECKED', 'USER',
-      'Repository support exists, but the actual registered IPv4 cannot be proven locally.',
-      'Confirm the Cloud Run egress IP registered with Zerodha before Live trading.',
-      'Compare /api/server/egress-ip with the Zerodha developer console.', true
     ),
     leaf(
       'production-smoke', 'Post-deploy smoke test completed', 'UNCHECKED', 'PREVIEW',
@@ -328,7 +322,7 @@ export function buildReadinessTree(input: ReadinessRuntimeEvidence): ReadinessNo
     ),
     leaf(
       'live-deploy-ready', 'Deployment verified', deployment.status === 'VERIFIED' ? 'VERIFIED' : 'BLOCKED', 'PREVIEW',
-      deployment.evidence, 'Complete Cloud Run, secrets, static IP and smoke-test actions.', 'Deployment branch is green.', true
+      deployment.evidence, 'Complete Cloud Run, secrets and smoke-test actions.', 'Deployment branch is green.', true
     )
   ];
   const liveReadiness = branch('live', 'Full Live Autotrading Decision', 'SHARED', liveReadinessChildren);

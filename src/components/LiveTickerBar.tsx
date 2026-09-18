@@ -72,8 +72,17 @@ const LiveTickerBarBase: React.FC<LiveTickerBarProps> = ({
   const serverMarketOpen = connectionState ? connectionState.market.status === 'OPEN' : null;
   const effectiveMarketOpen = serverMarketOpen ?? sessionInfo.isOpen;
   const scanAgeMs = serverExecutor?.lastCycleAtMs ? Date.now() - serverExecutor.lastCycleAtMs : null;
-  const scanFresh = scanAgeMs !== null && scanAgeMs < 15000;
-  const scanAgeLabel = scanAgeMs === null ? 'no cycle yet' : scanAgeMs < 1500 ? 'scanning now' : `scan ${Math.round(scanAgeMs / 1000)}s ago`;
+  // A session-quota-reached executor is intentionally idle, not stalled: it stops
+  // scanning once the configured trade target is met, so `lastCycleAtMs` freezes
+  // while the server still heartbeats. Distinguish that from a real stall.
+  const quotaReached = !!serverExecutor
+    && serverExecutor.targetSessionTrades != null
+    && serverExecutor.targetSessionTrades > 0
+    && serverExecutor.sessionTradesCount >= serverExecutor.targetSessionTrades;
+  const scanFresh = !quotaReached && scanAgeMs !== null && scanAgeMs < 15000;
+  const scanAgeLabel = quotaReached
+    ? `idle · quota ${serverExecutor?.sessionTradesCount}/${serverExecutor?.targetSessionTrades} reached`
+    : scanAgeMs === null ? 'no cycle yet' : scanAgeMs < 1500 ? 'scanning now' : `scan ${Math.round(scanAgeMs / 1000)}s ago`;
 
   useEffect(() => {
     const updateSession = () => setSessionInfo(getMarketSessionState());
@@ -250,12 +259,14 @@ const LiveTickerBarBase: React.FC<LiveTickerBarProps> = ({
       {serverExecutor && (
         <div
           className={`hidden sm:flex shrink-0 items-center gap-1.5 rounded border px-2 py-1 text-[9px] font-bold uppercase tracking-wide ${
-            scanFresh ? 'bg-emerald-950/40 text-emerald-300/90 border-emerald-800/50' : 'bg-amber-950/50 text-amber-300 border-amber-500/40'
+            quotaReached
+              ? 'bg-slate-800/60 text-slate-300 border-slate-600/50'
+              : scanFresh ? 'bg-emerald-950/40 text-emerald-300/90 border-emerald-800/50' : 'bg-amber-950/50 text-amber-300 border-amber-500/40'
           }`}
           title="Server AutoTrader scan liveness — proves the engine is cycling even when no trade qualifies."
         >
-          <span className={`h-1.5 w-1.5 rounded-full ${scanFresh ? 'bg-emerald-400' : 'bg-amber-400'}`} />
-          <span>{scanFresh ? 'SCANNING' : 'SCAN STALE'}</span>
+          <span className={`h-1.5 w-1.5 rounded-full ${quotaReached ? 'bg-slate-400' : scanFresh ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+          <span>{quotaReached ? 'QUOTA REACHED' : scanFresh ? 'SCANNING' : 'SCAN STALE'}</span>
           <span className="text-gray-500">·</span>
           <span className="normal-case text-gray-300">
             {scanAgeLabel} · cycles {serverExecutor.cycleCount} · trades {serverExecutor.sessionTradesCount}

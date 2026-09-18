@@ -20,7 +20,6 @@ import {
 } from '../utils/readinessTree';
 
 interface SystemReadinessTreeProps {
-  isZerodhaConnected: boolean;
   quoteSource: string;
   lastQuoteSyncTime: string;
   liveQuotes: Record<string, any>;
@@ -38,6 +37,7 @@ interface RemoteEvidence {
   riskStateAvailable: boolean;
   killSwitchActive: boolean | null;
   regressionErrorCount: number | null;
+  alpacaConnected: boolean | null;
 }
 
 const STATUS_META: Record<ReadinessStatus, { label: string; className: string; icon: React.ReactNode }> = {
@@ -86,7 +86,6 @@ const ReadinessCard: React.FC<{
 };
 
 export const SystemReadinessTree: React.FC<SystemReadinessTreeProps> = ({
-  isZerodhaConnected,
   quoteSource,
   lastQuoteSyncTime,
   liveQuotes,
@@ -102,7 +101,8 @@ export const SystemReadinessTree: React.FC<SystemReadinessTreeProps> = ({
     instrumentCount: null,
     riskStateAvailable: false,
     killSwitchActive: null,
-    regressionErrorCount: null
+    regressionErrorCount: null,
+    alpacaConnected: null
   });
   const [loading, setLoading] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(['market-data', 'learning', 'risk', 'persistence', 'deployment', 'live']));
@@ -116,17 +116,21 @@ export const SystemReadinessTree: React.FC<SystemReadinessTreeProps> = ({
       instrumentCount: null,
       riskStateAvailable: false,
       killSwitchActive: null,
-      regressionErrorCount: null
+      regressionErrorCount: null,
+      alpacaConnected: null
     };
 
-    const [healthResult, instrumentResult, riskResult, regressionResult] = await Promise.allSettled([
+    const [healthResult, instrumentResult, riskResult, regressionResult, alpacaResult] = await Promise.allSettled([
       fetch('/api/health').then((response) => response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`))),
       // Real Alpaca instrument (option-contract) endpoint — replaces the removed
       // Zerodha `/api/zerodha/instruments-status` route, which never existed in
       // this US/Alpaca build and made this readiness check always fail.
       fetch('/api/alpaca/options/contracts?underlying_symbols=SPY&limit=5', { headers: getTerminalAuthHeaders() }).then((response) => response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`))),
       fetch('/api/server/risk-state').then((response) => response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`))),
-      fetch('/api/server/regression-errors?limit=100', { headers: getTerminalAuthHeaders() }).then((response) => response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`)))
+      fetch('/api/server/regression-errors?limit=100', { headers: getTerminalAuthHeaders() }).then((response) => response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`))),
+      // Alpaca account connectivity — replaces the fork's dead Zerodha session
+      // check, which could never clear in this US/Alpaca build.
+      fetch('/api/alpaca/account', { headers: getTerminalAuthHeaders() }).then((response) => response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`)))
     ]);
 
     next.serverHealthy = healthResult.status === 'fulfilled' && healthResult.value?.status === 'ok';
@@ -136,6 +140,7 @@ export const SystemReadinessTree: React.FC<SystemReadinessTreeProps> = ({
       next.killSwitchActive = Boolean(riskResult.value.riskState.isServerKillSwitchActive);
     }
     if (regressionResult.status === 'fulfilled') next.regressionErrorCount = (regressionResult.value?.errors || []).length;
+    if (alpacaResult.status === 'fulfilled') next.alpacaConnected = alpacaResult.value?.account?.status === 'ACTIVE';
     setRemote(next);
     setLoading(false);
   };
@@ -144,7 +149,7 @@ export const SystemReadinessTree: React.FC<SystemReadinessTreeProps> = ({
 
   const tree = useMemo(() => buildReadinessTree({
     ...remote,
-    isZerodhaConnected,
+    isAlpacaConnected: remote.alpacaConnected === true,
     quoteSource,
     lastQuoteSyncTime,
     quotesCount: Object.keys(liveQuotes).length,
@@ -157,7 +162,7 @@ export const SystemReadinessTree: React.FC<SystemReadinessTreeProps> = ({
     firestoreContinuity: localStorage.getItem('marinedrive_firestore_continuity_status') || 'UNKNOWN',
     reconciliationReport,
     empiricalOutcomes: getStoredEmpiricalOutcomes()
-  }), [remote, isZerodhaConnected, quoteSource, lastQuoteSyncTime, liveQuotes, priceErrorCount, quotaErrorCount, shadowOrderCount, rejectedTradeCount, exportFileCount, reconciliationReport]);
+  }), [remote, quoteSource, lastQuoteSyncTime, liveQuotes, priceErrorCount, quotaErrorCount, shadowOrderCount, rejectedTradeCount, exportFileCount, reconciliationReport]);
 
   const allNodes = flattenReadinessTree(tree);
   const counts = (['VERIFIED', 'PARTIAL', 'BLOCKED', 'UNCHECKED'] as ReadinessStatus[]).reduce<Record<ReadinessStatus, number>>((result, status) => {

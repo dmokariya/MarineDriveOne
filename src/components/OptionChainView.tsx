@@ -80,7 +80,12 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
       headers: { ...getTerminalAuthHeaders() }
     });
     if (!res.ok) {
-      setErrorMsg(`Option chain unavailable (HTTP ${res.status}). Connect Alpaca Paper with options entitlement for live OPRA data.`);
+      let detail = '';
+      try {
+        const errBody = await res.json();
+        if (errBody && typeof errBody.error === 'string') detail = `: ${errBody.error}`;
+      } catch { /* non-JSON error body */ }
+      setErrorMsg(`Option chain unavailable (HTTP ${res.status})${detail}. Connect Alpaca Paper with options entitlement for live OPRA data.`);
       setChainData(null);
       return null;
     }
@@ -179,6 +184,9 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
       } else if (expiration) {
         await refreshQuotes(contracts.calls, contracts.puts, expiration);
       }
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Error communicating with Alpaca option-chain API');
+      setChainData(null);
     } finally {
       setIsLoading(false);
     }

@@ -1088,7 +1088,7 @@ export default function App() {
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
           <span className="text-gray-300 font-bold">MarineDrive Quant Terminal</span>
           <span className="text-gray-500">|</span>
-          <span>Zerodha Kite Connect v3 Protocol Synchronized</span>
+          <span>Alpaca Trading API · Paper &amp; Live Synchronized</span>
         </div>
         <div className="text-[11px] text-amber-300/90 font-bold">
           Product of Swarnim Capital © 2026. All rights reserved.

@@ -32,7 +32,7 @@ const tree = buildReadinessTree({
   riskStateAvailable: true,
   killSwitchActive: false,
   regressionErrorCount: 0,
-  isZerodhaConnected: false,
+  isAlpacaConnected: false,
   quoteSource: 'DISCONNECTED',
   lastQuoteSyncTime: '',
   quotesCount: 0,
@@ -52,9 +52,13 @@ const flat = flattenReadinessTree(tree);
 assert.ok(flat.some((node) => node.owner === 'ENGINEERING'));
 assert.ok(flat.some((node) => node.owner === 'PREVIEW'));
 assert.ok(flat.some((node) => node.owner === 'USER'));
-assert.equal(flat.find((node) => node.id === 'kite-auth')?.status, 'BLOCKED');
+assert.equal(flat.find((node) => node.id === 'alpaca-auth')?.status, 'BLOCKED');
 assert.equal(flat.find((node) => node.id === 'live')?.status, 'BLOCKED');
 assert.equal(flat.find((node) => node.id === 'firestore-session')?.status, 'UNCHECKED');
+// No India/Zerodha LIVE BLOCKERs may survive in the US/Alpaca fork.
+assert.equal(flat.find((node) => node.id === 'kite-auth'), undefined);
+assert.equal(flat.find((node) => node.id === 'static-ip'), undefined);
+assert.ok(!flat.some((node) => /Zerodha|Kite/i.test(`${node.title} ${node.action} ${node.verification}`)), 'no user-visible Zerodha/Kite text in the readiness tree');
 
 const appSource = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const logbookSource = readFileSync(new URL('../src/components/DataFilesLogbook.tsx', import.meta.url), 'utf8');
