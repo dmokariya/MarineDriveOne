@@ -225,7 +225,7 @@ export const TradingPerformanceSummary: React.FC<TradingPerformanceSummaryProps>
         <div className="flex items-center justify-between px-3 py-1.5 bg-rose-950/20 border border-rose-500/30 rounded">
           <span className="text-[11px] font-bold text-rose-300 flex items-center space-x-1.5">
             <span className="w-2 h-2 rounded-full bg-rose-400 inline-block animate-pulse"></span>
-            <span>🔴 Real Zerodha Kite ({timeframe === 'TODAY' ? 'Today' : 'Total'}):</span>
+            <span>🔴 Real Alpaca ({timeframe === 'TODAY' ? 'Today' : 'Total'}):</span>
           </span>
           <span className={`text-xs font-black ${realKiteRealizedPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
             {realKiteRealizedPnL >= 0 ? '+' : ''}${realKiteRealizedPnL.toFixed(2)} ({(timeframe === 'TODAY' ? realTodayTrades : liveTrades).length} Trades)
@@ -252,7 +252,7 @@ export const TradingPerformanceSummary: React.FC<TradingPerformanceSummaryProps>
             : 'bg-[#15090C] border-rose-500/40'
         }`}>
           <span className="text-[10px] text-gray-400 uppercase block font-bold flex items-center justify-between">
-            <span>{selectedBook === 'REAL_KITE' ? 'Real Kite P&L' : selectedBook === 'SHADOW_QUANT' ? 'Shadow P&L' : 'Combined Realized'}</span>
+            <span>{selectedBook === 'REAL_KITE' ? 'Real Alpaca P&L' : selectedBook === 'SHADOW_QUANT' ? 'Shadow P&L' : 'Combined Realized'}</span>
             {totalRealizedPnL >= 0 ? (
               <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
             ) : (

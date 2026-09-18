@@ -36,7 +36,7 @@ const PositionsTableBase: React.FC<PositionsTableProps> = ({
         <XCircle className="w-8 h-8 text-gray-600 mx-auto" />
         <p className="text-gray-400 font-bold text-xs uppercase">No Active Open Positions</p>
         <p className="text-[10px] text-gray-500 max-w-sm mx-auto">
-          Execute trade signals from the Contract Catalog or Signal Scanner to open live shadow positions. Executed positions will update dynamically from live Zerodha quotes with continuous P&L, MFE, MAE, R-multiples, and auto-exit rules.
+          Execute trade signals from the Contract Catalog or Signal Scanner to open live shadow positions. Executed positions will update dynamically from live Alpaca quotes with continuous P&L, MFE, MAE, R-multiples, and auto-exit rules.
         </p>
       </div>
     );
@@ -50,7 +50,7 @@ const PositionsTableBase: React.FC<PositionsTableProps> = ({
             <th className="p-2.5">Symbol</th>
             <th className="p-2.5">Side & Qty</th>
             <th className="p-2.5">Entry / Target / SL</th>
-            <th className="p-2.5">Live Zerodha LTP</th>
+            <th className="p-2.5">Live Alpaca LTP</th>
             <th className="p-2.5">Unrealized P&L ($ / % / R)</th>
             <th className="p-2.5">MFE / MAE Excursions</th>
             <th className="p-2.5">Distance to Target / SL</th>
@@ -302,7 +302,7 @@ const PositionsTableBase: React.FC<PositionsTableProps> = ({
                       <button
                         onClick={(e) => { e.stopPropagation(); onForceRemovePosition(pos); }}
                         className="bg-[#1F2937] hover:bg-[#374151] text-gray-300 hover:text-white font-bold px-1.5 py-1 rounded text-[9px] uppercase flex items-center space-x-0.5 border border-gray-700 transition-colors"
-                        title="Closed already in Kite Mobile App? Click to clear from desk"
+                        title="Closed already at the broker? Click to clear from desk"
                       >
                         <XCircle className="w-3 h-3 text-gray-400" />
                         <span className="hidden xl:inline">CLEAR</span>

@@ -12,6 +12,7 @@ import { getLiveArm } from '../liveArmStore.js';
 import { getMarketSessionET } from '../utils/usMarketSession.js';
 import { getServerBuildIdentity } from '../../src/buildIdentity.js';
 import { AlpacaStreamHub } from '../utils/alpacaStream.js';
+import { getShadowOrderRejectionCount } from '../orderPlacementGuard.js';
 
 export type OpsLevel = 'OK' | 'WARN' | 'FAIL' | 'UNKNOWN';
 
@@ -171,6 +172,20 @@ export function buildOperationsStatus(streamHub?: AlpacaStreamHub): { generatedA
         ? { key: 'reconciliation', label: 'RECONCILIATION', value: 'HEALTHY', level: 'OK', reason: 'Executor reported a clean reconciliation.', recovery: 'NONE' }
         : { key: 'reconciliation', label: 'RECONCILIATION', value: 'MISMATCH', level: 'FAIL', reason: 'Broker/local mismatch reported; LIVE entries are paused.', recovery: 'OPERATOR' }
   );
+
+  // GG-MD-EXEC-06: SHADOW must never reach the broker. Any order attempt that
+  // lacked a LIVE intent tag is counted here; non-zero is a violation.
+  const shadowRejections = getShadowOrderRejectionCount();
+  lines.push({
+    key: 'shadowOrders',
+    label: 'SHADOW→BROKER BLOCKS',
+    value: String(shadowRejections),
+    level: shadowRejections === 0 ? 'OK' : 'FAIL',
+    reason: shadowRejections === 0
+      ? 'No broker order was attempted without an explicit LIVE intent tag.'
+      : `${shadowRejections} order attempt(s) were rejected because SHADOW must simulate in-app.`,
+    recovery: shadowRejections === 0 ? 'NONE' : 'OPERATOR'
+  });
 
   // Persistence.
   try {

@@ -104,7 +104,7 @@ export function LegalComplianceModal({ isOpen, onClose }: LegalModalProps) {
 
               <h4 className="text-sm font-bold text-slate-100">5. Broker and Service Availability</h4>
               <p>
-                Zerodha, Firebase, Cloud Run, network and market-data services can fail, delay or throttle requests. The software does not guarantee continuous availability, order acceptance, cancellation or square-off.
+                Alpaca, Firebase, Cloud Run, network and market-data services can fail, delay or throttle requests. The software does not guarantee continuous availability, order acceptance, cancellation or square-off.
               </p>
             </div>
           )}

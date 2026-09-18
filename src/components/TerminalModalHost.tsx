@@ -116,6 +116,9 @@ interface TerminalModalHostProps {
   addLog: (type: LogType, message: string, symbol?: string) => void;
   handleExecuteEmergencyKillSwitch: () => Promise<void> | void;
   handleExecuteSignal: (signal: LiveTradeSignal) => void;
+  /** Shadow simulation handler — the "test shadow sandbox trade" path must never
+   * use the live handler (GG-MD-EXEC-06). */
+  handleExecuteSignalShadow: (signal: LiveTradeSignal) => void;
 }
 
 export function TerminalModalHost({
@@ -172,6 +175,7 @@ export function TerminalModalHost({
   addLog,
   handleExecuteEmergencyKillSwitch,
   handleExecuteSignal,
+  handleExecuteSignalShadow,
 }: TerminalModalHostProps) {
   return (
     <>
@@ -392,7 +396,7 @@ export function TerminalModalHost({
                   price: entryPrice
                 }
               };
-              handleExecuteSignal(testSignal);
+              handleExecuteSignalShadow(testSignal);
               triggerUserFeedback(`Executed test shadow sandbox trade for rejected candidate: ${trade.symbol}`);
             }}
           />

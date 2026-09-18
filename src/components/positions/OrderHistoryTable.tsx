@@ -18,7 +18,7 @@ const OrderHistoryTableBase: React.FC<OrderHistoryTableProps> = ({
         <History className="w-8 h-8 text-gray-600 mx-auto" />
         <p className="text-gray-400 font-bold text-xs uppercase">No Order History Yet</p>
         <p className="text-[10px] text-gray-500">
-          Executed orders and square-offs will be logged here with complete timestamps and Zerodha execution IDs.
+          Executed orders and square-offs will be logged here with complete timestamps and Alpaca execution IDs.
         </p>
       </div>
     );

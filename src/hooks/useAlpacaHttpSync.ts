@@ -680,11 +680,21 @@ export function useAlpacaHttpSync({
     const reconcile = async () => {
       if (typeof document !== 'undefined' && document.hidden) return;
       try {
-        const res = await listAlpacaPositions();
+        // GG-MD-ORD-003: the periodic reconcile used to fetch positions only, so
+        // broker orders never appeared until the manual Sync button. Fetch both and
+        // merge orders additively (never drops a locally-finalized order).
+        const [res, rawOrders] = await Promise.all([
+          listAlpacaPositions(),
+          listAlpacaOrders('all', 100)
+        ]);
         const broker = res.positions
           .map((p) => mapAlpacaPosition(p, res.environment))
           .filter((p): p is ActivePosition => p !== null);
         if (cancelled) return;
+        const brokerOrders = rawOrders.map((o) => mapAlpacaOrder(o));
+        if (brokerOrders.length > 0) {
+          setOrderHistory((prev) => mergeLiveOrders(prev, brokerOrders));
+        }
         const localLive = marketStateRef.current.positions.filter((p) => p.status === 'OPEN' && !isShadowBookPosition(p));
         setReconciliationReport(buildReconciliationReport(localLive, broker, []));
 

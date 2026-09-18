@@ -21,6 +21,12 @@ export interface AlpacaOrderRequest {
   /** F-07: stable per-logical-attempt nonce so re-entries get unique ids and
    * retries of the SAME attempt reuse one id. */
   attemptKey?: string;
+  /**
+   * GG-MD-EXEC-06: explicit broker intent tag. The server rejects any order that
+   * is not tagged LIVE, so SHADOW can never leak to the broker. This wrapper is
+   * the LIVE execution path and always sends `LIVE`.
+   */
+  tradingMode?: 'LIVE';
 }
 
 export type NormalizedOrderStatus =
@@ -113,7 +119,7 @@ export async function placeAlpacaOrder(req: AlpacaOrderRequest): Promise<AlpacaO
     '/api/alpaca/order',
     {
       method: 'POST',
-      body: JSON.stringify(req),
+      body: JSON.stringify({ ...req, tradingMode: 'LIVE' }),
       timeoutMs: 15000,
     }
   );

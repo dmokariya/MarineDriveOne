@@ -442,7 +442,7 @@ export const DataFilesLogbook: React.FC<DataFilesLogbookProps> = ({
               }`}
             >
               <DollarSignIcon size={13} />
-              <span>Live Zerodha P&L ({liveJournalEntries.length})</span>
+              <span>Live Alpaca P&L ({liveJournalEntries.length})</span>
             </button>
 
             <button
@@ -552,12 +552,12 @@ export const DataFilesLogbook: React.FC<DataFilesLogbookProps> = ({
                     <div className="flex items-center space-x-2">
                       <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
                       <h3 className="text-sm font-black text-emerald-300 uppercase tracking-wider">
-                        Live Zerodha Real P&L Ledger
+                        Live Alpaca Real P&L Ledger
                       </h3>
                     </div>
                     <InfoTooltip
                       title="Live Real P&L"
-                      content="Actual financial performance from real orders routed to Zerodha Kite API."
+                      content="Actual financial performance from real orders routed to the Alpaca API."
                       actionRecommendation="Keep live risk bounded to 1-2% max drawdown per session."
                     />
                   </div>
@@ -770,7 +770,7 @@ export const DataFilesLogbook: React.FC<DataFilesLogbookProps> = ({
           {activeTab === 'LIVE_PNL' && (
             <div className="space-y-3">
               <div className="flex items-center justify-between text-xs text-slate-400">
-                <span>Displaying all real closed trades executed on Zerodha Kite API</span>
+                <span>Displaying all real closed trades executed on the Alpaca API</span>
                 <button
                   onClick={() => downloadFile('JOURNAL', 'csv')}
                   className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-black font-black rounded text-[11px] flex items-center space-x-1 cursor-pointer"
@@ -782,7 +782,7 @@ export const DataFilesLogbook: React.FC<DataFilesLogbookProps> = ({
 
               {liveJournalEntries.length === 0 ? (
                 <div className="text-center py-12 bg-slate-950/40 rounded-xl border border-slate-800 text-xs text-slate-500">
-                  No live trades executed yet. Switch terminal to LIVE mode and route orders via Zerodha.
+                  No live trades executed yet. Switch terminal to LIVE mode and route orders via Alpaca.
                 </div>
               ) : (
                 <div className="overflow-x-auto border border-slate-800 rounded-xl">
@@ -1164,7 +1164,7 @@ export const DataFilesLogbook: React.FC<DataFilesLogbookProps> = ({
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {[
-                  { key: 'ORDERS_LIVE', name: 'orders_live.json', desc: 'Real orders placed via Zerodha Kite API with broker IDs & latency.' },
+                  { key: 'ORDERS_LIVE', name: 'orders_live.json', desc: 'Real orders placed via the Alpaca API with broker IDs & latency.' },
                   { key: 'ORDERS_SHADOW', name: 'orders_shadow.json', desc: 'Paper trades simulated in Shadow Sandbox Mode.' },
                   { key: 'JOURNAL', name: 'trade_journal.json', desc: 'Comprehensive closed trades with P&L, holding time, and lessons.' },
                   { key: 'REJECTED_TRADES', name: 'rejected_trades.json', desc: 'Filtered out signals with exact rejection criteria & simulated outcomes.' },

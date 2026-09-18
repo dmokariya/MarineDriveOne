@@ -373,7 +373,7 @@ export const TradeAnalyticsReportModal: React.FC<TradeAnalyticsReportModalProps>
                       : 'text-gray-400 hover:text-gray-200'
                   }`}
                 >
-                  {filter === 'ALL' ? 'All Time' : filter === 'LAST_4H' ? 'Last 4 Hours' : filter === 'LAST_24H' ? 'Last 24h' : filter === 'SHADOW' ? 'Shadow Mode' : 'Live Zerodha'}
+                  {filter === 'ALL' ? 'All Time' : filter === 'LAST_4H' ? 'Last 4 Hours' : filter === 'LAST_24H' ? 'Last 24h' : filter === 'SHADOW' ? 'Shadow Mode' : 'Live Alpaca'}
                 </button>
               ))}
             </div>

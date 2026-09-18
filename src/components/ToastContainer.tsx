@@ -24,7 +24,7 @@ interface ToastContainerProps {
 const getBlockedTradeAction = (message: string): string => {
   const reason = message.toLowerCase();
   if (reason.includes('quote') || reason.includes('ltp') || reason.includes('depth') || reason.includes('unverified')) {
-    return 'Reconnect Kite if needed, then verify the instrument token, quote timestamp, bid/ask and market depth.';
+    return 'Reconnect Alpaca if needed, then verify the instrument token, quote timestamp, bid/ask and market depth.';
   }
   if (reason.includes('expired') || reason.includes('expiry')) {
     return 'Select a currently valid contract and refresh the option chain before retrying.';

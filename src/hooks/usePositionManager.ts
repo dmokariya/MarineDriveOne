@@ -422,8 +422,10 @@ export function usePositionManager({
     }
     exitsInFlight.current.add(pos.id);
     try {
-    // SHADOW PAPER TRADING EXIT HANDLER
-    if (tradingMode === 'SHADOW' || (pos.orderId && pos.orderId.startsWith('SHADOW-')) || (pos.orderId && pos.orderId.startsWith('SHD_'))) {
+    // SHADOW PAPER TRADING EXIT HANDLER. Only genuine simulation positions are
+    // shadow-exited; a broker-held position is NEVER closed by the simulator, even
+    // while the terminal is in SHADOW (GG-MD-EXEC-06 book isolation).
+    if (isShadowBookPosition(pos)) {
       const quote = lookupLiveQuote(pos.symbol, pos.tradingsymbol, quotes);
       const prepExit = prepareShadowPositionExit(pos, quote, customReasonText);
 
@@ -551,6 +553,15 @@ export function usePositionManager({
       if (Math.abs(closedRecord.realizedPnL) >= 500) {
         emitRealizedPnLThreshold(closedRecord.realizedPnL, 500);
       }
+      return;
+    }
+
+    // A broker-held position is not a simulation: it may only be exited with a
+    // real LIVE order. Refuse to touch the broker while SHADOW is active.
+    if (tradingMode !== 'LIVE') {
+      addLog('SYSTEM', `[EXIT BLOCKED] ${pos.symbol} is a broker-held position; exiting it requires LIVE mode.`, pos.symbol);
+      addToast('WARNING', 'Broker Position Exit Blocked', `${pos.symbol} is held at the broker. Switch to LIVE mode to exit it.`);
+      triggerUserFeedback(`⛔ ${pos.symbol} is broker-held; switch to LIVE mode to exit.`, true);
       return;
     }
 

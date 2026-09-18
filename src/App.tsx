@@ -1165,6 +1165,7 @@ export default function App() {
         addLog={addLog}
         handleExecuteEmergencyKillSwitch={handleExecuteEmergencyKillSwitch}
         handleExecuteSignal={handleExecuteSignal}
+        handleExecuteSignalShadow={handleExecuteSignalShadow}
       />
 
       {/* ⚠️ CAUTION INDICATOR */}

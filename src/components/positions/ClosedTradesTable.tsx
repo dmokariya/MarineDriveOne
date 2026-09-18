@@ -48,7 +48,7 @@ const ClosedTradesTableBase: React.FC<ClosedTradesTableProps> = ({
         <div className="pt-2">
           {todayTradesForBook.length === 0 ? (
             <div className="p-4 text-center text-[10.5px] text-gray-500">
-              No trades closed yet today in {bookFilter === 'REAL_KITE' ? 'Real Kite' : bookFilter === 'SHADOW_QUANT' ? 'Shadow' : 'Combined'} Book.
+              No trades closed yet today in {bookFilter === 'REAL_KITE' ? 'Real Alpaca' : bookFilter === 'SHADOW_QUANT' ? 'Shadow' : 'Combined'} Book.
             </div>
           ) : (
             <div className="overflow-x-auto">

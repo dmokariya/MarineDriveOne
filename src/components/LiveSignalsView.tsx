@@ -197,7 +197,7 @@ export const LiveSignalsView: React.FC<LiveSignalsViewProps> = ({
           {onFetchLiveQuotes && (
             <button
               onClick={() => {
-                handleTriggerFeedback('Requesting real-time quote refresh from Zerodha Kite API...');
+                handleTriggerFeedback('Requesting real-time quote refresh from the Alpaca API...');
                 onFetchLiveQuotes();
               }}
               disabled={isFetchingQuotes}

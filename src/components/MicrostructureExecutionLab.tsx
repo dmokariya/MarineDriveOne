@@ -74,7 +74,7 @@ export const MicrostructureExecutionLab: React.FC = () => {
           </div>
           <div>
             <h2 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-              Zerodha Microstructure &amp; Contract Selection Engine
+              Alpaca Microstructure &amp; Contract Selection Engine
               <span className="text-[9px] bg-indigo-900/60 text-indigo-300 px-2 py-0.5 rounded border border-indigo-500/30 font-mono">
                 Micro-Edge vs Gross-Edge
               </span>
@@ -109,7 +109,7 @@ export const MicrostructureExecutionLab: React.FC = () => {
           <div className="text-xl font-bold font-mono text-cyan-400 mt-1">
             {Math.round(avgLatency)} ms
           </div>
-          <div className="text-[9.5px] text-gray-500 mt-0.5">Kite Connect proxy roundtrip</div>
+          <div className="text-[9.5px] text-gray-500 mt-0.5">Alpaca API roundtrip</div>
         </div>
 
         <div className="bg-[#0A0B0E] border border-gray-800 p-3 rounded-lg">

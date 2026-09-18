@@ -516,7 +516,7 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
                 <td colSpan={11} className="py-8 text-center text-gray-400">
                   <Activity className="w-6 h-6 mx-auto mb-2 text-gray-600 animate-pulse" />
                   <p className="font-bold text-gray-300">
-                    No trades matching filter in {activeBook === 'LIVE_REAL' ? 'Real Kite' : 'Shadow Quant'} Book ({timeframeFilter === 'TODAY' ? 'Today' : 'All-Time'}).
+                    No trades matching filter in {activeBook === 'LIVE_REAL' ? 'Real Alpaca' : 'Shadow Quant'} Book ({timeframeFilter === 'TODAY' ? 'Today' : 'All-Time'}).
                   </p>
                   <p className="text-[10px] text-gray-400 mt-1">
                     Execute trades in {activeBook === 'LIVE_REAL' ? '🔴 Live Mode' : '🟣 Shadow Mode'} or adjust filters to view records.

@@ -41,6 +41,7 @@ import { assembleAlpacaConnectionState } from '../alpacaConnectionState.js';
 import { alpacaHeartbeat } from '../alpacaHeartbeat.js';
 import { getServerBuildIdentity } from '../../src/buildIdentity.js';
 import { notify } from '../alertPipeline.js';
+import { recordShadowOrderRejection } from '../orderPlacementGuard.js';
 import { createRequireTerminalAndOperatorAuth } from '../operatorAuth.js';
 import { saveLivePositions } from '../livePositionStore.js';
 import { recordTrustedQuoteObservation } from '../quoteObservationRegistry.js';
@@ -774,6 +775,30 @@ export function registerAlpacaRoutes(
         return res.status(503).json({ ok: false, error: 'Alpaca credentials not configured (server-side).' });
       }
       const body = (req.body || {}) as Record<string, unknown>;
+      // GG-MD-EXEC-06: SHADOW must never reach the broker. Only an explicit LIVE
+      // intent tag is accepted; a missing/SHADOW tag is rejected and recorded so a
+      // client-side mode leak becomes a visible violation, not a silent paper fill.
+      const intentMode = String((body.tradingMode as unknown) ?? '').toUpperCase();
+      if (intentMode !== 'LIVE') {
+        const symbol = String((body.symbol as unknown) ?? '').slice(0, 32);
+        recordShadowOrderRejection(symbol);
+        notify({
+          severity: 'WARNING',
+          component: 'EXECUTION',
+          eventCode: 'SHADOW_ORDER_REJECTED',
+          title: 'Broker order rejected (no LIVE intent)',
+          whatHappened: `An order for ${symbol || 'unknown'} reached the broker without a tradingMode=LIVE tag.`,
+          impact: 'The order was NOT placed. SHADOW must simulate in-app.',
+          automaticActionTaken: 'Request rejected with 403 SHADOW_ORDER_REJECTED.',
+          humanActionRequired: 'Investigate the caller if this was unexpected.',
+          suggestedFix: 'None if expected; otherwise check the client execution choke point.'
+        });
+        return res.status(403).json({
+          ok: false,
+          code: 'SHADOW_ORDER_REJECTED',
+          error: 'Broker orders require an explicit tradingMode=LIVE tag; SHADOW must simulate in-app.'
+        });
+      }
       const v = validateOrderBody(body);
       if (v.ok === false) return res.status(400).json({ ok: false, error: v.error });
 

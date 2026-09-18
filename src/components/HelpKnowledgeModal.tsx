@@ -87,7 +87,7 @@ const HELP_ITEMS: HelpItem[] = [
   {
     id: 'live_vs_shadow',
     category: 'MODES',
-    title: 'Live Zerodha vs Shadow Sandbox Mode',
+    title: 'Live Alpaca vs Shadow Sandbox Mode',
     shortDesc: 'Toggle between real brokerage execution and zero-risk paper trading simulation.',
     fullExplanation: 'Live Mode can place real broker orders and expose capital to losses. Shadow Mode simulates execution; only timestamped, verified broker quotes and depth should qualify outcomes for empirical learning. Synthetic or missing market data must remain labelled unverified.',
     actionAdvice: 'Use Shadow Mode to test new strategies or inspect rejected trades. Switch to Live Mode only when you are ready to route capital.',
@@ -117,8 +117,8 @@ const HELP_ITEMS: HelpItem[] = [
     category: 'GATES',
     title: 'LTP Unavailable & Data Quality',
     shortDesc: 'Explains missing, stale or unverified prices and market depth.',
-    fullExplanation: 'LTP UNAVAILABLE means the terminal has no current verified quote for that instrument. Common causes include an expired Kite session, disconnected stream, unresolved instrument token, market closure or broker throttling.',
-    actionAdvice: 'Reconnect Kite and confirm the symbol, token, timestamp and depth. Never substitute an invented price for executable Shadow or Live evidence.',
+    fullExplanation: 'LTP UNAVAILABLE means the terminal has no current verified quote for that instrument. Common causes include an expired Alpaca session, disconnected stream, unresolved instrument token, market closure or broker throttling.',
+    actionAdvice: 'Reconnect Alpaca and confirm the symbol, token, timestamp and depth. Never substitute an invented price for executable Shadow or Live evidence.',
     keepOrRemoveRecommendation: 'KEEP: Prevents misleading fills and makes quote failures diagnosable.'
   },
   {
@@ -154,7 +154,7 @@ const HELP_ITEMS: HelpItem[] = [
     category: 'ACTIONS',
     title: 'Connection & Emergency Recovery',
     shortDesc: 'Safe response to stale quotes, broker disconnects, restarts or unintended automation.',
-    fullExplanation: 'If quotes stop, switch to Shadow and reconnect Kite. If automation behaves unexpectedly, use Emergency Stop, verify broker orders and positions directly, then reconcile the terminal before restarting.',
+    fullExplanation: 'If quotes stop, switch to Shadow and reconnect Alpaca. If automation behaves unexpectedly, use Emergency Stop, verify broker orders and positions directly, then reconcile the terminal before restarting.',
     actionAdvice: 'Do not resume Live automation until broker connectivity, timestamps, open positions, risk state and persistence have all been checked.',
     keepOrRemoveRecommendation: 'KEEP: Provides a short recovery path during operational failures.'
   }
