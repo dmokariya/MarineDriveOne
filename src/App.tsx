@@ -550,11 +550,17 @@ export default function App() {
     if (newMode === 'LIVE') {
       // MD-EXEC-03: Live-mode switching gate — block if active broker disconnected
       const brokerConnected = activeBrokerKind === 'ALPACA' ? isAlpacaConnected : zerodhaCreds.isConnected;
-      if (!brokerConnected || quoteSource !== 'ALPACA_LIVE') {
+      const feedLive = quoteSource === 'ALPACA_LIVE';
+      if (!brokerConnected || !feedLive) {
         const brokerName = activeBrokerKind === 'ALPACA' ? 'Alpaca' : 'Zerodha';
-        addLog('SYSTEM', `⛔ LIVE MODE BLOCKED: ${brokerName} not connected or live feed unavailable. Connect ${brokerName} and ensure live feed before switching to LIVE mode.`);
-        addToast('ERROR', 'Live Mode Blocked', `${brokerName} not connected or live feed unavailable. Connect ${brokerName} and ensure live feed first.`);
-        triggerUserFeedback(`⛔ Cannot switch to LIVE mode: ${brokerName} connection required.`, true);
+        // Name the exact failing half so the operator can act on it instead of
+        // guessing which of the two independent signals is unhealthy.
+        const blockReason = !brokerConnected
+          ? `${brokerName} account not connected (status must be ACTIVE).`
+          : `No trusted ${brokerName} live quotes yet (quoteSource=${quoteSource}).`;
+        addLog('SYSTEM', `⛔ LIVE MODE BLOCKED: ${blockReason}`);
+        addToast('ERROR', 'Live Mode Blocked', blockReason);
+        triggerUserFeedback(`⛔ Cannot switch to LIVE mode: ${blockReason}`, true);
         return false;
       }
       // Ask the server how real orders are handled on this deployment: a paper

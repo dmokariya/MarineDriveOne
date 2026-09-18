@@ -206,7 +206,15 @@ export function useAlpacaHttpSync({
       changed = true;
     }
     if (!changed) return;
-    if (liveChanged) lastStreamQuoteMsRef.current = Date.now();
+    if (liveChanged) {
+      lastStreamQuoteMsRef.current = Date.now();
+      // A trusted, non-stale stream tick IS trusted live evidence. The REST quote
+      // path is suppressed and early-returned while the stream is fresh (CORR-004),
+      // so quoteSource could otherwise stay CONNECTING/UNAVAILABLE forever and the
+      // LIVE-mode gate would refuse a genuinely healthy feed. Reflect stream trust
+      // here too so the gate can never disagree with the header.
+      setQuoteSource('ALPACA_LIVE');
+    }
     quotesRef.current = nextQuotes;
     // Coalesce the React renders: the server flushes up to every 250ms, so without
     // this several frames per animation frame each trigger a full repaint. Refs and
