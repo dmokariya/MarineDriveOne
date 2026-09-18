@@ -64,12 +64,9 @@ export function defaultSettingValue(key: string): SettingValue {
     case 'learning.exportLearningData':
     case 'learning.resetUnverifiedRecords':
     case 'security.lockTerminal':
-    case 'security.changePassword':
     case 'security.requireUnlockBeforeLive':
     case 'security.requireUnlockBeforeExport':
     case 'security.clearSessionSecrets':
-    case 'security.reconnectZerodha':
-    case 'security.showServerIp':
     case 'live.autotraderEnabled':
     case 'live.manualApprovalBeforeOrder':
     case 'live.reconcileRequired':

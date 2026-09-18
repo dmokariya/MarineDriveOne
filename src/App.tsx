@@ -11,6 +11,7 @@ import { generateLiveSignals, scanGoldenFunnelUniverse, parseContractSymbol, gen
 import { hydrateTradeJournalFromDurableSource } from './utils/quantMemory';
 import { syncEmpiricalOutcomesFromServer, hydrateEmpiricalOutcomesFromDurableSource } from './utils/probabilityCalibrator';
 import { getTerminalAuthHeaders, getOperatorAuthHeaders } from './utils/authSession';
+import { runEmergencyStopFlow } from './utils/emergencyStop';
 import { sanitizeTerminalLogMessage } from './utils/securitySanitizer';
 import { AlpacaConnectionHeader } from './components/AlpacaConnectionHeader';
 import { LazyLoadingFallback } from './components/LazyLoadingFallback';
@@ -797,31 +798,26 @@ export default function App() {
   };
 
   const handleExecuteEmergencyKillSwitch = async (): Promise<void> => {
-    // 1. Server-authoritative halt FIRST. If it is not acknowledged, throw so the
-    //    modal stays open and the operator is not misled into thinking trading stopped.
-    let operatorHeaders: Record<string, string>;
-    try {
-      operatorHeaders = { 'Content-Type': 'application/json', ...(await getOperatorAuthHeaders()) };
-    } catch {
-      operatorHeaders = { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() };
-    }
-    const killRes = await fetch('/api/server/kill-switch', {
-      method: 'POST',
-      headers: operatorHeaders,
-      body: JSON.stringify({ active: true, reason: 'Operator emergency kill switch', isGlobalMaster: true })
-    });
-    const killData = await killRes.json().catch(() => null);
-    if (!killRes.ok || killData?.success === false) {
-      throw new Error(killData?.error || killData?.message || `Server kill switch failed (HTTP ${killRes.status})`);
+    // Single EMERGENCY STOP contract (shared with mobile): kill switch + disarm
+    // LIVE + stop AutoTrader + cancel open broker orders.
+    const flow = await runEmergencyStopFlow('Operator emergency kill switch');
+
+    // 1. The server kill switch is MANDATORY. If it is not acknowledged, throw so
+    //    the modal stays open and the operator is not misled into thinking trading stopped.
+    if (!flow.killSwitch) {
+      throw new Error(flow.errors.find((e) => e.startsWith('kill-switch')) || `Server kill switch failed: ${flow.errors.join('; ')}`);
     }
 
-    // 2. Disarm LIVE (expiring arm must not survive an emergency halt).
-    await fetch('/api/alpaca/live-arm', { method: 'DELETE', headers: { ...(await getOperatorAuthHeaders()) } }).catch(() => {});
+    // 2. Surface the non-mandatory steps so the operator sees the full picture.
+    if (flow.ordersCancelled > 0) {
+      addLog('SYSTEM', `🚨 EMERGENCY STOP: cancelled ${flow.ordersCancelled} open broker order(s).`);
+    }
+    if (flow.errors.length > 0) {
+      addLog('SYSTEM', `⚠️ EMERGENCY STOP: ${flow.errors.join('; ')}`);
+    }
 
-    // 3. Stop the desired AutoTrader state (server + local), confirmed.
+    // 3. Stop the local AutoTrader loop (server desired state already halted).
     setIsAutoTrading(false);
-    await syncDesiredState(false, tradingMode, { maxConcurrentTrades, targetSessionTrades, scannerFilter, strategyFilter: shadowStrategyFilter })
-      .catch((err) => { throw new Error(err instanceof Error ? err.message : 'AutoTrader STOP was not acknowledged.'); });
 
     const openPositions = positions.filter((p) => p.status === 'OPEN');
 

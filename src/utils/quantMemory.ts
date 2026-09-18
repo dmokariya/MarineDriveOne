@@ -327,7 +327,7 @@ export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: stri
       : 'LOSS';
   const isWin = outcomeResult === 'WIN';
 
-  const strategyVersion = pos.strategyVersion || (isOption ? 'OPTION_MOMENTUM_V1' : 'EQUITY_INTRADAY_V1');
+  const strategyVersion = pos.strategyVersion || 'SHADOW_EXPLORATION_V1';
   const strategyMandate = inferStrategyMandate(strategyVersion);
   const upperSymbol = pos.symbol.toUpperCase();
   const isIndexDerivative = ['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'SENSEX', 'BANKEX']

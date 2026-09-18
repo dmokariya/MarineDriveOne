@@ -33,7 +33,7 @@ import {
 } from 'lucide-react';
 import { InfoTooltip } from './InfoTooltip';
 import { ActivePosition, LiveTradeSignal } from '../types';
-import { getTerminalAuthHeaders } from '../utils/authSession';
+import { getTerminalAuthHeaders, signOutTerminal } from '../utils/authSession';
 import { RegressionErrorsPanel } from './RegressionErrorsPanel';
 import { SystemReadinessTree } from './SystemReadinessTree';
 import { LearningHealthFunnelCard } from './LearningHealthFunnelCard';
@@ -264,10 +264,13 @@ export const DataFilesLogbook: React.FC<DataFilesLogbookProps> = ({
 
   const handleGoogleSignOut = async () => {
     try {
+      // Deliberate logout: stop AutoTrader + revoke server sessions (no new
+      // actions), then sign out Google. Positions are NOT liquidated.
+      await signOutTerminal();
       await signOutFirebaseUser();
       setFirebaseUser(null);
       if (addToast) {
-        addToast('INFO', 'Signed Out', 'Disconnected Google user from Firebase.');
+        addToast('INFO', 'Signed Out', 'Disconnected Google user; AutoTrader stopped. Positions remain managed by protective controls.');
       }
     } catch (err: any) {
       console.warn('Sign out error:', err);

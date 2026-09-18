@@ -109,7 +109,8 @@ assert.equal(
 );
 assert.ok(
   positionManager.includes('signalId: signal.id') &&
-    positionManager.includes('decisionId: `DEC_${Date.now()}`') &&
+    positionManager.includes('const decisionId = `DEC_${Date.now()}`') &&
+    positionManager.includes('decisionId,') &&
     quantMemory.includes('signalId: pos.signalId') &&
     quantMemory.includes('decisionId: pos.decisionId'),
   'Signal and decision identifiers must remain linked from execution through the empirical outcome.'

@@ -258,7 +258,7 @@ export function buildReadinessTree(input: ReadinessRuntimeEvidence): ReadinessNo
     leaf(
       'firestore-session', 'Firestore write/read/delete durability', firestoreDurabilityStatus, 'SHARED',
       `Session durability status: ${input.firestoreDurability || 'UNKNOWN'}.`,
-      'Sign in with Google or enable Anonymous Auth to verify cloud durability. Local SQLite store remains fully durable.',
+      'Sign in with Google to verify cloud durability. Local SQLite store remains fully durable.',
       'A browser session records PASSED or uses Google Sign-In.', true
     ),
     leaf(

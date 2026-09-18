@@ -199,6 +199,7 @@ export function usePositionManager({
     const executionQuantity = shadowPortfolioRisk.adjustedQuantity || prep.quantity;
 
     const shadowOrderId = `SHD_${Date.now()}`;
+    const decisionId = `DEC_${Date.now()}`;
     const timestamp = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
 
     const newOrder: TradeOrder = {
@@ -224,7 +225,7 @@ export function usePositionManager({
       verificationStatus: 'VERIFIED_SHADOW',
       quoteSource: 'ALPACA_LIVE',
       signalId: signal.id,
-      decisionId: `DEC_${Date.now()}`
+      decisionId
     };
 
     setOrderHistory((prev) => [newOrder, ...prev]);
@@ -274,6 +275,8 @@ export function usePositionManager({
       mode: 'SHADOW',
       isPaper: true,
       origin,
+      signalId: signal.id,
+      decisionId,
       strategyVersion: signal.strategyVersion || 'VWAP_PULLBACK_V1',
       executionStrategyTag: signal.executionStrategyTag || 'SINGLE_DIRECTIONAL',
       legRoleTag: signal.legRoleTag,

@@ -266,7 +266,7 @@ export function evaluateContractQuantMetrics(
       },
       likelihoodCalculation: (() => {
         const cal = calibrateStrategyProbability(
-          qualifiedStrategyVersion || 'EQUITY_INTRADAY_V1',
+          qualifiedStrategyVersion || 'SHADOW_EXPLORATION_V1',
           category,
           changePct >= 0 ? 'BULLISH_TREND' : 'BEARISH_TREND',
           false,
@@ -651,7 +651,7 @@ export function evaluateContractQuantMetrics(
     },
     likelihoodCalculation: (() => {
       const cal = calibrateStrategyProbability(
-        qualifiedStrategyVersion || 'OPTION_MOMENTUM_V1',
+        qualifiedStrategyVersion || 'SHADOW_EXPLORATION_V1',
         category,
         marketRegime,
         false,

@@ -11,6 +11,8 @@ export interface ConstructLivePositionParams {
   filledQty: number;
   executedAvgPrice: number;
   origin: 'MANUAL' | 'AUTO';
+  signalId?: string;
+  decisionId?: string;
 }
 
 export function constructLivePosition({
@@ -21,7 +23,9 @@ export function constructLivePosition({
   transactionType,
   filledQty,
   executedAvgPrice,
-  origin
+  origin,
+  signalId,
+  decisionId
 }: ConstructLivePositionParams): ActivePosition {
   const initialStopLoss = signal.stopLossPrice || +(executedAvgPrice * 0.90).toFixed(2);
   const initialTrailingSL = +(executedAvgPrice * 0.95).toFixed(2);
@@ -55,6 +59,11 @@ export function constructLivePosition({
   const position: ActivePosition = {
     id: `pos-${Date.now()}`,
     orderId,
+    signalId: signalId ?? signal.id,
+    decisionId,
+    brokerOrderId: orderId,
+    fillPrice: executedAvgPrice,
+    quoteSource: 'ALPACA_LIVE',
     symbol: signal.symbol,
     tradingsymbol,
     exchange: (exchange || 'CBOE') as ActivePosition['exchange'],

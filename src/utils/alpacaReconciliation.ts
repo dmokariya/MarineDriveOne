@@ -73,6 +73,9 @@ export function mapAlpacaOrder(o: Record<string, unknown>): TradeOrder {
     side,
     type: type.includes('LIMIT') ? 'LIMIT' : type.includes('STOP') ? 'SL_MARKET' : 'MARKET',
     price: Number(o.filled_avg_price ?? o.limit_price ?? o.average_price ?? 0),
+    // Boundary note: order `quantity` is broker-native units (contracts for options,
+    // shares for equities) as displayed in order history. Position `quantity`
+    // (mapAlpacaPosition) is canonical SHARES. Do not compare the two directly.
     quantity: Number(o.filled_qty ?? o.qty ?? 0),
     status: status === 'filled' ? 'FILLED' : status === 'canceled' ? 'CANCELLED' : status === 'rejected' ? 'REJECTED' : status === 'expired' ? 'EXPIRED' : 'PENDING',
     timestamp: brokerMs !== undefined ? new Date(brokerMs).toLocaleTimeString() : new Date().toLocaleTimeString(),

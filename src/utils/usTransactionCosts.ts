@@ -48,9 +48,13 @@ export function calculateUSFnoTransactionCosts(
   const secRate = 0.0000278;
   const secFeeUSD = +(sellTurnover * secRate).toFixed(4);
 
-  // FINRA Trading Activity Fee (TAF): $0.000166 per share/contract
-  const tafPerUnit = 0.000166;
-  const tafFeeUSD = +(quantity * tafPerUnit).toFixed(4);
+  // FINRA Trading Activity Fee (TAF): equity $0.000166/share; options $0.00244/contract.
+  // `quantity` is canonical SHARES, so options convert to contracts (÷100) before the
+  // per-contract rate (previously the per-share rate was applied to option shares,
+  // overstating option TAF ~6.8x).
+  const tafFeeUSD = segment === 'EQUITY_INTRADAY'
+    ? +(quantity * 0.000166).toFixed(4)
+    : +(Math.ceil(quantity / 100) * 0.00244).toFixed(4);
 
   // OCC Options Clearing Fee: $0.20 per contract (options only)
   const occPerContract = 0.20;

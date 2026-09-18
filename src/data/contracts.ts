@@ -192,7 +192,12 @@ export function getDynamicTradeableContracts(spotIndices?: Record<string, number
   const xlfOptions = generateDynamicOptionLadder('XLF', xlfSpot);
 
   const stockOptionContracts: TradeableContract[] = [];
-  TOP_LIQUID_EQUITIES.slice(0, 8).forEach((eq) => {
+  // Generate option ladders for the most liquid US equities. Capped at 13 so the
+  // full request universe stays under the 250-symbol quote cap (see
+  // test/quoteCoverage.ts): 6 index underlyings + 13 stock option ladders + 24
+  // cash equities ≈ 234 symbols + core spots. Every contract is a real OCC-tradeable
+  // US option (not a cosmetic label).
+  TOP_LIQUID_EQUITIES.slice(0, 13).forEach((eq) => {
     const eqSpot = spotIndices?.[eq.symbol] || eq.baselineSpot;
     if (eqSpot && eq.fnoLotSize && eq.fnoStepSize) {
       const stockLadder = generateDynamicOptionLadder(eq.symbol, eqSpot);

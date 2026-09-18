@@ -24,7 +24,6 @@ import {
   publishAutoTraderDiagnostics,
   type AutoTraderDiagnosticsSummary
 } from '../utils/autoTraderDiagnostics.js';
-import { isEmergencyLatchActive, subscribeToEmergencyLatch } from '../utils/emergencyLatch.js';
 import { dispatchPendingSquareOffs } from '../utils/pendingSquareOffDispatch.js';
 import { requestScreenWakeLock, releaseScreenWakeLock, setupWakeLockReacquisition } from '../utils/wakeLock.js';
 
@@ -109,24 +108,7 @@ export function useAutoTraderEngine({
   const inFlightSymbolsRef = useRef<Set<string>>(new Set());
   const ownership = useAutoTraderOwnership(isAutoTrading, message => addToast('WARNING', 'Auto-trader connection', message));
 
-  // Emergency latch state (reload-proof)
-  const [emergencyLatchActive, setEmergencyLatchActive] = React.useState(() => isEmergencyLatchActive());
   const prevReconciliationCleanRef = useRef<boolean | null>(null);
-
-  // Subscribe to emergency latch changes
-  useEffect(() => {
-    const unsubscribe = subscribeToEmergencyLatch(active => {
-      setEmergencyLatchActive(active);
-      if (active) {
-        addLog('SYSTEM', '⚠️ EMERGENCY LATCH ACTIVE: Auto-Trader blocked by emergency stop. Click "Clear Emergency Stop" to resume.');
-        addToast('WARNING', 'Emergency Stop Active', 'Auto-Trader blocked. Clear emergency stop to resume.');
-      } else {
-        addLog('SYSTEM', '✅ Emergency latch cleared. Auto-Trader may resume if other conditions allow.');
-        addToast('SUCCESS', 'Emergency Stop Cleared', 'Auto-Trader can resume.');
-      }
-    });
-    return unsubscribe;
-  }, [addLog, addToast]);
 
   // Keep the screen awake while AutoTrader is armed (mobile/desktop), and release on
   // stop. Non-blocking and fail-graceful (never affects the trading loop).
@@ -162,12 +144,6 @@ export function useAutoTraderEngine({
   }, [tradingMode, reconciliationReport, addLog, addToast, handleExecuteSignal]);
 
   useStableInterval(() => {
-      // Emergency latch gate: block all auto-trading if latch is active
-      if (emergencyLatchActive) {
-        reportWorker('entry', 'BLOCKED — emergency latch engaged');
-        return;
-      }
-
       reportWorker('entry', !navigator.onLine ? 'PAUSED — offline' : !ownership.current ? 'PAUSED — another tab owns automation' : 'Scanning');
       if (!ownership.current || !navigator.onLine) return;
 

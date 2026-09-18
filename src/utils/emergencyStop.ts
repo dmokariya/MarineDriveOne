@@ -1,0 +1,96 @@
+// src/utils/emergencyStop.ts
+// The SINGLE operator-facing EMERGENCY STOP contract. Both desktop and mobile
+// call this so behavior is identical everywhere. It stops new execution (server
+// kill switch), disarms LIVE, stops the AutoTrader, and cancels open broker
+// orders. Position square-off is delegated to the caller (which owns the position
+// manager / broker exits) and is reported per-position on broker fill — never
+// asserted as already flat.
+
+import { getTerminalAuthHeaders, getOperatorAuthHeaders } from './authSession';
+
+export interface EmergencyStopResult {
+  killSwitch: boolean;
+  liveDisarmed: boolean;
+  autoTraderStopped: boolean;
+  ordersCancelled: number;
+  errors: string[];
+}
+
+const jsonHeaders = (extra: Record<string, string>) => ({ 'Content-Type': 'application/json', ...extra });
+
+export async function runEmergencyStopFlow(reason: string = 'Operator emergency stop'): Promise<EmergencyStopResult> {
+  const errors: string[] = [];
+  const terminalHeaders = jsonHeaders(getTerminalAuthHeaders());
+  let operatorHeaders = terminalHeaders;
+  try {
+    operatorHeaders = jsonHeaders(await getOperatorAuthHeaders());
+  } catch {
+    /* fall through: the server will reject with a clear reason if operator auth is required */
+  }
+
+  // 1. Server-authoritative halt FIRST (stops all new exposure).
+  let killSwitch = false;
+  try {
+    const r = await fetch('/api/server/kill-switch', {
+      method: 'POST',
+      headers: operatorHeaders,
+      body: JSON.stringify({ active: true, reason, isGlobalMaster: true })
+    });
+    const d = await r.json().catch(() => null);
+    killSwitch = r.ok && (d?.success === undefined ? true : d?.success === true);
+    if (!killSwitch) errors.push(`kill-switch failed (HTTP ${r.status})`);
+  } catch (e: any) {
+    errors.push(`kill-switch error: ${e?.message || e}`);
+  }
+
+  // 2. Disarm the expiring LIVE arm so it cannot survive the halt.
+  let liveDisarmed = false;
+  try {
+    const r = await fetch('/api/alpaca/live-arm', { method: 'DELETE', headers: operatorHeaders });
+    liveDisarmed = r.ok;
+    if (!liveDisarmed) errors.push(`live-arm disarm failed (HTTP ${r.status})`);
+  } catch (e: any) {
+    errors.push(`live-arm error: ${e?.message || e}`);
+  }
+
+  // 3. Stop the desired AutoTrader state (server + local).
+  let autoTraderStopped = false;
+  try {
+    const r = await fetch('/api/autotrader/state', {
+      method: 'POST',
+      headers: terminalHeaders,
+      body: JSON.stringify({ running: false })
+    });
+    autoTraderStopped = r.ok;
+    if (!autoTraderStopped) errors.push(`AutoTrader stop failed (HTTP ${r.status})`);
+  } catch (e: any) {
+    errors.push(`AutoTrader stop error: ${e?.message || e}`);
+  }
+
+  // 4. Cancel open broker orders (stops unintended delayed fills). Risk-reducing
+  //    and permitted while disarmed.
+  let ordersCancelled = 0;
+  try {
+    const listRes = await fetch('/api/alpaca/orders?status=open&limit=500', { headers: terminalHeaders });
+    const list = await listRes.json().catch(() => null);
+    const openOrders: Array<{ id?: unknown }> = Array.isArray(list?.orders) ? list.orders : [];
+    for (const o of openOrders) {
+      const orderId = String(o?.id ?? '');
+      if (!orderId) continue;
+      try {
+        const c = await fetch('/api/alpaca/cancel', {
+          method: 'POST',
+          headers: terminalHeaders,
+          body: JSON.stringify({ orderId })
+        });
+        if (c.ok) ordersCancelled++;
+      } catch {
+        /* continue cancelling the rest */
+      }
+    }
+  } catch {
+    /* non-fatal: order cancellation is best-effort */
+  }
+
+  return { killSwitch, liveDisarmed, autoTraderStopped, ordersCancelled, errors };
+}

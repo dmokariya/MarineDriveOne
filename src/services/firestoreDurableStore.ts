@@ -600,7 +600,7 @@ export async function performInitialFirestoreHydration(callbacks: {
         source: 'API',
         severity: 'ERROR',
         message: 'Firestore durability self-test failed',
-        context: lastSyncError || 'Anonymous auth or Firestore write/read/delete verification failed.'
+        context: lastSyncError || 'Firestore write/read/delete verification failed.'
       });
       return;
     }

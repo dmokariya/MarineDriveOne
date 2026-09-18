@@ -161,13 +161,10 @@ export const TERMINAL_SETTINGS: TerminalSettingMeta[] = [
 
   // ---------- Security / Session (Phase 7; GREEN/AMBER editable, RED locked) ----------
   { key: 'security.lockTerminal', label: 'Lock terminal', description: 'Lock the terminal security gate now.', level: 'GREEN', appliesTo: 'SECURITY', editable: true, group: 'security' },
-  { key: 'security.changePassword', label: 'Change terminal password/PIN', description: 'Change the terminal PIN if the current stack supports it.', level: 'AMBER', appliesTo: 'SECURITY', editable: true, group: 'security' },
   { key: 'security.sessionTimeoutMin', label: 'Session timeout (min)', description: 'Idle minutes before the terminal auto-locks.', level: 'GREEN', appliesTo: 'SECURITY', editable: true, group: 'security' },
   { key: 'security.requireUnlockBeforeLive', label: 'Require unlock before Live order', description: 'Require terminal unlock before any Live order.', level: 'AMBER', appliesTo: 'SECURITY', editable: true, group: 'security' },
   { key: 'security.requireUnlockBeforeExport', label: 'Require unlock before exporting data', description: 'Require terminal unlock before exporting data.', level: 'AMBER', appliesTo: 'SECURITY', editable: true, group: 'security' },
   { key: 'security.clearSessionSecrets', label: 'Clear session secrets', description: 'Clear in-session broker secrets (session-storage only).', level: 'AMBER', appliesTo: 'SECURITY', editable: true, group: 'security' },
-  { key: 'security.reconnectZerodha', label: 'Reconnect Zerodha', description: 'Trigger a Zerodha Kite reconnect.', level: 'GREEN', appliesTo: 'SECURITY', editable: true, group: 'security' },
-  { key: 'security.showServerIp', label: 'Show server IP for Zerodha', description: 'Show the registered broker egress IP (broker allowlist).', level: 'GREEN', appliesTo: 'SECURITY', editable: true, group: 'security' },
 
   // Locked Security constitutional rules (red)
   { key: 'security.lock.noShowApiSecret', label: 'Never show API secret after entry', description: 'The broker API secret is never shown once entered.', level: 'RED', appliesTo: 'SECURITY', editable: false, group: 'security' },

@@ -9,7 +9,7 @@ import {
   GoogleAuthErrorInfo
 } from '../services/firebase';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { setTerminalAuthToken, clearTerminalAuthToken, isSessionAuthenticated } from '../utils/authSession';
+import { setTerminalAuthToken, isSessionAuthenticated, signOutTerminal } from '../utils/authSession';
 import {
   LogIn,
   LogOut,
@@ -159,11 +159,13 @@ export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({ onFeedback }
   const handleSignOut = async () => {
     setIsLoading(true);
     try {
+      // Deliberate logout: stop AutoTrader + revoke server sessions (no new
+      // actions), then sign out Google. Positions are NOT liquidated.
+      await signOutTerminal();
       await signOutFirebaseUser();
-      clearTerminalAuthToken();
       setUser(null);
       setIsMenuOpen(false);
-      onFeedback?.('Signed out from Google account. Terminal session locked.');
+      onFeedback?.('Signed out from Google account. AutoTrader stopped; terminal locked. Existing positions remain managed by protective controls.');
     } catch (err: any) {
       onFeedback?.(err?.message || 'Error signing out', true);
     } finally {

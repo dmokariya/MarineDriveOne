@@ -9,6 +9,7 @@ import { buildExitLearningResearch } from '../src/utils/exitLearningResearch.js'
 import { buildShadowExplorationBuckets } from '../src/utils/shadowExplorationBuckets.js';
 import { buildLearningPipelineReport } from '../src/utils/learningPipelineOrchestrator.js';
 import { getOutcomesFromDb } from './tradeEvidenceStore.js';
+import { mirrorEvidenceToDurable } from './evidenceDurableMirror.js';
 import { notify } from './alertPipeline.js';
 
 const LEARNING_SCHEDULE_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes
@@ -41,6 +42,9 @@ export function runLearningPipelineOnce(): { success: boolean; outcomesCount: nu
     const report = buildLearningPipelineReport(pipelines);
     lastRunMs = Date.now();
     lastRunResult = { success: true, outcomesCount: outcomes.length, timestamp: lastRunMs };
+    // Backup the evidence store to the durable backend (throttled, capped) so
+    // verified outcomes survive a Cloud Run restart without a browser tab open.
+    mirrorEvidenceToDurable();
     console.log(`[LearningScheduler] Pipeline completed: ${outcomes.length} outcomes, ${report.softPriorityAdjustments?.length || 0} soft adjustments.`);
     return { success: true, outcomesCount: outcomes.length };
   } catch (err: any) {

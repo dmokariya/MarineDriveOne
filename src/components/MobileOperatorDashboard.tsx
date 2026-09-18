@@ -14,7 +14,8 @@ import {
   XCircle,
   Zap,
 } from 'lucide-react';
-import { getTerminalAuthHeaders, getOperatorAuthHeaders, isSessionAuthenticated } from '../utils/authSession';
+import { getTerminalAuthHeaders, isSessionAuthenticated } from '../utils/authSession';
+import { runEmergencyStopFlow } from '../utils/emergencyStop';
 import { emitKillSwitchActivated } from '../utils/alertEmit.js';
 
 type OpsLevel = 'OK' | 'WARN' | 'FAIL' | 'UNKNOWN';
@@ -149,30 +150,12 @@ export const MobileOperatorDashboard: React.FC = () => {
   const runKillSwitch = async () => {
     setKillSwitchBusy(true);
     try {
-      // The kill switch is terminal + OPERATOR gated: it needs a fresh Firebase
-      // Google ID token, not just the terminal session.
-      const operatorHeaders = { 'Content-Type': 'application/json', ...(await getOperatorAuthHeaders()) };
-      const headers = { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() };
-      // Trip the authoritative server kill switch (terminal + operator gated) AND
-      // clear the desired AutoTrader state so server-side execution halts too.
-      const [killRes, stopRes] = await Promise.all([
-        fetch('/api/server/kill-switch', {
-          method: 'POST',
-          headers: operatorHeaders,
-          body: JSON.stringify({ active: true, reason: 'Mobile emergency kill switch', isGlobalMaster: true })
-        }),
-        fetch('/api/autotrader/state', {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({ running: false })
-        })
-      ]);
-      const killData = await killRes.json().catch(() => null);
-      if (!killRes.ok) {
-        throw new Error(killData?.error || killData?.message || `Kill switch failed (HTTP ${killRes.status})`);
-      }
-      if (!stopRes.ok) {
-        throw new Error(`Kill switch engaged but AutoTrader STOP failed (HTTP ${stopRes.status}).`);
+      // Single EMERGENCY STOP contract (shared with desktop): kill switch + disarm
+      // LIVE + stop AutoTrader + cancel open broker orders. The kill switch itself
+      // blocks all new exposure server-side.
+      const flow = await runEmergencyStopFlow('Mobile emergency kill switch');
+      if (!flow.killSwitch) {
+        throw new Error(flow.errors.find((e) => e.startsWith('kill-switch')) || `Kill switch failed: ${flow.errors.join('; ')}`);
       }
       emitKillSwitchActivated(autoTrader?.positions || 0);
       await loadAll();

@@ -331,14 +331,14 @@ export interface OptionSellingDetails {
 export function calculateOptionSellingParameters(
   symbolOrEntry: string | number,
   entryPremiumOrQty: number,
-  quantityOrLot: number = 65,
-  lotSizeOrTheta: number = 65,
+  quantityOrLot: number = 100,
+  lotSizeOrTheta: number = 100,
   dailyTheta: number = 14.5
 ): OptionSellingDetails {
   let symbol = 'SPY';
   let entryPremium = 100;
-  let quantity = 65;
-  let lotSize = 65;
+  let quantity = 100;
+  let lotSize = 100;
   let theta = 14.5;
 
   if (typeof symbolOrEntry === 'string') {

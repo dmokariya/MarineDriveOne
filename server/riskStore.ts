@@ -6,6 +6,7 @@ import fs from 'fs';
 import path from 'path';
 import { LIVE_DAILY_LOSS_LIMIT_PCT } from '../src/config/riskPolicy.js';
 import { getTodayISTDateString } from '../src/utils/marketCalendar.js';
+import { mirrorRiskStateToDurable, loadRiskStateFromDurable } from './riskStoreDurable.js';
 
 export interface PersistentRiskState {
   userId?: string;
@@ -35,6 +36,9 @@ export const DEFAULT_USER_ID = 'default_user';
 
 let stateRevision = 0;
 let isFailClosedActive = false;
+// Set true only when initRiskStore found NO local state and started fresh, so
+// hydrateRiskStateFromDurable() knows whether to consult the durable backend.
+let wasFreshInit = false;
 
 // Global master kill switch for emergency infrastructure shutdowns
 let globalMasterKillSwitch: { active: boolean; reason: string; updatedAt: string } = {
@@ -166,6 +170,7 @@ export function initRiskStore(): PersistentRiskState {
       } else {
         // Fresh brand new initialization
         isFailClosedActive = false;
+        wasFreshInit = true;
         userRiskStates.set(DEFAULT_USER_ID, createDefaultUserRiskState(DEFAULT_USER_ID));
         saveAllRiskStatesToDisk();
         console.log(`[Risk Store] Initialized fresh persistent risk state at ${STATE_FILE_PATH}`);
@@ -215,27 +220,34 @@ export function isRiskStoreFailClosed(): boolean {
 }
 
 /**
- * Save all risk states to disk atomically with backup mirror
+ * Build the serialized risk-state payload (increments the revision exactly once).
+ */
+function buildRiskStatePayload(): Record<string, unknown> {
+  stateRevision++;
+  const serializedUsers: Record<string, PersistentRiskState> = {};
+  for (const [uid, state] of userRiskStates.entries()) {
+    serializedUsers[uid] = state;
+  }
+
+  return {
+    version: 'v2_multi_user',
+    revision: stateRevision,
+    globalMasterKillSwitch,
+    users: serializedUsers,
+    updatedAt: new Date().toISOString()
+  };
+}
+
+/**
+ * Save all risk states to disk atomically with backup mirror, and mirror to the
+ * durable backend so kill-switch/daily-loss state survives a Cloud Run redeploy.
  */
 function saveAllRiskStatesToDisk(): void {
   try {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
-    stateRevision++;
-    const serializedUsers: Record<string, PersistentRiskState> = {};
-    for (const [uid, state] of userRiskStates.entries()) {
-      serializedUsers[uid] = state;
-    }
-
-    const payload = {
-      version: 'v2_multi_user',
-      revision: stateRevision,
-      globalMasterKillSwitch,
-      users: serializedUsers,
-      updatedAt: new Date().toISOString()
-    };
-
+    const payload = buildRiskStatePayload();
     const payloadJson = JSON.stringify(payload, null, 2);
     const tempFile = `${STATE_FILE_PATH}.tmp`;
     fs.writeFileSync(tempFile, payloadJson, 'utf-8');
@@ -245,9 +257,61 @@ function saveAllRiskStatesToDisk(): void {
     const tempBackup = `${BACKUP_FILE_PATH}.tmp`;
     fs.writeFileSync(tempBackup, payloadJson, 'utf-8');
     fs.renameSync(tempBackup, BACKUP_FILE_PATH);
+
+    // Durable mirror (Firestore): fire-and-forget, never blocks execution.
+    mirrorRiskStateToDurable(payload);
   } catch (err: any) {
     console.error(`[Risk Store] Error saving risk state to disk:`, err.message);
   }
+}
+
+/**
+ * Hydrate the in-memory risk store from a serialized payload (used by the durable
+ * backend on a fresh Cloud Run instance where no local file exists).
+ */
+export function hydrateRiskStateFromPayload(payload: unknown): boolean {
+  return parseAndLoadState(payload as any);
+}
+
+/**
+ * Engage the fail-closed kill switch (used when authoritative state is
+ * unreadable/unreachable so a prior emergency halt is never silently dropped).
+ */
+export function engageRiskStoreFailClosed(reason: string): void {
+  isFailClosedActive = true;
+  globalMasterKillSwitch = {
+    active: true,
+    reason,
+    updatedAt: new Date().toISOString()
+  };
+  const failClosedState = createDefaultUserRiskState(DEFAULT_USER_ID);
+  failClosedState.isServerKillSwitchActive = true;
+  failClosedState.killSwitchReason = reason;
+  userRiskStates.set(DEFAULT_USER_ID, failClosedState);
+  saveAllRiskStatesToDisk();
+  console.error(`[Risk Store] FAIL CLOSED ENGAGED: ${reason}`);
+}
+
+/**
+ * On a fresh instance (no local state file), restore the risk store from the
+ * durable backend. If the backend is configured but unreachable, fail closed so a
+ * previously-engaged kill switch is never silently dropped.
+ */
+export async function hydrateRiskStateFromDurable(): Promise<boolean> {
+  if (!wasFreshInit) return false; // local file was already authoritative
+  const load = await loadRiskStateFromDurable();
+  if (load.kind === 'unreachable') {
+    engageRiskStoreFailClosed('Durable risk state unreachable on a fresh instance');
+    return false;
+  }
+  if (load.kind === 'present' && load.payload && typeof load.payload === 'object') {
+    if (hydrateRiskStateFromPayload(load.payload)) {
+      saveAllRiskStatesToDisk();
+      console.log('[Risk Store] Hydrated risk state from durable backend.');
+      return true;
+    }
+  }
+  return false;
 }
 
 /**

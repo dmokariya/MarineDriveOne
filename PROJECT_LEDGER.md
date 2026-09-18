@@ -24,9 +24,10 @@ For a `TARGETED_FIX`, read the `NEXT` line and the Active items table only. Do n
 - **GG-MD-CONTINUITY-001 (2026-09-18, FIXED_UNVERIFIED):** app-open no-idle + ops batch; needs device/live observation
 - **GG-ZERO-IDLE-02 (2026-09-18, FIXED_UNVERIFIED):** server-side AutoTrader executor (SHADOW-only); needs deployed warm-instance runtime proof
 - **New this week:** GG-MD-RSK-001 option 100× multiplier risk fix; GG-MD-EXP-001 Shadow expiry-class breadth
+- **Indep audit hardening (2026-09-19):** durable risk store (`riskStoreDurable.ts`) + evidence backup (`evidenceDurableMirror.ts`) survive Cloud Run redeploy; logout revokes session + stops AutoTrader (no liquidation) via `authSession.signOutTerminal`; single EMERGENCY STOP contract (`emergencyStop.ts`, desktop+mobile, adds cancel-open-orders) and dead `emergencyLatch` removed; `verify-fix` workflow; learning attribution trust-gate + `SHADOW_EXPLORATION_V1` fallback labels; option TAF per-contract + US quantity defaults; stock option ladders 8→13 equities
 - **GG-MD-PORT-001 (2026-09-11):** golden ports GG-070/071/072, effectiveSampleSize, GG-LR-08; research-only, USD/US labels
 - **Known divergence:** ported giveback metadata not persisted in tradeEvidenceStore DDL; `exitLearningResearch.ts` lacks GG's `suggestedExitRoutine` (protected, flagged)
-- **Live-order block (2026-09-16):** `ALPACA_ENV=LIVE` may be used for read-only account/data; real order placement stays paper-only (`liveTradingBlocked` always true)
+- **Live-order model (2026-09-16):** `ALPACA_ENV=LIVE` may be used for read-only account/data; real order placement is arm-gated (`liveTradingBlocked: false`, `liveOrderPlacement: 'ARM_REQUIRED'` on LIVE / `'PAPER'` on paper) — not policy-blocked
 - **Alpaca integration hardening (2026-09-16):** options endpoints corrected, OPRA entitlement probe, misclassification + timestamp fixes; needs live Paper round-trip proof
 - **GGMD reconciliation (2026-09-16):** doc review vs GG HEAD `2d69da9` in `docs/GOLDENGATE_TO_MARINEDRIVE_SYNC_2026-09.md` (44 tasks classified)
 - **Swing expansion (2026-09-17):** GG-SWINGLAB-002 research-only; needs live Alpaca screener entitlement + real scan proof

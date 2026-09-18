@@ -84,6 +84,8 @@ Cross-app sharing documents: `/docs/CROSS_APP_LEARNING_PROTOCOL.md` defines what
 - `src/utils/learningDashboardComputation.ts`: read-only Learning Dashboard computation — reuses `isTrustedLearningOutcome`/`championEvaluation`/`probabilityCalibrator`; ET clock; USD display fields. `src/components/LearningDashboard.tsx` + `src/components/ChampionChallengerPanel.tsx` render it under Research → Learning Dashboard (`QUANT_LEARNING`). Approve/Reject buttons are LOCAL UI state only — never persisted, never auto-promote.
 - `server/terminalAuth.ts` + `server/utils/googleIdToken.ts`: Google-only terminal sessions (GG-029) — no built-in password, fail-closed without `TERMINAL_MASTER_HASH`/`TERMINAL_PASSWORD`, mint only via `POST /api/auth/google` (tokeninfo-verified ID token + `MARINEDRIVE_OPERATOR_ALLOWLIST`). Read-only `GET /api/auth/status` exposes the fail-closed barrier. Lock screen is `src/components/TerminalSecurityLock.tsx` (Google button + auth-status banner).
 - `server/riskEnforcement.ts`: GGMD-03 server-side risk admission (kill-switch/loss/consecutive-loss gates, reduce-only flattening allowed) run before `placeOrder` in `alpacaRoutes`.
+- `server/riskStoreDurable.ts`: Durable (Firestore) mirror + hydration of the risk store (kill switch / daily loss) so it survives a Cloud Run redeploy; fail-closes when the backend is unreachable on a fresh instance.
+- `server/evidenceDurableMirror.ts`: Automatic, throttled server-side backup of the SQLite evidence store to Firestore + boot hydration, so verified outcomes survive a Cloud Run redeploy with no browser tab open.
 - `server/inFlightBasketStore.ts`: GGMD-07 durable account/mode-scoped in-flight basket journal (restart-surviving, resolved-only retention bound).
 - `src/utils/clientAlertBridge.ts`: GGMD-30 bounded, non-blocking alert bridge (dedupe/rate-limit, swallow-safe sink) wired to Alpaca transport status.
 - `src/utils/shadowExecutionPreparation.ts`: GGMD-05 — unverified Shadow exit returns `approved:false` (price 0), caller keeps position open; OCC-based option detection.
@@ -185,6 +187,7 @@ Cross-app sharing documents: `/docs/CROSS_APP_LEARNING_PROTOCOL.md` defines what
 - `src/utils/brokerOrderTimeoutRecovery.ts`: Client order tag generation & ambiguous broker timeout reconciliation resolver.
 - `src/utils/brokerRestartRecovery.ts`: Crash/restart recovery position reconstruction from broker truth.
 - `src/utils/killSwitchExecutionDrill.ts`: Emergency stop plan generator (halts auto-trader, cancels pending orders, dispatches market square-offs).
+- `src/utils/emergencyStop.ts`: The SINGLE operator-facing EMERGENCY STOP contract (shared desktop + mobile) — kill switch + LIVE disarm + AutoTrader stop + cancel open broker orders; position square-off is delegated to the caller and reported per-position on broker fill.
 - `src/utils/dualLegComboExit.ts`: Dual-leg paired combo exit resolution and square-off linking (GG-025).
 - `src/utils/securitySanitizer.ts`: Security sanitizer and token redaction utility (GG-033). Wired into the central `addLog` sink in `App.tsx` so every surfaced log message is redacted for keys/tokens/secrets/passwords before storage/display.
 - `src/utils/optionEngine.ts`: Black-Scholes pricing, dynamic ATM calculation, option Greeks.
@@ -199,6 +202,7 @@ Cross-app sharing documents: `/docs/CROSS_APP_LEARNING_PROTOCOL.md` defines what
 - `src/utils/depthFill.ts`: bounded side-specific depth-weighted fill calculation, shared with evidence validation.
 - `test/auditPhaseReliability.ts`: ten focused reconciliation, metrics, ribbon, depth, learning and UI regression tests.
 - `scripts/run-tests.mjs`: Runs every suite with a separate temporary data directory and cleanup; append focused suites here.
+- `scripts/verify-fix.mjs`: VERIFY & FIX workflow (`npm run verify-fix`) — typecheck + build + isolated suite, bounded safe repairs, rerun, and auto-refresh of `state.json` (no manual ledger edit).
 - `server/terminalAuth.ts`: Canonical signed terminal sessions and fail-closed credential configuration.
 - `test/preLiveHardening.ts`: Core pre-live system invariants, evidence stack, 10-point shadow integrity & route auth (~460 lines).
 - `test/optionsAndSizingMath.ts`: Black-Scholes Greeks, contract classification, lot sizing & statutory transaction costs (~180 lines).

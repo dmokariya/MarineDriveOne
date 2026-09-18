@@ -422,7 +422,7 @@ async function runAllTests() {
   const secondInsert = recordOutcomeToDb(dbOutcome1 as any);
   assert(firstInsert.success === true && secondInsert.success === true, 'Point 9: SQLite recordOutcomeToDb handles re-insertion of same ID idempotently without UNIQUE constraint error');
 
-  console.log('  ℹ [INTEGRATION REQUIRED] Firestore write/read and anonymous-auth rules must be verified after deployment.');
+  console.log('  ℹ [INTEGRATION REQUIRED] Firestore write/read and Google-auth rules must be verified after deployment.');
 
   const shadowMaxTradesConfig = 20;
   const clampedShadowCapacity = Math.min(Math.max(shadowMaxTradesConfig, 1), 20);

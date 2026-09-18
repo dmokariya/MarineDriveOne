@@ -6,11 +6,12 @@ import { createTerminalAuth } from "./server/terminalAuth.js";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import { getServerBuildIdentity } from "./src/buildIdentity.js";
-import { initRiskStore } from "./server/riskStore.js";
+import { initRiskStore, hydrateRiskStateFromDurable } from "./server/riskStore.js";
 import { initTelemetryStore } from "./server/telemetryStore.js";
 import { initDataFileLogger } from "./server/dataFileLogger.js";
 import { initTradeEvidenceStore, flushDatabaseDeferred } from "./server/tradeEvidenceStore.js";
 import { hydrateFromSeedIfEmpty } from "./server/quantMemorySnapshot.js";
+import { hydrateEvidenceFromDurableIfEmpty } from "./server/evidenceDurableMirror.js";
 import { registerRiskRoutes } from "./server/routes/riskRoutes.js";
 import { registerTelemetryRoutes } from "./server/routes/telemetryRoutes.js";
 import { registerOptionAnalyticsRoutes } from "./server/routes/optionAnalyticsRoutes.js";
@@ -71,6 +72,9 @@ async function startServer() {
 
   // Initialize persistent risk store across server restarts
   const initialRiskState = initRiskStore();
+  // On a fresh instance (no local state), restore kill-switch/daily-loss state from
+  // the durable backend; fail closed if the backend is configured but unreachable.
+  await hydrateRiskStateFromDurable();
   console.log(`[Server] Risk store initialized. Kill Switch: ${initialRiskState.isServerKillSwitchActive ? 'ACTIVE' : 'DISENGAGED'}`);
 
   // Initialize SQLite database for broker-confirmed trade evidence and hydrate seed if empty
@@ -80,6 +84,12 @@ async function startServer() {
       const hyd = await hydrateFromSeedIfEmpty();
       if (hyd.hydrated) {
         console.log(`[Server] Quant Memory hydrated from seed: ${hyd.count} historical outcomes loaded.`);
+      }
+      // If the store is still empty (no local seed), restore evidence from the
+      // durable backend so verified outcomes survive a Cloud Run redeploy.
+      const durableHyd = await hydrateEvidenceFromDurableIfEmpty();
+      if (durableHyd > 0) {
+        console.log(`[Server] Quant Memory hydrated from durable backend: ${durableHyd} outcomes restored.`);
       }
     } catch (e: any) {
       console.warn('[Server] Seed hydration warning:', e.message);

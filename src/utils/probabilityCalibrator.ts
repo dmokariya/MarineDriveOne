@@ -449,9 +449,13 @@ export function calibrateStrategyProbability(
   // Filter: In live calibration, ONLY consider verified broker-confirmed trades (isExecutionVerified === 1 or true)
   // When includeShadowAndUnverified is false, ONLY include AUTO outcomes so learning is never presented as autonomous-only.
   // When true, include both AUTO and SHADOW but flag as mixed-origin in the evidence label.
-  const validPool = includeShadowAndUnverified
+  // MD-AUDIT-17: additionally apply the canonical trust gate (isTrustedLearningOutcome)
+  // so unverified/off-hours/UNKNOWN-regime/stale outcomes never contaminate a
+  // strategy's calibrated win rate.
+  const validPool = (includeShadowAndUnverified
     ? allOutcomes
-    : allOutcomes.filter((o) => o.origin === 'AUTO');
+    : allOutcomes.filter((o) => o.origin === 'AUTO'))
+    .filter((o) => isTrustedLearningOutcome(o));
 
   // Partition outcomes by strategy version, asset class, and regime if provided
   let filtered = filterOutcomesByEvidenceContext(

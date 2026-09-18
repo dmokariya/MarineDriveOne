@@ -112,6 +112,7 @@ export async function executeAlpacaLiveEntry(
     }
 
     const orderId = placed.orderId;
+    const decisionId = `DEC_${Date.now()}`;
     ctx.setActiveOrderResult({ orderId, symbol: signal.symbol, direction: signal.direction, quantity: liveQuantity, price: signal.entryPrice });
 
     const initialOrder: TradeOrder = {
@@ -128,7 +129,7 @@ export async function executeAlpacaLiveEntry(
       strategyVersion: signal.strategyVersion || 'ORB_BREAKOUT_V1',
       verificationStatus: 'UNVERIFIED',
       signalId: signal.id,
-      decisionId: `DEC_${Date.now()}`
+      decisionId
     };
     ctx.setOrderHistory((prev) => [initialOrder, ...prev]);
     ctx.addLog('API_ACK', `Order submitted to Alpaca (ID: ${orderId}). Status: PENDING execution confirmation.`, signal.symbol);
@@ -202,7 +203,9 @@ export async function executeAlpacaLiveEntry(
             transactionType: signal.direction,
             filledQty,
             executedAvgPrice,
-            origin
+            origin,
+            signalId: signal.id,
+            decisionId
           });
           Object.assign(newPos, {
             portfolioRiskGovernor: livePortfolioRisk,
@@ -234,7 +237,8 @@ export async function executeAlpacaLiveEntry(
           const partialPos = constructLivePosition({
             orderId, signal, tradingsymbol: orderReq.symbol,
             exchange: isOption ? 'CBOE' : 'NASDAQ',
-            transactionType: signal.direction, filledQty, executedAvgPrice, origin
+            transactionType: signal.direction, filledQty, executedAvgPrice, origin,
+            signalId: signal.id, decisionId
           });
           Object.assign(partialPos, {
             portfolioRiskGovernor: livePortfolioRisk,

@@ -110,10 +110,15 @@ export function calculateTransactionCosts(
   // for call-site compatibility but is no longer used to select a fee regime.
   // Legacy INR field names are kept only as USD-converted compatibility values.
   const secRate = 0.0000278;   // SEC Section 31: 0.00278% of sell turnover
-  const tafPerUnit = 0.000166; // FINRA TAF per share/contract
+  // FINRA TAF: equity $0.000166/share; options $0.00244/contract. `quantity` is
+  // canonical SHARES, so options convert to contracts (÷100) before the per-contract
+  // rate (previously the per-share rate was applied to option shares, overstating
+  // option TAF ~6.8x).
   const occPerContract = 0.20; // OCC clearing fee per contract (options)
   const secFeeUSD = +(sellTurnover * secRate).toFixed(4);
-  const tafFeeUSD = +(quantity * tafPerUnit).toFixed(4);
+  const tafFeeUSD = segment === 'EQUITY_INTRADAY'
+    ? +(quantity * 0.000166).toFixed(4)
+    : +(Math.ceil(quantity / 100) * 0.00244).toFixed(4);
   const occFeeUSD = segment === 'OPTION' ? +(Math.ceil(quantity / 100) * occPerContract).toFixed(2) : 0;
   const exchangeFeeUSD = 0;
   const brokerageUSD = 0; // Alpaca $0 commission

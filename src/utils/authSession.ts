@@ -121,6 +121,35 @@ export function getTerminalAuthHeaders(): Record<string, string> {
 }
 
 /**
+ * Perform a deliberate terminal sign-out: stop the AutoTrader (no new actions),
+ * revoke all server terminal sessions (application access), then clear local auth
+ * state. Never closes positions or touches the broker — accidental logout must not
+ * liquidate. Best-effort: a network failure must not block the local sign-out.
+ */
+export async function signOutTerminal(): Promise<void> {
+  // 1. Stop AutoTrader while the terminal session is still valid.
+  try {
+    const headers = { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() };
+    await fetch('/api/autotrader/state', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ running: false })
+    });
+  } catch {
+    /* non-fatal: local sign-out must still proceed */
+  }
+  // 2. Revoke all server sessions (operator-gated logout-all).
+  try {
+    const opHeaders = { 'Content-Type': 'application/json', ...(await getOperatorAuthHeaders()) };
+    await fetch('/api/auth/logout-all', { method: 'POST', headers: opHeaders });
+  } catch {
+    /* non-fatal */
+  }
+  // 3. Clear local auth state (locks the terminal).
+  clearTerminalAuthToken();
+}
+
+/**
  * Terminal headers PLUS a fresh Firebase Google ID token for operator-gated
  * endpoints (kill switch, verification sign-off). The token is minted per call
  * so it is always current; if no Firebase user is present the request proceeds
