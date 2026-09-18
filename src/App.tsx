@@ -237,6 +237,9 @@ export default function App() {
   const [liveArmExpiresAtMs, setLiveArmExpiresAtMs] = useState<number | null>(null);
   // Fail-closed default: until the server says otherwise, LIVE needs an arm.
   const [liveRequiresArm, setLiveRequiresArm] = useState(true);
+  // Broker environment of the connected Alpaca account. A PAPER account must
+  // never be described as "real orders / actual capital".
+  const [brokerIsPaper, setBrokerIsPaper] = useState(false);
 
   // Active View Tab
   const [activeTab, setActiveTab] = useState<TerminalActiveTab>('SNIPER_HUB');
@@ -517,6 +520,7 @@ export default function App() {
   };
 
   const applyTradingMode = async (newMode: 'SHADOW' | 'LIVE') => {
+    let brokerPaper = brokerIsPaper;
     if (newMode === 'LIVE') {
       // MD-EXEC-03: Live-mode switching gate — block if active broker disconnected
       const brokerConnected = activeBrokerKind === 'ALPACA' ? isAlpacaConnected : zerodhaCreds.isConnected;
@@ -544,6 +548,9 @@ export default function App() {
       }
       const requiresArm = cfg.liveOrderPlacement === 'ARM_REQUIRED';
       setLiveRequiresArm(requiresArm);
+      const isPaperAcct = cfg.paper === true || cfg.env === 'PAPER';
+      brokerPaper = isPaperAcct;
+      setBrokerIsPaper(isPaperAcct);
       setLiveArmExpiresAtMs(typeof cfg.liveArmExpiresAtMs === 'number' ? cfg.liveArmExpiresAtMs : null);
       if (requiresArm && cfg.liveArmed !== true) {
         // Real-money placement needs the deliberate ARM LIVE → CONFIRM LIVE step.
@@ -561,6 +568,10 @@ export default function App() {
     if (newMode === 'SHADOW') {
       triggerUserFeedback('🟢 Switched to SHADOW MODE: Safe sandbox trading with live market prices. No real capital at risk.');
       addToast('INFO', 'Shadow Sandbox Active', 'Orders will be simulated with real live quotes without touching your broker account funds.');
+    } else if (brokerPaper) {
+      // PAPER account: orders route to the Alpaca PAPER host. Never claim real capital.
+      triggerUserFeedback('🟠 Switched to LIVE-API MODE on a PAPER account: orders route to your Alpaca paper account. No real capital at risk.');
+      addToast('INFO', 'Paper Live-API Mode Active', 'Orders execute against the Alpaca PAPER account, not real money.');
     } else {
       const brokerName = activeBrokerKind === 'ALPACA' ? 'Alpaca' : 'Zerodha';
       triggerUserFeedback(`🔴 Switched to LIVE MODE: Real orders will be dispatched directly to your ${brokerName} broker account.`);
@@ -580,6 +591,7 @@ export default function App() {
         if (cancelled || !cfg) return;
         const requiresArm = cfg.liveOrderPlacement === 'ARM_REQUIRED';
         setLiveRequiresArm(requiresArm);
+        setBrokerIsPaper(cfg.paper === true || cfg.env === 'PAPER');
         if (requiresArm && cfg.liveArmed === true) {
           setLiveArmExpiresAtMs(typeof cfg.liveArmExpiresAtMs === 'number' ? cfg.liveArmExpiresAtMs : null);
           setTradingMode('LIVE');
@@ -795,6 +807,7 @@ export default function App() {
       
       <TerminalHeader
         tradingMode={tradingMode}
+        brokerIsPaper={brokerIsPaper}
         isFetchingQuotes={isFetchingQuotes}
         switchingTo={modeSwitchTarget}
         onChangeTradingMode={handleToggleTradingMode}

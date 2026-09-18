@@ -20,7 +20,7 @@ type SwingTab = 'TODAY' | 'TRACKING' | 'HISTORY' | 'PERFORMANCE';
 export const SwingLabPage: React.FC<{ quotes: Record<string, any> }> = ({ quotes }) => {
   const [tab, setTab] = useState<SwingTab>('TODAY');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const { records, metrics, scanning, lastScanAtMs, lastError, scanNow } = useSwingLab({ enabled: true, quotes });
+  const { records, metrics, scanning, lastScanAtMs, lastError, diagnostics, scanNow } = useSwingLab({ enabled: true, quotes });
   const sessionDate = etDateKey();
   const selected = records.find((r) => r.id === selectedId) ?? null;
   const classified = classifySwingRecords(records, sessionDate);
@@ -37,6 +37,14 @@ export const SwingLabPage: React.FC<{ quotes: Record<string, any> }> = ({ quotes
               RESEARCH ONLY. Broad US discovery (Alpaca screener + snapshots) nominates unusual names for deep analysis; every day the system freezes its strongest swing predictions, then measures what actually happened over 5/10/20 trading days. A prediction is not a trade and never places an order.
             </p>
             <p className="mt-1 text-[10px] text-slate-500">Model: {SWING_MODEL_VERSION} · {records.length} prediction(s) on record{lastScanAtMs ? ` · last run ${new Date(lastScanAtMs).toLocaleTimeString()}` : ''}</p>
+            {diagnostics && (
+              <p className="mt-1 text-[10px] text-slate-500">
+                Scan: {diagnostics.symbolsWithData}/{diagnostics.symbolsTried} symbols with data · {diagnostics.features} features · {diagnostics.eligible} eligible · top score {diagnostics.topScore ?? '—'} (publish ≥ {diagnostics.minScore}) · {diagnostics.published} published
+                {diagnostics.barError && (
+                  <span className="ml-1 text-amber-300">· data: {diagnostics.barError}</span>
+                )}
+              </p>
+            )}
           </div>
           <button
             type="button"
@@ -63,7 +71,7 @@ export const SwingLabPage: React.FC<{ quotes: Record<string, any> }> = ({ quotes
       </div>
 
       {tab === 'TODAY' && (
-        <TodaysOpportunities records={classified.today} sessionDate={sessionDate} scanning={scanning} lastError={lastError} onSelect={setSelectedId} />
+        <TodaysOpportunities records={classified.today} sessionDate={sessionDate} scanning={scanning} lastError={lastError} diagnostics={diagnostics} onSelect={setSelectedId} />
       )}
       {tab === 'TRACKING' && <TrackingPredictions records={classified.tracking} sessionDate={sessionDate} onSelect={setSelectedId} />}
       {tab === 'HISTORY' && <CompletedPredictions records={classified.history} onSelect={setSelectedId} />}

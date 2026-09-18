@@ -19,7 +19,7 @@ import { registerRegimeMatrixRoutes } from "./server/routes/regimeMatrixRoutes.j
 import { registerPersistenceRoutes } from "./server/routes/persistenceRoutes.js";
 import { registerAiRoutes } from "./server/routes/aiRoutes.js";
 import { registerAlpacaRoutes, getAlpacaStreamHub } from "./server/routes/alpacaRoutes.js";
-import { hydrateAlpacaAdapterFromStore } from "./server/adapters/alpacaAdapter.js";
+import { hydrateAlpacaAdapterFromStore, applyEntitledDataFeed, getAlpacaServerAdapter } from "./server/adapters/alpacaAdapter.js";
 import { getAlpacaCredentialStore } from "./server/credentialStore.js";
 import { registerDataFileRoutes } from "./server/routes/dataFileRoutes.js";
 import { registerObservabilityRoutes } from "./server/routes/observabilityRoutes.js";
@@ -204,6 +204,13 @@ async function startServer() {
     console.log(
       `[Server] Alpaca credential store: ${credentialStore.kind}${restored ? ' — durable credentials restored.' : ' — no stored credentials.'}`
     );
+    // Auto-select SIP when the account is entitled (no ALPACA_DATA_FEED needed).
+    // Bounded so a slow probe cannot delay startup.
+    const feed = await Promise.race([
+      applyEntitledDataFeed(getAlpacaServerAdapter()),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000))
+    ]);
+    if (feed) console.log(`[Server] Alpaca market-data feed: ${feed}`);
   } catch (e: any) {
     console.warn('[Server] Alpaca credential hydration warning:', e?.message || e);
   }

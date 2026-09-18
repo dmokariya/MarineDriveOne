@@ -270,11 +270,30 @@ export class AlpacaServerAdapter {
   readonly isPaper: boolean;
   readonly baseUrl: string;
   readonly dataUrl: string;
-  readonly wsUrl: string;
-  readonly dataFeed: AlpacaDataFeed;
-  readonly feedTier: AlpacaFeedTier;
+  // Feed selection is mutable so it can be upgraded from IEX to SIP once the
+  // account's SIP entitlement is probed (see applyEntitledDataFeed).
+  private _wsUrl: string;
+  private _dataFeed: AlpacaDataFeed;
+  private _feedTier: AlpacaFeedTier;
   readonly credentialSource: AlpacaCredentialSource;
   readonly maskedKey: string;
+
+  get wsUrl(): string { return this._wsUrl; }
+  get dataFeed(): AlpacaDataFeed { return this._dataFeed; }
+  get feedTier(): AlpacaFeedTier { return this._feedTier; }
+
+  /** Re-bind the market-data feed (and its stream host + tier). */
+  setDataFeed(feed: AlpacaDataFeed): void {
+    if (this._dataFeed === feed) return;
+    this._dataFeed = feed;
+    this._feedTier = resolveAlpacaFeedTier(feed);
+    this._wsUrl = feed === 'SIP'
+      ? 'wss://stream.data.alpaca.markets/v2/sip'
+      : 'wss://stream.data.alpaca.markets/v2/iex';
+    // Entitlements are feed-specific; drop the cache so it re-probes.
+    this.entitlementsCache = null;
+    this.entitlementsFetchedAtMs = 0;
+  }
   private entitlementsCache: AlpacaEntitlements | null = null;
   private entitlementsFetchedAtMs = 0;
   // Open interest is a daily metric: cache it per OCC symbol with a long TTL and
@@ -293,9 +312,9 @@ export class AlpacaServerAdapter {
     this.credentialSource = resolved.source;
     this.maskedKey = resolved.maskedKey;
     this.dataUrl = 'https://data.alpaca.markets';
-    this.dataFeed = resolveAlpacaDataFeed((config as unknown as { dataFeed?: string })?.dataFeed);
-    this.feedTier = resolveAlpacaFeedTier(this.dataFeed);
-    this.wsUrl = this.dataFeed === 'SIP'
+    this._dataFeed = resolveAlpacaDataFeed((config as unknown as { dataFeed?: string })?.dataFeed);
+    this._feedTier = resolveAlpacaFeedTier(this._dataFeed);
+    this._wsUrl = this._dataFeed === 'SIP'
       ? 'wss://stream.data.alpaca.markets/v2/sip'
       : 'wss://stream.data.alpaca.markets/v2/iex';
   }
@@ -485,11 +504,28 @@ export class AlpacaServerAdapter {
    */
   async getHistoricalBars(symbol: string, timeframe = '1Day', limit = 120): Promise<any> {
     if (!this.hasCredentials()) throw new Error('Alpaca credentials unavailable.');
-    const params = new URLSearchParams({ timeframe, limit: String(Math.max(1, Math.min(limit, 1000))) });
-    const res = await fetch(`${this.dataUrl}/v2/stocks/${encodeURIComponent(symbol)}/bars?${params.toString()}`, {
-      headers: this.getHeaders()
-    });
-    if (!res.ok) throw new Error(`Failed to fetch bars for ${symbol}: HTTP ${res.status}`);
+    const requestedFeed: 'sip' | 'iex' = this.dataFeed === 'SIP' ? 'sip' : 'iex';
+    const attempt = async (feed: 'sip' | 'iex'): Promise<Response> => {
+      const params = new URLSearchParams({
+        timeframe,
+        limit: String(Math.max(1, Math.min(limit, 1000))),
+        feed
+      });
+      return fetch(`${this.dataUrl}/v2/stocks/${encodeURIComponent(symbol)}/bars?${params.toString()}`, {
+        headers: this.getHeaders()
+      });
+    };
+
+    let res = await attempt(requestedFeed);
+    // If SIP bars are rejected (not actually entitled, or an entitlement probe
+    // false-positived), fall back to IEX so the data pull never hard-fails.
+    if (!res.ok && requestedFeed === 'sip' && (res.status === 403 || res.status === 422)) {
+      res = await attempt('iex');
+    }
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '');
+      throw new Error(`Failed to fetch bars for ${symbol}: HTTP ${res.status}${detail ? ` ${detail.slice(0, 160)}` : ''}`);
+    }
     return res.json();
   }
 
@@ -772,6 +808,33 @@ export function adapterFromStoredCredential(stored: StoredAlpacaCredential): Alp
     baseUrlOverride: stored.baseUrl,
     credentialSourceOverride: 'DURABLE'
   });
+}
+
+/**
+ * Auto-select the market-data feed from the account's actual entitlement.
+ *
+ * Precedence:
+ *   - `ALPACA_DATA_FEED=SIP` / `IEX` is an explicit operator override (honored);
+ *   - otherwise (unset or `AUTO`) probe real-time SIP access and upgrade from
+ *     IEX to SIP when the account is entitled.
+ *
+ * Alpaca exposes no entitlement endpoint, so a `feed=sip` snapshot is used: 200
+ * means SIP access, 403 means not entitled. Fail-soft: any error keeps the
+ * current feed. Never throws.
+ */
+export async function applyEntitledDataFeed(adapter: AlpacaServerAdapter): Promise<AlpacaDataFeed> {
+  const explicit = String(process.env.ALPACA_DATA_FEED || '').trim().toUpperCase();
+  if (explicit === 'SIP' || explicit === 'IEX') return adapter.dataFeed;
+  if (!adapter.hasCredentials()) return adapter.dataFeed;
+  try {
+    const res = await fetch(`${adapter.dataUrl}/v2/stocks/AAPL/snapshot?feed=sip`, {
+      headers: adapter.getHeaders()
+    });
+    if (res.ok) adapter.setDataFeed('SIP');
+  } catch {
+    /* keep the current feed */
+  }
+  return adapter.dataFeed;
 }
 
 /**

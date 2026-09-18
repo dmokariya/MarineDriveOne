@@ -117,9 +117,18 @@ export function buildAuthMessage(apiKey: string, apiSecret: string): unknown {
   return { action: 'auth', key: apiKey, secret: apiSecret };
 }
 
-/** Subscribe frame bounded to the feed's symbol limit. */
+/**
+ * Subscribe frame bounded to the feed's symbol limit. Option symbols are
+ * EXCLUDED: this is the equity (IEX/SIP) socket, and Alpaca rejects an option
+ * subscription with an error frame that made the hub close and reconnect in a
+ * loop ("yellow, no ticks"). Options are served by the OPRA socket / REST.
+ */
 export function buildSubscribePayload(symbols: string[], limit: number): unknown {
-  const list = Array.from(new Set(symbols.map((s) => s.toUpperCase().trim()).filter(Boolean))).slice(0, limit);
+  const list = Array.from(new Set(
+    symbols
+      .map((s) => s.toUpperCase().trim())
+      .filter((s) => Boolean(s) && !isOptionSymbol(s))
+  )).slice(0, limit);
   return { action: 'subscribe', trades: list, quotes: list };
 }
 
@@ -268,6 +277,8 @@ export class AlpacaStreamHub {
   private ackedSymbols: string[] = [];
   private degradedBroadcastAtMs = 0;
   private optionEntitled = false;
+  /** Last upstream error class/code, for diagnostics (secret-free). */
+  private lastError: string | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private statusTimer: ReturnType<typeof setInterval> | null = null;
   private flushTimer: ReturnType<typeof setInterval> | null = null;
@@ -305,6 +316,12 @@ export class AlpacaStreamHub {
     phase: string;
     sawDataSinceConnect: boolean;
     streamingSinceMs: number;
+    /** Diagnostics: why the stream is not fully connected (secret-free). */
+    authFails: number;
+    retryBlocked: boolean;
+    lastError: string | null;
+    feed: AlpacaDataFeed;
+    wsUrl: string;
   } {
     const symbolLimit = computeSymbolLimit(this.adapter.dataFeed);
     const requested = this.requestedSymbolCount();
@@ -323,6 +340,11 @@ export class AlpacaStreamHub {
       phase: this.phase,
       sawDataSinceConnect: this.sawDataSinceConnect,
       streamingSinceMs: this.streamingSinceMs,
+      authFails: this.authFails,
+      retryBlocked: this.retryBlocked,
+      lastError: this.lastError,
+      feed: this.adapter.dataFeed,
+      wsUrl: this.adapter.wsUrl,
     };
   }
 
@@ -585,7 +607,10 @@ export class AlpacaStreamHub {
   private sendSubscribe(): void {
     if (this.phase !== 'AUTH_OK' && this.phase !== 'STREAMING') return;
     if (this.socket?.readyState !== WebSocket.OPEN || this.unionSymbols().length === 0) return;
-    const payload = buildSubscribePayload(this.unionSymbols(), computeSymbolLimit(this.adapter.dataFeed));
+    const payload = buildSubscribePayload(this.unionSymbols(), computeSymbolLimit(this.adapter.dataFeed)) as { trades?: string[] };
+    // Nothing streamable (e.g. only option symbols): do not send an empty
+    // subscribe, which Alpaca answers with an error frame.
+    if (!payload.trades || payload.trades.length === 0) return;
     this.socket.send(JSON.stringify(payload));
   }
 
@@ -604,6 +629,7 @@ export class AlpacaStreamHub {
       const kind = classifyStreamAck(msg, desired);
       switch (kind) {
         case 'AUTH_OK':
+          this.lastError = null;
           if (this.phase === 'AUTH_SENT') {
             this.phase = 'AUTH_OK';
             this.sendSubscribe();
@@ -611,6 +637,7 @@ export class AlpacaStreamHub {
           break;
         case 'SUBSCRIBED': {
           if (this.phase !== 'AUTH_OK') break;
+          this.lastError = null;
           this.phase = 'STREAMING';
           this.sawDataSinceConnect = false;
           // No tick has arrived yet: leave lastDataAtMs at 0 so status honestly
@@ -635,6 +662,7 @@ export class AlpacaStreamHub {
         }
         case 'ERROR': {
           const err = classifyStreamError(msg);
+          this.lastError = `${err.kind}${err.code !== null ? ` (${err.code})` : ''}`;
           if (err.kind === 'CREDENTIALS') this.authFails += 1;
           if (this.authFails >= MAX_AUTH_FAILS) {
             this.retryBlocked = true;

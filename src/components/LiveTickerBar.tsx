@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { RefreshCw } from 'lucide-react';
+import { useAutoTraderServerState } from '../hooks/useAutoTraderServerState';
 import type { MarketDataTransportStatus } from '../utils/marketDataTransport';
 import { canonicalMarketSymbol, liveIndexQuote, freshMarketQuote } from '../utils/liveMarketPresentation';
 import { CURRENT_MARKET_PROFILE, getMarketSessionState } from '../config/marketProfile';
@@ -62,6 +63,12 @@ const LiveTickerBarBase: React.FC<LiveTickerBarProps> = ({
   const [sessionInfo, setSessionInfo] = useState(() => getMarketSessionState());
   const [isAuthenticated, setIsAuthenticated] = useState(() => isSessionAuthenticated());
 
+  // Server AutoTrader scan liveness — proves the engine is cycling even with no trades.
+  const { serverExecutor } = useAutoTraderServerState();
+  const scanAgeMs = serverExecutor?.lastCycleAtMs ? Date.now() - serverExecutor.lastCycleAtMs : null;
+  const scanFresh = scanAgeMs !== null && scanAgeMs < 15000;
+  const scanAgeLabel = scanAgeMs === null ? 'no cycle yet' : scanAgeMs < 1500 ? 'scanning now' : `scan ${Math.round(scanAgeMs / 1000)}s ago`;
+
   useEffect(() => {
     const updateSession = () => setSessionInfo(getMarketSessionState());
     const interval = setInterval(updateSession, 10000);
@@ -77,6 +84,33 @@ const LiveTickerBarBase: React.FC<LiveTickerBarProps> = ({
   }, []);
 
   const tickerItems = [...indexItems, ...quoteItems];
+
+  // Flash each LTP on change so a quiet market still visibly "ticks".
+  const prevPricesRef = useRef<Record<string, number>>({});
+  const [flash, setFlash] = useState<Record<string, 'up' | 'down'>>({});
+  const priceSignature = tickerItems.map((i) => `${i.symbol}:${i.lastPrice}`).join('|');
+  useEffect(() => {
+    const prev = prevPricesRef.current;
+    const next: Record<string, number> = {};
+    const changes: Record<string, 'up' | 'down'> = {};
+    for (const item of tickerItems) {
+      next[item.symbol] = item.lastPrice;
+      const p = prev[item.symbol];
+      if (p !== undefined && item.lastPrice !== p) changes[item.symbol] = item.lastPrice > p ? 'up' : 'down';
+    }
+    prevPricesRef.current = next;
+    if (Object.keys(changes).length === 0) return;
+    setFlash((f) => ({ ...f, ...changes }));
+    const t = setTimeout(() => {
+      setFlash((f) => {
+        const copy = { ...f };
+        for (const k of Object.keys(changes)) delete copy[k];
+        return copy;
+      });
+    }, 700);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [priceSignature]);
   
   // Transport status MUST come from the actual WebSocket/HTTP layer, never from quoteSource.
   // quoteSource === 'ALPACA_LIVE' means a REST snapshot produced trusted evidence; it does
@@ -159,7 +193,11 @@ const LiveTickerBarBase: React.FC<LiveTickerBarProps> = ({
               return (
                 <div key={`${item.symbol}-${index}`} className="inline-flex items-center space-x-2 text-[11px]">
                   <span className="font-bold text-slate-300">{item.symbol}:</span>
-                  <span className="font-extrabold text-white">{CURRENT_MARKET_PROFILE.currencySymbol}{item.lastPrice.toFixed(2)}</span>
+                  <span className={`rounded px-1 font-extrabold tabular-nums transition-colors duration-500 ${
+                    flash[item.symbol] === 'up' ? 'bg-emerald-500/15 text-emerald-300'
+                      : flash[item.symbol] === 'down' ? 'bg-rose-500/15 text-rose-300'
+                        : 'text-white'
+                  }`}>{CURRENT_MARKET_PROFILE.currencySymbol}{item.lastPrice.toFixed(2)}</span>
                   {hasChange && (
                     <span className={`rounded px-1 text-[10px] font-bold ${isPositive ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>
                       {isPositive ? '+' : ''}{item.changePct?.toFixed(2)}%
@@ -198,6 +236,24 @@ const LiveTickerBarBase: React.FC<LiveTickerBarProps> = ({
                 : `US MARKET: CLOSED (${sessionInfo.marketTimeStr})`}
         </span>
       </div>
+
+      {/* Scan liveness: the engine is cycling even when it takes no trade. */}
+      {serverExecutor && (
+        <div
+          className={`hidden sm:flex shrink-0 items-center gap-1.5 rounded border px-2 py-1 text-[9px] font-bold uppercase tracking-wide ${
+            scanFresh ? 'bg-emerald-950/40 text-emerald-300/90 border-emerald-800/50' : 'bg-amber-950/50 text-amber-300 border-amber-500/40'
+          }`}
+          title="Server AutoTrader scan liveness — proves the engine is cycling even when no trade qualifies."
+        >
+          <span className={`h-1.5 w-1.5 rounded-full ${scanFresh ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+          <span>{scanFresh ? 'SCANNING' : 'SCAN STALE'}</span>
+          <span className="text-gray-500">·</span>
+          <span className="normal-case text-gray-300">
+            {scanAgeLabel} · cycles {serverExecutor.cycleCount} · trades {serverExecutor.sessionTradesCount}
+            {serverExecutor.targetSessionTrades ? `/${serverExecutor.targetSessionTrades}` : ''}
+          </span>
+        </div>
+      )}
 
       <div
         id="alpaca-transport-status-badge"

@@ -14,6 +14,7 @@ import {
   getAlpacaServerAdapter,
   resetAlpacaServerAdapter,
   adapterFromStoredCredential,
+  applyEntitledDataFeed,
   deleteAlpacaCredentialsFile,
   normalizeAlpacaBaseUrl,
   ALPACA_LIVE_BASE_URL
@@ -310,6 +311,8 @@ export function registerAlpacaRoutes(
 
       // Make the just-saved credentials the ACTIVE adapter for this instance.
       adapter = resetAlpacaServerAdapter(adapterFromStoredCredential(record));
+      // Auto-select SIP when the account is entitled (explicit ALPACA_DATA_FEED wins).
+      await applyEntitledDataFeed(adapter);
       if (!saveOnly) alpacaHeartbeat.probe(true).catch(() => {});
       // Force the market-data hub to re-auth with the newly saved credentials
       // instead of staying blocked on the old (rejected) ones.
@@ -503,7 +506,15 @@ export function registerAlpacaRoutes(
           connected: stream.status === 'WS_CONNECTED',
           transportUp,
           phase: streamPhase,
-          lastDataAgeMs: stream.lastDataAgeMs
+          lastDataAgeMs: stream.lastDataAgeMs,
+          // Diagnostics: why the stream is not fully connected (secret-free).
+          authFails: stream.authFails,
+          retryBlocked: stream.retryBlocked,
+          lastError: stream.lastError,
+          feed: stream.feed,
+          wsUrl: stream.wsUrl,
+          ackedSubscriptionsCount: stream.ackedSubscriptionsCount,
+          requestedSymbolsCount: stream.requestedSymbolsCount
         }
       });
     } catch (err: unknown) {

@@ -15,10 +15,13 @@ export interface USMarketSession {
   reason: string;
 }
 
-export const ET_MARKET_OPEN = 930;   // 09:30 ET
-export const ET_MARKET_CLOSE = 1600; // 16:00 ET
-export const ET_PRE_MARKET = 400;    // 04:00 ET
-export const ET_POST_MARKET = 2000;  // 20:00 ET
+// Minutes since ET midnight (matching `etMinutesOfDay`, 0..1439). These were
+// previously HHMM values (930/1600/400/2000) compared against a minutes value,
+// so 09:42 ET (582) read as PRE_MARKET and after-hours never triggered.
+export const ET_MARKET_OPEN = 570;   // 09:30 ET
+export const ET_MARKET_CLOSE = 960;  // 16:00 ET
+export const ET_PRE_MARKET = 240;    // 04:00 ET
+export const ET_POST_MARKET = 1200;  // 20:00 ET
 
 export const US_HOLIDAYS: Record<string, string> = {
   '2025-01-01': "New Year's Day", '2025-01-20': 'MLK Day', '2025-02-17': 'Presidents Day',
@@ -30,8 +33,20 @@ export const US_HOLIDAYS: Record<string, string> = {
   '2026-11-26': 'Thanksgiving', '2026-12-25': 'Christmas',
 };
 
-/** Bounded calendar cache: max 30 entries keyed by etDateKey. */
-const calendarCache = new Map<string, USMarketSession>();
+/**
+ * Bounded DATE-STATIC cache (max 30 entries keyed by etDateKey). Only the
+ * calendar facts for a date (weekend/holiday) are cached. The time-dependent
+ * session (PRE_MARKET/OPEN/POST_MARKET) MUST be recomputed on every call — caching
+ * the whole session by date made the first call of the day (e.g. PRE_MARKET)
+ * stick for the rest of the day, so the UI showed "PRE-MARKET" while the market
+ * was OPEN.
+ */
+interface CalendarDay {
+  isWeekend: boolean;
+  isHoliday: boolean;
+  holidayName: string | null;
+}
+const calendarCache = new Map<string, CalendarDay>();
 function pruneCalendarCache(): void {
   if (calendarCache.size > 30) {
     const oldest = calendarCache.keys().next().value;
@@ -39,14 +54,21 @@ function pruneCalendarCache(): void {
   }
 }
 
-export function getMarketSessionET(now: Date = new Date()): USMarketSession {
-  const key = etDateKey(now.getTime());
+function getCalendarDay(key: string, now: Date): CalendarDay {
   const cached = calendarCache.get(key);
   if (cached) return cached;
-  const timeNum = etMinutesOfDay(now.getTime());
   const isWeekend = ['Sat', 'Sun'].includes(now.toLocaleDateString('en-US', { timeZone: ET_TIMEZONE, weekday: 'short' }));
-  const holidayName = US_HOLIDAYS[key];
-  const isHoliday = Boolean(holidayName);
+  const holidayName = US_HOLIDAYS[key] ?? null;
+  const day: CalendarDay = { isWeekend, isHoliday: Boolean(holidayName), holidayName };
+  calendarCache.set(key, day);
+  pruneCalendarCache();
+  return day;
+}
+
+export function getMarketSessionET(now: Date = new Date()): USMarketSession {
+  const key = etDateKey(now.getTime());
+  const { isWeekend, isHoliday, holidayName } = getCalendarDay(key, now);
+  const timeNum = etMinutesOfDay(now.getTime());
   let status: string;
   let state: string;
   let bucket: string;
@@ -73,10 +95,7 @@ export function getMarketSessionET(now: Date = new Date()): USMarketSession {
     status = 'CLOSED'; state = 'CLOSED'; bucket = 'MARKET_CLOSED';
     reason = 'Market Closed (After 20:00 ET)';
   }
-  const result: USMarketSession = { status, state, bucket, isHoliday, reason };
-  calendarCache.set(key, result);
-  pruneCalendarCache();
-  return result;
+  return { status, state, bucket, isHoliday, reason };
 }
 
 /** Read-only cache size for verification (bounded 30-entry calendar cache). */

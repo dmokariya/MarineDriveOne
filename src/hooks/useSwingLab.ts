@@ -9,7 +9,7 @@ import { getTerminalAuthHeaders } from '../utils/authSession.js';
 import { etDateKey } from '../utils/etClock.js';
 import { lookupLiveQuote } from '../utils/quoteLookup.js';
 import { hydrateSwingPredictionsFromFirestore } from '../services/firestoreDurableStore.js';
-import { SWING_LOOKBACK_DAYS, SWING_MODEL_VERSION, SWING_UNIVERSE, SWING_HORIZONS, SWING_DISCOVERY } from '../swingLab/config.js';
+import { SWING_LOOKBACK_DAYS, SWING_MODEL_VERSION, SWING_UNIVERSE, SWING_HORIZONS, SWING_DISCOVERY, SWING_LIMITS } from '../swingLab/config.js';
 import { isSwingTradingDay } from '../swingLab/calendar.js';
 import { computeSwingFeatures, parseAlpacaDailyBars } from '../swingLab/scanner.js';
 import {
@@ -58,12 +58,37 @@ export interface UseSwingLabArgs {
   quotes: Record<string, any>;
 }
 
+export interface SwingWatchItem {
+  symbol: string;
+  direction: string;
+  score: number;
+  confidence: number;
+  reasons: string[];
+}
+
+/** Why a run produced no (or few) suggestions — visibility, never a forced pick. */
+export interface SwingScanDiagnostics {
+  sessionDate: string;
+  symbolsTried: number;
+  symbolsWithData: number;
+  features: number;
+  eligible: number;
+  topScore: number | null;
+  minScore: number;
+  published: number;
+  /** Last historical-bars failure (e.g. "SPY: HTTP 403 ..."), or null. */
+  barError: string | null;
+  /** Top-ranked candidates even when below the publish threshold (research watchlist). */
+  watchlist: SwingWatchItem[];
+}
+
 export interface SwingLabState {
   records: SwingPredictionRecord[];
   metrics: ReturnType<typeof computeSwingMetrics>;
   scanning: boolean;
   lastScanAtMs: number | null;
   lastError: string | null;
+  diagnostics: SwingScanDiagnostics | null;
   scanNow: () => Promise<void>;
 }
 
@@ -72,6 +97,8 @@ export function useSwingLab({ enabled, quotes }: UseSwingLabArgs): SwingLabState
   const [scanning, setScanning] = useState(false);
   const [lastScanAtMs, setLastScanAtMs] = useState<number | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
+  const [diagnostics, setDiagnostics] = useState<SwingScanDiagnostics | null>(null);
+  const lastBarErrorRef = useRef<string | null>(null);
   const hydratedRef = useRef(false);
   const quotesRef = useRef(quotes);
   quotesRef.current = quotes;
@@ -86,11 +113,20 @@ export function useSwingLab({ enabled, quotes }: UseSwingLabArgs): SwingLabState
         `/api/alpaca/historical?symbol=${encodeURIComponent(symbol)}&days=${SWING_LOOKBACK_DAYS}`,
         { headers: getTerminalAuthHeaders() }
       );
-      if (!res.ok) return [];
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        lastBarErrorRef.current = `${symbol}: HTTP ${res.status}${body?.error ? ` ${body.error}` : ''}`;
+        return [];
+      }
       const data = await res.json();
-      if (!data?.ok || !Array.isArray(data.candles)) return [];
+      if (!data?.ok || !Array.isArray(data.candles)) {
+        lastBarErrorRef.current = `${symbol}: malformed candles response`;
+        return [];
+      }
+      lastBarErrorRef.current = null;
       return parseAlpacaDailyBars(data.candles).filter((c) => isSwingTradingDay(c.date));
-    } catch {
+    } catch (err) {
+      lastBarErrorRef.current = `${symbol}: ${err instanceof Error ? err.message : 'network error'}`;
       return [];
     }
   }, []);
@@ -148,11 +184,32 @@ export function useSwingLab({ enabled, quotes }: UseSwingLabArgs): SwingLabState
 
   const runScan = useCallback(async (candleCache: Map<string, DailyCandle[]>): Promise<void> => {
     const sessionDate = etDateKey();
-    if (!isSwingTradingDay(sessionDate)) return;
+    const diag = (over: Partial<SwingScanDiagnostics> = {}): SwingScanDiagnostics => ({
+      sessionDate,
+      symbolsTried: 0,
+      symbolsWithData: 0,
+      features: 0,
+      eligible: 0,
+      topScore: null,
+      minScore: SWING_LIMITS.minScore,
+      published: 0,
+      barError: null,
+      watchlist: [],
+      ...over
+    });
+
+    if (!isSwingTradingDay(sessionDate)) {
+      setDiagnostics(diag({ barError: 'Not a US trading day.' }));
+      return;
+    }
 
     const existing = getSwingPredictionRecords();
-    if (existing.some((r) => r.prediction.sessionDate === sessionDate)) return; // already frozen today
+    if (existing.some((r) => r.prediction.sessionDate === sessionDate)) {
+      setDiagnostics(diag({ barError: 'Already frozen today (scan runs once per session).' }));
+      return; // already frozen today
+    }
 
+    lastBarErrorRef.current = null;
     const discovery = await fetchDiscoveryCandidates();
     const shortlist = selectDiscoveryShortlist([...discovery.values()]);
     const deepSymbols = new Map<string, SwingDiscoveryCandidate | null>();
@@ -161,22 +218,43 @@ export function useSwingLab({ enabled, quotes }: UseSwingLabArgs): SwingLabState
     const symbolsToAnalyze = [...deepSymbols.keys()].slice(0, SWING_DISCOVERY.maxDeepAnalysis);
 
     const features = [];
+    let symbolsWithData = 0;
     for (const symbol of symbolsToAnalyze) {
       const equity = SWING_UNIVERSE.find((e) => e.symbol === symbol);
       const candles = await fetchDailyBars(symbol);
       candleCache.set(symbol, candles);
       if (candles.length === 0) continue;
+      symbolsWithData++;
       features.push(computeSwingFeatures(symbol, equity?.name ?? symbol, equity?.sector ?? 'Unknown', candles));
     }
+
     if (features.length < 3) {
+      setDiagnostics(diag({ symbolsTried: symbolsToAnalyze.length, symbolsWithData, features: features.length, barError: lastBarErrorRef.current }));
       setLastError('Swing scan skipped: insufficient market data (Alpaca history required).');
       return;
     }
 
     const ranked = rankSwingCandidates(features);
     const selected = selectDailySwingPredictions(ranked);
+    const watchlist: SwingWatchItem[] = ranked.slice(0, 5).map((c) => ({
+      symbol: c.features.symbol,
+      direction: c.direction,
+      score: c.score,
+      confidence: c.confidence,
+      reasons: c.reasons.slice(0, 2)
+    }));
+    setDiagnostics(diag({
+      symbolsTried: symbolsToAnalyze.length,
+      symbolsWithData,
+      features: features.length,
+      eligible: ranked.length,
+      topScore: ranked[0]?.score ?? null,
+      published: selected.length,
+      barError: lastBarErrorRef.current,
+      watchlist
+    }));
     if (selected.length === 0) {
-      // No forced selection — quality was too poor today.
+      // No forced selection — quality was too poor today. Diagnostics above show why.
       setLastError(null);
       return;
     }
@@ -268,5 +346,5 @@ export function useSwingLab({ enabled, quotes }: UseSwingLabArgs): SwingLabState
 
   const metrics = useMemo(() => computeSwingMetrics(records), [records]);
 
-  return { records, metrics, scanning, lastScanAtMs, lastError, scanNow };
+  return { records, metrics, scanning, lastScanAtMs, lastError, diagnostics, scanNow };
 }

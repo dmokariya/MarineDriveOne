@@ -4,6 +4,8 @@ import { GoogleAuthButton } from './GoogleAuthButton';
 
 interface TerminalHeaderProps {
   tradingMode: 'SHADOW' | 'LIVE';
+  /** Connected Alpaca account is PAPER: LIVE-API places paper orders, not real money. */
+  brokerIsPaper?: boolean;
   isFetchingQuotes: boolean;
   /** Target mode while a switch is in flight, so the button can show pending feedback. */
   switchingTo?: 'SHADOW' | 'LIVE' | null;
@@ -19,6 +21,7 @@ interface TerminalHeaderProps {
 
 export function TerminalHeader({
   tradingMode,
+  brokerIsPaper = false,
   isFetchingQuotes,
   switchingTo = null,
   onChangeTradingMode,
@@ -72,12 +75,14 @@ export function TerminalHeader({
             disabled={switchingTo !== null}
             aria-busy={switchingTo === 'LIVE'}
             className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-md font-black text-xs uppercase tracking-wider transition-all disabled:cursor-not-allowed disabled:opacity-40 ${tradingMode === 'LIVE' ? 'bg-rose-600 text-white shadow-lg ring-2 ring-rose-400 animate-pulse' : 'text-slate-400 hover:text-slate-200'}`}
-            title="Live Real Trading: requires ARM LIVE → CONFIRM LIVE, then dispatches orders to your authenticated Alpaca account"
+            title={brokerIsPaper
+              ? 'LIVE-API on a PAPER account: orders route to the Alpaca paper host (no real capital).'
+              : 'Live Real Trading: requires ARM LIVE → CONFIRM LIVE, then dispatches real orders to your authenticated Alpaca account'}
           >
             {switchingTo === 'LIVE'
               ? <Loader2 className="w-3 h-3 shrink-0 animate-spin" />
               : <span className="w-2 h-2 rounded-full bg-rose-200 shrink-0" />}
-            <span>{switchingTo === 'LIVE' ? 'SWITCHING…' : '🔴 LIVE ALPACA'}</span>
+            <span>{switchingTo === 'LIVE' ? 'SWITCHING…' : (brokerIsPaper ? '🟠 LIVE-API (PAPER)' : '🔴 LIVE ALPACA')}</span>
           </button>
         </div>
 
