@@ -32,7 +32,8 @@ export interface GuardianDeps {
   alpacaSessionPresent: boolean;
   /** Result of the lightest authenticated REST probe, or NOT_RUN. */
   alpacaProbe: 'OK' | 'AUTH_REJECTED' | 'TRANSPORT_ERROR' | 'RATE_LIMITED' | 'NOT_RUN';
-  alpacaStream: { connected: boolean; lastTickAtMs: number | null };
+  /** `transportUp` is true when the socket is authenticated/subscribed even if quiet. */
+  alpacaStream: { connected: boolean; lastTickAtMs: number | null; transportUp?: boolean };
   reconciliation: { lastAttemptAtMs: number | null; lastSuccessAtMs: number | null; tradingAllowed: boolean | null; discrepancies: number };
   livePositionCount: number;
   riskStateAvailable: boolean;
@@ -151,7 +152,15 @@ export class SessionGuardian {
       },
       {
         component: 'ALPACA_STREAM',
-        status: !deps.alpacaStream.connected ? 'RECONNECTING' : (isMarketDataStale(deps.alpacaStream.lastTickAtMs, now, deps.marketOpen) ? 'DEGRADED' : 'HEALTHY'),
+        status: (() => {
+          const stream = deps.alpacaStream;
+          if (deps.marketOpen) {
+            if (!stream.connected) return 'RECONNECTING';
+            return isMarketDataStale(stream.lastTickAtMs, now, deps.marketOpen) ? 'DEGRADED' : 'HEALTHY';
+          }
+          // Market closed: an authenticated but quiet transport is idle, not faulty.
+          return (stream.transportUp === true || stream.connected) ? 'HEALTHY' : 'RECONNECTING';
+        })(),
         msg: { title: 'Alpaca stream degraded', whatHappened: 'the market-data stream is disconnected or not receiving fresh ticks', impact: 'live prices may be stale', automatic: 'bounded reconnect/resubscribe (existing)', human: 'none unless it persists', fix: 'check network; the client reconnects automatically' }
       },
       {

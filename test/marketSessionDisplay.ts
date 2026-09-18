@@ -10,10 +10,13 @@ import assert from 'node:assert/strict';
 import {
   buildSessionDisplay,
   buildFeedDisplay,
+  buildAlpacaConnectionDisplay,
+  formatVerifiedAge,
   formatDuration,
   nextTradingDayLabel,
   AlpacaClockSnapshot,
-  CalendarDay
+  CalendarDay,
+  AlpacaHeartbeatInput
 } from '../src/utils/marketSessionDisplay.js';
 
 // ---- duration formatting ----------------------------------------------------
@@ -91,4 +94,53 @@ assert.equal(buildFeedDisplay('WS_DEGRADED', 'ALPACA_LIVE', false).detail, 'mark
 assert.equal(buildFeedDisplay('DISCONNECTED', 'DISCONNECTED', true).label, 'FEED: DOWN');
 assert.equal(buildFeedDisplay('DISCONNECTED', 'DISCONNECTED', false).label, 'FEED: IDLE');
 
-console.log('Market session display: assertions passed (holiday-aware session, countdown, honest feed liveness).');
+// ---- Alpaca heartbeat display (off-hours connected proof) -------------------
+const NOW = 1_000_000;
+assert.equal(formatVerifiedAge(null, NOW), 'not yet verified');
+assert.equal(formatVerifiedAge(NOW - 8_000, NOW), 'verified 8s ago');
+assert.equal(formatVerifiedAge(NOW - 180_000, NOW), 'verified 3m ago');
+assert.equal(formatVerifiedAge(NOW - 7_200_000, NOW), 'verified 2h ago');
+
+function hb(overrides: Partial<AlpacaHeartbeatInput> = {}): AlpacaHeartbeatInput {
+  return {
+    connected: true,
+    probe: 'OK',
+    accountStatus: 'ACTIVE',
+    environment: 'PAPER',
+    baseUrl: 'https://paper-api.alpaca.markets',
+    lastVerifiedAtMs: NOW - 8_000,
+    lastError: null,
+    marketOpen: false,
+    stream: { status: 'WS_DEGRADED', connected: false, transportUp: true, lastDataAgeMs: null },
+    ...overrides
+  };
+}
+
+// No heartbeat yet -> honest CHECKING, never a false CONNECTED.
+assert.equal(buildAlpacaConnectionDisplay(null, NOW).label, 'ALPACA: CHECKING');
+assert.equal(buildAlpacaConnectionDisplay(null, NOW).tone, 'idle');
+
+// Off-hours, REST verified, quiet-but-authenticated stream -> connected + IDLE.
+const offHours = buildAlpacaConnectionDisplay(hb(), NOW);
+assert.equal(offHours.label, 'ALPACA: PAPER CONNECTED');
+assert.equal(offHours.detail, 'verified 8s ago');
+assert.equal(offHours.tone, 'live');
+assert.equal(offHours.streamLabel, 'STREAM: IDLE');
+assert.equal(offHours.streamTone, 'idle');
+
+// Off-hours, stream transport down -> still IDLE (not a scary fault while closed).
+assert.equal(buildAlpacaConnectionDisplay(hb({ stream: { status: 'DISCONNECTED', connected: false, transportUp: false, lastDataAgeMs: null } }), NOW).streamLabel, 'STREAM: OFF');
+
+// Open hours: connected socket -> LIVE; authenticated-but-quiet -> CONNECTING; down -> DOWN.
+assert.equal(buildAlpacaConnectionDisplay(hb({ marketOpen: true, stream: { status: 'WS_CONNECTED', connected: true, transportUp: true, lastDataAgeMs: 100 } }), NOW).streamLabel, 'STREAM: LIVE');
+assert.equal(buildAlpacaConnectionDisplay(hb({ marketOpen: true, stream: { status: 'WS_DEGRADED', connected: false, transportUp: true, lastDataAgeMs: null } }), NOW).streamLabel, 'STREAM: CONNECTING');
+assert.equal(buildAlpacaConnectionDisplay(hb({ marketOpen: true, stream: { status: 'DISCONNECTED', connected: false, transportUp: false, lastDataAgeMs: null } }), NOW).streamLabel, 'STREAM: DOWN');
+
+// Failure modes are named, not collapsed into a bare NOT CONNECTED.
+assert.equal(buildAlpacaConnectionDisplay(hb({ connected: false, probe: 'AUTH_REJECTED', lastError: 'HTTP 401' }), NOW).label, 'ALPACA: AUTH FAILED');
+assert.equal(buildAlpacaConnectionDisplay(hb({ connected: false, probe: 'AUTH_REJECTED' }), NOW).tone, 'down');
+assert.equal(buildAlpacaConnectionDisplay(hb({ connected: false, probe: 'NOT_RUN', lastError: 'keys missing' }), NOW).label, 'ALPACA: NOT CONFIGURED');
+assert.equal(buildAlpacaConnectionDisplay(hb({ connected: false, probe: 'TRANSPORT_ERROR', lastError: 'timed out' }), NOW).label, 'ALPACA: UNREACHABLE');
+assert.equal(buildAlpacaConnectionDisplay(hb({ connected: false, probe: 'RATE_LIMITED' }), NOW).tone, 'degraded');
+
+console.log('Market session display: assertions passed (holiday-aware session, countdown, honest feed liveness, off-hours Alpaca heartbeat).');

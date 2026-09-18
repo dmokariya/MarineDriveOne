@@ -57,6 +57,7 @@ const suites = [
   "test/reliabilityLeaves.ts",
   "test/ggTodayReliability.ts",
   "test/sessionGuardian.ts",
+  "test/alpacaHeartbeat.ts",
   "test/liveDiagnosticsAndEod.ts",
   "test/terminalAuthentication.ts",
   "test/operatorAuthSignature.ts",

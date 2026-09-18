@@ -13,6 +13,7 @@ import { getRiskState } from '../riskStore.js';
 import { getMarketSessionET } from '../utils/usMarketSession.js';
 import { AlpacaServerAdapter } from '../adapters/alpacaAdapter.js';
 import { AlpacaStreamHub } from '../utils/alpacaStream.js';
+import { alpacaHeartbeat } from '../alpacaHeartbeat.js';
 
 const alpacaAdapter = new AlpacaServerAdapter();
 
@@ -36,7 +37,7 @@ export function registerGuardianRoutes(
   isTerminalAuthConfigured: () => boolean,
   streamHub?: AlpacaStreamHub
 ): void {
-  function buildDeps(): GuardianDeps {
+  async function buildDeps(): Promise<GuardianDeps> {
     let riskStateAvailable = false;
     try { getRiskState(); riskStateAvailable = true; } catch { riskStateAvailable = false; }
 
@@ -54,6 +55,17 @@ export function registerGuardianRoutes(
 
     const alpacaSessionPresent = alpacaAdapter.hasCredentials();
 
+    // Real authenticated REST probe (cached, bounded). This is what lets the
+    // guardian report ALPACA_REST truthfully instead of a hardcoded NOT_RUN, and
+    // it keeps proving connectivity off-hours when no ticks are flowing.
+    let alpacaProbe: GuardianDeps['alpacaProbe'] = 'NOT_RUN';
+    try {
+      const hb = await alpacaHeartbeat.probe();
+      alpacaProbe = hb.probe;
+    } catch {
+      alpacaProbe = 'TRANSPORT_ERROR';
+    }
+
     let marketOpen = false;
     try { marketOpen = getMarketSessionET().status === 'OPEN'; } catch { /* best effort */ }
 
@@ -66,6 +78,9 @@ export function registerGuardianRoutes(
         phase: snap.phase
       };
     }
+    // A quiet socket off-hours is not a fault: the transport is authenticated and
+    // subscribed (AUTH_OK/STREAMING) but no ticks are expected while closed.
+    const alpacaTransportUp = alpacaStreamStatus.phase === 'AUTH_OK' || alpacaStreamStatus.phase === 'STREAMING';
 
     return {
       nowMs: () => Date.now(),
@@ -73,8 +88,12 @@ export function registerGuardianRoutes(
       backendHealthy: true,
       terminalAuthConfigured: isTerminalAuthConfigured(),
       alpacaSessionPresent,
-      alpacaProbe: 'NOT_RUN',
-      alpacaStream: { connected: alpacaStreamStatus.connected, lastTickAtMs: alpacaStreamStatus.lastDataAgeMs !== null ? Date.now() - alpacaStreamStatus.lastDataAgeMs : null },
+      alpacaProbe,
+      alpacaStream: {
+        connected: alpacaStreamStatus.connected,
+        transportUp: alpacaTransportUp,
+        lastTickAtMs: alpacaStreamStatus.lastDataAgeMs !== null ? Date.now() - alpacaStreamStatus.lastDataAgeMs : null
+      },
       reconciliation: {
         lastAttemptAtMs: null,
         lastSuccessAtMs: clientSignals.reconciliationTradingAllowed === true ? Date.now() : null,
@@ -96,11 +115,11 @@ export function registerGuardianRoutes(
     };
   }
 
-  const run = () => sessionGuardian.runCycle(buildDeps());
+  const run = async () => sessionGuardian.runCycle(await buildDeps());
 
-  app.get('/api/guardian/status', requireTerminalAuth, (_req, res) => {
+  app.get('/api/guardian/status', requireTerminalAuth, async (_req, res) => {
     try {
-      const report = run();
+      const report = await run();
       res.json({
         success: true,
         guardian: report,
@@ -111,8 +130,8 @@ export function registerGuardianRoutes(
     }
   });
 
-  app.post('/api/guardian/cycle', requireTerminalAuth, (_req, res) => {
-    try { res.json({ success: true, guardian: run() }); }
+  app.post('/api/guardian/cycle', requireTerminalAuth, async (_req, res) => {
+    try { res.json({ success: true, guardian: await run() }); }
     catch (err: any) { res.status(500).json({ success: false, message: err?.message || 'guardian cycle failed' }); }
   });
 

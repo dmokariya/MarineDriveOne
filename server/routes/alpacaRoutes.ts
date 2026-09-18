@@ -19,6 +19,7 @@ import { parseOCCSymbol, buildOCCSymbol, isTradableOptionContract, isOptionSymbo
 import { updateRejectedTradesWithLivePrices } from '../dataFileLogger.js';
 import { armLive, disarmLive, getLiveArm, isLiveArmed } from '../liveArmStore.js';
 import { runAlpacaDiagnostic } from '../alpacaDiagnostics.js';
+import { alpacaHeartbeat } from '../alpacaHeartbeat.js';
 import { getServerBuildIdentity } from '../../src/buildIdentity.js';
 import { notify } from '../alertPipeline.js';
 
@@ -441,6 +442,40 @@ export function registerAlpacaRoutes(
       res.json(body);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Alpaca account fetch failed';
+      res.status(502).json({ ok: false, error: msg });
+    }
+  });
+
+  // Off-hours-aware connectivity heartbeat (GG-MD-HB-001). A bounded, cached
+  // authenticated REST probe that proves Alpaca is reachable even while the US
+  // market is closed and the stream is quiet. Read-only; carries no secrets.
+  app.get('/api/alpaca/heartbeat', requireTerminalAuth, async (_req, res) => {
+    try {
+      const snapshot = await alpacaHeartbeat.probe();
+      const session = getMarketSessionET();
+      const stream = streamHub.getStatusSnapshot();
+      const streamPhase = stream.phase;
+      const transportUp = streamPhase === 'AUTH_OK' || streamPhase === 'STREAMING';
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        ok: true,
+        ...snapshot,
+        market: {
+          status: session.status,
+          state: session.state,
+          isHoliday: session.isHoliday,
+          reason: session.reason
+        },
+        stream: {
+          status: stream.status,
+          connected: stream.status === 'WS_CONNECTED',
+          transportUp,
+          phase: streamPhase,
+          lastDataAgeMs: stream.lastDataAgeMs
+        }
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Alpaca heartbeat failed';
       res.status(502).json({ ok: false, error: msg });
     }
   });

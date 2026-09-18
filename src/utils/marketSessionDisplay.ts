@@ -131,6 +131,131 @@ export function buildSessionDisplay(
   };
 }
 
+// ---------------------------------------------------------------------------
+// Alpaca connectivity heartbeat display (GG-MD-HB-001)
+// Turns the server's authenticated REST heartbeat + server-side stream snapshot
+// into an honest "connected, verified Xs ago" readout that stays meaningful when
+// the market is closed and no ticks are flowing.
+// ---------------------------------------------------------------------------
+
+export interface AlpacaHeartbeatStream {
+  status: string;
+  connected: boolean;
+  transportUp: boolean;
+  lastDataAgeMs: number | null;
+}
+
+export interface AlpacaHeartbeatInput {
+  connected: boolean;
+  probe: string;
+  accountStatus: string | null;
+  environment: string;
+  baseUrl: string;
+  lastVerifiedAtMs: number | null;
+  lastError: string | null;
+  marketOpen: boolean;
+  stream: AlpacaHeartbeatStream | null;
+}
+
+export interface AlpacaConnectionDisplay {
+  label: string;
+  detail: string;
+  tone: FeedTone;
+  streamLabel: string;
+  streamDetail: string;
+  streamTone: FeedTone;
+  reason: string;
+}
+
+/** Compact "verified 8s ago" / "verified 3m ago" / "not yet verified". */
+export function formatVerifiedAge(lastVerifiedAtMs: number | null, nowMs: number): string {
+  if (!lastVerifiedAtMs) return 'not yet verified';
+  const secs = Math.max(0, Math.round((nowMs - lastVerifiedAtMs) / 1000));
+  if (secs < 60) return `verified ${secs}s ago`;
+  const mins = Math.floor(secs / 60);
+  if (mins < 60) return `verified ${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  return `verified ${hours}h ago`;
+}
+
+function buildStreamDisplay(hb: AlpacaHeartbeatInput): Pick<AlpacaConnectionDisplay, 'streamLabel' | 'streamDetail' | 'streamTone'> {
+  const stream = hb.stream;
+  if (!stream) return { streamLabel: 'STREAM: UNKNOWN', streamDetail: 'no server stream', streamTone: 'idle' };
+  if (hb.marketOpen) {
+    if (stream.connected) return { streamLabel: 'STREAM: LIVE', streamDetail: 'live ticks', streamTone: 'live' };
+    if (stream.transportUp) return { streamLabel: 'STREAM: CONNECTING', streamDetail: 'no fresh ticks', streamTone: 'fallback' };
+    return { streamLabel: 'STREAM: DOWN', streamDetail: 'not connected', streamTone: 'down' };
+  }
+  // Market closed: a quiet transport is idle, not a fault.
+  if (stream.transportUp) return { streamLabel: 'STREAM: IDLE', streamDetail: 'market closed', streamTone: 'idle' };
+  return { streamLabel: 'STREAM: OFF', streamDetail: 'market closed', streamTone: 'idle' };
+}
+
+export function buildAlpacaConnectionDisplay(
+  hb: AlpacaHeartbeatInput | null,
+  nowMs: number
+): AlpacaConnectionDisplay {
+  if (!hb) {
+    return {
+      label: 'ALPACA: CHECKING',
+      detail: 'awaiting heartbeat',
+      tone: 'idle',
+      streamLabel: 'STREAM: UNKNOWN',
+      streamDetail: 'awaiting heartbeat',
+      streamTone: 'idle',
+      reason: 'No Alpaca heartbeat response yet.'
+    };
+  }
+
+  const stream = buildStreamDisplay(hb);
+  const reason = `Alpaca REST at ${hb.baseUrl} · account ${hb.accountStatus || 'UNKNOWN'} · ${hb.lastError || 'reachable'} · ${stream.streamLabel} (${stream.streamDetail})`;
+
+  if (hb.connected) {
+    return {
+      label: `ALPACA: ${hb.environment} CONNECTED`,
+      detail: formatVerifiedAge(hb.lastVerifiedAtMs, nowMs),
+      tone: 'live',
+      reason,
+      ...stream
+    };
+  }
+
+  if (hb.probe === 'AUTH_REJECTED') {
+    return {
+      label: 'ALPACA: AUTH FAILED',
+      detail: hb.lastError || 'credentials rejected',
+      tone: 'down',
+      reason,
+      ...stream
+    };
+  }
+  if (hb.probe === 'NOT_RUN') {
+    return {
+      label: 'ALPACA: NOT CONFIGURED',
+      detail: 'server keys missing',
+      tone: 'down',
+      reason,
+      ...stream
+    };
+  }
+  if (hb.probe === 'RATE_LIMITED') {
+    return {
+      label: 'ALPACA: RATE LIMITED',
+      detail: formatVerifiedAge(hb.lastVerifiedAtMs, nowMs),
+      tone: 'degraded',
+      reason,
+      ...stream
+    };
+  }
+  return {
+    label: 'ALPACA: UNREACHABLE',
+    detail: formatVerifiedAge(hb.lastVerifiedAtMs, nowMs),
+    tone: 'down',
+    reason,
+    ...stream
+  };
+}
+
 /**
  * Build the feed-liveness display. Crucially, an idle/degraded transport while
  * the market is CLOSED reads as calm "IDLE — market closed" instead of a scary

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { getTerminalAuthHeaders, clearTerminalAuthToken } from '../utils/authSession';
 import { fetchAlpacaAccountShared } from '../utils/apiClient';
+import { useAlpacaConnectionHeartbeat } from '../hooks/useAlpacaConnectionHeartbeat';
 import { AlpacaAccount } from '../types/alpaca';
 import { formatCurrency } from '../config/marketProfile';
 import {
@@ -19,7 +20,8 @@ import {
   SessionTone,
   FeedTone,
   buildSessionDisplay,
-  buildFeedDisplay
+  buildFeedDisplay,
+  buildAlpacaConnectionDisplay
 } from '../utils/marketSessionDisplay';
 
 const SESSION_TONE_CLASS: Record<SessionTone, string> = {
@@ -84,6 +86,9 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
   const [gate, setGate] = useState<{ allowed: boolean; reasons: string[] } | null>(null);
   const [clock, setClock] = useState<AlpacaClockSnapshot | null>(null);
   const [calendar, setCalendar] = useState<CalendarDay[]>([]);
+  // Server-side authenticated heartbeat: proves connectivity at an interval even
+  // while the market is closed and the stream is quiet.
+  const heartbeat = useAlpacaConnectionHeartbeat();
 
   // Authoritative ET session + trading calendar from the server (holiday-aware).
   // The client-side session helper is intentionally NOT used: it has no holiday
@@ -135,7 +140,24 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
   }, []);
 
   const sessionDisplay = buildSessionDisplay(clock, calendar);
-  const feedDisplay = buildFeedDisplay(wsStatus, quoteSource, sessionDisplay.isRegularOpen);
+  // Prefer the server heartbeat (authoritative, market-aware) once available;
+  // fall back to the client transport view while it is still loading.
+  const heartbeatDisplay = heartbeat
+    ? buildAlpacaConnectionDisplay({
+        connected: heartbeat.connected,
+        probe: heartbeat.probe,
+        accountStatus: heartbeat.accountStatus,
+        environment: heartbeat.environment,
+        baseUrl: heartbeat.baseUrl,
+        lastVerifiedAtMs: heartbeat.lastVerifiedAtMs,
+        lastError: heartbeat.lastError,
+        marketOpen: sessionDisplay.isRegularOpen,
+        stream: heartbeat.stream
+      }, Date.now())
+    : null;
+  const feedDisplay = heartbeatDisplay
+    ? { label: heartbeatDisplay.streamLabel, detail: heartbeatDisplay.streamDetail, tone: heartbeatDisplay.streamTone }
+    : buildFeedDisplay(wsStatus, quoteSource, sessionDisplay.isRegularOpen);
 
   const fetchStatus = useCallback(async (isManual = false) => {
     if (isManual) {
@@ -245,7 +267,21 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
 
           {/* Broker Connection Status Badge */}
           <div className="flex items-center gap-1.5">
-            {loading ? (
+            {heartbeatDisplay ? (
+              <span
+                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold border ${FEED_TONE_CLASS[heartbeatDisplay.tone]}`}
+                title={heartbeatDisplay.reason}
+              >
+                <span className={`h-1.5 w-1.5 rounded-full ${
+                  heartbeatDisplay.tone === 'live' ? 'bg-emerald-400 animate-pulse'
+                    : heartbeatDisplay.tone === 'down' ? 'bg-rose-400'
+                      : heartbeatDisplay.tone === 'degraded' || heartbeatDisplay.tone === 'fallback' ? 'bg-amber-400'
+                        : 'bg-slate-500'
+                }`} />
+                {heartbeatDisplay.label}
+                <span className="text-[9px] text-slate-500 font-mono ml-0.5">({heartbeatDisplay.detail})</span>
+              </span>
+            ) : loading ? (
               <span className="inline-flex items-center gap-1 rounded bg-slate-800/80 px-2 py-0.5 text-[10px] text-slate-400 border border-slate-700">
                 <RefreshCw className="h-2.5 w-2.5 animate-spin" />
                 Connecting Alpaca...
