@@ -63,6 +63,20 @@ test('Alpaca feed selection and equity-only subscribe', async (t) => {
     assert.equal(await applyEntitledDataFeed(adapter()), 'IEX');
   });
 
+  await t.test('option snapshots request OPRA by default, fall back to indicative on 403', async () => {
+    const feeds: string[] = [];
+    globalThis.fetch = (async (url: string) => {
+      const feed = new URL(String(url)).searchParams.get('feed') || '';
+      feeds.push(feed);
+      if (feed === 'opra') return { ok: false, status: 403, json: async () => ({}) } as Response;
+      return { ok: true, status: 200, json: async () => ({ snapshots: { SPY260116C00600000: { latestQuote: { bp: 1, ap: 1.1 } } } }) } as Response;
+    }) as typeof fetch;
+
+    const snap = await adapter().getOptionSnapshot('SPY260116C00600000');
+    assert.deepEqual(feeds, ['opra', 'indicative'], 'OPRA must be requested first, then indicative fallback');
+    assert.ok(snap, 'fallback returns the snapshot');
+  });
+
   await t.test('historical bars fall back from SIP to IEX on 403', async () => {
     const feeds: string[] = [];
     globalThis.fetch = (async (url: string) => {

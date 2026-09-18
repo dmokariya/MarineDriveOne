@@ -21,6 +21,33 @@ import { evaluateMultiTimeframeAlignment } from './multiTimeframeConfluence';
 export const DEFAULT_EQUITY_PRICES: Record<string, number> = {};
 
 /**
+ * Shadow/research SELECTION flexibility (10%). Loosens the *selection* floors so
+ * Shadow explores more setups and learns from mistakes (mirrors GoldenGate).
+ * It deliberately does NOT touch execution depth/spread gates, live risk limits,
+ * staleness/evidence trust, or reconciliation — only the ranking floors below.
+ */
+export const SELECTION_FLEX = 0.10;
+const WIN_PROB_FLOOR_EQUITY = Math.floor(45 * (1 - SELECTION_FLEX));   // 45 -> 40
+const MUST_TAKE_WIN_PROB = Math.floor(72 * (1 - SELECTION_FLEX));      // 72 -> 64
+const WIN_PROB_FLOOR_OPTION = Math.floor(35 * (1 - SELECTION_FLEX));   // 35 -> 31
+const OPTION_SCORE_FLOOR = Math.floor(35 * (1 - SELECTION_FLEX));      // 35 -> 31
+const OPTION_SCORE_CONFIRM = Math.floor(68 * (1 - SELECTION_FLEX));    // 68 -> 61
+const OPTION_EV_TOLERANCE = Math.floor(-500 * (1 + SELECTION_FLEX));   // -500 -> -550
+
+/** Exposed for tests: the exact selection floors after flexibility. */
+export function selectionFlexibilityThresholds() {
+  return {
+    flex: SELECTION_FLEX,
+    winProbFloorEquity: WIN_PROB_FLOOR_EQUITY,
+    mustTakeWinProb: MUST_TAKE_WIN_PROB,
+    winProbFloorOption: WIN_PROB_FLOOR_OPTION,
+    optionScoreFloor: OPTION_SCORE_FLOOR,
+    optionScoreConfirm: OPTION_SCORE_CONFIRM,
+    optionEvTolerance: OPTION_EV_TOLERANCE
+  };
+}
+
+/**
  * Evaluates contract quant metrics using Black-Scholes Greeks, dynamic expiries, and live quotes.
  * Strictly FAIL-CLOSED: Missing live quotes or underlying spots result in NO TRADE / EXCLUSION.
  */
@@ -178,8 +205,8 @@ export function evaluateContractQuantMetrics(
     const execVerdict = isMissingCandleData ? 'REJECT_INSUFFICIENT_CANDLE_DATA' : execEstimate.verdict;
     const finalRejectionReason = isMissingCandleData ? '⚠️ No live quote or candle data available for calculation.' : executionRejectionReason;
 
-    const isMustTakeTrade = winProbabilityPct >= 72 && netExpectedValueINR > 0 && !isExecutionRejected && !isMissingCandleData && isStrategyQualified;
-    const isBadTradeWarning = winProbabilityPct < 45 || netExpectedValueINR < 0 || isExecutionRejected || isMissingCandleData;
+    const isMustTakeTrade = winProbabilityPct >= MUST_TAKE_WIN_PROB && netExpectedValueINR > 0 && !isExecutionRejected && !isMissingCandleData && isStrategyQualified;
+    const isBadTradeWarning = winProbabilityPct < WIN_PROB_FLOOR_EQUITY || netExpectedValueINR < 0 || isExecutionRejected || isMissingCandleData;
     
     let badTradeReason: string | undefined = undefined;
     if (isBadTradeWarning) {
@@ -534,10 +561,10 @@ export function evaluateContractQuantMetrics(
   const execVerdict = isMissingCandleData ? 'REJECT_INSUFFICIENT_CANDLE_DATA' : execEstimate.verdict;
   const finalRejectionReason = isMissingCandleData ? '⚠️ No live quote or candle data available for calculation.' : executionRejectionReason;
 
-  const isBadTradeWarning = winProbabilityPct < 35 || thetaStatus === 'SEVERE_HIGH_DECAY' || (netExpectedValueINR < -500 && !isCounterTrend) || totalScore < 35 || isExecutionRejected;
+  const isBadTradeWarning = winProbabilityPct < WIN_PROB_FLOOR_OPTION || thetaStatus === 'SEVERE_HIGH_DECAY' || (netExpectedValueINR < OPTION_EV_TOLERANCE && !isCounterTrend) || totalScore < OPTION_SCORE_FLOOR || isExecutionRejected;
   
   // High Conviction Alpha Edge Setup
-  const historicalExpectancyConfirmed = totalScore >= 68 && netExpectedValueINR > 0 && absDelta >= 0.35 && !isExecutionRejected && !isBadTradeWarning;
+  const historicalExpectancyConfirmed = totalScore >= OPTION_SCORE_CONFIRM && netExpectedValueINR > 0 && absDelta >= 0.35 && !isExecutionRejected && !isBadTradeWarning;
   const isMustTakeTrade = historicalExpectancyConfirmed;
 
   let badTradeReason: string | undefined = undefined;

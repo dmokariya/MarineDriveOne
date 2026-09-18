@@ -743,18 +743,31 @@ export class AlpacaServerAdapter {
    * Query params: symbols (comma-separated, max 100), feed (opra|indicative).
    * Returns a symbol-keyed snapshot map (Alpaca wraps it under `snapshots`).
    */
+  /**
+   * Options snapshot fetch with OPRA-by-default. Alpaca defaults the options
+   * snapshot feed to `indicative` when omitted, so an entitled account would
+   * silently receive the free indicative feed. We request `opra` and fall back
+   * to `indicative` only when the account is not entitled (401/403/422).
+   */
+  private async fetchOptionSnapshotsResponse(symbols: string[], feed: 'opra' | 'indicative'): Promise<Response> {
+    const unique = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean))].slice(0, 100);
+    const searchParams = new URLSearchParams();
+    searchParams.set('symbols', unique.join(','));
+    searchParams.set('feed', feed);
+    return fetch(`${this.dataUrl}/v1beta1/options/snapshots?${searchParams.toString()}`, {
+      headers: this.getHeaders()
+    });
+  }
+
   async getOptionSnapshots(symbols: string[], feed?: 'opra' | 'indicative'): Promise<Record<string, any>> {
     if (symbols.length === 0) return {};
     if (!this.hasCredentials()) throw new Error('Alpaca credentials unavailable.');
 
-    const unique = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean))].slice(0, 100);
-    const searchParams = new URLSearchParams();
-    searchParams.set('symbols', unique.join(','));
-    if (feed) searchParams.set('feed', feed);
-
-    const res = await fetch(`${this.dataUrl}/v1beta1/options/snapshots?${searchParams.toString()}`, {
-      headers: this.getHeaders()
-    });
+    const requested = feed ?? 'opra';
+    let res = await this.fetchOptionSnapshotsResponse(symbols, requested);
+    if (!res.ok && requested === 'opra' && [401, 403, 422].includes(res.status)) {
+      res = await this.fetchOptionSnapshotsResponse(symbols, 'indicative');
+    }
     if (!res.ok) throw new Error(`Failed to fetch option snapshots: HTTP ${res.status}`);
     const data = await res.json().catch(() => ({})) as Record<string, unknown>;
     return (data.snapshots && typeof data.snapshots === 'object') ? data.snapshots as Record<string, any> : {};
@@ -766,13 +779,12 @@ export class AlpacaServerAdapter {
   async getOptionSnapshot(symbol: string, feed?: 'opra' | 'indicative'): Promise<any | null> {
     if (!this.hasCredentials()) throw new Error('Alpaca credentials unavailable.');
     const occ = symbol.trim().toUpperCase();
-    const searchParams = new URLSearchParams();
-    searchParams.set('symbols', occ);
-    if (feed) searchParams.set('feed', feed);
 
-    const res = await fetch(`${this.dataUrl}/v1beta1/options/snapshots?${searchParams.toString()}`, {
-      headers: this.getHeaders()
-    });
+    const requested = feed ?? 'opra';
+    let res = await this.fetchOptionSnapshotsResponse([occ], requested);
+    if (!res.ok && requested === 'opra' && [401, 403, 422].includes(res.status)) {
+      res = await this.fetchOptionSnapshotsResponse([occ], 'indicative');
+    }
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`Failed to fetch option snapshot: HTTP ${res.status}`);
     const data = await res.json().catch(() => ({})) as Record<string, unknown>;
