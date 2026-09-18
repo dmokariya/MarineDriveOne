@@ -28,6 +28,7 @@ import { mergeLiveOrders } from '../utils/orderHistoryMerge.js';
 import { mergeBrokerSnapshotIntoTracked } from '../utils/closureLifecycle.js';
 import { createClientAlertBridge, classifyTransportAlert } from '../utils/clientAlertBridge.js';
 import type { MarketDataTransportStatus } from '../utils/marketDataTransport.js';
+import { emitReconciliationMismatch, emitReconciliationRecovered } from '../utils/alertEmit.js';
 
 // HTTP auto-poll is throttled ONLY while the stream is genuinely delivering fresh
 // quotes; a "connected" but silent stream must never suppress the REST fallback
@@ -278,6 +279,9 @@ export function useAlpacaHttpSync({
         title: 'Reconciliation Mismatch',
         message: 'Broker reconciliation is not clean; Live entries are paused until it recovers.'
       });
+      emitReconciliationMismatch('Broker reconciliation is not clean; Live entries are paused until it recovers.');
+    } else if (clean === true) {
+      emitReconciliationRecovered();
     }
   }, [reconciliationReport]);
 

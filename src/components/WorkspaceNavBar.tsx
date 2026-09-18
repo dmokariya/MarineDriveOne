@@ -15,11 +15,16 @@ import {
   PieChart,
   HardDrive,
   Link,
-  TrendingUp
+  TrendingUp,
+  Loader2,
+  XCircle,
+  Activity,
+  AlertTriangle,
 } from 'lucide-react';
 import { AutoTraderCapacityPanel } from './AutoTraderCapacityPanel';
 import type { ShadowCapacityReport } from '../utils/autoTraderCapacityReport';
 import { performManualStoragePrune, getLocalStorageUsageKB } from '../utils/safeStorage';
+import type { AutoTraderServerStatus } from '../hooks/useAutoTraderServerState';
 
 export type TerminalActiveTab = 
   | 'SNIPER_HUB'
@@ -54,6 +59,7 @@ interface WorkspaceNavBarProps {
   capacityReport?: ShadowCapacityReport;
   showCapacityPanel?: boolean;
   showCapacityReport?: boolean;
+  serverAutoTrader?: AutoTraderServerStatus | null;
 }
 
 export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
@@ -73,8 +79,16 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
   onOpenJournalModal,
   capacityReport,
   showCapacityPanel = true,
-  showCapacityReport = true
+  showCapacityReport = true,
+  serverAutoTrader
 }) => {
+  // Use server-authoritative AutoTrader status; fall back to local isAutoTrading
+  const serverActual = serverAutoTrader?.actual ?? null;
+  const serverDesiredRunning = serverAutoTrader?.desiredRunning ?? false;
+  const effectiveIsAutoTrading = serverActual === 'RUNNING' || (serverDesiredRunning && serverActual !== 'STOPPED');
+  const displayIsAutoTrading = effectiveIsAutoTrading || isAutoTrading;
+  const isStalled = serverActual === 'STALLED';
+  const isStarting = serverActual === 'STARTING' || serverActual === 'AWAITING_EXECUTOR';
   const [isResearchMenuOpen, setIsResearchMenuOpen] = useState(false);
   const [storageUsageKB, setStorageUsageKB] = useState<number>(() => getLocalStorageUsageKB());
   const [pruneToast, setPruneToast] = useState<string | null>(null);
@@ -442,18 +456,24 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
               id="btn-start-autotrade"
               onClick={onToggleAutoTrading}
               className={`flex items-center space-x-1.5 font-black px-3 py-1.5 rounded text-[11px] shadow border transition-all uppercase tracking-wider active:scale-95 shrink-0 whitespace-nowrap ${
-                isAutoTrading
+                displayIsAutoTrading
                   ? 'bg-gradient-to-r from-emerald-400 via-cyan-400 to-emerald-500 text-slate-950 border-white ring-4 ring-emerald-300/60 shadow-[0_0_24px_rgba(52,211,153,0.9)] animate-pulse'
+                  : isStalled
+                  ? 'bg-gradient-to-r from-rose-700 via-red-600 to-rose-700 text-white border-rose-400 ring-2 ring-rose-400/20'
+                  : isStarting
+                  ? 'bg-gradient-to-r from-amber-700 via-amber-600 to-amber-700 text-white border-amber-400 ring-2 ring-amber-400/20 animate-pulse'
                   : 'bg-gradient-to-r from-emerald-950 via-slate-900 to-emerald-950 hover:from-emerald-900 hover:to-emerald-900 text-emerald-200 border-emerald-400/80 ring-2 ring-emerald-400/20 shadow-[0_0_14px_rgba(52,211,153,0.35)]'
               }`}
-              title="Toggle Automated Quant Execution Engine"
+              title={isStalled ? `AutoTrader STALLED: ${serverAutoTrader?.stallReason || 'Cycles stopped unexpectedly'}` : isStarting ? 'AutoTrader starting...' : 'Toggle Automated Quant Execution Engine'}
             >
               <span className="relative flex h-2.5 w-2.5" aria-hidden="true">
                 <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-75 animate-ping" />
-                <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${isAutoTrading ? 'bg-white' : 'bg-emerald-400'}`} />
+                <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${displayIsAutoTrading ? 'bg-white' : isStalled ? 'bg-rose-400' : isStarting ? 'bg-amber-400' : 'bg-emerald-400'}`} />
               </span>
-              <Zap className={`w-3.5 h-3.5 ${isAutoTrading ? 'text-slate-950' : 'text-amber-300'}`} />
-              <span>{isAutoTrading ? '🤖 AUTO-TRADE ACTIVE (ON)' : '🤖 START AUTO-TRADE'}</span>
+              <Zap className={`w-3.5 h-3.5 ${displayIsAutoTrading ? 'text-slate-950' : isStalled ? 'text-white' : isStarting ? 'text-white' : 'text-amber-300'}`} />
+              <span>
+                {isStalled ? '🤖 AUTO-TRADE STALLED' : isStarting ? '🤖 AUTO-TRADE STARTING...' : displayIsAutoTrading ? '🤖 AUTO-TRADE ACTIVE (ON)' : '🤖 START AUTO-TRADE'}
+              </span>
             </button>
 
             {/* Quota Selector & Session Counter Strip */}
@@ -487,13 +507,13 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
                   );
                 })}
               </div>
-              {isAutoTrading && (
+              {displayIsAutoTrading && (
                 <span className="text-[10px] bg-emerald-950/80 border border-emerald-400/50 text-emerald-300 px-1.5 py-0.5 rounded font-mono font-black animate-pulse whitespace-nowrap ml-1">
                   ⚡ {sessionTradesCount}/{targetSessionTrades ?? '∞'}
                 </span>
               )}
             </div>
-            {capacityReport && isAutoTrading && showCapacityPanel && showCapacityReport && (
+            {capacityReport && displayIsAutoTrading && showCapacityPanel && showCapacityReport && (
               <AutoTraderCapacityPanel report={capacityReport} />
             )}
           </div>

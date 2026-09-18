@@ -9,6 +9,7 @@ import { runDueChecks, selectDueRecipes } from '../verification/engine.js';
 import { createVerificationStore } from '../verification/store.js';
 import { createEvidenceLog } from '../verification/evidenceLog.js';
 import { getMarketSessionET } from '../utils/usMarketSession.js';
+import { notify } from '../alertPipeline.js';
 import type { VerifyContext, RecipeEvaluation } from '../verification/types.js';
 
 const DATA_DIR = process.env.MARINEDRIVE_DATA_DIR || process.env.GOLDENGATE_DATA_DIR || 'data';
@@ -55,6 +56,36 @@ export function registerVerificationRoutes(
       const results = await running;
       for (const e of results) {
         evidenceLog.append(e.recipeId, { status: e.status, passive: true, observedChecks: e.checks.map((c) => ({ id: c.checkId, status: c.status })) });
+        // Emit alert on recipe status change
+        const prevStatus = store.listSummaries().find((s) => s.recipeId === e.recipeId)?.status;
+        if (prevStatus && prevStatus !== e.status) {
+          if (e.status === 'FAIL') {
+            const failedCheck = e.checks.find((c) => c.status === 'FAIL');
+            notify({
+              severity: 'WARNING',
+              component: 'VERIFICATION',
+              eventCode: 'RECIPE_FAILED',
+              title: `Runtime verification failed: ${e.recipeId}`,
+              whatHappened: `Check "${failedCheck?.checkId || 'unknown'}" did not pass: ${failedCheck?.summary || 'unknown reason'}`,
+              impact: 'Recipe remains FIXED_UNVERIFIED; cannot promote to VERIFIED.',
+              automaticActionTaken: 'Passive observer will retry during next market session.',
+              humanActionRequired: 'Review the verification panel for details and re-run if configuration changed.',
+              suggestedFix: 'Ensure Alpaca credentials, feed entitlements, and market hours are correct.'
+            });
+          } else if (e.status === 'VERIFIED' || e.status === 'VERIFIED_DEGRADED') {
+            notify({
+              severity: 'RECOVERY',
+              component: 'VERIFICATION',
+              eventCode: 'RECIPE_PROMOTED',
+              title: `Runtime verification promoted: ${e.recipeId}`,
+              whatHappened: `Recipe achieved ${e.status} with genuine multi-session evidence.`,
+              impact: 'Recipe is now VERIFIED in the deployed environment.',
+              automaticActionTaken: 'Promotion recorded; no further runs required unless regression.',
+              humanActionRequired: 'Informational.',
+              suggestedFix: 'No action required.'
+            });
+          }
+        }
       }
     } catch {
       // Passive verification must never affect the server or trading.
@@ -105,25 +136,55 @@ export function registerVerificationRoutes(
         running = null;
       }
     })();
-    try {
-      const results = await running;
-      // Passive evidence: append a sanitized observation per recipe so the log
-      // accumulates runtime history (status + key observed values only).
-      for (const e of results) {
-        evidenceLog.append(e.recipeId, {
-          status: e.status,
-          manualProofRequired: e.manualProofRequired,
-          observedChecks: e.checks.map((c) => ({ id: c.checkId, status: c.status }))
+try {
+        const results = await running;
+        // Passive evidence: append a sanitized observation per recipe so the log
+        // accumulates runtime history (status + key observed values only).
+        for (const e of results) {
+          evidenceLog.append(e.recipeId, {
+            status: e.status,
+            manualProofRequired: e.manualProofRequired,
+            observedChecks: e.checks.map((c) => ({ id: c.checkId, status: c.status }))
+          });
+          // Emit alert on recipe status change
+          const prevStatus = store.listSummaries().find((s) => s.recipeId === e.recipeId)?.status;
+          if (prevStatus && prevStatus !== e.status) {
+            if (e.status === 'FAIL') {
+              const failedCheck = e.checks.find((c) => c.status === 'FAIL');
+              notify({
+                severity: 'WARNING',
+                component: 'VERIFICATION',
+                eventCode: 'RECIPE_FAILED',
+                title: `Runtime verification failed: ${e.recipeId}`,
+                whatHappened: `Check "${failedCheck?.checkId || 'unknown'}" did not pass: ${failedCheck?.summary || 'unknown reason'}`,
+                impact: 'Recipe remains FIXED_UNVERIFIED; cannot promote to VERIFIED.',
+                automaticActionTaken: 'Passive observer will retry during next market session.',
+                humanActionRequired: 'Review the verification panel for details and re-run if configuration changed.',
+                suggestedFix: 'Ensure Alpaca credentials, feed entitlements, and market hours are correct.'
+              });
+            } else if (e.status === 'VERIFIED' || e.status === 'VERIFIED_DEGRADED') {
+              notify({
+                severity: 'RECOVERY',
+                component: 'VERIFICATION',
+                eventCode: 'RECIPE_PROMOTED',
+                title: `Runtime verification promoted: ${e.recipeId}`,
+                whatHappened: `Recipe achieved ${e.status} with genuine multi-session evidence.`,
+                impact: 'Recipe is now VERIFIED in the deployed environment.',
+                automaticActionTaken: 'Promotion recorded; no further runs required unless regression.',
+                humanActionRequired: 'Informational.',
+                suggestedFix: 'No action required.'
+              });
+            }
+          }
+        }
+        res.json({
+          ok: true,
+          summary: results.reduce((acc, e) => ({ ...acc, [e.status]: (acc[e.status] ?? 0) + 1 }), {} as Record<string, number>),
+          evaluations: results
         });
+      } catch (err: unknown) {
+        res.status(500).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
       }
-      res.json({
-        ok: true,
-        summary: results.reduce((acc, e) => ({ ...acc, [e.status]: (acc[e.status] ?? 0) + 1 }), {} as Record<string, number>),
-        evaluations: results
-      });
-    } catch (err: unknown) {
-      res.status(500).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
-    }
   });
 
   app.post('/api/verification/signoff', requireTerminalAuth, (req, res, next) => {

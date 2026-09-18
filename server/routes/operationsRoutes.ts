@@ -11,6 +11,7 @@ import { getPersistenceHealthSnapshot } from '../persistenceHealth.js';
 import { getLiveArm } from '../liveArmStore.js';
 import { getMarketSessionET } from '../utils/usMarketSession.js';
 import { getServerBuildIdentity } from '../../src/buildIdentity.js';
+import { AlpacaStreamHub } from '../utils/alpacaStream.js';
 
 export type OpsLevel = 'OK' | 'WARN' | 'FAIL' | 'UNKNOWN';
 
@@ -54,7 +55,7 @@ function deriveLearning(): OpsLine {
   return { key: 'learning', label: 'LEARNING', value: 'ACTIVE', level: 'OK', reason: `${outcomesCount} verified outcome(s) retained.`, recovery: 'NONE' };
 }
 
-export function buildOperationsStatus(): { generatedAtMs: number; buildSha: string; overall: OpsLevel; lines: OpsLine[] } {
+export function buildOperationsStatus(streamHub?: AlpacaStreamHub): { generatedAtMs: number; buildSha: string; overall: OpsLevel; lines: OpsLine[] } {
   const lines: OpsLine[] = [];
   const auto = getAutoTraderStatus();
   const alerts = getAlertPipelineStatus();
@@ -108,12 +109,14 @@ export function buildOperationsStatus(): { generatedAtMs: number; buildSha: stri
     });
   }
 
+  // Feed age from executor heartbeat (fallback to stream hub if available)
+  const feedAgeMs = auto.feedAgeMs ?? (streamHub?.getStatusSnapshot().lastDataAgeMs ?? null);
   lines.push({
     key: 'feed',
     label: 'FEED AGE',
-    value: auto.feedAgeMs === null ? 'UNKNOWN' : `${Math.round(auto.feedAgeMs / 1000)}s`,
-    level: auto.feedAgeMs === null ? 'UNKNOWN' : auto.feedAgeMs < 5000 ? 'OK' : 'WARN',
-    reason: auto.feedAgeMs === null ? 'Executor has not reported a trusted tick age yet.' : 'Reported by the AutoTrader executor heartbeat.',
+    value: feedAgeMs === null ? 'UNKNOWN' : `${Math.round(feedAgeMs / 1000)}s`,
+    level: feedAgeMs === null ? 'UNKNOWN' : feedAgeMs < 5000 ? 'OK' : 'WARN',
+    reason: feedAgeMs === null ? 'No feed age reported by executor or stream hub.' : 'Reported by AutoTrader executor heartbeat or stream hub.',
     recovery: 'NONE'
   });
 
@@ -216,11 +219,11 @@ export function buildOperationsStatus(): { generatedAtMs: number; buildSha: stri
   return { generatedAtMs: Date.now(), buildSha, overall, lines };
 }
 
-export function registerOperationsRoutes(app: Express, requireTerminalAuth: RequestHandler): void {
+export function registerOperationsRoutes(app: Express, requireTerminalAuth: RequestHandler, streamHub?: AlpacaStreamHub): void {
   app.get('/api/operations/status', requireTerminalAuth, (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     try {
-      res.json({ ok: true, ...buildOperationsStatus() });
+      res.json({ ok: true, ...buildOperationsStatus(streamHub) });
     } catch (err: unknown) {
       res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'operations status failed' });
     }

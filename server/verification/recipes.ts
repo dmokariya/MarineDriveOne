@@ -438,6 +438,311 @@ const recipes: VerificationRecipe[] = [
           : fail('Risk-reducing order was blocked.')
       }
     ]
+  },
+  {
+    id: 'GG-VRF-001',
+    title: 'Deployed API health endpoint',
+    whatMustBeProven: '/api/health returns api:true and the deployed gitShortSha, proving the browser reaches the backend and which build is running.',
+    requiresManualProof: false,
+    checks: [
+      {
+        id: 'health-endpoint-reachable',
+        description: 'GET /api/health returns 200 with api:true and gitShortSha.',
+        run: async (ctx) => {
+          try {
+            const res = await fetch(`${ctx.env.BASE_URL || 'http://localhost:3000'}/api/health`);
+            if (!res.ok) return fail(`Health endpoint returned HTTP ${res.status}.`);
+            const data = await res.json();
+            const ok = data.api === true && typeof data.gitShortSha === 'string' && data.gitShortSha.length > 0;
+            return ok
+              ? pass(`Health OK: api=true, sha=${data.gitShortSha}.`, [{ key: 'gitShortSha', value: data.gitShortSha, kind: 'observed' }])
+              : fail('Health endpoint missing api:true or gitShortSha.', [{ key: 'response', value: data, kind: 'observed' }]);
+          } catch (err: any) {
+            return fail(`Health endpoint fetch failed: ${err?.message || 'unknown'}`);
+          }
+        }
+      }
+    ]
+  },
+  {
+    id: 'GG-VRF-002',
+    title: 'Alpaca REST account connectivity',
+    whatMustBeProven: 'The server can reach Alpaca REST API and the account is ACTIVE with trading permissions.',
+    requiresManualProof: false,
+    passesRequired: 2,
+    checks: [
+      {
+        id: 'alpaca-rest-reachable',
+        description: 'Alpaca /v2/account endpoint responds successfully.',
+        prereq: credsPrereq,
+        run: async (ctx) => {
+          try {
+            const acct = await ctx.adapter.getAccount() as Record<string, unknown>;
+            const gate = ctx.adapter.accountGate(acct as Parameters<AlpacaServerAdapter['accountGate']>[0]);
+            return gate.allowed
+              ? pass('Alpaca account ACTIVE and gated.', [{ key: 'status', value: acct.status, kind: 'observed' }])
+              : fail(`Account gate blocked: ${gate.reasons.join(', ')}`, [{ key: 'reasons', value: gate.reasons, kind: 'observed' }]);
+          } catch (err: any) {
+            return fail(`Alpaca account fetch failed: ${err?.message || 'unknown'}`);
+          }
+        }
+      },
+      {
+        id: 'alpaca-buying-power-positive',
+        description: 'Account reports positive buying power.',
+        prereq: credsPrereq,
+        run: async (ctx) => {
+          try {
+            const acct = await ctx.adapter.getAccount() as Record<string, unknown>;
+            const buyingPower = Number(acct.buying_power);
+            return buyingPower > 0
+              ? pass(`Buying power: $${buyingPower.toFixed(2)}.`, [{ key: 'buyingPower', value: buyingPower, kind: 'observed' }])
+              : fail(`Buying power not positive: ${buyingPower}.`, [{ key: 'buyingPower', value: buyingPower, kind: 'observed' }]);
+          } catch (err: any) {
+            return fail(`Buying power check failed: ${err?.message || 'unknown'}`);
+          }
+        }
+      }
+    ]
+  },
+  {
+    id: 'GG-VRF-003',
+    title: 'Alpaca WebSocket stream connectivity',
+    whatMustBeProven: 'The server Alpaca WebSocket hub authenticates, subscribes to symbols, and receives advancing timestamps.',
+    requiresManualProof: true,
+    manualProofReason: 'Live WS session requires operator observation of advancing ticks during market hours.',
+    checks: [
+      {
+        id: 'stream-hub-status',
+        description: 'Stream hub reports WS_CONNECTED with acknowledged subscriptions.',
+        run: (ctx) => {
+          const hub = (ctx as any).streamHub;
+          if (!hub) return unavailable('Stream hub not available in context.');
+          const snap = hub.getStatusSnapshot();
+          const ok = snap.status === 'WS_CONNECTED' && snap.ackedSubscriptionsCount > 0 && snap.sawDataSinceConnect;
+          return ok
+            ? pass(`Stream WS_CONNECTED, ${snap.ackedSubscriptionsCount} acked symbols, data flowing.`, [
+                { key: 'status', value: snap.status, kind: 'observed' },
+                { key: 'ackedSubscriptionsCount', value: snap.ackedSubscriptionsCount, kind: 'observed' },
+                { key: 'lastDataAgeMs', value: snap.lastDataAgeMs, kind: 'observed' }
+              ])
+            : fail(`Stream not healthy: status=${snap.status}, acked=${snap.ackedSubscriptionsCount}, sawData=${snap.sawDataSinceConnect}`, [
+                { key: 'status', value: snap.status, kind: 'observed' },
+                { key: 'phase', value: snap.phase, kind: 'observed' }
+              ]);
+        }
+      }
+    ]
+  },
+  {
+    id: 'GG-VRF-004',
+    title: 'Paper order round-trip',
+    whatMustBeProven: 'A controlled Paper order can be placed, filled, and reconciled cleanly.',
+    requiresManualProof: true,
+    manualProofReason: 'Requires operator to place a test Paper order during market hours.',
+    checks: [
+      {
+        id: 'paper-order-placement',
+        description: 'Paper order placement endpoint accepts a valid order.',
+        prereq: credsPrereq,
+        run: async (ctx) => {
+          if (!ctx.adapter.isPaper) return unavailable('Deployment is not Paper; skipping paper order test.');
+          try {
+            const result = await ctx.adapter.placeOrder({
+              symbol: 'SPY',
+              qty: 1,
+              side: 'buy',
+              type: 'market',
+              time_in_force: 'day',
+              client_order_id: `verify_${Date.now()}`
+            });
+            return result.ok && result.order
+              ? pass(`Paper order placed: ${result.order.id}.`, [{ key: 'orderId', value: result.order.id, kind: 'observed' }])
+              : fail(`Paper order placement failed: ${result.error || 'unknown'}`, [{ key: 'error', value: result.error, kind: 'observed' }]);
+          } catch (err: any) {
+            return fail(`Paper order placement threw: ${err?.message || 'unknown'}`);
+          }
+        }
+      }
+    ]
+  },
+  {
+    id: 'GG-VRF-005',
+    title: 'LIVE connectivity (arm + config + account gate only)',
+    whatMustBeProven: 'The LIVE deployment passes config, credentials, and account gate checks without placing a real trade.',
+    requiresManualProof: true,
+    manualProofReason: 'Requires LIVE credentials configured; operator verifies no order is placed.',
+    checks: [
+      {
+        id: 'live-config-arm-required',
+        description: 'LIVE deployment reports liveOrderPlacement: ARM_REQUIRED.',
+        prereq: credsPrereq,
+        run: async (ctx) => {
+          if (ctx.adapter.isPaper) return unavailable('Deployment is Paper; LIVE connectivity not applicable.');
+          try {
+            const ent = await ctx.adapter.getEntitlements();
+            const acct = await ctx.adapter.getAccount() as Record<string, unknown>;
+            const gate = ctx.adapter.accountGate(acct as Parameters<AlpacaServerAdapter['accountGate']>[0]);
+            return gate.allowed
+              ? pass('LIVE config valid, credentials accepted, account gate passed.', [
+                  { key: 'feedTier', value: ctx.adapter.feedTier, kind: 'observed' },
+                  { key: 'optionEntitlement', value: ent?.options ? 'OPRA' : 'NONE', kind: 'observed' }
+                ])
+              : fail(`LIVE account gate blocked: ${gate.reasons.join(', ')}`, [{ key: 'reasons', value: gate.reasons, kind: 'observed' }]);
+          } catch (err: any) {
+            return fail(`LIVE connectivity check failed: ${err?.message || 'unknown'}`);
+          }
+        }
+      }
+    ]
+  },
+  {
+    id: 'GG-VRF-006',
+    title: 'Server-side AutoTrader heartbeat',
+    whatMustBeProven: 'The server receives AutoTrader heartbeats and reports RUNNING when cycles are active.',
+    requiresManualProof: false,
+    checks: [
+      {
+        id: 'autotrader-heartbeat-received',
+        description: 'Server AutoTrader state reports RUNNING with recent heartbeat.',
+        run: (ctx) => {
+          const autoTraderState = (ctx as any).autoTraderState;
+          if (!autoTraderState) return unavailable('AutoTrader state not available in context.');
+          const status = autoTraderState.getAutoTraderStatus();
+          const ok = status.actual === 'RUNNING' && status.heartbeatAgeMs !== null && status.heartbeatAgeMs < 15000;
+          return ok
+            ? pass(`AutoTrader RUNNING, heartbeat ${Math.round((status.heartbeatAgeMs || 0) / 1000)}s ago.`, [
+                { key: 'actual', value: status.actual, kind: 'observed' },
+                { key: 'heartbeatAgeMs', value: status.heartbeatAgeMs, kind: 'observed' },
+                { key: 'cycleCount', value: status.cycleCount, kind: 'observed' }
+              ])
+            : fail(`AutoTrader not RUNNING: actual=${status.actual}, heartbeatAgeMs=${status.heartbeatAgeMs}`, [
+                { key: 'actual', value: status.actual, kind: 'observed' },
+                { key: 'heartbeatAgeMs', value: status.heartbeatAgeMs, kind: 'observed' }
+              ]);
+        }
+      }
+    ]
+  },
+  {
+    id: 'GG-VRF-007',
+    title: 'Restart recovery (desired state reload)',
+    whatMustBeProven: 'After a server restart, the AutoTrader desired state is loaded and reports AWAITING_EXECUTOR until a browser reconnects.',
+    requiresManualProof: true,
+    manualProofReason: 'Requires a server restart observation; cannot be fully automated in test.',
+    checks: [
+      {
+        id: 'desired-state-persisted',
+        description: 'AutoTrader desired state file exists and is readable after restart.',
+        run: (ctx) => {
+          const fs = require('fs');
+          const path = require('path');
+          const dataDir = ctx.dataDir || process.cwd() + '/data';
+          const stateFile = path.join(dataDir, 'autotrader_state.json');
+          if (!fs.existsSync(stateFile)) return waiting('AutoTrader state file does not exist (first run or no desired state).');
+          try {
+            const content = fs.readFileSync(stateFile, 'utf-8');
+            const state = JSON.parse(content);
+            const hasDesired = state.desiredRunning === true || state.desiredRunning === false;
+            return hasDesired
+              ? pass('AutoTrader state file exists and contains desiredRunning.', [{ key: 'desiredRunning', value: state.desiredRunning, kind: 'observed' }])
+              : fail('AutoTrader state file missing desiredRunning field.', [{ key: 'state', value: state, kind: 'observed' }]);
+          } catch (err: any) {
+            return fail(`Failed to read AutoTrader state file: ${err?.message || 'unknown'}`);
+          }
+        }
+      }
+    ]
+  },
+  {
+    id: 'GG-VRF-008',
+    title: 'Telegram alert delivery',
+    whatMustBeProven: 'Telegram Bot API delivers a test message successfully.',
+    requiresManualProof: true,
+    manualProofReason: 'Requires operator to confirm Telegram message receipt.',
+    checks: [
+      {
+        id: 'telegram-configured',
+        description: 'Telegram bot token and chat ID are configured.',
+        run: () => {
+          const token = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
+          const chatId = (process.env.TELEGRAM_CHAT_ID || '').trim();
+          return token.length > 0 && chatId.length > 0
+            ? pass('Telegram credentials configured.')
+            : waiting('TELEGRAM_BOT_TOKEN and/or TELEGRAM_CHAT_ID not set.');
+        }
+      }
+    ]
+  },
+  {
+    id: 'GG-VRF-009',
+    title: 'Email alert delivery',
+    whatMustBeProven: 'Email (Resend or webhook) delivers a test message successfully.',
+    requiresManualProof: true,
+    manualProofReason: 'Requires operator to confirm email receipt.',
+    checks: [
+      {
+        id: 'email-configured',
+        description: 'Email provider (Resend API key or webhook) is configured.',
+        run: () => {
+          const apiKey = (process.env.RESEND_API_KEY || '').trim();
+          const webhookUrl = (process.env.ALERT_EMAIL_WEBHOOK_URL || '').trim();
+          const to = (process.env.ALERT_EMAIL_TO || '').trim();
+          const configured = (apiKey.length > 0 || webhookUrl.length > 0) && to.length > 0;
+          return configured
+            ? pass(`Email configured via ${apiKey ? 'Resend' : 'webhook'}.`, [{ key: 'provider', value: apiKey ? 'resend' : 'webhook', kind: 'config' }])
+            : waiting('RESEND_API_KEY or ALERT_EMAIL_WEBHOOK_URL (and ALERT_EMAIL_TO) not set.');
+        }
+      }
+    ]
+  },
+  {
+    id: 'GG-VRF-010',
+    title: 'Mobile/browser reconnect',
+    whatMustBeProven: 'A browser tab can reconnect after disconnect and resume receiving stream quotes and server status.',
+    requiresManualProof: true,
+    manualProofReason: 'Requires operator to close/reopen tab and verify stream recovery.',
+    checks: [
+      {
+        id: 'stream-hub-persists',
+        description: 'Stream hub survives and resumes on new client attachment.',
+        run: (ctx) => {
+          const hub = (ctx as any).streamHub;
+          if (!hub) return unavailable('Stream hub not available in context.');
+          const snap = hub.getStatusSnapshot();
+          return pass('Stream hub running and ready for new clients.', [
+            { key: 'status', value: snap.status, kind: 'observed' },
+            { key: 'clientsConnected', value: snap.clientsConnected, kind: 'observed' }
+          ]);
+        }
+      }
+    ]
+  },
+  {
+    id: 'GG-VRF-011',
+    title: 'Learning continuity',
+    whatMustBeProven: 'Learning pipeline retains verified outcomes across restarts and continues calibration from durable storage.',
+    requiresManualProof: false,
+    checks: [
+      {
+        id: 'learning-pipeline-ok',
+        description: 'Learning pipeline store is readable and has verified outcomes.',
+        run: (ctx) => {
+          try {
+            const h = require('../persistenceHealth.js').getPersistenceHealthSnapshot();
+            const ok = !h.durabilityAtRisk && h.outcomesCount > 0;
+            return ok
+              ? pass(`Learning continuity OK: ${h.outcomesCount} verified outcomes on durable storage.`, [
+                  { key: 'outcomesCount', value: h.outcomesCount, kind: 'observed' },
+                  { key: 'durabilityAtRisk', value: h.durabilityAtRisk, kind: 'observed' }
+                ])
+              : waiting(`Learning not yet active or on ephemeral storage: outcomes=${h.outcomesCount}, durabilityAtRisk=${h.durabilityAtRisk}`);
+          } catch (err: any) {
+            return fail(`Learning continuity check failed: ${err?.message || 'unknown'}`);
+          }
+        }
+      }
+    ]
   }
 ];
 

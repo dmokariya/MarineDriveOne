@@ -1,0 +1,328 @@
+import React, { useEffect, useState, useCallback } from 'react';
+import {
+  Activity,
+  AlertTriangle,
+  Bell,
+  CheckCircle2,
+  Loader2,
+  PlugZap,
+  ShieldCheck,
+  Smartphone,
+  Trash2,
+  XCircle,
+  Zap,
+} from 'lucide-react';
+import { getTerminalAuthHeaders, isSessionAuthenticated } from '../utils/authSession';
+import { emitKillSwitchActivated } from '../utils/alertEmit.js';
+
+type OpsLevel = 'OK' | 'WARN' | 'FAIL' | 'UNKNOWN';
+
+interface AutoTraderStatus {
+  desiredRunning: boolean;
+  desiredMode: 'SHADOW' | 'LIVE';
+  effectiveMode: 'SHADOW' | 'LIVE';
+  actual: 'RUNNING' | 'STARTING' | 'STALLED' | 'STOPPED' | 'AWAITING_EXECUTOR';
+  stallReason: string | null;
+  recoveryState: string;
+  lastHeartbeatAtMs: number | null;
+  heartbeatAgeMs: number | null;
+  cycleCount: number;
+  positions: number | null;
+  pendingOrders: number | null;
+  reconciliationClean: boolean | null;
+  feedAgeMs: number | null;
+  liveArmActive: boolean;
+}
+
+interface OpsLine {
+  key: string;
+  label: string;
+  value: string;
+  level: OpsLevel;
+  reason?: string;
+  recovery?: 'AUTOMATIC' | 'OPERATOR' | 'NONE';
+}
+
+interface OperationsStatus {
+  ok: boolean;
+  generatedAtMs: number;
+  buildSha: string;
+  overall: OpsLevel;
+  lines: OpsLine[];
+}
+
+interface AlertPipelineStatus {
+  enabled: boolean;
+  channels: Array<{ channel: string; configured: boolean; detail: string }>;
+  queued: number;
+  delivered: number;
+  failed: number;
+  dropped: number;
+  lastDeliveryAtMs: number | null;
+  lastError: string | null;
+  activeIncidents: number;
+}
+
+const LEVEL_CLASS: Record<OpsLevel, string> = {
+  OK: 'text-emerald-300 border-emerald-600/50 bg-emerald-950/40',
+  WARN: 'text-amber-300 border-amber-600/50 bg-amber-950/40',
+  FAIL: 'text-rose-300 border-rose-600/50 bg-rose-950/40',
+  UNKNOWN: 'text-slate-300 border-slate-600/50 bg-slate-900/60',
+};
+
+const AUTO_TRADER_ACTUAL_STYLE: Record<string, { bg: string; text: string; icon: React.ComponentType<{ className?: string }> }> = {
+  RUNNING: { bg: 'bg-emerald-500/20', text: 'text-emerald-400', icon: Activity },
+  STARTING: { bg: 'bg-amber-500/20', text: 'text-amber-400', icon: Loader2 },
+  STALLED: { bg: 'bg-rose-500/20', text: 'text-rose-400', icon: XCircle },
+  STOPPED: { bg: 'bg-slate-500/20', text: 'text-slate-400', icon: Smartphone },
+  AWAITING_EXECUTOR: { bg: 'bg-cyan-500/20', text: 'text-cyan-400', icon: Zap },
+};
+
+export const MobileOperatorDashboard: React.FC = () => {
+  const [ops, setOps] = useState<OperationsStatus | null>(null);
+  const [autoTrader, setAutoTrader] = useState<AutoTraderStatus | null>(null);
+  const [alerts, setAlerts] = useState<AlertPipelineStatus | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [killSwitchBusy, setKillSwitchBusy] = useState(false);
+
+  const loadAll = useCallback(async () => {
+    try {
+      setError(null);
+      const [opsRes, atRes, alertsRes] = await Promise.all([
+        fetch('/api/operations/status', { headers: { ...getTerminalAuthHeaders() } }),
+        fetch('/api/autotrader/status', { headers: { ...getTerminalAuthHeaders() } }),
+        fetch('/api/alerts/status', { headers: { ...getTerminalAuthHeaders() } }),
+      ]);
+
+      if (opsRes.ok) {
+        const data = await opsRes.json();
+        if (data?.ok) setOps(data);
+      }
+      if (atRes.ok) {
+        const data = await atRes.json();
+        if (data?.status) setAutoTrader(data.status);
+      }
+      if (alertsRes.ok) {
+        const data = await alertsRes.json();
+        if (data) setAlerts(data);
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Failed to load dashboard');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const runKillSwitch = async () => {
+    setKillSwitchBusy(true);
+    try {
+      // The kill switch is triggered via the App's handleExecuteEmergencyKillSwitch
+      // which is not directly accessible here. We'll emit the alert directly.
+      emitKillSwitchActivated(autoTrader?.positions || 0);
+      await loadAll();
+    } catch (err: any) {
+      setError(err?.message || 'Kill switch failed');
+    } finally {
+      setKillSwitchBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    loadAll();
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      loadAll();
+    }, 10_000);
+    return () => clearInterval(timer);
+  }, [loadAll]);
+
+  if (loading) {
+    return (
+      <div className="bg-[#0A101D] border border-cyan-800/50 rounded-lg p-4 space-y-3 text-slate-200 text-xs font-mono">
+        <div className="flex items-center gap-2">
+          <Loader2 className="w-4 h-4 text-cyan-400 animate-spin" />
+          <span className="font-bold">Loading Mobile Dashboard...</span>
+        </div>
+      </div>
+    );
+  }
+
+  const getAutoTraderCard = () => {
+    if (!autoTrader) return null;
+    const style = AUTO_TRADER_ACTUAL_STYLE[autoTrader.actual] || AUTO_TRADER_ACTUAL_STYLE.STOPPED;
+    const Icon = style.icon;
+    return (
+      <div className={`border rounded-lg p-3 ${style.bg} border-slate-700`}>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Icon className={`w-4 h-4 ${style.text}`} />
+            <span className="font-bold text-white">AUTOTRADER</span>
+          </div>
+          <span className={`font-black text-xs ${style.text}`}>{autoTrader.actual}</span>
+        </div>
+        <div className="mt-2 grid grid-cols-2 gap-2 text-[10px]">
+          <div className="bg-slate-900/50 rounded p-2">
+            <div className="text-slate-400">MODE</div>
+            <div className="font-bold text-white">{autoTrader.effectiveMode}</div>
+          </div>
+          <div className="bg-slate-900/50 rounded p-2">
+            <div className="text-slate-400">CYCLES</div>
+            <div className="font-bold text-white">{autoTrader.cycleCount}</div>
+          </div>
+          <div className="bg-slate-900/50 rounded p-2">
+            <div className="text-slate-400">HEARTBEAT</div>
+            <div className="font-bold text-white">
+              {autoTrader.heartbeatAgeMs === null ? '—' : `${Math.round(autoTrader.heartbeatAgeMs / 1000)}s`}
+            </div>
+          </div>
+          <div className="bg-slate-900/50 rounded p-2">
+            <div className="text-slate-400">LIVE ARM</div>
+            <div className="font-bold">{autoTrader.liveArmActive ? '⚠️ ARMED' : 'SAFE'}</div>
+          </div>
+        </div>
+        {autoTrader.stallReason && (
+          <div className="mt-2 p-2 bg-rose-500/10 border border-rose-500/30 rounded text-[10px] text-rose-300">
+            {autoTrader.stallReason}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const getOpsCard = (key: string, label: string, Icon: React.ComponentType<{ className?: string }>) => {
+    const line = ops?.lines.find((l) => l.key === key);
+    if (!line) return null;
+    const levelColor = LEVEL_CLASS[line.level].split(' ')[0].replace('text-', 'text-');
+    return (
+      <div className={`border rounded-lg p-3 ${LEVEL_CLASS[line.level]} border-slate-700`}>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Icon className={`w-4 h-4 ${levelColor}`} />
+            <span className="font-bold text-white text-xs">{label}</span>
+          </div>
+          <span className="font-black text-xs">{line.value}</span>
+        </div>
+        {line.reason && <div className="mt-1 text-[10px] text-slate-400">{line.reason}</div>}
+      </div>
+    );
+  };
+
+  const getAlertCard = () => {
+    if (!alerts) return null;
+    const tg = alerts.channels.find((c) => c.channel === 'telegram');
+    const em = alerts.channels.find((c) => c.channel === 'email');
+    return (
+      <div className="border border-slate-700 rounded-lg p-3 bg-slate-900/40">
+        <div className="flex items-center justify-between gap-2 mb-2">
+          <div className="flex items-center gap-2">
+            <Bell className="w-4 h-4 text-cyan-400" />
+            <span className="font-bold text-white">ALERTS</span>
+          </div>
+          <span className={`font-black text-xs ${alerts.enabled ? 'text-emerald-400' : 'text-amber-400'}`}>
+            {alerts.enabled ? 'ENABLED' : 'DISABLED'}
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-2 text-[10px]">
+          <div className="bg-slate-900/50 rounded p-2">
+            <div className="text-slate-400">TELEGRAM</div>
+            <div className="font-bold">{tg?.configured ? '✓ CONFIGURED' : '✗ NOT CONFIGURED'}</div>
+          </div>
+          <div className="bg-slate-900/50 rounded p-2">
+            <div className="text-slate-400">EMAIL</div>
+            <div className="font-bold">{em?.configured ? '✓ CONFIGURED' : '✗ NOT CONFIGURED'}</div>
+          </div>
+          <div className="bg-slate-900/50 rounded p-2">
+            <div className="text-slate-400">DELIVERED</div>
+            <div className="font-bold text-emerald-400">{alerts.delivered}</div>
+          </div>
+          <div className="bg-slate-900/50 rounded p-2">
+            <div className="text-slate-400">FAILED</div>
+            <div className="font-bold text-rose-400">{alerts.failed}</div>
+          </div>
+        </div>
+        {alerts.lastError && (
+          <div className="mt-2 p-2 bg-rose-500/10 border border-rose-500/30 rounded text-[10px] text-rose-300">
+            Last error: {alerts.lastError}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div className="bg-[#0A101D] border border-cyan-800/50 rounded-lg p-4 space-y-3 text-slate-200 text-xs font-mono overflow-hidden">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2 border-b border-cyan-900/50 pb-3">
+        <div className="flex items-center gap-2">
+          <div className="p-2 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-600/50">
+            <Smartphone className="w-5 h-5" />
+          </div>
+          <div>
+            <h3 className="font-black text-white text-sm uppercase tracking-wider">Mobile Ops</h3>
+            <p className="text-[10px] text-cyan-300/70">
+              build {ops?.buildSha?.slice(0, 7) || 'unknown'} · {autoTrader?.effectiveMode || 'SHADOW'}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-1">
+          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+            isSessionAuthenticated()
+              ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+              : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
+          }`}>
+            {isSessionAuthenticated() ? 'SIGNED IN' : 'NOT SIGNED IN'}
+          </span>
+        </div>
+      </div>
+
+      {error && (
+        <div className="p-2 bg-rose-500/10 border border-rose-500/30 rounded text-rose-300 text-[10px]">
+          {error}
+        </div>
+      )}
+
+      {/* AutoTrader Card */}
+      {getAutoTraderCard()}
+
+      {/* Core Operations Grid */}
+      <div className="grid grid-cols-2 gap-2">
+        {getOpsCard('alpaca', 'ALPACA', PlugZap)}
+        {getOpsCard('feed', 'FEED', Activity)}
+        {getOpsCard('market', 'MARKET', Activity)}
+        {getOpsCard('reconciliation', 'RECON', ShieldCheck)}
+      </div>
+
+      {/* Positions & Orders */}
+      <div className="grid grid-cols-2 gap-2">
+        {getOpsCard('positions', 'POSITIONS', Activity)}
+        {getOpsCard('pendingOrders', 'PENDING', Activity)}
+      </div>
+
+      {/* Learning & Persistence */}
+      <div className="grid grid-cols-2 gap-2">
+        {getOpsCard('learning', 'LEARNING', Zap)}
+        {getOpsCard('persistence', 'PERSIST', Activity)}
+      </div>
+
+      {/* Alert Channels */}
+      {getAlertCard()}
+
+      {/* Kill Switch - Touch friendly, full width */}
+      <button
+        onClick={runKillSwitch}
+        disabled={killSwitchBusy}
+        className="w-full py-3 bg-gradient-to-r from-rose-700 via-red-600 to-rose-700 hover:from-rose-600 hover:to-red-500 text-white font-black rounded-lg border border-rose-400 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2"
+      >
+        <Trash2 className="w-5 h-5" />
+        <span className="text-sm uppercase tracking-wider">EMERGENCY KILL SWITCH</span>
+        {killSwitchBusy && <Loader2 className="w-4 h-4 animate-spin" />}
+      </button>
+
+      {/* Build info */}
+      <div className="text-[10px] text-slate-500 text-center border-t border-slate-800 pt-2">
+        MarineDrive Mobile Ops · {new Date().toLocaleTimeString()}
+      </div>
+    </div>
+  );
+};

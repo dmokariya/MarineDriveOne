@@ -29,6 +29,8 @@ import { TerminalModalHost } from './components/TerminalModalHost';
 import { TerminalHeader } from './components/TerminalHeader';
 import { LiveArmConfirmModal } from './components/LiveArmConfirmModal';
 import { OperationsCenterModal } from './components/OperationsCenterModal';
+import { MobileOperatorDashboard } from './components/MobileOperatorDashboard';
+import { emitKillSwitchActivated, emitAuthActionRequired, emitRuntimeVerificationFailure, emitRuntimeVerificationPromoted } from './utils/alertEmit.js';
 
 // Extracted Architectural Hooks
 import { useAlpacaHttpSync } from './hooks/useAlpacaHttpSync';
@@ -786,6 +788,7 @@ export default function App() {
     if (openPositions.length === 0) {
       addLog('SYSTEM', '🚨 EMERGENCY KILL-SWITCH ACTIVATED: Auto-Trader halted; no open positions to exit.');
       triggerUserFeedback('🚨 EMERGENCY KILL-SWITCH EXECUTED! Auto-Trader halted (no open positions).', true);
+      emitKillSwitchActivated(0);
       return;
     }
 
@@ -806,6 +809,7 @@ export default function App() {
 
     addLog('SYSTEM', `🚨 EMERGENCY KILL-SWITCH ACTIVATED: Auto-Trader halted; exit REQUESTED for ${openPositions.length} open position(s). Confirmed square-off is reported per-position on broker fill.`);
     triggerUserFeedback(`🚨 EMERGENCY KILL-SWITCH EXECUTED! Auto-Trader halted; exit requested for ${openPositions.length} position(s) (${failures.length} failed). Confirmed fills report separately.`, true);
+    emitKillSwitchActivated(openPositions.length);
   };
 
   // Local Quant Signal Reader
@@ -883,7 +887,7 @@ export default function App() {
   }, []);
 
   return (
-    <div className={`min-h-screen bg-[#0A0B0E] text-[#D1D5DB] font-mono flex flex-col antialiased selection:bg-[#3B82F6] selection:text-white relative ${uiFlags.compactMode || uiFlags.mobileCompactMode ? 'gg-compact' : ''}`}>
+    <div className={`min-h-screen bg-[#0A0B0E] text-[#D1D5DB] font-mono flex flex-col antialiased selection:bg-[#3B82F6] selection:text-white relative overflow-x-hidden ${uiFlags.compactMode || uiFlags.mobileCompactMode ? 'gg-compact' : ''}`}>
       
       <TerminalHeader
         tradingMode={tradingMode}
@@ -943,6 +947,11 @@ export default function App() {
         onTriggerFeedback={triggerUserFeedback}
       />
 
+      {/* Mobile Operator Dashboard - shows on small screens */}
+      <div className="hidden sm:block lg:hidden">
+        <MobileOperatorDashboard />
+      </div>
+
       {/* Top Workspace Tab Navigation Bar */}
       <WorkspaceNavBar
         activeTab={activeTab}
@@ -986,6 +995,7 @@ export default function App() {
           }
         }}
         onOpenEmergencyStop={() => setIsEmergencyStopOpen(true)}
+        serverAutoTrader={serverAutoTrader}
       />
 
       {/* Primary Body Content Area with Dynamic Active Screen Switching */}

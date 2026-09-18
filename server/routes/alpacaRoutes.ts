@@ -294,12 +294,19 @@ function validateOrderBody(body: Record<string, unknown>): { ok: true } | { ok: 
   return { ok: true };
 }
 
+let alpacaStreamHubInstance: AlpacaStreamHub | null = null;
+
+export function getAlpacaStreamHub(): AlpacaStreamHub | null {
+  return alpacaStreamHubInstance;
+}
+
 export function registerAlpacaRoutes(
   app: express.Express,
   requireTerminalAuth: (req: express.Request, res: express.Response, next: express.NextFunction) => void
-) {
+): AlpacaStreamHub {
   const adapter = new AlpacaServerAdapter();
   const streamHub = new AlpacaStreamHub(adapter);
+  alpacaStreamHubInstance = streamHub;
 
   // Terminal-authenticated SSE bridge for live Alpaca stream quotes (GG-MD-WS-001).
   // Browser clients subscribe via /api/alpaca/stream?symbols=A,B,... and receive
@@ -1062,4 +1069,5 @@ export function registerAlpacaRoutes(
       res.status(502).json({ ok: false, error: msg });
     }
   });
+  return streamHub;
 }

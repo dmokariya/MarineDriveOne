@@ -12,6 +12,7 @@ import { getOutcomesFromDb } from '../tradeEvidenceStore.js';
 import { getRiskState } from '../riskStore.js';
 import { getMarketSessionET } from '../utils/usMarketSession.js';
 import { AlpacaServerAdapter } from '../adapters/alpacaAdapter.js';
+import { AlpacaStreamHub } from '../utils/alpacaStream.js';
 
 const alpacaAdapter = new AlpacaServerAdapter();
 
@@ -29,64 +30,73 @@ const clientSignals: ClientSignals = {
   livePositionCount: 0
 };
 
-function buildDeps(isTerminalAuthConfigured: () => boolean): GuardianDeps {
-  let riskStateAvailable = false;
-  try { getRiskState(); riskStateAvailable = true; } catch { riskStateAvailable = false; }
-
-  let evidencePipelineOk = false;
-  try { getOutcomesFromDb({ limit: 1 }); evidencePipelineOk = true; } catch { evidencePipelineOk = false; }
-
-  const persistence = (() => {
-    try {
-      const h = getPersistenceHealthSnapshot();
-      return { serverStorageMode: h.serverStorageMode, durabilityAtRisk: h.durabilityAtRisk };
-    } catch {
-      return { serverStorageMode: 'UNKNOWN', durabilityAtRisk: true };
-    }
-  })();
-
-  const alpacaSessionPresent = alpacaAdapter.hasCredentials();
-
-  let marketOpen = false;
-  try { marketOpen = getMarketSessionET().status === 'OPEN'; } catch { /* best effort */ }
-
-  return {
-    nowMs: () => Date.now(),
-    marketOpen,
-    backendHealthy: true, // we are serving this request
-    terminalAuthConfigured: isTerminalAuthConfigured(),
-    alpacaSessionPresent,
-    alpacaProbe: 'NOT_RUN', // no probe to avoid spamming Alpaca; client reports reconciliation
-    alpacaStream: { connected: clientSignals.socketConnected, lastTickAtMs: clientSignals.lastTickAtMs },
-    reconciliation: {
-      lastAttemptAtMs: null,
-      lastSuccessAtMs: clientSignals.reconciliationTradingAllowed === true ? Date.now() : null,
-      tradingAllowed: clientSignals.reconciliationTradingAllowed,
-      discrepancies: 0
-    },
-    livePositionCount: clientSignals.livePositionCount,
-    riskStateAvailable,
-    killSwitchActive: null,
-    persistence,
-    evidencePipelineOk,
-    learningPipelineOk: true,
-    emitEvent: (event) => {
-      // Dedup + delivery live in the shared pipeline; the log line is retained for
-      // local observability only.
-      const outcome = publishAlert(event);
-      if (outcome !== 'SUPPRESSED') {
-        console.log(`[SessionGuardian] ${outcome} ${event.component}:${event.eventCode} (${event.severity}) — ${event.whatHappened}`);
-      }
-    }
-  };
-}
-
 export function registerGuardianRoutes(
   app: Express,
   requireTerminalAuth: RequestHandler,
-  isTerminalAuthConfigured: () => boolean
+  isTerminalAuthConfigured: () => boolean,
+  streamHub?: AlpacaStreamHub
 ): void {
-  const run = () => sessionGuardian.runCycle(buildDeps(isTerminalAuthConfigured));
+  function buildDeps(): GuardianDeps {
+    let riskStateAvailable = false;
+    try { getRiskState(); riskStateAvailable = true; } catch { riskStateAvailable = false; }
+
+    let evidencePipelineOk = false;
+    try { getOutcomesFromDb({ limit: 1 }); evidencePipelineOk = true; } catch { evidencePipelineOk = false; }
+
+    const persistence = (() => {
+      try {
+        const h = getPersistenceHealthSnapshot();
+        return { serverStorageMode: h.serverStorageMode, durabilityAtRisk: h.durabilityAtRisk };
+      } catch {
+        return { serverStorageMode: 'UNKNOWN', durabilityAtRisk: true };
+      }
+    })();
+
+    const alpacaSessionPresent = alpacaAdapter.hasCredentials();
+
+    let marketOpen = false;
+    try { marketOpen = getMarketSessionET().status === 'OPEN'; } catch { /* best effort */ }
+
+    let alpacaStreamStatus: { connected: boolean; lastDataAgeMs: number | null; phase: string } = { connected: false, lastDataAgeMs: null, phase: 'CLOSED' };
+    if (streamHub) {
+      const snap = streamHub.getStatusSnapshot();
+      alpacaStreamStatus = {
+        connected: snap.status === 'WS_CONNECTED',
+        lastDataAgeMs: snap.lastDataAgeMs,
+        phase: snap.phase
+      };
+    }
+
+    return {
+      nowMs: () => Date.now(),
+      marketOpen,
+      backendHealthy: true,
+      terminalAuthConfigured: isTerminalAuthConfigured(),
+      alpacaSessionPresent,
+      alpacaProbe: 'NOT_RUN',
+      alpacaStream: { connected: alpacaStreamStatus.connected, lastTickAtMs: alpacaStreamStatus.lastDataAgeMs !== null ? Date.now() - alpacaStreamStatus.lastDataAgeMs : null },
+      reconciliation: {
+        lastAttemptAtMs: null,
+        lastSuccessAtMs: clientSignals.reconciliationTradingAllowed === true ? Date.now() : null,
+        tradingAllowed: clientSignals.reconciliationTradingAllowed,
+        discrepancies: 0
+      },
+      livePositionCount: clientSignals.livePositionCount,
+      riskStateAvailable,
+      killSwitchActive: null,
+      persistence,
+      evidencePipelineOk,
+      learningPipelineOk: true,
+      emitEvent: (event) => {
+        const outcome = publishAlert(event);
+        if (outcome !== 'SUPPRESSED') {
+          console.log(`[SessionGuardian] ${outcome} ${event.component}:${event.eventCode} (${event.severity}) — ${event.whatHappened}`);
+        }
+      }
+    };
+  }
+
+  const run = () => sessionGuardian.runCycle(buildDeps());
 
   app.get('/api/guardian/status', requireTerminalAuth, (_req, res) => {
     try {

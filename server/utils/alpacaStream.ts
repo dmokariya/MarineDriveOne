@@ -282,6 +282,43 @@ export class AlpacaStreamHub {
     return this.status;
   }
 
+  /** Public read-only status for guardian/operations probes. */
+  getStatusSnapshot(): {
+    status: AlpacaHubStatus;
+    feedTier: string;
+    optionEntitlement: 'OPRA' | 'NONE';
+    latencyMs: number;
+    lastDataAgeMs: number | null;
+    activeSubscriptionsCount: number;
+    ackedSubscriptionsCount: number;
+    symbolLimit: number;
+    requestedSymbolsCount: number;
+    symbolsTruncated: boolean;
+    clientsConnected: number;
+    phase: string;
+    sawDataSinceConnect: boolean;
+    streamingSinceMs: number;
+  } {
+    const symbolLimit = computeSymbolLimit(this.adapter.dataFeed);
+    const requested = this.requestedSymbolCount();
+    return {
+      status: this.status,
+      feedTier: this.adapter.feedTier,
+      optionEntitlement: this.optionEntitled ? 'OPRA' : 'NONE',
+      latencyMs: this.sawDataSinceConnect ? Date.now() - this.lastDataAtMs : 0,
+      lastDataAgeMs: this.lastDataAtMs > 0 ? Date.now() - this.lastDataAtMs : null,
+      activeSubscriptionsCount: this.unionSymbols().length,
+      ackedSubscriptionsCount: this.ackedSymbols.length,
+      symbolLimit,
+      requestedSymbolsCount: requested,
+      symbolsTruncated: requested > symbolLimit,
+      clientsConnected: this.clients.size,
+      phase: this.phase,
+      sawDataSinceConnect: this.sawDataSinceConnect,
+      streamingSinceMs: this.streamingSinceMs,
+    };
+  }
+
   /**
    * Union of every attached client's requested EQUITY symbols, bounded to the
    * feed limit. Option symbols are excluded: they require the separate OPRA

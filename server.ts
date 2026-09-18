@@ -18,7 +18,7 @@ import { registerTradeEvidenceRoutes } from "./server/routes/tradeEvidenceRoutes
 import { registerRegimeMatrixRoutes } from "./server/routes/regimeMatrixRoutes.js";
 import { registerPersistenceRoutes } from "./server/routes/persistenceRoutes.js";
 import { registerAiRoutes } from "./server/routes/aiRoutes.js";
-import { registerAlpacaRoutes } from "./server/routes/alpacaRoutes.js";
+import { registerAlpacaRoutes, getAlpacaStreamHub } from "./server/routes/alpacaRoutes.js";
 import { registerDataFileRoutes } from "./server/routes/dataFileRoutes.js";
 import { registerObservabilityRoutes } from "./server/routes/observabilityRoutes.js";
 import { registerGuardianRoutes } from "./server/routes/guardianRoutes.js";
@@ -26,6 +26,7 @@ import { registerAlertRoutes } from "./server/routes/alertRoutes.js";
 import { registerAutoTraderRoutes } from "./server/routes/autoTraderRoutes.js";
 import { registerOperationsRoutes } from "./server/routes/operationsRoutes.js";
 import { initAutoTraderState, startAutoTraderWatchdog } from "./server/autoTraderState.js";
+import { startLearningScheduler } from "./server/learningScheduler.js";
 import { registerShadowSampleRoutes } from "./server/routes/shadowSampleRoutes.js";
 import { registerLearningPipelineRoutes } from "./server/routes/learningPipelineRoutes.js";
 import { registerVerificationRoutes } from "./server/routes/verificationRoutes.js";
@@ -84,6 +85,11 @@ async function startServer() {
   // it never places orders and never resumes LIVE (the live arm is in-memory).
   initAutoTraderState();
   startAutoTraderWatchdog();
+
+  // Server-side learning pipeline scheduler: runs the learning pipeline on a
+  // bounded cadence during market hours so evidence observation continues
+  // without a browser tab open.
+  startLearningScheduler();
 
   // US/Alpaca instrument + option-contract data is resolved from the Alpaca API
   // (server/adapters/alpacaAdapter.ts). The legacy India (NSE/BSE/NFO) instrument
@@ -175,13 +181,13 @@ async function startServer() {
   registerShadowSampleRoutes(app, requireTerminalAuth);
   registerLearningPipelineRoutes(app, requireTerminalAuth);
   registerAiRoutes(app, requireTerminalAuth, getGeminiClient);
-  registerAlpacaRoutes(app, requireTerminalAuth);
+  const streamHub = registerAlpacaRoutes(app, requireTerminalAuth);
   registerDataFileRoutes(app, requireTerminalAuth);
   registerObservabilityRoutes(app, requireTerminalAuth);
-  registerGuardianRoutes(app, requireTerminalAuth, () => terminalAuth.configured);
+  registerGuardianRoutes(app, requireTerminalAuth, () => terminalAuth.configured, streamHub);
   registerAlertRoutes(app, requireTerminalAuth);
   registerAutoTraderRoutes(app, requireTerminalAuth);
-  registerOperationsRoutes(app, requireTerminalAuth);
+  registerOperationsRoutes(app, requireTerminalAuth, streamHub);
   registerVerificationRoutes(app, requireTerminalAuth, requireOperatorAuth as any);
   // API misses must never fall through to the HTML application shell.
   app.use('/api', (_req, res) => res.status(404).json({ success: false, message: 'API route not found on this deployment.' }));

@@ -20,6 +20,7 @@ import { buildExceptionalManagementPolicy, classifyOpportunity } from '../utils/
 import { evaluatePortfolioRiskGovernor } from '../utils/portfolioRiskGovernor.js';
 import { isEntryVerifiedShadowPosition } from '../utils/shadowEvidence.js';
 import { buildDecisionTimeSnapshot } from '../utils/decisionTimeSnapshot.js';
+import { emitPositionExit, emitRealizedPnLThreshold } from '../utils/alertEmit.js';
 
 export interface UsePositionManagerProps {
   tradingMode: 'SHADOW' | 'LIVE';
@@ -546,6 +547,10 @@ export function usePositionManager({
         'Shadow Position Exited',
         `[SHADOW] Exited ${pos.symbol} (${pos.quantity} Qty @ $${prepExit.executableExitPrice}). Net P&L: $${closedRecord.realizedPnL.toFixed(2)} (${prepExit.exitReason}).`
       );
+      emitPositionExit(pos.symbol, prepExit.exitReason, closedRecord.realizedPnL, 'SHADOW');
+      if (Math.abs(closedRecord.realizedPnL) >= 500) {
+        emitRealizedPnLThreshold(closedRecord.realizedPnL, 500);
+      }
       return;
     }
 
