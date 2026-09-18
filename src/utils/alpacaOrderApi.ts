@@ -79,9 +79,18 @@ export function normalizeAlpacaOrderStatus(
   const status = ALPACA_STATUS_MAP[statusStr] ?? 'OPEN';
   const filledQuantity = Number(d.filled_qty ?? d.filledQuantity ?? fallbackQuantity);
   const averagePrice = Number(d.filled_avg_price ?? d.averagePrice ?? fallbackPrice);
+  // Alpaca returns numeric fields as JSON strings (e.g. filled_qty "1",
+  // filled_avg_price "759.67"), so a strict typeof === 'number' check wrongly
+  // reported every genuine fill as unverified and the entry path refused to book
+  // the position. Coerce instead, but still require a real positive quantity and
+  // price so absent/blank fields remain unverified (fail closed).
+  const rawFilledQty = d.filled_qty ?? d.filledQuantity;
+  const rawAvgPrice = d.filled_avg_price ?? d.averagePrice;
+  const parsedQty = rawFilledQty === undefined || rawFilledQty === null ? NaN : Number(rawFilledQty);
+  const parsedAvgPrice = rawAvgPrice === undefined || rawAvgPrice === null ? NaN : Number(rawAvgPrice);
   const fillDetailsVerified =
-    (typeof d.filled_qty === 'number' || typeof d.filledQuantity === 'number') &&
-    (typeof d.filled_avg_price === 'number' || typeof d.averagePrice === 'number');
+    Number.isFinite(parsedQty) && parsedQty > 0 &&
+    Number.isFinite(parsedAvgPrice) && parsedAvgPrice > 0;
   return {
     status,
     filledQuantity: Number.isFinite(filledQuantity) ? filledQuantity : fallbackQuantity,

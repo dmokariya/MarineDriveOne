@@ -30,6 +30,25 @@ test('normalizeAlpacaOrderStatus: filled becomes COMPLETE with fill data', () =>
   assert.equal(out.status, 'COMPLETE');
   assert.equal(out.filledQuantity, 10);
   assert.equal(out.averagePrice, 150.5);
+  // Alpaca sends fill fields as strings; a real fill must still verify.
+  assert.equal(out.fillDetailsVerified, true);
+});
+
+test('normalizeAlpacaOrderStatus: numeric fill fields also verify', () => {
+  const out = normalizeAlpacaOrderStatus(
+    { status: 'filled', filled_qty: 2, filled_avg_price: 100.25 },
+    0,
+    0,
+    'PENDING'
+  );
+  assert.equal(out.fillDetailsVerified, true);
+});
+
+test('normalizeAlpacaOrderStatus: absent/blank/zero fill fields stay unverified', () => {
+  assert.equal(normalizeAlpacaOrderStatus({ status: 'filled' }, 7, 99.9).fillDetailsVerified, false);
+  assert.equal(normalizeAlpacaOrderStatus({ status: 'filled', filled_qty: '', filled_avg_price: '' }, 7, 99.9).fillDetailsVerified, false);
+  assert.equal(normalizeAlpacaOrderStatus({ status: 'filled', filled_qty: '0', filled_avg_price: '0' }, 7, 99.9).fillDetailsVerified, false);
+  assert.equal(normalizeAlpacaOrderStatus({ status: 'filled', filled_qty: '1' }, 7, 99.9).fillDetailsVerified, false);
 });
 
 test('normalizeAlpacaOrderStatus: rejected/canceled/expired are terminal', () => {
