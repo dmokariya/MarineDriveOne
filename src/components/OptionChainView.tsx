@@ -150,8 +150,11 @@ export const OptionChainView: React.FC<OptionChainViewProps> = ({
           for (const q of (qjson.quotes || []) as AlpacaChainQuote[]) {
             quotesBySymbol.set(String(q.symbol).toUpperCase(), q);
           }
-          const first = (qjson.quotes || [])[0] as AlpacaChainQuote | undefined;
-          if (first && (first as { feedProvenance?: string }).feedProvenance === 'INDICATIVE') {
+          // FEED-11: inspect EVERY returned quote, not just the first — a batch
+          // that fell back to indicative must surface the banner.
+          const anyIndicative = ((qjson.quotes || []) as AlpacaChainQuote[])
+            .some((q) => (q as { feedProvenance?: string }).feedProvenance === 'INDICATIVE');
+          if (anyIndicative) {
             note = 'Options entitlement absent: quotes are INDICATIVE, not executable evidence.';
           }
         }

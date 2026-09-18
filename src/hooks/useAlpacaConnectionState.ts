@@ -55,41 +55,53 @@ export interface CanonicalConnectionDisplay {
   label: string;
   detail: string;
   tone: 'live' | 'degraded' | 'down' | 'idle' | 'fallback';
+  reason: string;
+  streamLabel: string;
+  streamDetail: string;
 }
 
-/** Map the canonical phase to the header badge's {label, detail, tone}. */
+/**
+ * Map the canonical phase to the display shape shared by the header AND the
+ * modal, so the same screen can never disagree about connection state (CONN-1).
+ */
 export function buildCanonicalConnectionDisplay(state: AlpacaConnectionStateData): CanonicalConnectionDisplay {
   const env = state.credentials.isPaper ? 'PAPER' : 'LIVE';
+  const streamLabel = state.stream.status === 'WS_CONNECTED'
+    ? 'STREAM: LIVE'
+    : state.stream.transportUp ? 'STREAM: CONNECTING' : 'STREAM: DOWN';
+  const streamDetail = state.stream.transportUp
+    ? (state.stream.lastDataAgeMs !== null ? `${Math.round(state.stream.lastDataAgeMs / 1000)}s ago` : 'no fresh ticks')
+    : 'not connected';
+  const reason = state.reasons.length > 0 ? state.reasons.join(' · ') : 'Connection healthy.';
+  const base = { reason, streamLabel, streamDetail };
+
   switch (state.phase) {
     case 'READY':
       return {
         label: `ALPACA: ${env} READY`,
         detail: state.data.optionsEntitled === true ? 'REST + stream + OPRA' : `${state.data.feedTier}`,
-        tone: 'live'
+        tone: 'live',
+        ...base
       };
     case 'ENTITLEMENT_LIMITED':
-      return {
-        label: `ALPACA: ${env} EQUITY READY`,
-        detail: 'OPTIONS NOT ENTITLED',
-        tone: 'degraded'
-      };
+      return { label: `ALPACA: ${env} EQUITY READY`, detail: 'OPTIONS NOT ENTITLED', tone: 'degraded', ...base };
     case 'DATA_READY':
     case 'WS_CONNECTING':
     case 'REST_READY':
-      return { label: `ALPACA: ${state.label}`, detail: state.data.feedTier, tone: 'degraded' };
+      return { label: `ALPACA: ${state.label}`, detail: state.data.feedTier, tone: 'degraded', ...base };
     case 'CONNECTING':
     case 'RECONNECTING':
     case 'CREDENTIALS_SAVED':
-      return { label: `ALPACA: ${state.label}`, detail: 'recovering', tone: 'degraded' };
+      return { label: `ALPACA: ${state.label}`, detail: 'recovering', tone: 'degraded', ...base };
     case 'DEGRADED':
-      return { label: 'ALPACA: DEGRADED', detail: 'stream stalled', tone: 'degraded' };
+      return { label: 'ALPACA: DEGRADED', detail: 'stream stalled', tone: 'degraded', ...base };
     case 'AUTH_FAILED':
-      return { label: 'ALPACA: AUTH FAILED', detail: 'credentials rejected', tone: 'down' };
+      return { label: 'ALPACA: AUTH FAILED', detail: 'credentials rejected', tone: 'down', ...base };
     case 'BLOCKED':
-      return { label: 'ALPACA: ACCOUNT BLOCKED', detail: state.account.status || 'not active', tone: 'down' };
+      return { label: 'ALPACA: ACCOUNT BLOCKED', detail: state.account.status || 'not active', tone: 'down', ...base };
     case 'NO_CREDENTIALS':
     default:
-      return { label: 'ALPACA: NO CREDENTIALS', detail: 'server keys missing', tone: 'down' };
+      return { label: 'ALPACA: NO CREDENTIALS', detail: 'server keys missing', tone: 'down', ...base };
   }
 }
 

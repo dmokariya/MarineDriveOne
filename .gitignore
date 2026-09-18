@@ -39,3 +39,6 @@ data/verification_store.json
 # Retain only seed fixtures
 !data/seed_*.json
 
+
+# Legacy India (Zerodha) evidence seeds — must never ship in the US/Alpaca build.
+data/legacy_marinedrive/

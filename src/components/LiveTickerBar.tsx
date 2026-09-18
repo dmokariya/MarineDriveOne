@@ -122,7 +122,10 @@ const LiveTickerBarBase: React.FC<LiveTickerBarProps> = ({
   // quoteSource === 'ALPACA_LIVE' means a REST snapshot produced trusted evidence; it does
   // NOT imply WebSocket is connected. When wsStatus/transportStatus is absent we show the
   // transport explicitly as given (fallback to DISCONNECTED) and never infer CONNECTED from data.
-  const displayStatus: MarketDataTransportStatus = wsStatus ?? transportStatus ?? 'DISCONNECTED';
+  // Prefer the SERVER stream snapshot (same source as the header) so the two
+  // bars cannot disagree about transport health (CONN-3).
+  const displayStatus: MarketDataTransportStatus = (connectionState?.stream?.status as MarketDataTransportStatus)
+    ?? wsStatus ?? transportStatus ?? 'DISCONNECTED';
 
   const isOffHours = !effectiveMarketOpen;
   const statusStr = String(displayStatus);
@@ -257,6 +260,7 @@ const LiveTickerBarBase: React.FC<LiveTickerBarProps> = ({
           <span className="normal-case text-gray-300">
             {scanAgeLabel} · cycles {serverExecutor.cycleCount} · trades {serverExecutor.sessionTradesCount}
             {serverExecutor.targetSessionTrades ? `/${serverExecutor.targetSessionTrades}` : ''}
+            {' · server pos '}{serverExecutor.openPositionCount}
           </span>
         </div>
       )}

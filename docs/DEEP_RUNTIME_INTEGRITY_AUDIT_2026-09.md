@@ -156,11 +156,24 @@
   - MD-SEC-03: credential mutation and LIVE arm are operator-gated (terminal + fresh Google identity); the client sends `getOperatorAuthHeaders()`.
   - CONN-2: the ticker uses the holiday-aware server session, ending the holiday disagreement with the header.
   - F-20 (partial): `MANUAL_CLOSED_ON_KITE_APP` → `MANUAL_CLEARED_DESK`.
-- **Still remaining (need a dedicated phase / decision):**
-  - **F-08 server-side LIVE exit monitor** — a new live-execution surface (reduce-only exits from broker positions). Real-money risk; must be its own carefully-tested phase, not bundled here.
-  - **F-15 server-derived evidence verification** — needs new server-side quote/proof infrastructure; a naive version would reject legitimate offline-synced evidence. Design first.
-  - **MD-SEC-01** (ephemeral terminal secret fail-closed) and **MD-SEC-02** (remove hardcoded default operator) — deployment/auth behavior; can lock out the operator if misconfigured. Decide + test in a controlled run.
-  - **F-02** phantom-closure journaling (detection done via F-01 report); **F-07** per-attempt nonce; **F-17** REST freshness/live-exit eligibility.
-  - **CONN-1/3/4** connection-state consolidation; **MD-EXEC-04** merge/display split Shadow books; **MD-EXEC-07** `min-instances=1` deployment guarantee.
+- **Fifth pass — implemented:**
+  - F-02 phantom-closure: local-only LIVE positions are surfaced (log + alert) and broker truth wins.
+  - F-17: REST `isLtpAvailable` requires freshness; missing timestamps are treated as stale (no fabricated "now").
+  - F-07: per-logical-attempt nonce threaded client→server so legitimate re-entries get unique ids while a single attempt's retries reuse one id.
+  - CONN-1/3: the modal and ticker consume the canonical connection/stream state (one derivation); CONN-4/MD-EXEC-09: AutoTrader status polling is coalesced across consumers.
+  - FEED-9: option symbols filtered from the client stream set; FEED-11: the INDICATIVE banner inspects all quotes.
+  - CRED-3/4/5: malformed direct vault key no longer selects the vault; DELETE reports a still-active env credential; a configured durable store is not shadowed by the local file.
+  - PAPERLIVE-4/5: dashboard link follows the environment; modal precedence text corrected.
+  - Housekeeping: CONN-6 header shows SYNCING (not "KEYS MISSING") before config loads; legacy India seeds untracked + gitignored.
+  - MD-EXEC-04: server-side Shadow book count surfaced in the ticker.
+  - MD-CFG-02: settings save reports staged (not-yet-wired) preferences honestly.
+  - MD-EXEC-07: documented min-instances=1 / Cloud Scheduler requirement.
+  - MD-SEC-01/02: terminal auth and operator allowlist now **fail closed** on a deployment with no secret/allowlist (local dev still auto-provisions).
+  - F-08: durable server-side LIVE position metadata + sync route + an observability monitor that alerts on stop/target breaches with no browser. **Automatic server-side LIVE exit placement is intentionally NOT implemented** (`placementImplemented: false`) — it is a real-money surface needing a dedicated tested phase.
+- **Still remaining:**
+  - **F-08 placement** (real-money reduce-only server exits) — dedicated phase.
+  - **F-15 server-derived evidence** — needs server-observation infrastructure; documented, not implemented.
+  - FEED-10 (stream quote OHLC fallback) — low priority; client prefers HTTP OHLC.
+  - Runtime proof for every `FIXED_UNVERIFIED` item.
 - Tests: `marketSessionCache`, `alpacaFeedSelection`, `operatorAuthHeaders`, `alpacaReconciliationReport`. Full suite 153/153; lint/build green.
 - Any item requiring real Alpaca/Cloud Run proof is `FIXED_UNVERIFIED`.

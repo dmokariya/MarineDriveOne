@@ -64,6 +64,19 @@ export function isLocalFileStoreAllowed(): boolean {
   return true;
 }
 
+/**
+ * True when a durable server store (encrypted vault or Secret Manager) is
+ * configured. Used by the credential resolver to stop a stale local dev file
+ * from shadowing the durable store (CRED-5).
+ */
+export function isDurableStoreConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(
+    String(env.ALPACA_CREDENTIALS_SECRET || '').trim() ||
+    String(env.MARINEDRIVE_CREDENTIAL_ENCRYPTION_KEY || '').trim() ||
+    String(env.MARINEDRIVE_CREDENTIAL_ENCRYPTION_SECRET || '').trim()
+  );
+}
+
 export function resolveSecretManagerProjectId(): string | null {
   const raw = (
     process.env.ALPACA_CREDENTIALS_PROJECT ||

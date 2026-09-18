@@ -18,6 +18,9 @@ export interface AlpacaOrderRequest {
   limit_price?: number;
   stop_price?: number;
   client_order_id?: string;
+  /** F-07: stable per-logical-attempt nonce so re-entries get unique ids and
+   * retries of the SAME attempt reuse one id. */
+  attemptKey?: string;
 }
 
 export type NormalizedOrderStatus =

@@ -280,8 +280,8 @@ function hostInput(container: HTMLElement): HTMLInputElement {
     openSetup(container);
 
     assert.ok(
-      (container.textContent || '').includes('take priority'),
-      'env credentials must warn that they override saved keys'
+      (container.textContent || '').includes('no credential has been saved here'),
+      'env credentials must explain they are the fallback until a credential is saved'
     );
 
     const testBtn = Array.from(container.querySelectorAll('button'))
@@ -356,7 +356,7 @@ function hostInput(container: HTMLElement): HTMLInputElement {
 }
 
 // 8. When server secrets are active, fields stay editable (so the operator can
-// still test), but the modal must warn that env credentials take priority.
+// still test), and the modal must explain env is the fallback until a save.
 {
   const envConfig = {
     configured: true,
@@ -383,8 +383,8 @@ function hostInput(container: HTMLElement): HTMLInputElement {
   assert.equal(keyInput.disabled, false, 'key input must remain editable');
   assert.equal(secretInput.disabled, false, 'secret input must remain editable');
   assert.ok(
-    (container.textContent || '').includes('take priority'),
-    'modal must warn that server secrets take priority'
+    (container.textContent || '').includes('no credential has been saved here'),
+    'modal must explain env is the fallback until a credential is saved'
   );
   cleanup();
   passed++;

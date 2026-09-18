@@ -491,10 +491,11 @@ export function AlpacaConnectionModal({
                 <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/30 p-3 text-[11px] text-emerald-300 flex items-start gap-2">
                   <Server className="h-3.5 w-3.5 shrink-0 mt-0.5" />
                   <span>
-                    Server environment credentials are active and <strong>take priority</strong> over anything saved here.
-                    To manage keys from this screen, remove <span className="font-mono">ALPACA_API_KEY</span> /{' '}
-                    <span className="font-mono">ALPACA_API_SECRET</span> from the server environment. You can still edit and
-                    test below, but the active connection will keep using the server secrets.
+                    Server environment credentials are currently active because <strong>no credential has been saved here
+                    yet</strong>. Saving below stores a durable credential that becomes the active one (and is restored on
+                    restart); the environment credential is then only a fallback. To keep env-only management, leave this
+                    screen untouched and remove <span className="font-mono">ALPACA_API_KEY</span> /{' '}
+                    <span className="font-mono">ALPACA_API_SECRET</span> from the server environment.
                   </span>
                 </div>
               ) : config?.credentialSource === 'FILE' ? (

@@ -138,11 +138,17 @@ export function SettingsModal({ isOpen, onClose, onFeedback, capacity }: Setting
 
   const saveAll = () => {
     let written = 0;
-    for (const key of Object.keys(draft)) {
-      if (isDirty(key) && writeSetting(key, draft[key] as SettingValue)) written++;
+    const dirtyKeys = Object.keys(draft).filter((key) => isDirty(key));
+    for (const key of dirtyKeys) {
+      if (writeSetting(key, draft[key] as SettingValue)) written++;
     }
+    // MD-CFG-02: be honest about staged settings that are persisted but not yet
+    // read by the runtime — do not imply they took effect.
+    const staged = dirtyKeys.filter((key) => !isWiredSetting(key)).length;
     window.dispatchEvent(new CustomEvent('marinedrive-settings-changed'));
-    onFeedback?.(`⚙️ Settings saved (${written} preferences).`);
+    onFeedback?.(staged > 0
+      ? `⚙️ Saved ${written} preference(s). ${staged} are STAGED — persisted but not yet applied at runtime.`
+      : `⚙️ Settings saved (${written} preferences).`);
   };
 
   const resetAll = () => {

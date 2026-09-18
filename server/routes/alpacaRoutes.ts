@@ -42,6 +42,7 @@ import { alpacaHeartbeat } from '../alpacaHeartbeat.js';
 import { getServerBuildIdentity } from '../../src/buildIdentity.js';
 import { notify } from '../alertPipeline.js';
 import { createRequireTerminalAndOperatorAuth } from '../operatorAuth.js';
+import { saveLivePositions } from '../livePositionStore.js';
 
 // ---------------------------------------------------------------------------
 // Canonical API contracts (Issue 1) — single typed shape, no `any` hiding.
@@ -393,7 +394,17 @@ export function registerAlpacaRoutes(
     disarmLive();
     alpacaHeartbeat.probe(true).catch(() => {});
     streamHub.onCredentialsChanged();
-    res.json({ ok: true, storeKind: store.kind, message: 'Stored Alpaca credentials revoked.' });
+    // CRED-4: if a server-environment credential remains, the terminal stays
+    // connected after a UI revoke. Say so instead of implying a full disconnect.
+    const stillActive = adapter.hasCredentials() && adapter.credentialSource.startsWith('ENV_');
+    res.json({
+      ok: true,
+      storeKind: store.kind,
+      credentialSource: adapter.credentialSource,
+      message: stillActive
+        ? `Stored credentials revoked, but a server-environment credential (${adapter.credentialSource}) remains active and cannot be cleared from the UI.`
+        : 'Stored Alpaca credentials revoked.'
+    });
   });
 
   // ---------------------------------------------------------------------------
@@ -565,6 +576,21 @@ export function registerAlpacaRoutes(
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Alpaca positions fetch failed';
       res.status(502).json({ ok: false, error: msg });
+    }
+  });
+
+  /**
+   * POST /api/alpaca/live-positions/sync — the browser pushes its LIVE position
+   * metadata (symbol/direction/qty/stop/target) so the server can observe LIVE
+   * exit levels with no browser attached (F-08). Operator-gated; no orders.
+   */
+  app.post('/api/alpaca/live-positions/sync', requireOperator, async (req, res) => {
+    try {
+      const body = (req.body || {}) as { positions?: unknown };
+      const count = await saveLivePositions(body.positions);
+      res.json({ ok: true, count });
+    } catch (err: unknown) {
+      res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'live-position sync failed' });
     }
   });
 
@@ -756,7 +782,10 @@ export function registerAlpacaRoutes(
       if (!admission.allowed) {
         return res.status(403).json({ ok: false, error: admission.reason, riskState: admission.riskState });
       }
-      const typed = body as { symbol: string; qty: string | number; side: 'buy' | 'sell'; type: string; time_in_force?: string; limit_price?: string | number; stop_price?: string | number; client_order_id?: string; extended_hours?: boolean };
+      const typed = body as { symbol: string; qty: string | number; side: 'buy' | 'sell'; type: string; time_in_force?: string; limit_price?: string | number; stop_price?: string | number; client_order_id?: string; attemptKey?: string; extended_hours?: boolean };
+      const attemptKey = typeof typed.attemptKey === 'string' && typed.attemptKey.trim() && typed.attemptKey.trim().length <= 64
+        ? typed.attemptKey.trim()
+        : undefined;
       const effectiveClientId = typed.client_order_id && String(typed.client_order_id).trim()
         ? String(typed.client_order_id).trim()
         : AlpacaServerAdapter.deriveExecutionAttemptId({
@@ -765,6 +794,7 @@ export function registerAlpacaRoutes(
             qty: typed.qty,
             type: typed.type,
             limitPrice: typed.limit_price,
+            attemptKey,
           });
       const order = await adapter.placeOrder({
         symbol: String(typed.symbol),

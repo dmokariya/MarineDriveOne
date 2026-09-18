@@ -314,6 +314,13 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
                   <AlertTriangle className="h-2.5 w-2.5" />
                   ALPACA: {error}
                 </span>
+              ) : !config ? (
+                // CONN-6: config has not loaded yet — never claim "KEYS MISSING"
+                // before the server has answered.
+                <span className="inline-flex items-center gap-1 rounded bg-slate-800/80 px-2 py-0.5 text-[10px] text-slate-400 border border-slate-700">
+                  <RefreshCw className="h-2.5 w-2.5 animate-spin" />
+                  ALPACA: SYNCING
+                </span>
               ) : config?.hasApiKey ? (
                 <span className="inline-flex items-center gap-1 rounded bg-amber-950/60 px-2 py-0.5 text-[10px] font-semibold text-amber-400 border border-amber-500/40">
                   <AlertTriangle className="h-2.5 w-2.5" />
@@ -432,11 +439,13 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
           </button>
 
           <a
-            href="https://app.alpaca.markets/paper/dashboard/overview"
+            href={config?.env === 'LIVE'
+              ? 'https://app.alpaca.markets/live/dashboard/overview'
+              : 'https://app.alpaca.markets/paper/dashboard/overview'}
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center gap-1 rounded border border-slate-700/80 bg-slate-800/60 px-2 py-1 text-[10px] text-slate-300 transition hover:border-slate-500 hover:text-white"
-            title="Open Alpaca Paper Dashboard"
+            title={config?.env === 'LIVE' ? 'Open Alpaca Live Dashboard' : 'Open Alpaca Paper Dashboard'}
           >
             <span className="hidden sm:inline">Dashboard</span>
             <ExternalLink className="h-3 w-3" />
@@ -450,7 +459,7 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
         onClose={() => setShowDetailsModal(false)}
         config={config}
         account={account}
-        heartbeatDisplay={heartbeatDisplay}
+        heartbeatDisplay={canonicalDisplay ?? heartbeatDisplay}
         sessionDisplay={sessionDisplay}
         onSuccessRefresh={() => fetchStatus(true)}
       />

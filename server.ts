@@ -29,6 +29,7 @@ import { registerAutoTraderRoutes } from "./server/routes/autoTraderRoutes.js";
 import { registerOperationsRoutes } from "./server/routes/operationsRoutes.js";
 import { initAutoTraderState, startAutoTraderWatchdog } from "./server/autoTraderState.js";
 import { hydrateServerExecutorStateDurable, startServerExecutorLoop } from "./server/autoTraderExecutor.js";
+import { runLiveExitMonitorCycle } from "./server/liveExitMonitor.js";
 import { startLearningScheduler } from "./server/learningScheduler.js";
 import { registerShadowSampleRoutes } from "./server/routes/shadowSampleRoutes.js";
 import { registerLearningPipelineRoutes } from "./server/routes/learningPipelineRoutes.js";
@@ -46,15 +47,23 @@ async function startServer() {
   // Cloud Run / Reverse Proxy trust configuration
   app.set("trust proxy", 1);
 
-  // Auto-provision terminal session secret for Google-only authentication if not explicitly configured
+  // MD-SEC-01: on a real deployment the terminal must FAIL CLOSED when no auth
+  // secret is configured (the documented contract). An ephemeral random secret
+  // is only provisioned for local development, where it cannot lock anyone out.
+  const isDeployment = Boolean(process.env.K_SERVICE || process.env.FUNCTION_TARGET || process.env.GAE_ENV);
   if (!process.env.TERMINAL_MASTER_HASH && !process.env.TERMINAL_PASSWORD && !process.env.TERMINAL_SESSION_SECRET) {
-    process.env.TERMINAL_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
-    console.log('[Server] Initialized ephemeral 256-bit terminal session signing secret.');
+    if (isDeployment) {
+      console.error('[Server] No terminal auth secret configured on a deployment — protected routes will FAIL CLOSED. Set TERMINAL_MASTER_HASH or TERMINAL_PASSWORD.');
+    } else {
+      process.env.TERMINAL_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
+      console.log('[Server] Initialized ephemeral 256-bit terminal session signing secret (local development only).');
+    }
   }
 
-  // Ensure default operator allowlist is set
+  // MD-SEC-02: do NOT inject a hardcoded default operator. The allowlist must be
+  // explicit; an empty/unset allowlist fails closed (no operator can sign in).
   if (!process.env.MARINEDRIVE_OPERATOR_ALLOWLIST) {
-    process.env.MARINEDRIVE_OPERATOR_ALLOWLIST = 'operator@example.com';
+    console.error('[Server] MARINEDRIVE_OPERATOR_ALLOWLIST is not set — operator-gated actions will FAIL CLOSED. Set the comma-separated operator emails.');
   }
 
   app.use(express.json({ limit: "10mb" }));
@@ -96,6 +105,12 @@ async function startServer() {
   // instance replacement, falling back to the local file.
   await hydrateServerExecutorStateDurable();
   startServerExecutorLoop();
+  // Bounded server-side LIVE exit observability (F-08): alerts on stop/target
+  // breaches with no browser attached. Observability only — places no orders.
+  const liveExitMonitorTimer = setInterval(() => {
+    void runLiveExitMonitorCycle().catch(() => {});
+  }, 30_000);
+  liveExitMonitorTimer.unref?.();
 
   // Server-side learning pipeline scheduler: runs the learning pipeline on a
   // bounded cadence during market hours so evidence observation continues

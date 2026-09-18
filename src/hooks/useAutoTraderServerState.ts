@@ -48,10 +48,45 @@ export interface ServerExecutorStatus {
   sessionTradesCount: number;
   targetSessionTrades: number | null;
   openPositionCount: number;
+  /** MD-EXEC-04: the server executor's own Shadow book (read-only visibility). */
+  openPositions?: Array<{ symbol?: string; status?: string }>;
 }
 
 const POLL_MS = 10_000;
 const HEARTBEAT_MIN_INTERVAL_MS = 5_000;
+
+// MD-EXEC-09 / CONN-4: this hook is instantiated by both App and LiveTickerBar.
+// Coalesce the polls into one request per TTL so the two consumers cannot hold
+// different snapshots of the same server status.
+const STATUS_TTL_MS = 5_000;
+interface SharedStatus { status: AutoTraderServerStatus | null; serverExecutor: ServerExecutorStatus | null }
+let statusInFlight: Promise<SharedStatus | null> | null = null;
+let statusCache: { atMs: number; value: SharedStatus } | null = null;
+
+async function fetchAutoTraderStatusShared(): Promise<SharedStatus | null> {
+  const now = Date.now();
+  if (statusCache && now - statusCache.atMs < STATUS_TTL_MS) return statusCache.value;
+  if (statusInFlight) return statusInFlight;
+  statusInFlight = (async () => {
+    try {
+      const res = await fetch('/api/autotrader/status', { headers: { ...getTerminalAuthHeaders() } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json().catch(() => null);
+      if (!data) throw new Error('malformed status');
+      const value: SharedStatus = {
+        status: (data.status as AutoTraderServerStatus) ?? null,
+        serverExecutor: (data.serverExecutor as ServerExecutorStatus) ?? null
+      };
+      statusCache = { atMs: Date.now(), value };
+      return value;
+    } catch {
+      return null;
+    } finally {
+      statusInFlight = null;
+    }
+  })();
+  return statusInFlight;
+}
 
 export function useAutoTraderServerState() {
   const [status, setStatus] = useState<AutoTraderServerStatus | null>(null);
@@ -64,15 +99,12 @@ export function useAutoTraderServerState() {
   const MAX_FAILURES = 3;
 
   const refresh = useCallback(async () => {
-    try {
-      const res = await fetch('/api/autotrader/status', { headers: { ...getTerminalAuthHeaders() } });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json().catch(() => null);
-      if (!data) throw new Error('malformed status');
+    const shared = await fetchAutoTraderStatusShared();
+    if (shared) {
       failureCountRef.current = 0;
-      if (data.status) setStatus(data.status as AutoTraderServerStatus);
-      if (data.serverExecutor) setServerExecutor(data.serverExecutor as ServerExecutorStatus);
-    } catch {
+      if (shared.status) setStatus(shared.status);
+      if (shared.serverExecutor) setServerExecutor(shared.serverExecutor);
+    } else {
       failureCountRef.current += 1;
       if (failureCountRef.current >= MAX_FAILURES) {
         setStatus(null);

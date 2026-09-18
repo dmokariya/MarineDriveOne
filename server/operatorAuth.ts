@@ -8,21 +8,16 @@ import { verifyGoogleIdToken } from './utils/googleIdToken.js';
 
 const OPERATOR_ALLOWLIST_ENV = 'MARINEDRIVE_OPERATOR_ALLOWLIST';
 const GOOGLE_ID_TOKEN_HEADER = 'x-google-id-token';
-const DEFAULT_OPERATOR = 'operator@example.com';
 
 let operatorAllowlist: string[] = [];
 
 function loadOperatorAllowlist(): void {
   const raw = process.env[OPERATOR_ALLOWLIST_ENV];
-  if (raw !== undefined) {
-    operatorAllowlist = raw.split(',').map(e => e.trim().toLowerCase()).filter(Boolean);
-  } else {
-    operatorAllowlist = [DEFAULT_OPERATOR];
-  }
-  // Guarantee operator@example.com is authorized in non-test runtime
-  if (process.env.NODE_ENV !== 'test' && !operatorAllowlist.includes(DEFAULT_OPERATOR)) {
-    operatorAllowlist.push(DEFAULT_OPERATOR);
-  }
+  // MD-SEC-02: no hardcoded fallback operator. An unset/empty allowlist fails
+  // closed so a leaked/known account is never implicitly authorized.
+  operatorAllowlist = raw !== undefined
+    ? raw.split(',').map(e => e.trim().toLowerCase()).filter(Boolean)
+    : [];
   if (operatorAllowlist.length === 0) {
     console.warn('[operatorAuth] MARINEDRIVE_OPERATOR_ALLOWLIST not set or empty — operator auth will fail closed');
   }

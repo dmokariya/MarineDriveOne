@@ -11,6 +11,7 @@ import crypto from 'node:crypto';
 import { parseOCCSymbol } from '../../src/utils/occOptionParser.js';
 import {
   isLocalFileStoreAllowed,
+  isDurableStoreConfigured,
   readLocalCredentialFile,
   writeLocalCredentialFile,
   deleteLocalCredentialFile,
@@ -156,7 +157,8 @@ export function resolveAlpacaCredentials(config?: Partial<AlpacaServerConfig>): 
   //    production unless explicitly opted in, so an old ephemeral file can never
   //    masquerade as production durability. Production durability is the
   //    Secret Manager store, hydrated at boot (see hydrateAlpacaAdapterFromStore).
-  if (isLocalFileStoreAllowed()) {
+  // A configured durable store must never be shadowed by a stale local file (CRED-5).
+  if (isLocalFileStoreAllowed() && !isDurableStoreConfigured()) {
     const stored = readLocalCredentialFile();
     if (stored) {
       const isPaper = stored.environment !== 'LIVE';

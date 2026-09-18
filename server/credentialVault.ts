@@ -155,12 +155,16 @@ export async function resolveCredentialEncryptionKey(env: NodeJS.ProcessEnv = pr
   }
 }
 
-/** Synchronous check used by the store factory (does not fetch Secret Manager). */
+/**
+ * Synchronous check used by the store factory (does not fetch Secret Manager).
+ * A direct key that is present but malformed must NOT select the vault — that
+ * would make `get()`/`set()` silently fail instead of falling through to the
+ * Secret Manager/local store (CRED-3).
+ */
 export function isVaultKeyConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
-  return Boolean(
-    String(env[MARINEDRIVE_CREDENTIAL_ENCRYPTION_KEY_ENV] || '').trim() ||
-    String(env[MARINEDRIVE_CREDENTIAL_ENCRYPTION_SECRET_ENV] || '').trim()
-  );
+  const direct = String(env[MARINEDRIVE_CREDENTIAL_ENCRYPTION_KEY_ENV] || '').trim();
+  if (direct) return parseKeyMaterial(direct) !== null;
+  return Boolean(String(env[MARINEDRIVE_CREDENTIAL_ENCRYPTION_SECRET_ENV] || '').trim());
 }
 
 export function resetCredentialKeyCacheForTests(): void {

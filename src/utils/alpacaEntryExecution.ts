@@ -72,7 +72,12 @@ export async function executeAlpacaLiveEntry(
 
   try {
     const placementStartedAtMs = Date.now();
-    const placed = await placeAlpacaOrder({ ...orderReq, qty: liveQuantity });
+    // F-07: a per-logical-attempt nonce so a legitimate re-entry gets a unique
+    // client_order_id (previously identical params collided and were rejected),
+    // while retries of THIS attempt reuse the same id.
+    const attemptKey = (globalThis.crypto as { randomUUID?: () => string } | undefined)?.randomUUID?.()
+      || `att-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    const placed = await placeAlpacaOrder({ ...orderReq, qty: liveQuantity, attemptKey });
     const placementLatencyMs = Math.max(0, Date.now() - placementStartedAtMs);
     if (!placed.ok || !placed.orderId) {
       const rejectionMsg = placed.error || 'Alpaca rejection: order could not be placed.';

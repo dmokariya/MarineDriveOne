@@ -17,12 +17,13 @@ import {
   ReconciliationReport,
   buildReconciliationReport
 } from '../utils/brokerReconciliation.js';
-import { getTerminalAuthHeaders } from '../utils/authSession.js';
+import { getTerminalAuthHeaders, getOperatorAuthHeaders } from '../utils/authSession.js';
 import { useAlpacaStreamSync } from './useAlpacaStreamSync.js';
 import { toNormalizedQuote, AlpacaStreamQuote } from '../utils/alpacaStreamManager.js';
 import { listAlpacaPositions, listAlpacaOrders } from '../utils/alpacaOrderApi.js';
 import { mapAlpacaPosition, mapAlpacaOrder } from '../utils/alpacaReconciliation.js';
 import { isShadowBookPosition } from '../utils/positionBook.js';
+import { isOptionSymbol } from '../utils/occOptionParser.js';
 import { clearFlatPendingSquareOffs } from '../utils/pendingSquareOffDispatch.js';
 import { recordOrderLifecycleDiff } from '../utils/orderLifecycleEvents.js';
 import { mergeLiveOrders } from '../utils/orderHistoryMerge.js';
@@ -238,7 +239,12 @@ export function useAlpacaHttpSync({
     'SPY', 'QQQ', 'DIA', 'IWM', 'XLK', 'XLF', 'VIX'
   ].concat(
     positions.filter((p) => p.status === 'OPEN').flatMap((p) => [p.tradingsymbol, p.symbol])
-  ).filter(Boolean).slice(0, 250);
+  )
+    .filter(Boolean)
+    // FEED-9: the equity socket cannot stream options, and the server discards
+    // them — filtering here prevents option symbols consuming the client cap.
+    .filter((s) => !isOptionSymbol(String(s)))
+    .slice(0, 250);
 
   const { streamStatus } = useAlpacaStreamSync({
     enabled: autoSyncQuotes,
@@ -389,7 +395,9 @@ export function useAlpacaHttpSync({
               // Without this, equity direction is always BUY (changePct defaults 0).
               changePct: Number(q.changePercent) || 0,
               lotSize: q.lotSize || (q.optionType ? 100 : 1),
-              isLtpAvailable: q.source === 'ALPACA_LIVE' && q.lastPrice > 0,
+              // F-17: freshness is part of trust — a stale REST quote must not
+              // count as an available LTP (the stream path already checks isStale).
+              isLtpAvailable: q.source === 'ALPACA_LIVE' && q.lastPrice > 0 && q.isStale !== true,
               timestampMs: q.timestampMs ?? (q.timestamp ? Date.parse(q.timestamp) : undefined),
               // Derive executable depth from the best bid/ask so the execution-eligibility
               // gate sees the same two-sided depth the stream path provides.
@@ -427,9 +435,12 @@ export function useAlpacaHttpSync({
             const isLtpAvail = !!(q && typeof q.lastPrice === 'number' && q.lastPrice > 0 && q.isLtpAvailable !== false);
             if (isLtpAvail && p.status === 'OPEN') {
               const livePx = q.lastPrice;
-              const quoteTs = q.timestampMs || Date.now();
-              const quoteAgeSec = +((Date.now() - quoteTs) / 1000).toFixed(1);
-              const isStale = quoteAgeSec > 3.0;
+              // Never substitute "now" for a missing timestamp: that would label a
+              // stale quote as fresh. Missing timestamp => stale.
+              const hasRealTs = typeof q.timestampMs === 'number' && q.timestampMs > 0;
+              const quoteTs = hasRealTs ? q.timestampMs : Date.now();
+              const quoteAgeSec = hasRealTs ? +((Date.now() - q.timestampMs) / 1000).toFixed(1) : Number.POSITIVE_INFINITY;
+              const isStale = !hasRealTs || quoteAgeSec > 3.0;
               const shadowMetrics = calculateDynamicShadowMetrics(
                 {
                   direction: p.direction,
@@ -668,6 +679,33 @@ export function useAlpacaHttpSync({
         if (cancelled) return;
         const localLive = marketStateRef.current.positions.filter((p) => p.status === 'OPEN' && !isShadowBookPosition(p));
         setReconciliationReport(buildReconciliationReport(localLive, broker, []));
+
+        // F-08 prerequisite: push LIVE position metadata to the server so it can
+        // observe exit levels even when no browser is attached (observability
+        // only; the server places no LIVE orders yet).
+        if (localLive.length > 0) {
+          void (async () => {
+            try {
+              await fetch('/api/alpaca/live-positions/sync', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...(await getOperatorAuthHeaders()) },
+                body: JSON.stringify({
+                  positions: localLive.map((p) => ({
+                    symbol: p.symbol,
+                    direction: p.direction,
+                    quantity: p.quantity,
+                    stopLossPrice: p.stopLossPrice ?? null,
+                    targetPrice: p.targetPrice ?? null,
+                    orderId: p.orderId ?? null,
+                    openedAtMs: p.openedAtMs ?? Date.now()
+                  }))
+                })
+              });
+            } catch {
+              /* best-effort */
+            }
+          })();
+        }
       } catch {
         if (!cancelled) setReconciliationReport(null);
       }
@@ -701,6 +739,17 @@ export function useAlpacaHttpSync({
       try {
         const localLive = marketStateRef.current.positions.filter((p) => p.status === 'OPEN' && !isShadowBookPosition(p));
         setReconciliationReport(buildReconciliationReport(localLive, liveAlpacaPositions, liveAlpacaOrders));
+
+        // F-02: a local LIVE position the broker does not hold is a phantom.
+        // Broker truth wins (it is dropped from the active book), but never
+        // silently — surface it so it is reconciled, not lost.
+        const brokerSymbols = new Set(liveAlpacaPositions.map((p) => p.symbol.toUpperCase()));
+        const phantomLocal = localLive.filter((p) => !brokerSymbols.has(p.symbol.toUpperCase()));
+        if (phantomLocal.length > 0) {
+          const names = phantomLocal.map((p) => p.symbol).join(', ');
+          addLog('SYSTEM', `[RECONCILIATION] ${phantomLocal.length} local LIVE position(s) not held at Alpaca: ${names}. Broker truth wins; reconcile or close manually.`, '');
+          addToast('WARNING', 'Phantom local positions', `${names}: not held at Alpaca. Removed from the active book (no closure journaled).`);
+        }
       } catch {
         setReconciliationReport(null);
       }
