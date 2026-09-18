@@ -13,6 +13,7 @@ import {
 import { getTerminalAuthHeaders, clearTerminalAuthToken } from '../utils/authSession';
 import { fetchAlpacaAccountShared } from '../utils/apiClient';
 import { useAlpacaConnectionHeartbeat } from '../hooks/useAlpacaConnectionHeartbeat';
+import { useAlpacaConnectionState, buildCanonicalConnectionDisplay } from '../hooks/useAlpacaConnectionState';
 import { AlpacaAccount } from '../types/alpaca';
 import { formatCurrency } from '../config/marketProfile';
 import { AlpacaConnectionModal } from './AlpacaConnectionModal';
@@ -95,6 +96,9 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
   // Server-side authenticated heartbeat: proves connectivity at an interval even
   // while the market is closed and the stream is quiet.
   const heartbeat = useAlpacaConnectionHeartbeat();
+  // Canonical server connection state — the single source of truth shared with
+  // AutoTrader readiness. Preferred over the local heartbeat derivation.
+  const connectionState = useAlpacaConnectionState();
 
   // Authoritative ET session + trading calendar from the server (holiday-aware).
   // The client-side session helper is intentionally NOT used: it has no holiday
@@ -164,6 +168,9 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
   const feedDisplay = heartbeatDisplay
     ? { label: heartbeatDisplay.streamLabel, detail: heartbeatDisplay.streamDetail, tone: heartbeatDisplay.streamTone }
     : buildFeedDisplay(wsStatus, quoteSource, sessionDisplay.isRegularOpen);
+  // Canonical state wins over the locally-derived heartbeat badge when available.
+  const canonicalDisplay = connectionState ? buildCanonicalConnectionDisplay(connectionState) : null;
+  const connectionBadge = canonicalDisplay ?? heartbeatDisplay;
 
   const fetchStatus = useCallback(async (isManual = false) => {
     if (isManual) {
@@ -279,18 +286,18 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
               className="flex items-center text-left transition hover:opacity-90 cursor-pointer focus:outline-none"
               title="Click to view Alpaca connection details, 24/7 status, diagnostics, and setup"
             >
-              {heartbeatDisplay ? (
+              {connectionBadge ? (
                 <span
-                  className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold border ${FEED_TONE_CLASS[heartbeatDisplay.tone]}`}
+                  className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold border ${FEED_TONE_CLASS[connectionBadge.tone]}`}
                 >
                   <span className={`h-1.5 w-1.5 rounded-full ${
-                    heartbeatDisplay.tone === 'live' ? 'bg-emerald-400 animate-pulse'
-                      : heartbeatDisplay.tone === 'down' ? 'bg-rose-400'
-                        : heartbeatDisplay.tone === 'degraded' || heartbeatDisplay.tone === 'fallback' ? 'bg-amber-400'
+                    connectionBadge.tone === 'live' ? 'bg-emerald-400 animate-pulse'
+                      : connectionBadge.tone === 'down' ? 'bg-rose-400'
+                        : connectionBadge.tone === 'degraded' || connectionBadge.tone === 'fallback' ? 'bg-amber-400'
                           : 'bg-slate-500'
                   }`} />
-                  {heartbeatDisplay.label}
-                  <span className="text-[9px] text-slate-500 font-mono ml-0.5">({heartbeatDisplay.detail})</span>
+                  {connectionBadge.label}
+                  <span className="text-[9px] text-slate-500 font-mono ml-0.5">({connectionBadge.detail})</span>
                 </span>
               ) : loading ? (
                 <span className="inline-flex items-center gap-1 rounded bg-slate-800/80 px-2 py-0.5 text-[10px] text-slate-400 border border-slate-700">

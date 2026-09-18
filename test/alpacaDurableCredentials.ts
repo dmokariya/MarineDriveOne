@@ -169,6 +169,22 @@ test('durable Alpaca credential store', async (t) => {
     assert.notEqual(getAlpacaServerAdapter().credentialSource, 'DURABLE');
   });
 
+  await t.test('restart simulation: saved credential survives a new process/hydration', async () => {
+    const client = fakeSecretClient();
+    await new SecretManagerCredentialStore('proj', 'sec', client as any)
+      .set(paperRecord({ apiKey: 'PKRESTART0000000000', apiSecret: 'restart-secret' }));
+
+    // A fresh process builds a fresh store over the same secret backend.
+    const restored = await hydrateAlpacaAdapterFromStore(
+      new SecretManagerCredentialStore('proj', 'sec', client as any)
+    );
+    assert.equal(restored, true, 'boot hydration must restore across a restart');
+    assert.equal(getAlpacaServerAdapter().credentialSource, 'DURABLE');
+    assert.equal(getAlpacaServerAdapter().apiKey, 'PKRESTART0000000000');
+    assert.equal(getAlpacaServerAdapter().isPaper, true);
+    resetAlpacaServerAdapter();
+  });
+
   await t.test('noop store never silently pretends to save', async () => {
     const store = new NoopCredentialStore();
     await assert.rejects(() => store.set(paperRecord()), /No durable credential store/);

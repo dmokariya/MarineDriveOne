@@ -8,6 +8,8 @@ Start here for a fix; open the detailed sections below only when a row is not en
 |---|---|---|---|
 | Google / operator auth, lockout, terminal session | `server/terminalAuth.ts` | `server/utils/googleIdToken.ts`, `server/operatorAuth.ts`, `src/components/TerminalSecurityLock.tsx` | `test/terminalAuthentication.ts`, `test/operatorAuthSignature.ts`, `test/googleIdToken.ts` |
 | Alpaca credentials / environment / paper-live selection | `server/adapters/alpacaAdapter.ts` | `server/routes/alpacaRoutes.ts`, `src/components/AlpacaConnectionModal.tsx` | `test/alpacaCredentialsPersistence.ts`, `test/alpacaConnectionModal.ts` |
+| Durable Alpaca credential storage (Secret Manager, precedence) | `server/credentialStore.ts` | `server/adapters/alpacaAdapter.ts` (resolver + boot hydration), `server.ts` (boot) | `test/alpacaDurableCredentials.ts` |
+| Canonical Alpaca connection state (phase, entitlement, readiness) | `server/alpacaConnectionState.ts` | `server/routes/alpacaRoutes.ts` (`/api/alpaca/connection-state`), `server/routes/autoTraderRoutes.ts`, `src/hooks/useAlpacaConnectionState.ts` | `test/alpacaConnectionState.ts` |
 | Alpaca diagnostics / "why is it failing" | `server/alpacaDiagnostics.ts` | `server/routes/alpacaRoutes.ts` (`/api/alpaca/diagnose`) | `test/liveArmAndDiagnostics.ts` |
 | Market-data entitlement / feed tier (IEX/SIP/OPRA) | `server/adapters/alpacaAdapter.ts` (`getEntitlements`) | `server/utils/alpacaStream.ts` (`classifyFeedProvenance`) | `test/alpacaApiContract.ts`, `test/alpacaStream.ts` |
 | REST quotes (freshness, missing, trust) | `server/serverQuoteProvider.ts` | `server/alpacaQuoteMapping.ts`, `src/hooks/useAlpacaHttpSync.ts` | `test/alpacaQuoteFreshness.ts`, `test/alpacaApiContract.ts` |

@@ -725,3 +725,17 @@ export class AlpacaStreamHub {
     }
   }
 }
+/**
+ * Process-wide stream hub singleton. Kept here (not in the route module) so the
+ * canonical connection-state builder can read the stream snapshot without an
+ * import cycle back into alpacaRoutes.
+ */
+let alpacaStreamHubSingleton: AlpacaStreamHub | null = null;
+
+export function setAlpacaStreamHub(hub: AlpacaStreamHub | null): void {
+  alpacaStreamHubSingleton = hub;
+}
+
+export function getAlpacaStreamHub(): AlpacaStreamHub | null {
+  return alpacaStreamHubSingleton;
+}

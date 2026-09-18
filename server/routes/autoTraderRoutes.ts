@@ -16,11 +16,27 @@ import {
   setServerExecutorConfig
 } from '../autoTraderExecutor.js';
 import { notify } from '../alertPipeline.js';
+import { assembleAlpacaConnectionState } from '../alpacaConnectionState.js';
 
 export function registerAutoTraderRoutes(app: Express, requireTerminalAuth: RequestHandler): void {
-  app.get('/api/autotrader/status', requireTerminalAuth, (_req, res) => {
+  app.get('/api/autotrader/status', requireTerminalAuth, async (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ success: true, status: getAutoTraderStatus(), serverExecutor: getServerExecutorStatus() });
+    // AutoTrader readiness must consume the SAME canonical Alpaca connection
+    // state as the Connections screen, so they can never disagree.
+    let connection: unknown = null;
+    let connectionError: string | null = null;
+    try {
+      connection = await assembleAlpacaConnectionState();
+    } catch (err: unknown) {
+      connectionError = err instanceof Error ? err.message : 'connection-state unavailable';
+    }
+    res.json({
+      success: true,
+      status: getAutoTraderStatus(),
+      serverExecutor: getServerExecutorStatus(),
+      connection,
+      connectionError
+    });
   });
 
   // Manual trigger for one server-side execution cycle. Terminal-authenticated

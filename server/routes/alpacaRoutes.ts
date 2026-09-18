@@ -22,7 +22,7 @@ import {
   getAlpacaCredentialStore,
   type StoredAlpacaCredential
 } from '../credentialStore.js';
-import { AlpacaStreamHub, computeSymbolLimit } from '../utils/alpacaStream.js';
+import { AlpacaStreamHub, computeSymbolLimit, setAlpacaStreamHub } from '../utils/alpacaStream.js';
 import {
   mapAlpacaSnapshot,
   mapAlpacaOptionSnapshot,
@@ -36,6 +36,7 @@ import { parseOCCSymbol, buildOCCSymbol, isTradableOptionContract, isOptionSymbo
 import { updateRejectedTradesWithLivePrices } from '../dataFileLogger.js';
 import { armLive, disarmLive, getLiveArm, isLiveArmed } from '../liveArmStore.js';
 import { runAlpacaDiagnostic } from '../alpacaDiagnostics.js';
+import { assembleAlpacaConnectionState } from '../alpacaConnectionState.js';
 import { alpacaHeartbeat } from '../alpacaHeartbeat.js';
 import { getServerBuildIdentity } from '../../src/buildIdentity.js';
 import { notify } from '../alertPipeline.js';
@@ -164,11 +165,10 @@ function validateOrderBody(body: Record<string, unknown>): { ok: true } | { ok: 
   return { ok: true };
 }
 
-let alpacaStreamHubInstance: AlpacaStreamHub | null = null;
-
-export function getAlpacaStreamHub(): AlpacaStreamHub | null {
-  return alpacaStreamHubInstance;
-}
+// Re-exported for server.ts compatibility; the singleton now lives in
+// server/utils/alpacaStream.ts so the connection-state builder can read it
+// without an import cycle.
+export { getAlpacaStreamHub } from '../utils/alpacaStream.js';
 
 export function registerAlpacaRoutes(
   app: express.Express,
@@ -176,7 +176,7 @@ export function registerAlpacaRoutes(
 ): AlpacaStreamHub {
   let adapter = getAlpacaServerAdapter();
   const streamHub = new AlpacaStreamHub(() => getAlpacaServerAdapter());
-  alpacaStreamHubInstance = streamHub;
+  setAlpacaStreamHub(streamHub);
 
   // Terminal-authenticated SSE bridge for live Alpaca stream quotes (GG-MD-WS-001).
   // Browser clients subscribe via /api/alpaca/stream?symbols=A,B,... and receive
@@ -440,8 +440,16 @@ export function registerAlpacaRoutes(
         operatorIdentity: String((req.headers['x-user-id'] as string) || '').trim() || null,
         buildSha: identity.gitShortSha
       });
+      // Attach the SAME canonical state the header and AutoTrader read, so the
+      // diagnostics panel can never disagree with the connection badge.
+      let connection: unknown = null;
+      try {
+        connection = await assembleAlpacaConnectionState();
+      } catch {
+        connection = null;
+      }
       res.setHeader('Cache-Control', 'no-store');
-      res.json({ ok: true, ...report, paper: adapter.isPaper, liveArmed: isLiveArmed() });
+      res.json({ ok: true, ...report, connection, paper: adapter.isPaper, liveArmed: isLiveArmed() });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'diagnostic failed';
       res.status(500).json({ ok: false, error: msg });
@@ -500,6 +508,22 @@ export function registerAlpacaRoutes(
       });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Alpaca heartbeat failed';
+      res.status(502).json({ ok: false, error: msg });
+    }
+  });
+
+  /**
+   * GET /api/alpaca/connection-state — the single canonical connection truth.
+   * The header badge, diagnostics and AutoTrader readiness all read this instead
+   * of each deriving their own status. Observability only; never trades.
+   */
+  app.get('/api/alpaca/connection-state', requireTerminalAuth, async (_req, res) => {
+    try {
+      const state = await assembleAlpacaConnectionState();
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ ok: true, ...state });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Alpaca connection-state failed';
       res.status(502).json({ ok: false, error: msg });
     }
   });
