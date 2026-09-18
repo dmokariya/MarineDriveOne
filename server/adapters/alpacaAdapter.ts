@@ -43,11 +43,43 @@ export function maskAlpacaKey(key: string): string {
   return `${trimmed.slice(0, 3)}***${trimmed.slice(-3)}`;
 }
 
+/** The only two genuine Alpaca REST trading hosts. */
+export const ALPACA_PAPER_BASE_URL = 'https://paper-api.alpaca.markets';
+export const ALPACA_LIVE_BASE_URL = 'https://api.alpaca.markets';
+
+/**
+ * Allow-list + canonicalize an Alpaca REST base URL. Returns the canonical host
+ * or null when the input is not one of the two genuine Alpaca hosts. Keeping the
+ * endpoint to an allow-list prevents a stored/entered host from desyncing the
+ * paper/live separation: the host always implies which account is reached.
+ */
+export function normalizeAlpacaBaseUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const value = String(raw).trim().replace(/\/+$/, '');
+  if (!value) return null;
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== 'https:') return null;
+    const host = parsed.host.toLowerCase();
+    if (host === 'paper-api.alpaca.markets') return ALPACA_PAPER_BASE_URL;
+    if (host === 'api.alpaca.markets') return ALPACA_LIVE_BASE_URL;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function resolveAlpacaCredentials(config?: Partial<AlpacaServerConfig>): ResolvedAlpacaCredentials {
-  // 1. Explicit config override
+  // 1. Explicit config override. An explicit endpoint is authoritative: the host
+  //    implies paper vs live, so a live host can never be paired with isPaper=true.
   if (config?.apiKey && config?.apiSecret) {
-    const isPaper = config.isPaper !== false && (process.env.ALPACA_ENV || 'PAPER').toUpperCase() !== 'LIVE';
-    const baseUrl = config.baseUrlOverride || (isPaper ? 'https://paper-api.alpaca.markets' : 'https://api.alpaca.markets');
+    const overrideBaseUrl = normalizeAlpacaBaseUrl(config.baseUrlOverride);
+    const isPaper = overrideBaseUrl
+      ? overrideBaseUrl === ALPACA_PAPER_BASE_URL
+      : (typeof config.isPaper === 'boolean'
+          ? config.isPaper
+          : (process.env.ALPACA_ENV || 'PAPER').toUpperCase() !== 'LIVE');
+    const baseUrl = overrideBaseUrl || (isPaper ? ALPACA_PAPER_BASE_URL : ALPACA_LIVE_BASE_URL);
     return {
       apiKey: config.apiKey.trim(),
       apiSecret: config.apiSecret.trim(),
@@ -98,7 +130,7 @@ export function resolveAlpacaCredentials(config?: Partial<AlpacaServerConfig>): 
       isPaper = false;
     }
 
-    const baseUrl = config?.baseUrlOverride || baseUrlSetting || (isPaper ? 'https://paper-api.alpaca.markets' : 'https://api.alpaca.markets');
+    const baseUrl = normalizeAlpacaBaseUrl(config?.baseUrlOverride) || baseUrlSetting || (isPaper ? ALPACA_PAPER_BASE_URL : ALPACA_LIVE_BASE_URL);
     return {
       apiKey: envKey,
       apiSecret: envSecret,
@@ -118,8 +150,11 @@ export function resolveAlpacaCredentials(config?: Partial<AlpacaServerConfig>): 
       const fKey = String(data.apiKey || data.keyId || '').trim();
       const fSecret = String(data.apiSecret || data.secretKey || '').trim();
       if (fKey && fSecret) {
-        const isPaper = data.environment ? String(data.environment).toUpperCase() !== 'LIVE' : data.isPaper !== false;
-        const baseUrl = config?.baseUrlOverride || data.baseUrl || (isPaper ? 'https://paper-api.alpaca.markets' : 'https://api.alpaca.markets');
+        const storedBaseUrl = normalizeAlpacaBaseUrl(data.baseUrl);
+        const isPaper = storedBaseUrl
+          ? storedBaseUrl === ALPACA_PAPER_BASE_URL
+          : (data.environment ? String(data.environment).toUpperCase() !== 'LIVE' : data.isPaper !== false);
+        const baseUrl = normalizeAlpacaBaseUrl(config?.baseUrlOverride) || storedBaseUrl || (isPaper ? ALPACA_PAPER_BASE_URL : ALPACA_LIVE_BASE_URL);
         return {
           apiKey: fKey,
           apiSecret: fSecret,
@@ -136,7 +171,7 @@ export function resolveAlpacaCredentials(config?: Partial<AlpacaServerConfig>): 
 
   // 4. Default / Unconfigured
   const isPaper = config?.isPaper !== false && (process.env.ALPACA_ENV || 'PAPER').toUpperCase() !== 'LIVE';
-  const baseUrl = config?.baseUrlOverride || (isPaper ? 'https://paper-api.alpaca.markets' : 'https://api.alpaca.markets');
+  const baseUrl = normalizeAlpacaBaseUrl(config?.baseUrlOverride) || (isPaper ? ALPACA_PAPER_BASE_URL : ALPACA_LIVE_BASE_URL);
   return {
     apiKey: '',
     apiSecret: '',
@@ -151,17 +186,26 @@ export function saveAlpacaCredentialsFile(creds: {
   apiKey: string;
   apiSecret: string;
   environment?: 'PAPER' | 'LIVE';
+  baseUrl?: string;
 }): void {
   const dir = path.join(process.cwd(), 'data');
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
   const target = path.join(dir, 'alpaca_credentials.json');
+  // A supplied endpoint is authoritative for paper vs live; otherwise fall back
+  // to the explicit environment. The canonical host is always persisted so the
+  // stored file stays self-consistent.
+  const storedBaseUrl = normalizeAlpacaBaseUrl(creds.baseUrl);
+  const environment = storedBaseUrl
+    ? (storedBaseUrl === ALPACA_LIVE_BASE_URL ? 'LIVE' : 'PAPER')
+    : ((creds.environment || 'PAPER').toUpperCase() === 'LIVE' ? 'LIVE' : 'PAPER');
   const payload = {
     apiKey: creds.apiKey.trim(),
     apiSecret: creds.apiSecret.trim(),
-    environment: (creds.environment || 'PAPER').toUpperCase(),
-    isPaper: (creds.environment || 'PAPER').toUpperCase() !== 'LIVE',
+    environment,
+    isPaper: environment !== 'LIVE',
+    baseUrl: storedBaseUrl || (environment === 'LIVE' ? ALPACA_LIVE_BASE_URL : ALPACA_PAPER_BASE_URL),
     updatedAt: new Date().toISOString()
   };
   fs.writeFileSync(target, JSON.stringify(payload, null, 2), { encoding: 'utf8', mode: 0o600 });

@@ -14,7 +14,9 @@ import {
   getAlpacaServerAdapter,
   resetAlpacaServerAdapter,
   saveAlpacaCredentialsFile,
-  deleteAlpacaCredentialsFile
+  deleteAlpacaCredentialsFile,
+  normalizeAlpacaBaseUrl,
+  ALPACA_LIVE_BASE_URL
 } from '../adapters/alpacaAdapter.js';
 import { AlpacaStreamHub, computeSymbolLimit } from '../utils/alpacaStream.js';
 import {
@@ -229,17 +231,37 @@ export function registerAlpacaRoutes(
       const body = (req.body || {}) as Record<string, unknown>;
       const apiKey = String(body.apiKey || body.keyId || '').trim();
       const apiSecret = String(body.apiSecret || body.secretKey || '').trim();
-      const environment = (String(body.environment || (body.isPaper === false ? 'LIVE' : 'PAPER'))).toUpperCase() === 'LIVE' ? 'LIVE' : 'PAPER';
+      const requestedEnvironment = (String(body.environment || (body.isPaper === false ? 'LIVE' : 'PAPER'))).toUpperCase() === 'LIVE' ? 'LIVE' : 'PAPER';
 
       if (!apiKey || !apiSecret) {
         return res.status(400).json({ ok: false, error: 'Both apiKey and apiSecret are required.' });
       }
+
+      // An optional explicit endpoint is allow-listed to the two genuine Alpaca
+      // hosts. When supplied it is authoritative: the host decides PAPER vs LIVE,
+      // so a live host can never be stored while the app believes it is paper.
+      const rawBaseUrl = String(body.baseUrl || '').trim();
+      let baseUrl: string | undefined;
+      if (rawBaseUrl) {
+        const normalized = normalizeAlpacaBaseUrl(rawBaseUrl);
+        if (!normalized) {
+          return res.status(400).json({
+            ok: false,
+            error: 'Unsupported endpoint. Use https://paper-api.alpaca.markets or https://api.alpaca.markets.'
+          });
+        }
+        baseUrl = normalized;
+      }
+      const environment: 'PAPER' | 'LIVE' = baseUrl
+        ? (baseUrl === ALPACA_LIVE_BASE_URL ? 'LIVE' : 'PAPER')
+        : requestedEnvironment;
 
       // Test credentials with an ephemeral adapter against Alpaca REST
       const testAdapter = new AlpacaServerAdapter({
         apiKey,
         apiSecret,
         isPaper: environment === 'PAPER',
+        baseUrlOverride: baseUrl
       });
 
       const account = await testAdapter.getAccount().catch((err: Error) => {
@@ -247,7 +269,7 @@ export function registerAlpacaRoutes(
       });
 
       // Verification succeeded: persist to data/alpaca_credentials.json (chmod 0600)
-      saveAlpacaCredentialsFile({ apiKey, apiSecret, environment });
+      saveAlpacaCredentialsFile({ apiKey, apiSecret, environment, baseUrl });
       adapter = resetAlpacaServerAdapter();
       alpacaHeartbeat.probe(true).catch(() => {});
 
@@ -268,6 +290,7 @@ export function registerAlpacaRoutes(
         message: `Alpaca ${environment} credentials verified and saved successfully.`,
         credentialSource: adapter.credentialSource,
         maskedKey: adapter.maskedKey,
+        baseUrl: adapter.baseUrl,
         account: {
           status: account.status,
           currency: account.currency,

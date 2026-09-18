@@ -78,6 +78,7 @@ export function AlpacaConnectionModal({
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [apiSecretInput, setApiSecretInput] = useState('');
   const [envChoice, setEnvChoice] = useState<'PAPER' | 'LIVE'>('PAPER');
+  const [baseUrlInput, setBaseUrlInput] = useState('https://paper-api.alpaca.markets');
   const [saving, setSaving] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const [diagRunning, setDiagRunning] = useState(false);
@@ -89,8 +90,10 @@ export function AlpacaConnectionModal({
       setSaveFeedback(null);
       if (config?.env === 'LIVE') {
         setEnvChoice('LIVE');
+        setBaseUrlInput(config?.baseUrl || 'https://api.alpaca.markets');
       } else {
         setEnvChoice('PAPER');
+        setBaseUrlInput(config?.baseUrl || 'https://paper-api.alpaca.markets');
       }
     }
   }, [isOpen, config]);
@@ -98,6 +101,11 @@ export function AlpacaConnectionModal({
   if (!isOpen) return null;
 
   const isConnected = account && account.status === 'ACTIVE';
+
+  const selectEnvironment = (env: 'PAPER' | 'LIVE') => {
+    setEnvChoice(env);
+    setBaseUrlInput(env === 'LIVE' ? 'https://api.alpaca.markets' : 'https://paper-api.alpaca.markets');
+  };
 
   const handleSaveCredentials = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -119,7 +127,8 @@ export function AlpacaConnectionModal({
         body: JSON.stringify({
           apiKey: apiKeyInput.trim(),
           apiSecret: apiSecretInput.trim(),
-          environment: envChoice
+          environment: envChoice,
+          baseUrl: baseUrlInput.trim()
         })
       });
 
@@ -391,7 +400,7 @@ export function AlpacaConnectionModal({
                         name="alpaca_env"
                         value="PAPER"
                         checked={envChoice === 'PAPER'}
-                        onChange={() => setEnvChoice('PAPER')}
+                        onChange={() => selectEnvironment('PAPER')}
                         className="text-emerald-500 focus:ring-0"
                       />
                       <div>
@@ -412,7 +421,7 @@ export function AlpacaConnectionModal({
                         name="alpaca_env"
                         value="LIVE"
                         checked={envChoice === 'LIVE'}
-                        onChange={() => setEnvChoice('LIVE')}
+                        onChange={() => selectEnvironment('LIVE')}
                         className="text-rose-500 focus:ring-0"
                       />
                       <div>
@@ -422,6 +431,28 @@ export function AlpacaConnectionModal({
                     </div>
                   </label>
                 </div>
+              </div>
+
+              {/* REST API Host — allow-listed to the two genuine Alpaca hosts */}
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-300 flex items-center justify-between">
+                  <span>REST API Host</span>
+                  <span className="text-[10px] text-slate-500 font-mono">
+                    {envChoice === 'LIVE' ? 'real capital' : 'paper'}
+                  </span>
+                </label>
+                <input
+                  type="text"
+                  placeholder="https://paper-api.alpaca.markets"
+                  value={baseUrlInput}
+                  onChange={(e) => setBaseUrlInput(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-mono text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+                  autoComplete="off"
+                  spellCheck="false"
+                />
+                <p className="text-[10px] text-slate-500">
+                  Allowed: <span className="font-mono">https://paper-api.alpaca.markets</span> or <span className="font-mono">https://api.alpaca.markets</span>. The host decides PAPER vs LIVE and is verified by the connection check before saving.
+                </p>
               </div>
 
               {/* API Key ID */}
