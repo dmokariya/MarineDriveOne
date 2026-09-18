@@ -119,3 +119,23 @@ export function getTerminalAuthHeaders(): Record<string, string> {
   }
   return headers;
 }
+
+/**
+ * Terminal headers PLUS a fresh Firebase Google ID token for operator-gated
+ * endpoints (kill switch, verification sign-off). The token is minted per call
+ * so it is always current; if no Firebase user is present the request proceeds
+ * without it and the server fails closed with a clear 401.
+ */
+export async function getOperatorAuthHeaders(): Promise<Record<string, string>> {
+  const headers = getTerminalAuthHeaders();
+  try {
+    const user = getCurrentFirebaseUser();
+    if (user) {
+      const idToken = await user.getIdToken();
+      if (idToken) headers['x-google-id-token'] = idToken;
+    }
+  } catch {
+    /* fall through: the operator layer will reject with a clear reason */
+  }
+  return headers;
+}

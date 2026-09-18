@@ -194,3 +194,50 @@ export function reconcileBrokerState(
     summary
   };
 }
+
+/**
+ * Build a REAL reconciliation report comparing the local LIVE book against
+ * broker truth. Clean only when every local position exists at the broker with
+ * the same quantity and no broker position is unmanaged locally.
+ */
+export function buildReconciliationReport(
+  local: ReadonlyArray<{ symbol: string; quantity: number }>,
+  broker: ReadonlyArray<{ symbol: string; quantity: number }>,
+  brokerOrders: ReadonlyArray<{ status?: string }> = []
+): ReconciliationReport {
+  const nowMs = Date.now();
+  const discrepancies: ReconciliationDiscrepancy[] = [];
+  const localMap = new Map<string, number>();
+  for (const p of local) localMap.set(p.symbol.toUpperCase(), (localMap.get(p.symbol.toUpperCase()) || 0) + p.quantity);
+  const brokerMap = new Map<string, number>();
+  for (const p of broker) brokerMap.set(p.symbol.toUpperCase(), (brokerMap.get(p.symbol.toUpperCase()) || 0) + p.quantity);
+
+  for (const [sym, qty] of brokerMap) {
+    if (!localMap.has(sym)) {
+      discrepancies.push({ type: 'ORPHAN_BROKER_POSITION', symbol: sym, description: `Broker holds ${qty} with no local position.`, severity: 'CRITICAL', detectedAtMs: nowMs });
+    }
+  }
+  for (const [sym, qty] of localMap) {
+    if (!brokerMap.has(sym)) {
+      discrepancies.push({ type: 'PHANTOM_LOCAL_POSITION', symbol: sym, description: `Local position ${qty} is not held at the broker.`, severity: 'CRITICAL', detectedAtMs: nowMs });
+    } else if (brokerMap.get(sym) !== qty) {
+      discrepancies.push({ type: 'QUANTITY_MISMATCH', symbol: sym, description: `Local ${qty} vs broker ${brokerMap.get(sym)}.`, severity: 'CRITICAL', detectedAtMs: nowMs });
+    }
+  }
+
+  const critical = discrepancies.filter((d) => d.severity === 'CRITICAL').length;
+  return {
+    lastReconciledMs: nowMs,
+    isReconciliationClean: critical === 0,
+    tradingAllowed: critical === 0,
+    discrepancies,
+    brokerPositionsCount: broker.length,
+    localPositionsCount: local.length,
+    brokerOpenOrdersCount: brokerOrders.filter((o) => o.status === 'PENDING').length,
+    unconfirmedFillsCount: 0,
+    brokerAvailableCashINR: 0,
+    summary: critical === 0
+      ? 'Clean — local LIVE book matches broker truth.'
+      : `${critical} critical discrepancy(ies): Live entries paused until reconciled.`
+  };
+}

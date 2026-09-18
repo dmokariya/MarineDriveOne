@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, AlertTriangle, X, ExternalLink, Clock, ShieldCheck, Copy, Check } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, X, ExternalLink, Clock, Copy, Check } from 'lucide-react';
 
 interface OrderExecutionModalProps {
   isOpen: boolean;
@@ -63,9 +63,9 @@ export const OrderExecutionModal: React.FC<OrderExecutionModalProps> = ({
           </div>
           <div>
             <h3 className="text-sm font-bold text-white uppercase tracking-wider">
-              {orderDetails.success ? 'ZERODHA ORDER EXECUTED' : 'EXECUTION FAILED'}
+              {orderDetails.success ? 'ALPACA ORDER EXECUTED' : 'EXECUTION FAILED'}
             </h3>
-            <p className="text-[10px] text-gray-400">Official Zerodha Kite Order Gateway Confirmation</p>
+            <p className="text-[10px] text-gray-400">Alpaca Order Gateway Confirmation</p>
           </div>
         </div>
 
@@ -73,10 +73,10 @@ export const OrderExecutionModal: React.FC<OrderExecutionModalProps> = ({
         {isIpWhitelistError && (
           <div className="bg-amber-950/40 border border-amber-500/50 p-3 rounded space-y-2 text-amber-200">
             <div className="flex items-center justify-between font-bold text-amber-400 text-xs">
-              <span>⚠️ ZERODHA STATIC IP RESTRICTION</span>
+              <span>⚠️ BROKER IP RESTRICTION</span>
             </div>
             <p className="text-[10.5px] leading-relaxed text-amber-300/90">
-              Kite Connect requires your server IP to be whitelisted. Zerodha rejected order placement from IP <code className="bg-black/50 px-1 py-0.5 rounded text-white font-bold">{extractedIp}</code>.
+              The broker may require your server IP to be allow-listed. The request was rejected from IP <code className="bg-black/50 px-1 py-0.5 rounded text-white font-bold">{extractedIp}</code>.
             </p>
             <div className="flex items-center space-x-2 pt-1">
               <button
@@ -97,7 +97,7 @@ export const OrderExecutionModal: React.FC<OrderExecutionModalProps> = ({
               </a>
             </div>
             <p className="text-[9.5px] text-gray-400 leading-tight">
-              Note: If Zerodha limits your daily IP changes, you can also square off active trades directly inside the official Zerodha Kite mobile app.
+              You can also square off active trades directly in your Alpaca dashboard.
             </p>
           </div>
         )}
@@ -137,17 +137,9 @@ export const OrderExecutionModal: React.FC<OrderExecutionModalProps> = ({
             </span>
           </div>
 
-          <div className="flex justify-between border-b border-[#1F2937] pb-1.5">
-            <span className="text-gray-500 uppercase text-[10px]">Model Win Likelihood:</span>
-            <span className="font-bold text-emerald-400 flex items-center space-x-1">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span>88.4% (Monte Carlo Model)</span>
-            </span>
-          </div>
-
           {orderDetails.orderId && (
             <div className="flex justify-between pt-1">
-              <span className="text-gray-500 uppercase text-[10px]">Zerodha Order ID:</span>
+              <span className="text-gray-500 uppercase text-[10px]">Alpaca Order ID:</span>
               <span className="font-bold text-blue-400">{orderDetails.orderId}</span>
             </div>
           )}
@@ -158,7 +150,7 @@ export const OrderExecutionModal: React.FC<OrderExecutionModalProps> = ({
             orderDetails.success ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-red-500/10 border-red-500/30 text-red-300'
           }`}>
             <span className="font-bold block mb-1 uppercase text-[10px] text-gray-400">
-              {orderDetails.success ? 'Zerodha Execution Response:' : 'Zerodha Rejection Reason:'}
+              {orderDetails.success ? 'Alpaca Execution Response:' : 'Alpaca Rejection Reason:'}
             </span>
             <span className="font-semibold text-[11px]">{orderDetails.message}</span>
           </div>

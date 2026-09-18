@@ -10,7 +10,7 @@ import {
 import { generateLiveSignals, scanGoldenFunnelUniverse, parseContractSymbol, generateFreshRecalibratedSignal } from './utils/quantEngine';
 import { hydrateTradeJournalFromDurableSource } from './utils/quantMemory';
 import { syncEmpiricalOutcomesFromServer, hydrateEmpiricalOutcomesFromDurableSource } from './utils/probabilityCalibrator';
-import { getTerminalAuthHeaders } from './utils/authSession';
+import { getTerminalAuthHeaders, getOperatorAuthHeaders } from './utils/authSession';
 import { sanitizeTerminalLogMessage } from './utils/securitySanitizer';
 import { AlpacaConnectionHeader } from './components/AlpacaConnectionHeader';
 import { LazyLoadingFallback } from './components/LazyLoadingFallback';
@@ -195,7 +195,16 @@ export default function App() {
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
 
   // Auto-Trading Engine State
-  const [isAutoTrading, setIsAutoTrading] = useState<boolean>(false);
+  const [isAutoTrading, _setIsAutoTrading] = useState<boolean>(false);
+  // Tracks whether the running flag was changed by an explicit user/engine
+  // action (START/STOP/emergency) versus the initial mount default. The server
+  // owns the persisted intent; a reload must never POST a STOP on its own.
+  const explicitRunningIntentRef = React.useRef(false);
+  const hydratedRunningIntentRef = React.useRef(false);
+  const setIsAutoTrading = React.useCallback((value: boolean) => {
+    explicitRunningIntentRef.current = true;
+    _setIsAutoTrading(value);
+  }, []);
   const [isAutoTraderConfirmOpen, setIsAutoTraderConfirmOpen] = useState<boolean>(false);
   const [isEmergencyStopOpen, setIsEmergencyStopOpen] = useState<boolean>(false);
   // Transient in-flight feedback for the mode toggle, which awaits a server gate.
@@ -409,7 +418,10 @@ export default function App() {
   // the effective mode is SHADOW, the server owns AUTO entry dispatch and the
   // browser only observes. If the server is unreachable, the browser falls back to
   // dispatching so a healthy browser is never left unable to trade.
-  const serverExecutorActive = serverExecutor !== null && serverExecutor.effectiveMode === 'SHADOW';
+  // Require the server executor to be ACTIVE (not merely a SHADOW snapshot), and
+  // clear it once polls fail so a replaced/scaled-down instance cannot keep the
+  // browser from dispatching (useAutoTraderServerState nulls it after 3 failures).
+  const serverExecutorActive = serverExecutor !== null && serverExecutor.active === true && serverExecutor.effectiveMode === 'SHADOW';
   const pendingOrdersCount = orderHistory.filter((o) => o.status === 'PENDING').length;
   const handleAutoTraderCycle = React.useCallback(
     (info: { cycleAtMs: number; openPositions: number; reconciliationClean: boolean | null; feedAgeMs: number | null }) => {
@@ -431,15 +443,29 @@ export default function App() {
     }
   }, [serverAutoTrader?.actual, serverAutoTrader?.stallReason, addToast]);
 
-  // Persist the desired state whenever START/STOP or the mode changes. The server
-  // keeps the intent (and never resumes LIVE by itself).
+  // Hydrate the local running flag from the SERVER's persisted intent exactly
+  // once. A reload must never silently STOP a server-side AutoTrader that the
+  // operator started earlier.
+  const serverDesiredRunning = serverAutoTrader?.desiredRunning;
   useEffect(() => {
+    if (serverDesiredRunning === undefined || hydratedRunningIntentRef.current) return;
+    hydratedRunningIntentRef.current = true;
+    if (!explicitRunningIntentRef.current) _setIsAutoTrading(serverDesiredRunning);
+  }, [serverDesiredRunning]);
+
+  // Persist the desired state on explicit START/STOP or config changes. The
+  // server keeps the intent (and never resumes LIVE by itself). Skipped until we
+  // know the server's intent, so the mount default cannot clobber it.
+  useEffect(() => {
+    if (!hydratedRunningIntentRef.current && !explicitRunningIntentRef.current) return;
     void syncDesiredState(isAutoTrading, tradingMode, {
       maxConcurrentTrades,
       targetSessionTrades,
       scannerFilter
+    }).catch((err) => {
+      addToast('ERROR', 'AutoTrader state not saved', err instanceof Error ? err.message : 'Server did not acknowledge the change.');
     });
-  }, [isAutoTrading, tradingMode, maxConcurrentTrades, targetSessionTrades, scannerFilter, syncDesiredState]);
+  }, [isAutoTrading, tradingMode, maxConcurrentTrades, targetSessionTrades, scannerFilter, syncDesiredState, addToast]);
 
   // 3. Phase 1 Hook: Autonomous Trade Evaluation & Funnel Ranking Loop
   useAutoTraderEngine({
@@ -519,7 +545,7 @@ export default function App() {
     }
   };
 
-  const applyTradingMode = async (newMode: 'SHADOW' | 'LIVE') => {
+  const applyTradingMode = async (newMode: 'SHADOW' | 'LIVE'): Promise<boolean> => {
     let brokerPaper = brokerIsPaper;
     if (newMode === 'LIVE') {
       // MD-EXEC-03: Live-mode switching gate — block if active broker disconnected
@@ -529,7 +555,7 @@ export default function App() {
         addLog('SYSTEM', `⛔ LIVE MODE BLOCKED: ${brokerName} not connected or live feed unavailable. Connect ${brokerName} and ensure live feed before switching to LIVE mode.`);
         addToast('ERROR', 'Live Mode Blocked', `${brokerName} not connected or live feed unavailable. Connect ${brokerName} and ensure live feed first.`);
         triggerUserFeedback(`⛔ Cannot switch to LIVE mode: ${brokerName} connection required.`, true);
-        return;
+        return false;
       }
       // Ask the server how real orders are handled on this deployment: a paper
       // deployment places paper orders directly; a live deployment requires an
@@ -544,7 +570,7 @@ export default function App() {
       if (!cfg) {
         addToast('ERROR', 'Live Mode Unavailable', 'Could not confirm order-placement capability. Staying in SHADOW.');
         triggerUserFeedback('⛔ Could not verify live order capability. Use SHADOW mode.', true);
-        return;
+        return false;
       }
       const requiresArm = cfg.liveOrderPlacement === 'ARM_REQUIRED';
       setLiveRequiresArm(requiresArm);
@@ -556,12 +582,25 @@ export default function App() {
         // Real-money placement needs the deliberate ARM LIVE → CONFIRM LIVE step.
         setIsLiveArmModalOpen(true);
         triggerUserFeedback('🔐 LIVE arming required: complete ARM LIVE → CONFIRM LIVE to enable real orders.', false);
-        return;
+        return false;
       }
     } else {
-      // Returning to SHADOW disarms immediately, server-side and client-side.
+      // Returning to SHADOW must be CONFIRMED disarmed server-side before the UI
+      // reports SHADOW; a failed DELETE would otherwise leave real orders possible.
+      try {
+        const res = await fetch('/api/alpaca/live-arm', { method: 'DELETE', headers: { ...(await getOperatorAuthHeaders()) } });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || (data && data.armed === true)) {
+          addToast('ERROR', 'Disarm not confirmed', 'The server still reports LIVE armed. Retry before assuming SHADOW.');
+          triggerUserFeedback('⛔ Disarm not confirmed — terminal remains LIVE-armed.', true);
+          return false;
+        }
+      } catch {
+        addToast('ERROR', 'Disarm not confirmed', 'Could not reach the server to disarm LIVE. Treat the terminal as still armed.');
+        triggerUserFeedback('⛔ Could not confirm disarm — terminal remains LIVE-armed.', true);
+        return false;
+      }
       setLiveArmExpiresAtMs(null);
-      void fetch('/api/alpaca/live-arm', { method: 'DELETE', headers: { ...getTerminalAuthHeaders() } }).catch(() => {});
     }
     setTradingMode(newMode);
     localStorage.setItem('marinedrive_trading_mode', newMode);
@@ -577,6 +616,7 @@ export default function App() {
       triggerUserFeedback(`🔴 Switched to LIVE MODE: Real orders will be dispatched directly to your ${brokerName} broker account.`);
       addToast('WARNING', `Live ${brokerName} Mode Active`, `Real orders will execute on ${brokerName} API with actual capital.`);
     }
+    return true;
   };
 
   // Restore LIVE only when the SERVER reports an active arm (never from local
@@ -633,7 +673,7 @@ export default function App() {
     if (tradingMode !== 'LIVE' || !liveRequiresArm) return;
     const check = async () => {
       try {
-        const res = await fetch('/api/alpaca/live-arm', { headers: { ...getTerminalAuthHeaders() } });
+        const res = await fetch('/api/alpaca/live-arm', { headers: { ...(await getOperatorAuthHeaders()) } });
         if (!res.ok) return;
         const arm = await res.json().catch(() => null);
         if (!arm) return;
@@ -657,7 +697,7 @@ export default function App() {
   const handleArmLiveConfirm = async () => {
     const res = await fetch('/api/alpaca/live-arm', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() },
+      headers: { 'Content-Type': 'application/json', ...(await getOperatorAuthHeaders()) },
       body: JSON.stringify({ confirm: true })
     });
     const data = await res.json().catch(() => null);
@@ -698,12 +738,37 @@ export default function App() {
   };
 
   const handleExecuteEmergencyKillSwitch = async (): Promise<void> => {
+    // 1. Server-authoritative halt FIRST. If it is not acknowledged, throw so the
+    //    modal stays open and the operator is not misled into thinking trading stopped.
+    let operatorHeaders: Record<string, string>;
+    try {
+      operatorHeaders = { 'Content-Type': 'application/json', ...(await getOperatorAuthHeaders()) };
+    } catch {
+      operatorHeaders = { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() };
+    }
+    const killRes = await fetch('/api/server/kill-switch', {
+      method: 'POST',
+      headers: operatorHeaders,
+      body: JSON.stringify({ active: true, reason: 'Operator emergency kill switch', isGlobalMaster: true })
+    });
+    const killData = await killRes.json().catch(() => null);
+    if (!killRes.ok || killData?.success === false) {
+      throw new Error(killData?.error || killData?.message || `Server kill switch failed (HTTP ${killRes.status})`);
+    }
+
+    // 2. Disarm LIVE (expiring arm must not survive an emergency halt).
+    await fetch('/api/alpaca/live-arm', { method: 'DELETE', headers: { ...(await getOperatorAuthHeaders()) } }).catch(() => {});
+
+    // 3. Stop the desired AutoTrader state (server + local), confirmed.
     setIsAutoTrading(false);
+    await syncDesiredState(false, tradingMode, { maxConcurrentTrades, targetSessionTrades, scannerFilter })
+      .catch((err) => { throw new Error(err instanceof Error ? err.message : 'AutoTrader STOP was not acknowledged.'); });
+
     const openPositions = positions.filter((p) => p.status === 'OPEN');
 
     if (openPositions.length === 0) {
-      addLog('SYSTEM', '🚨 EMERGENCY KILL-SWITCH ACTIVATED: Auto-Trader halted; no open positions to exit.');
-      triggerUserFeedback('🚨 EMERGENCY KILL-SWITCH EXECUTED! Auto-Trader halted (no open positions).', true);
+      addLog('SYSTEM', '🚨 EMERGENCY KILL-SWITCH ACTIVATED: server halt confirmed; no open positions to exit.');
+      triggerUserFeedback('🚨 EMERGENCY KILL-SWITCH EXECUTED! Server halt + STOP confirmed (no open positions).', true);
       emitKillSwitchActivated(0);
       return;
     }
@@ -894,7 +959,7 @@ export default function App() {
           setIsAnalyticsReportOpen(true);
         }}
         showCapacityPanel={uiFlags.showAutoTraderPanel}
-        showCapacityReport={uiFlags.showAutoTraderPanel}
+        showCapacityReport={uiFlags.showCapacityReport}
         isAutoTrading={isAutoTrading}
         targetSessionTrades={targetSessionTrades}
         sessionTradesCount={sessionTradesCount}
@@ -1068,6 +1133,7 @@ export default function App() {
         setIsSettingsOpen={setIsSettingsOpen}
         showLearningHealth={uiFlags.showLearningHealth}
         tradingMode={tradingMode}
+        onApplyTradingMode={applyTradingMode}
         autoTradingCapital={autoTradingCapital}
         zerodhaCreds={zerodhaCreds}
         quotes={quotes}

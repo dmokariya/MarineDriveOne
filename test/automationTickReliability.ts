@@ -96,7 +96,10 @@ test('both entry and risk workers use the stable hook with foreground catch-up',
     assert.doesNotMatch(source, /setInterval\(/);
   }
   const risk = readFileSync('src/hooks/usePositionManager.ts', 'utf8');
-  assert.match(risk, /if \(exit.position.mode === 'SHADOW'\) exitsInFlight.current.delete/);
+  // F-13: the exit reservation is now owned centrally by handleExitPosition
+  // (single gate for guardian + manual + linked) and released for SHADOW there.
+  assert.match(risk, /if \(exitsInFlight.current.has\(pos.id\)\)/);
+  assert.match(risk, /if \(pos.mode === 'SHADOW'\) exitsInFlight.current.delete\(pos.id\)/);
 });
 
 const manual = { status: 'OPEN', mode: 'SHADOW', origin: 'MANUAL' } as any;

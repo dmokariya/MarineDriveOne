@@ -7,6 +7,22 @@ import { evaluateContractQuantMetrics } from './contractEvaluator';
 import { calculateVerifiedKeyMarketLevels } from '../keyMarketLevels';
 
 /**
+ * A quote is "live" only when it is genuinely trusted Alpaca data. A positive
+ * lastPrice from a stale/UNAVAILABLE snapshot must never be promoted to an
+ * ALPACA_LIVE signal (evidence honesty).
+ */
+function isTrustedLiveQuote(q: unknown): boolean {
+  const quote = q as { source?: string; lastPrice?: number; isLtpAvailable?: boolean; isStale?: boolean } | null | undefined;
+  return !!(
+    quote
+    && quote.source === 'ALPACA_LIVE'
+    && typeof quote.lastPrice === 'number' && quote.lastPrice > 0
+    && quote.isLtpAvailable !== false
+    && quote.isStale !== true
+  );
+}
+
+/**
  * -------------------------------------------------------------------------------------------------
  * GOLDEN FUNNEL MULTI-ASSET SCANNER (100 -> 12 -> 3 -> 1)
  * -------------------------------------------------------------------------------------------------
@@ -115,7 +131,10 @@ export function scanGoldenFunnelUniverse(
   universe100.forEach((c, idx) => {
     const q = lookupLiveQuote(c.symbol, (c as any).tradingsymbol || c.symbol, quotes || {});
 
-    const hasLiveQuote = !!(q && typeof q.lastPrice === 'number' && q.lastPrice > 0);
+    // Only a genuinely trusted Alpaca quote counts as "live": a positive
+    // lastPrice alone (e.g. a stale daily close labeled UNAVAILABLE) must not
+    // produce an ALPACA_LIVE signal with a fabricated current timestamp.
+    const hasLiveQuote = isTrustedLiveQuote(q);
     const ltp = hasLiveQuote ? q.lastPrice : 0;
     const isOption = c.optionType === 'CE' || c.optionType === 'PE';
 
@@ -236,7 +255,7 @@ export function scanGoldenFunnelUniverse(
       expectedTimeHorizon: isOption ? '10 - 25 Mins (Intraday Scalp)' : '30 - 90 Mins (Trend Drive)',
       laymanReason: evaluated.laymanReason || `Active ${c.symbol} setup with ${totalScore}/100 score.`,
       source: hasLiveQuote ? 'ALPACA_LIVE' : (effectivePrice > 0 ? 'SHADOW_SIMULATED' : 'INSUFFICIENT_DATA'),
-      dataTimestampMs: q?.timestampMs || nowMs,
+      dataTimestampMs: hasLiveQuote && q?.timestampMs ? q.timestampMs : nowMs,
       spotPriceUsed: spot,
       underlyingSymbol: c.underlying,
       timeToExpiryYears: evaluated.timeToExpiryYears,
@@ -386,8 +405,8 @@ export function generateFreshRecalibratedSignal(
 ): LiveTradeSignal {
   const cleanSym = symbol.trim().toUpperCase();
   const quote = liveQuotes ? (liveQuotes[cleanSym] || liveQuotes[symbol]) : null;
-  const hasLive = !!(quote && typeof quote.lastPrice === 'number' && quote.lastPrice > 0);
-  const rawLtp = hasLive ? quote.lastPrice : 0;
+  const hasLive = isTrustedLiveQuote(quote);
+  const rawLtp = hasLive ? quote!.lastPrice : 0;
   
   const parsed = parseContractSymbol(cleanSym);
   const evaluated = evaluateContractQuantMetrics(cleanSym, rawLtp, quote, spotIndices, candles);

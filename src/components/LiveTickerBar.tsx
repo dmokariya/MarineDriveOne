@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { useAutoTraderServerState } from '../hooks/useAutoTraderServerState';
+import { useAlpacaConnectionState } from '../hooks/useAlpacaConnectionState';
 import type { MarketDataTransportStatus } from '../utils/marketDataTransport';
 import { canonicalMarketSymbol, liveIndexQuote, freshMarketQuote } from '../utils/liveMarketPresentation';
 import { CURRENT_MARKET_PROFILE, getMarketSessionState } from '../config/marketProfile';
@@ -65,6 +66,11 @@ const LiveTickerBarBase: React.FC<LiveTickerBarProps> = ({
 
   // Server AutoTrader scan liveness — proves the engine is cycling even with no trades.
   const { serverExecutor } = useAutoTraderServerState();
+  // Holiday-aware server session: the client helper is weekend-only, so the
+  // ticker used to disagree with the header on US market holidays.
+  const connectionState = useAlpacaConnectionState();
+  const serverMarketOpen = connectionState ? connectionState.market.status === 'OPEN' : null;
+  const effectiveMarketOpen = serverMarketOpen ?? sessionInfo.isOpen;
   const scanAgeMs = serverExecutor?.lastCycleAtMs ? Date.now() - serverExecutor.lastCycleAtMs : null;
   const scanFresh = scanAgeMs !== null && scanAgeMs < 15000;
   const scanAgeLabel = scanAgeMs === null ? 'no cycle yet' : scanAgeMs < 1500 ? 'scanning now' : `scan ${Math.round(scanAgeMs / 1000)}s ago`;
@@ -118,7 +124,7 @@ const LiveTickerBarBase: React.FC<LiveTickerBarProps> = ({
   // transport explicitly as given (fallback to DISCONNECTED) and never infer CONNECTED from data.
   const displayStatus: MarketDataTransportStatus = wsStatus ?? transportStatus ?? 'DISCONNECTED';
 
-  const isOffHours = !sessionInfo.isOpen;
+  const isOffHours = !effectiveMarketOpen;
   const statusStr = String(displayStatus);
   const isDegraded = statusStr === 'WS_DEGRADED' || statusStr === 'DEGRADED';
   const isWsConnected = statusStr === 'WS_CONNECTED' || statusStr === 'CONNECTED';
@@ -215,7 +221,7 @@ const LiveTickerBarBase: React.FC<LiveTickerBarProps> = ({
       {/* Market Session Status Badge */}
       <div
         className={`hidden sm:flex shrink-0 items-center gap-1.5 rounded border px-2 py-1 text-[9px] font-bold tracking-wide ${
-          sessionInfo.isOpen
+          effectiveMarketOpen
             ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
             : sessionInfo.session === 'PRE_MARKET'
               ? 'bg-amber-950/50 text-amber-300 border-amber-500/40'
@@ -225,9 +231,9 @@ const LiveTickerBarBase: React.FC<LiveTickerBarProps> = ({
         }`}
         title={`US Market Status: ${sessionInfo.session} (${sessionInfo.marketTimeStr}). Regular hours: 09:30 - 16:00 ET`}
       >
-        <span className={`h-1.5 w-1.5 rounded-full ${sessionInfo.isOpen ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
+        <span className={`h-1.5 w-1.5 rounded-full ${effectiveMarketOpen ? 'bg-emerald-400' : 'bg-slate-500'}`} />
         <span>
-          {sessionInfo.isOpen
+          {effectiveMarketOpen
             ? `US MARKET: OPEN (${sessionInfo.timeUntilCloseMinutes}m to close)`
             : sessionInfo.session === 'PRE_MARKET'
               ? `US: PRE-MARKET (${sessionInfo.marketTimeStr})`

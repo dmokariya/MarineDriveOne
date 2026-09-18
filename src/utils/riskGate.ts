@@ -336,7 +336,7 @@ export function evaluatePreTradeRiskGate(params: RiskGateValidationParams): PreT
       return {
         approved: false,
         rejectionCode: 'OPENING_VOLATILITY_FILTER',
-        reason: 'Opening Volatility Filter (09:15 - 09:25 IST): Early morning market structure establishing. Live entry restricted.',
+        reason: 'Opening Volatility Filter (09:30 - 09:45 ET): Opening market structure establishing. Live entry restricted.',
         goldenGateScore: signal.goldenGateScore,
         attribution: signal.strategyAttribution,
         timestampMs: nowMs
@@ -349,7 +349,7 @@ export function evaluatePreTradeRiskGate(params: RiskGateValidationParams): PreT
     return {
       approved: false,
       rejectionCode: 'EOD_ENTRY_CUTOFF',
-      reason: 'EOD Entry Cutoff Active (14:45 - 15:55 ET): No new intraday MIS positions allowed to avoid overnight carry risks.',
+      reason: 'EOD Entry Cutoff Active (15:45 - 16:00 ET): No new intraday positions allowed to avoid overnight carry risks.',
       goldenGateScore: signal.goldenGateScore,
       attribution: signal.strategyAttribution,
       timestampMs: nowMs

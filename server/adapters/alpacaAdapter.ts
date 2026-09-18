@@ -99,13 +99,14 @@ export function resolveAlpacaCredentials(config?: Partial<AlpacaServerConfig>): 
     };
   }
 
-  // 2. Multi-source Environment Variables (Standard Alpaca aliases)
+  // 2. Multi-source Environment Variables (Standard Alpaca aliases).
+  //    VITE_* aliases are intentionally NOT read: Vite inlines VITE_ vars into
+  //    the client bundle, so accepting them server-side could expose a secret.
   const envKey = (
     process.env.ALPACA_API_KEY ||
     process.env.APCA_API_KEY_ID ||
     process.env.ALPACA_KEY_ID ||
     process.env.APCA_API_KEY ||
-    process.env.VITE_ALPACA_API_KEY ||
     ''
   ).trim();
 
@@ -114,7 +115,6 @@ export function resolveAlpacaCredentials(config?: Partial<AlpacaServerConfig>): 
     process.env.APCA_API_SECRET_KEY ||
     process.env.ALPACA_SECRET_KEY ||
     process.env.APCA_API_SECRET ||
-    process.env.VITE_ALPACA_API_SECRET ||
     ''
   ).trim();
 
@@ -131,15 +131,17 @@ export function resolveAlpacaCredentials(config?: Partial<AlpacaServerConfig>): 
       ''
     ).trim().toUpperCase();
 
-    const baseUrlSetting = (process.env.APCA_API_BASE_URL || '').trim();
+    // Allow-list the env endpoint too: only the two genuine Alpaca hosts may
+    // bind the account, so a typo/proxy host cannot silently become LIVE.
+    const normalizedEnvBaseUrl = normalizeAlpacaBaseUrl(process.env.APCA_API_BASE_URL);
     let isPaper = true;
     if (envFlag === 'LIVE') {
       isPaper = false;
-    } else if (baseUrlSetting && !baseUrlSetting.includes('paper')) {
-      isPaper = false;
+    } else if (normalizedEnvBaseUrl) {
+      isPaper = normalizedEnvBaseUrl === ALPACA_PAPER_BASE_URL;
     }
 
-    const baseUrl = normalizeAlpacaBaseUrl(config?.baseUrlOverride) || baseUrlSetting || (isPaper ? ALPACA_PAPER_BASE_URL : ALPACA_LIVE_BASE_URL);
+    const baseUrl = normalizeAlpacaBaseUrl(config?.baseUrlOverride) || normalizedEnvBaseUrl || (isPaper ? ALPACA_PAPER_BASE_URL : ALPACA_LIVE_BASE_URL);
     return {
       apiKey: envKey,
       apiSecret: envSecret,
@@ -476,9 +478,14 @@ export class AlpacaServerAdapter {
     return res.status === 204 || res.ok;
   }
 
+  /** The feed actually requested for equity data (lowercase Alpaca feed param). */
+  private get equityFeedParam(): 'iex' | 'sip' {
+    return this.dataFeed === 'SIP' ? 'sip' : 'iex';
+  }
+
   async getStockSnapshot(symbol: string): Promise<any> {
     if (!this.hasCredentials()) throw new Error('Alpaca credentials unavailable.');
-    const res = await fetch(`${this.dataUrl}/v2/stocks/${encodeURIComponent(symbol)}/snapshot`, {
+    const res = await fetch(`${this.dataUrl}/v2/stocks/${encodeURIComponent(symbol)}/snapshot?feed=${this.equityFeedParam}`, {
       headers: this.getHeaders()
     });
     if (!res.ok) throw new Error(`Failed to fetch snapshot for ${symbol}: HTTP ${res.status}`);
@@ -490,7 +497,9 @@ export class AlpacaServerAdapter {
     if (!this.hasCredentials()) throw new Error('Alpaca credentials unavailable.');
     const unique = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean))].slice(0, 250);
     const syms = encodeURIComponent(unique.join(','));
-    const res = await fetch(`${this.dataUrl}/v2/stocks/snapshots?symbols=${syms}`, {
+    // Explicit feed: Alpaca otherwise applies its own default, which can
+    // silently differ from the app's selected feed (SIP vs IEX).
+    const res = await fetch(`${this.dataUrl}/v2/stocks/snapshots?symbols=${syms}&feed=${this.equityFeedParam}`, {
       headers: this.getHeaders()
     });
     if (!res.ok) throw new Error(`Failed to fetch snapshots: HTTP ${res.status}`);

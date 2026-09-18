@@ -220,6 +220,7 @@ export interface UiFlags {
   notificationPosition: string;
   blockedReasonToast: string;
   showAutoTraderPanel: boolean;
+  showCapacityReport: boolean;
   diagnosticsRefreshIntervalSec: number;
 }
 
@@ -237,6 +238,7 @@ export function readUiFlags(): UiFlags {
     notificationPosition: String(snap.get('ui.notificationPosition')),
     blockedReasonToast: String(snap.get('diag.blockedReasonToast')),
     showAutoTraderPanel: snap.get('diag.showAutoTraderPanel') === true,
+    showCapacityReport: snap.get('diag.showCapacityReport') === true,
     diagnosticsRefreshIntervalSec: Number(snap.get('diag.refreshIntervalSec'))
   };
 }

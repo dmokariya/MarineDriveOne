@@ -14,7 +14,7 @@ import {
   XCircle,
   Zap,
 } from 'lucide-react';
-import { getTerminalAuthHeaders, isSessionAuthenticated } from '../utils/authSession';
+import { getTerminalAuthHeaders, getOperatorAuthHeaders, isSessionAuthenticated } from '../utils/authSession';
 import { emitKillSwitchActivated } from '../utils/alertEmit.js';
 
 type OpsLevel = 'OK' | 'WARN' | 'FAIL' | 'UNKNOWN';
@@ -149,13 +149,16 @@ export const MobileOperatorDashboard: React.FC = () => {
   const runKillSwitch = async () => {
     setKillSwitchBusy(true);
     try {
+      // The kill switch is terminal + OPERATOR gated: it needs a fresh Firebase
+      // Google ID token, not just the terminal session.
+      const operatorHeaders = { 'Content-Type': 'application/json', ...(await getOperatorAuthHeaders()) };
       const headers = { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() };
       // Trip the authoritative server kill switch (terminal + operator gated) AND
       // clear the desired AutoTrader state so server-side execution halts too.
       const [killRes, stopRes] = await Promise.all([
         fetch('/api/server/kill-switch', {
           method: 'POST',
-          headers,
+          headers: operatorHeaders,
           body: JSON.stringify({ active: true, reason: 'Mobile emergency kill switch', isGlobalMaster: true })
         }),
         fetch('/api/autotrader/state', {

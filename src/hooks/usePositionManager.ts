@@ -14,6 +14,8 @@ import { registerClosedTradeForCounterfactual } from '../utils/opportunityReplay
 import { getTerminalAuthHeaders } from '../utils/authSession.js';
 import { executeAlpacaLiveEntry } from '../utils/alpacaEntryExecution.js';
 import { executeAlpacaLiveExit } from '../utils/alpacaExitExecution.js';
+import { listAlpacaPositions } from '../utils/alpacaOrderApi.js';
+import { isShadowBookPosition } from '../utils/positionBook.js';
 import { shadowLifecycleTracker } from '../utils/shadowLifecycleTracker.js';
 import { resolveLinkedComboExits } from '../utils/dualLegComboExit.js';
 import { buildExceptionalManagementPolicy, classifyOpportunity } from '../utils/exceptionalOpportunity.js';
@@ -89,8 +91,8 @@ export function usePositionManager({
       }
 
       for (const exit of triggeredExits) {
-        if (exitsInFlight.current.has(exit.position.id)) continue;
-        exitsInFlight.current.add(exit.position.id);
+        // Reservation is owned centrally by handleExitPosition (single gate for
+        // guardian + manual + linked exits); it is idempotent.
         addLog(
           'SIGNAL',
           `🛡️ [RISK GUARDIAN AUTO-EXIT] ${exit.position.symbol} (${exit.position.direction}): ${exit.description}`,
@@ -104,11 +106,6 @@ export function usePositionManager({
         void Promise.resolve(handleExitPosition(exit.position, exit.exitReason))
           .catch((err: any) => {
             console.warn('[RiskGuardian] Exit execution failed:', err?.message || err);
-          })
-          .finally(() => {
-            // A Live POST response is not a confirmed fill; never resubmit on the next tick.
-            // Keep its reservation until the position disappears through fill/reconciliation.
-            if (exit.position.mode === 'SHADOW') exitsInFlight.current.delete(exit.position.id);
           });
       }
   }, 2000, true);
@@ -417,6 +414,14 @@ export function usePositionManager({
 
   // Exit Position
   const handleExitPosition = async (pos: ActivePosition, customReasonText?: string) => {
+    // Single synchronous reservation gate for ALL exit paths (guardian, manual,
+    // linked). Idempotent: a second call while an exit is in flight is ignored.
+    if (exitsInFlight.current.has(pos.id)) {
+      addLog('SYSTEM', `[EXIT SKIP] ${pos.symbol}: an exit is already in flight.`, pos.symbol);
+      return;
+    }
+    exitsInFlight.current.add(pos.id);
+    try {
     // SHADOW PAPER TRADING EXIT HANDLER
     if (tradingMode === 'SHADOW' || (pos.orderId && pos.orderId.startsWith('SHADOW-')) || (pos.orderId && pos.orderId.startsWith('SHD_'))) {
       const quote = lookupLiveQuote(pos.symbol, pos.tradingsymbol, quotes);
@@ -528,16 +533,11 @@ export function usePositionManager({
 
       // GG-025: Linked Combo Auto-Exit for paired legs
       const linkedCombo = resolveLinkedComboExits(pos, positions, prepExit.exitReason);
-      if (linkedCombo.linkedPositionsToExit.length > 0) {
-        for (const linkedPos of linkedCombo.linkedPositionsToExit) {
-          if (!exitsInFlight.current.has(linkedPos.id)) {
-            exitsInFlight.current.add(linkedPos.id);
-            addLog('SIGNAL', `⛓️ [LINKED COMBO EXIT] Triggering paired exit for ${linkedPos.symbol} due to ${pos.symbol} exit`, linkedPos.symbol);
-            setTimeout(() => {
-              void handleExitPosition(linkedPos, linkedCombo.reason);
-            }, 100);
-          }
-        }
+      for (const linkedPos of linkedCombo.linkedPositionsToExit) {
+        addLog('SIGNAL', `⛓️ [LINKED COMBO EXIT] Triggering paired exit for ${linkedPos.symbol} due to ${pos.symbol} exit`, linkedPos.symbol);
+        setTimeout(() => {
+          void handleExitPosition(linkedPos, linkedCombo.reason);
+        }, 100);
       }
 
       addLog('FILL_SELL', `[🟢 SHADOW SIMULATION] Paper position exited: ${pos.symbol} @ $${prepExit.executableExitPrice}. Net Realized P&L: $${closedRecord.realizedPnL.toFixed(2)} (${prepExit.exitReason})`, pos.symbol);
@@ -561,27 +561,53 @@ export function usePositionManager({
       addLog,
       addToast,
       triggerUserFeedback,
+      releaseExitReservation: (positionId: string) => { exitsInFlight.current.delete(positionId); },
       triggerLinkedExits: (linkedPos: ActivePosition, reason: string) => {
         const linkedCombo = resolveLinkedComboExits(linkedPos, positions, reason);
         for (const linked of linkedCombo.linkedPositionsToExit) {
-          if (!exitsInFlight.current.has(linked.id)) {
-            exitsInFlight.current.add(linked.id);
-            addLog('SIGNAL', `⛓️ [LINKED COMBO EXIT] Triggering paired Live exit for ${linked.symbol} due to ${linkedPos.symbol} exit`, linked.symbol);
-            setTimeout(() => { void handleExitPosition(linked, linkedCombo.reason); }, 250);
-          }
+          addLog('SIGNAL', `⛓️ [LINKED COMBO EXIT] Triggering paired Live exit for ${linked.symbol} due to ${linkedPos.symbol} exit`, linked.symbol);
+          setTimeout(() => { void handleExitPosition(linked, linkedCombo.reason); }, 250);
         }
       }
     });
+    } finally {
+      // SHADOW exits are synchronous from the local book: release the reservation
+      // so a deferred retry can run. LIVE keeps it until releaseExitReservation
+      // (terminal non-fill) or the position disappears.
+      if (pos.mode === 'SHADOW') exitsInFlight.current.delete(pos.id);
+    }
   };
 
-  const handleForceRemovePosition = (pos: ActivePosition) => {
+  const handleForceRemovePosition = async (pos: ActivePosition) => {
+    // F-11: broker truth before closure. Never journal a "closed" record for a
+    // LIVE position the broker still holds.
+    if (!isShadowBookPosition(pos)) {
+      try {
+        const res = await listAlpacaPositions();
+        const stillHeld = res.positions.some((p: any) => String(p.symbol).toUpperCase() === pos.symbol.toUpperCase());
+        if (stillHeld) {
+          addToast('WARNING', 'Clear Blocked', `${pos.symbol} is still held at Alpaca — exit it first; not clearing.`);
+          triggerUserFeedback(`⛔ ${pos.symbol} still held at the broker; clear blocked (no closure journaled).`, true);
+          return;
+        }
+      } catch {
+        addToast('WARNING', 'Clear Unconfirmed', `Could not confirm ${pos.symbol} is flat at Alpaca; not clearing.`);
+        triggerUserFeedback(`⛔ Could not confirm ${pos.symbol} is flat at the broker; clear blocked.`, true);
+        return;
+      }
+    }
     const existingClosure = findExistingClosureRecord(getQuantTradeJournal(), pos, { fullQuantity: pos.quantity });
     let closedRecord: QuantTradeRecord;
     if (existingClosure) {
       closedRecord = existingClosure;
       addLog('SYSTEM', `↩️ ${pos.symbol}: closure ${existingClosure.id} already committed; reusing it on manual clear (no duplicate evidence).`, pos.symbol);
     } else {
-      const journalEvidence = emitEvidenceSafely('JOURNAL', () => recordClosedTradeToJournal(pos, 'MANUAL_CLOSED_ON_KITE_APP'));
+      const journalEvidence = emitEvidenceSafely('JOURNAL', () => recordClosedTradeToJournal(pos, 'MANUAL_CLEARED_DESK'));
+      if (!journalEvidence.ok || !journalEvidence.value) {
+        // Surface the failure instead of silently reporting a clean closure.
+        addToast('WARNING', 'Closure Not Persisted', `${pos.symbol}: cleared from the desk, but the closure record was not persisted.`);
+        addLog('SYSTEM', `[CLEAR] ${pos.symbol}: closure record NOT persisted; local clear only.`, pos.symbol);
+      }
       closedRecord = journalEvidence.value ?? ({ realizedPnL: 0, realizedPnLPct: 0 } as QuantTradeRecord);
     }
     setPositions((prev) => prev.filter((p) => p.id !== pos.id));
@@ -589,7 +615,7 @@ export function usePositionManager({
       ...prev,
       [pos.symbol]: {
         exitPrice: pos.currentPrice,
-        reason: 'MANUAL_CLOSED_ON_KITE_APP',
+        reason: 'MANUAL_CLEARED_DESK',
         exitedAt: new Date().toLocaleTimeString(),
         exitedAtMs: Date.now()
       }

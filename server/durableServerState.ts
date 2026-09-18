@@ -122,7 +122,10 @@ export async function loadDurableJson<T>(ref: DurableDocRef): Promise<T | null> 
     const data = snap.data();
     return (data?.payload ?? null) as T | null;
   } catch {
-    return readFileJson<T>(ref.fileName);
+    // Firestore is the configured authority: a read error must NOT fall back to
+    // a possibly-stale local mirror (that could resurrect an old credential).
+    // Fail closed — "unreachable" is not the same as "absent".
+    return null;
   }
 }
 

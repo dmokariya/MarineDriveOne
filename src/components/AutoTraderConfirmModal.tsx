@@ -23,6 +23,8 @@ interface AutoTraderConfirmModalProps {
   initialMaxTrades?: number;
   initialStrategyFilter?: string;
   initialTargetSessionTrades?: number | null;
+  /** Local LIVE book count, to verify parity against the broker. */
+  localLivePositionsCount?: number;
 }
 
 export const AutoTraderConfirmModal: React.FC<AutoTraderConfirmModalProps> = ({
@@ -34,7 +36,8 @@ export const AutoTraderConfirmModal: React.FC<AutoTraderConfirmModalProps> = ({
   quotesCount = 0,
   initialMaxTrades = 5,
   initialStrategyFilter = 'ALL',
-  initialTargetSessionTrades = 20
+  initialTargetSessionTrades = 20,
+  localLivePositionsCount
 }) => {
   const [selectedExecutionMode, setSelectedExecutionMode] = useState<'LIVE' | 'SHADOW'>('SHADOW');
   const [maxTrades, setMaxTrades] = useState<number>(initialMaxTrades);
@@ -121,8 +124,15 @@ export const AutoTraderConfirmModal: React.FC<AutoTraderConfirmModalProps> = ({
         const ord = await ordRes.json();
         const positionsCount = Array.isArray(pos.positions) ? pos.positions.length : 0;
         const ordersCount = Array.isArray(ord.orders) ? ord.orders.length : 0;
-        reconcilePassed = true;
-        reconcileDetails = `✓ Synced with Alpaca: ${positionsCount} open position(s), ${ordersCount} order(s).`;
+        // F-16: parity, not mere HTTP success. A local/broker mismatch must fail
+        // the pre-live check instead of showing a false "PASSED".
+        if (typeof localLivePositionsCount === 'number' && localLivePositionsCount !== positionsCount) {
+          reconcilePassed = false;
+          reconcileDetails = `❌ Reconciliation mismatch: ${localLivePositionsCount} local LIVE vs ${positionsCount} broker position(s). Reconcile before arming.`;
+        } else {
+          reconcilePassed = true;
+          reconcileDetails = `✓ Reconciled: ${positionsCount} broker position(s), ${ordersCount} order(s).`;
+        }
       } else {
         reconcileDetails = '⚠️ Alpaca positions/orders fetch failed.';
       }

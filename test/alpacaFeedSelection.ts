@@ -4,9 +4,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   AlpacaServerAdapter,
-  applyEntitledDataFeed
+  applyEntitledDataFeed,
+  resolveAlpacaCredentials,
+  ALPACA_PAPER_BASE_URL,
+  ALPACA_LIVE_BASE_URL
 } from '../server/adapters/alpacaAdapter.js';
 import { buildSubscribePayload } from '../server/utils/alpacaStream.js';
+import { mapAlpacaOptionSnapshot } from '../server/alpacaQuoteMapping.js';
 
 function adapter() {
   return new AlpacaServerAdapter({ apiKey: 'PKTEST', apiSecret: 'secret', isPaper: true });
@@ -91,5 +95,72 @@ test('Alpaca feed selection and equity-only subscribe', async (t) => {
     const data = await a.getHistoricalBars('SPY', '1Day', 10);
     assert.deepEqual(feeds, ['sip', 'iex'], 'SIP 403 must retry with IEX');
     assert.equal(data.bars.length, 1);
+  });
+
+  await t.test('stock snapshots send the selected feed explicitly', async () => {
+    const urls: string[] = [];
+    globalThis.fetch = (async (url: string) => {
+      urls.push(String(url));
+      return { ok: true, status: 200, json: async () => ({}) } as Response;
+    }) as typeof fetch;
+    const a = adapter();
+    await a.getStockSnapshot('SPY');
+    await a.getStockSnapshots(['SPY', 'QQQ']);
+    assert.match(urls[0], /feed=iex/);
+    assert.match(urls[1], /feed=iex/);
+    a.setDataFeed('SIP');
+    await a.getStockSnapshot('SPY');
+    assert.match(urls[2], /feed=sip/);
+  });
+
+  await t.test('VITE_* aliases are NOT accepted as server credentials', () => {
+    const saved: Record<string, string | undefined> = {};
+    const names = ['ALPACA_API_KEY', 'APCA_API_KEY_ID', 'ALPACA_KEY_ID', 'APCA_API_KEY', 'ALPACA_API_SECRET',
+      'APCA_API_SECRET_KEY', 'ALPACA_SECRET_KEY', 'APCA_API_SECRET', 'VITE_ALPACA_API_KEY', 'VITE_ALPACA_API_SECRET'];
+    for (const n of names) { saved[n] = process.env[n]; delete process.env[n]; }
+    process.env.VITE_ALPACA_API_KEY = 'VITE_KEY';
+    process.env.VITE_ALPACA_API_SECRET = 'VITE_SECRET';
+    try {
+      const resolved = resolveAlpacaCredentials();
+      assert.notEqual(resolved.source, 'ENV_ALPACA', 'VITE aliases must not resolve as env credentials');
+      assert.equal(resolved.apiKey, '');
+    } finally {
+      for (const n of names) { if (saved[n] === undefined) delete process.env[n]; else process.env[n] = saved[n]; }
+    }
+  });
+
+  await t.test('env APCA_API_BASE_URL is allow-listed (a bad host cannot become LIVE)', () => {
+    const saved: Record<string, string | undefined> = {};
+    const names = ['ALPACA_API_KEY', 'ALPACA_API_SECRET', 'APCA_API_BASE_URL', 'ALPACA_ENV'];
+    for (const n of names) { saved[n] = process.env[n]; delete process.env[n]; }
+    process.env.ALPACA_API_KEY = 'PKKEY';
+    process.env.ALPACA_API_SECRET = 'secret';
+    process.env.APCA_API_BASE_URL = 'https://evil.example.com';
+    try {
+      const resolved = resolveAlpacaCredentials();
+      assert.equal(resolved.baseUrl, ALPACA_PAPER_BASE_URL, 'non-canonical host is rejected, not treated as LIVE');
+      assert.notEqual(resolved.baseUrl, ALPACA_LIVE_BASE_URL);
+    } finally {
+      for (const n of names) { if (saved[n] === undefined) delete process.env[n]; else process.env[n] = saved[n]; }
+    }
+  });
+
+  await t.test('crossed/one-sided option quotes are never trusted OPRA evidence', () => {
+    const nowIso = new Date().toISOString();
+    const crossed = mapAlpacaOptionSnapshot('SPY260116C00600000', {
+      latestTrade: { p: 1.0, t: nowIso },
+      latestQuote: { bp: 2.0, ap: 1.0, t: nowIso }, // ask < bid
+      dailyBar: { o: 1, h: 1, l: 1, c: 1, v: 10 }
+    }, 'IEX', true);
+    assert.equal(crossed.source, 'UNAVAILABLE', 'crossed quote must not be ALPACA_LIVE');
+    assert.equal(crossed.feedProvenance, 'INDICATIVE', 'crossed quote is not OPRA provenance');
+
+    const good = mapAlpacaOptionSnapshot('SPY260116C00600000', {
+      latestTrade: { p: 1.5, t: nowIso },
+      latestQuote: { bp: 1.4, ap: 1.6, t: nowIso },
+      dailyBar: { o: 1, h: 1.6, l: 1, c: 1.5, v: 10 }
+    }, 'IEX', true);
+    assert.equal(good.source, 'ALPACA_LIVE');
+    assert.equal(good.feedProvenance, 'OPRA');
   });
 });

@@ -12,7 +12,8 @@ export function etDateKey(ms: number = Date.now()): string {
 }
 
 const etFormatter = new Intl.DateTimeFormat('en-US', {
-  timeZone: ET_TIMEZONE, hour12: false, hour: '2-digit', minute: '2-digit',
+  // hourCycle 'h23' avoids some ICU builds rendering midnight as hour 24.
+  timeZone: ET_TIMEZONE, hourCycle: 'h23', hour: '2-digit', minute: '2-digit',
 });
 
 /** Minutes since midnight in ET for a UTC epoch-millis timestamp (0..1439). */

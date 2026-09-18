@@ -229,9 +229,13 @@ export function mapAlpacaOptionSnapshot(symbol: string, data: unknown, feed: 'IE
     conditions: Array.isArray(latestQuote.c) ? latestQuote.c as string[] : null,
     provenance,
     feed,
-    feedProvenance: optionEntitlement ? 'OPRA' : 'INDICATIVE',
+    // Provenance reflects the ACTUAL quote quality, not merely the entitlement
+    // flag: a crossed/one-sided/stale/indicative option quote is never OPRA.
+    feedProvenance: (optionEntitlement && provenance === 'TRADE' && !isStale && bid !== null && ask !== null && bid > 0 && ask > 0 && ask >= bid)
+      ? 'OPRA'
+      : 'INDICATIVE',
     isStale,
-    source: (provenance === 'TRADE' && !isStale && bid !== null && ask !== null && optionEntitlement) ? 'ALPACA_LIVE' : 'UNAVAILABLE',
+    source: (provenance === 'TRADE' && !isStale && bid !== null && ask !== null && bid > 0 && ask > 0 && ask >= bid && optionEntitlement) ? 'ALPACA_LIVE' : 'UNAVAILABLE',
     lotSize: US_OPTION_LOT_SIZE,
     oi: typeof openInterest === 'number' && Number.isFinite(openInterest) ? openInterest : undefined,
     greeks: {

@@ -132,10 +132,28 @@ export async function executeAlpacaLiveEntry(
         const found = orders.find((o) => String(o.id) === orderId);
         if (!found) {
           if (pollCount < maxPolls) setTimeout(verifyAlpacaExecution, 800);
+          else {
+            ctx.setOrderHistory((prev) => prev.map((ord) => ord.id === orderId
+              ? { ...ord, status: 'PENDING', rejectionReason: 'Order not found at broker after poll timeout — reconcile with Alpaca before retry.' }
+              : ord));
+            ctx.addLog('SYSTEM', `⚠️ ALPACA ORDER UNRESOLVED: ${orderId} not found after ${maxPolls} polls. Reconcile before any retry.`, signal.symbol);
+            ctx.addToast('WARNING', 'Order Unresolved', `Order ${orderId} not found at Alpaca; reconcile before retrying.`);
+          }
           return;
         }
-        const { status: verifiedStatus, filledQuantity: filledQty, averagePrice: executedAvgPrice, statusMessage } =
+        const { status: verifiedStatus, filledQuantity: filledQty, averagePrice: executedAvgPrice, statusMessage, fillDetailsVerified } =
           normalizeAlpacaOrderStatus(found, liveQuantity, signal.entryPrice);
+
+        if (verifiedStatus === 'COMPLETE' && !fillDetailsVerified) {
+          // Broker says COMPLETE but the fill is unverifiable: never book a
+          // position at a fallback price/quantity. Reconcile from broker truth.
+          ctx.setOrderHistory((prev) => prev.map((ord) => ord.id === orderId
+            ? { ...ord, status: 'PENDING', rejectionReason: 'Broker COMPLETE but fill details unverified — awaiting reconciliation.' }
+            : ord));
+          ctx.addLog('SYSTEM', `[LIVE ENTRY] ${orderReq.symbol}: broker COMPLETE without verified fill details — awaiting reconciliation (no position booked).`, signal.symbol);
+          ctx.addToast('WARNING', 'Entry Awaiting Reconciliation', `${orderReq.symbol}: broker COMPLETE but fill not verified; position not booked.`);
+          return;
+        }
 
         if (verifiedStatus === 'COMPLETE') {
           ctx.setOrderHistory((prev) =>
@@ -196,11 +214,45 @@ export async function executeAlpacaLiveEntry(
           ctx.addLog('SYSTEM', `❌ ALPACA ORDER ${verifiedStatus}: Order ${orderId} rejected by broker. ${statusMessage}`, signal.symbol);
           ctx.triggerUserFeedback(`Order ${orderId} ${verifiedStatus}: ${statusMessage}`, true);
           ctx.addToast('ERROR', `Order ${verifiedStatus}`, `Broker rejected Order ${orderId}: ${statusMessage || 'Order rejected.'}`);
+        } else if (fillDetailsVerified && filledQty > 0 && filledQty < liveQuantity) {
+          // MD-ACK-10: a partial fill is real broker exposure. Book the filled
+          // portion (reduced quantity) instead of losing track of it; the
+          // remainder reconciles from broker truth.
+          ctx.setOrderHistory((prev) => prev.map((ord) => ord.id === orderId
+            ? { ...ord, status: 'FILLED', price: executedAvgPrice, quantity: filledQty, filledAt: new Date().toLocaleTimeString(), rejectionReason: 'Partial fill — remainder working at the broker.' }
+            : ord));
+          const partialPos = constructLivePosition({
+            orderId, signal, tradingsymbol: orderReq.symbol,
+            exchange: isOption ? 'CBOE' : 'NASDAQ',
+            transactionType: signal.direction, filledQty, executedAvgPrice, origin
+          });
+          Object.assign(partialPos, {
+            portfolioRiskGovernor: livePortfolioRisk,
+            entryTimeContext: { ...partialPos.entryTimeContext, portfolioRiskGovernor: livePortfolioRisk }
+          });
+          ctx.setPositions((prev) => [partialPos, ...prev.filter((p) => p.symbol !== signal.symbol)]);
+          ctx.addLog('SYSTEM', `[LIVE ENTRY] ${orderReq.symbol}: PARTIAL fill ${filledQty}/${liveQuantity} @ $${executedAvgPrice}; filled portion booked, remainder reconciles from the broker.`, signal.symbol);
+          ctx.addToast('WARNING', 'Partial Entry Fill', `${orderReq.symbol}: ${filledQty}/${liveQuantity} filled. Remainder reconciles from Alpaca.`);
         } else if (pollCount < maxPolls) {
           setTimeout(verifyAlpacaExecution, 600);
+        } else {
+          // Polling exhausted with the order still working/unknown: never leave a
+          // resting order silently PENDING with no reconciliation.
+          ctx.setOrderHistory((prev) => prev.map((ord) => ord.id === orderId
+            ? { ...ord, status: 'PENDING', rejectionReason: `Order still ${verifiedStatus} after ${maxPolls} polls — reconcile with Alpaca.` }
+            : ord));
+          ctx.addLog('SYSTEM', `⚠️ ALPACA ORDER UNRESOLVED: ${orderId} still ${verifiedStatus} after ${maxPolls} polls. Reconcile before retry.`, signal.symbol);
+          ctx.addToast('WARNING', 'Order Unresolved', `Order ${orderId} not terminal; reconcile with Alpaca before retrying.`);
         }
       } catch {
         if (pollCount < maxPolls) setTimeout(verifyAlpacaExecution, 800);
+        else {
+          ctx.setOrderHistory((prev) => prev.map((ord) => ord.id === orderId
+            ? { ...ord, status: 'PENDING', rejectionReason: 'Status polling failed after timeout — reconcile with Alpaca.' }
+            : ord));
+          ctx.addLog('SYSTEM', `⚠️ ALPACA ORDER UNRESOLVED: ${orderId} status polling failed after ${maxPolls} attempts. Reconcile before retry.`, signal.symbol);
+          ctx.addToast('WARNING', 'Order Unresolved', `Could not confirm order ${orderId}; reconcile with Alpaca before retrying.`);
+        }
       }
     };
 
@@ -208,6 +260,39 @@ export async function executeAlpacaLiveEntry(
     return true;
   } catch (err: any) {
     const errMsg = `Routing Error: ${err.message || 'Gateway unreachable'}`;
+    // F-04: an unknown placement result must be reconciled with the broker
+    // BEFORE it is treated as rejected (a timeout can still have reached Alpaca).
+    let existingOrderId: string | null = null;
+    try {
+      const recent = await listAlpacaOrders('all', 20);
+      const match = recent.find((o: any) => String(o.symbol).toUpperCase() === orderReq.symbol.toUpperCase());
+      if (match) existingOrderId = String(match.id);
+    } catch {
+      /* treat as no match */
+    }
+    if (existingOrderId) {
+      const uncertainOrder: TradeOrder = {
+        id: existingOrderId,
+        symbol: signal.symbol,
+        side: signal.direction,
+        type: isOption ? 'LIMIT' : 'MARKET',
+        price: signal.entryPrice,
+        quantity: liveQuantity,
+        status: 'PENDING',
+        rejectionReason: 'Placement result uncertain — reconciling with Alpaca (do not retry blindly).',
+        timestamp: new Date().toLocaleTimeString(),
+        mode: 'LIVE',
+        origin,
+        latencyMs: 0,
+        strategyVersion: signal.strategyVersion || 'ORB_BREAKOUT_V1',
+        verificationStatus: 'UNVERIFIED',
+        signalId: signal.id
+      };
+      ctx.setOrderHistory((prev) => [uncertainOrder, ...prev]);
+      ctx.triggerUserFeedback(`Order result uncertain for ${signal.symbol}; a broker order may exist — reconcile before retry.`, true);
+      ctx.addToast('WARNING', 'Order Result Uncertain', `${signal.symbol}: a broker order may exist after an error. Reconcile before retrying.`);
+      return true;
+    }
     const failedOrder: TradeOrder = {
       id: `ERR_${Date.now()}`,
       symbol: signal.symbol,

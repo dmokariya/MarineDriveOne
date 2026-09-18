@@ -31,6 +31,20 @@ export const US_HOLIDAYS: Record<string, string> = {
   '2026-02-16': 'Presidents Day', '2026-04-03': 'Good Friday', '2026-05-25': 'Memorial Day',
   '2026-06-19': 'Juneteenth', '2026-07-03': 'Independence Day (observed)', '2026-09-07': 'Labor Day',
   '2026-11-26': 'Thanksgiving', '2026-12-25': 'Christmas',
+  '2027-01-01': "New Year's Day", '2027-01-18': 'MLK Day', '2027-02-15': 'Presidents Day',
+  '2027-03-26': 'Good Friday', '2027-05-31': 'Memorial Day', '2027-06-18': 'Juneteenth (observed)',
+  '2027-07-05': 'Independence Day (observed)', '2027-09-06': 'Labor Day',
+  '2027-11-25': 'Thanksgiving', '2027-12-24': 'Christmas (observed)',
+};
+
+/**
+ * US early-close sessions (13:00 ET). Kept explicit and bounded; unknown years
+ * fall through to the normal 16:00 ET close rather than guessing.
+ */
+export const US_EARLY_CLOSE: Record<string, string> = {
+  '2026-11-27': 'Day after Thanksgiving',
+  '2026-12-24': 'Christmas Eve',
+  '2027-11-26': 'Day after Thanksgiving',
 };
 
 /**
@@ -65,6 +79,21 @@ function getCalendarDay(key: string, now: Date): CalendarDay {
   return day;
 }
 
+/**
+ * Date-only trading-day test: a weekday that is not a holiday. Used by the
+ * calendar endpoint so future dates are not misclassified by the *current*
+ * time-of-day (the old code derived isTradingDay from the intraday session
+ * status, which made every future weekday "non-trading" after 20:00 ET).
+ */
+export function isTradingDateET(dateKey: string): boolean {
+  const weekday = new Date(`${dateKey}T12:00:00.000Z`).toLocaleDateString('en-US', {
+    timeZone: ET_TIMEZONE,
+    weekday: 'short'
+  });
+  if (weekday === 'Sat' || weekday === 'Sun') return false;
+  return !US_HOLIDAYS[dateKey];
+}
+
 export function getMarketSessionET(now: Date = new Date()): USMarketSession {
   const key = etDateKey(now.getTime());
   const { isWeekend, isHoliday, holidayName } = getCalendarDay(key, now);
@@ -85,9 +114,11 @@ export function getMarketSessionET(now: Date = new Date()): USMarketSession {
   } else if (timeNum < ET_MARKET_OPEN) {
     status = 'OPEN'; state = 'PRE_MARKET'; bucket = 'PRE_MARKET';
     reason = 'Pre-Market Session (04:00 - 09:30 ET)';
-  } else if (timeNum < ET_MARKET_CLOSE) {
+  } else if (timeNum < (US_EARLY_CLOSE[key] ? 13 * 60 : ET_MARKET_CLOSE)) {
     status = 'OPEN'; state = 'OPEN'; bucket = 'REGULAR';
-    reason = 'Regular Trading Session (09:30 - 16:00 ET)';
+    reason = US_EARLY_CLOSE[key]
+      ? `Regular Trading Session — early close 13:00 ET (${US_EARLY_CLOSE[key]})`
+      : 'Regular Trading Session (09:30 - 16:00 ET)';
   } else if (timeNum < ET_POST_MARKET) {
     status = 'OPEN'; state = 'POST_MARKET'; bucket = 'POST_MARKET';
     reason = 'Post-Market Session (16:00 - 20:00 ET)';

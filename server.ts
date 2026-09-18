@@ -28,7 +28,7 @@ import { registerAlertRoutes } from "./server/routes/alertRoutes.js";
 import { registerAutoTraderRoutes } from "./server/routes/autoTraderRoutes.js";
 import { registerOperationsRoutes } from "./server/routes/operationsRoutes.js";
 import { initAutoTraderState, startAutoTraderWatchdog } from "./server/autoTraderState.js";
-import { hydrateServerExecutorState, startServerExecutorLoop } from "./server/autoTraderExecutor.js";
+import { hydrateServerExecutorStateDurable, startServerExecutorLoop } from "./server/autoTraderExecutor.js";
 import { startLearningScheduler } from "./server/learningScheduler.js";
 import { registerShadowSampleRoutes } from "./server/routes/shadowSampleRoutes.js";
 import { registerLearningPipelineRoutes } from "./server/routes/learningPipelineRoutes.js";
@@ -92,7 +92,9 @@ async function startServer() {
   // and run the canonical scan/entry/exit engine on this warm instance so the
   // terminal keeps trading with no browser attached. SHADOW-only; never places a
   // real order. The loop is unref'd and idles until desiredRunning is set.
-  hydrateServerExecutorState();
+  // Prefer the durable (Firestore) copy so open Shadow positions survive an
+  // instance replacement, falling back to the local file.
+  await hydrateServerExecutorStateDurable();
   startServerExecutorLoop();
 
   // Server-side learning pipeline scheduler: runs the learning pipeline on a
@@ -197,10 +199,10 @@ async function startServer() {
   // a slow/unavailable store cannot delay startup.
   try {
     const credentialStore = getAlpacaCredentialStore();
-    const restored = await Promise.race([
-      hydrateAlpacaAdapterFromStore(credentialStore),
-      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 8000))
-    ]);
+    // Await hydration deterministically BEFORE routes capture the adapter. A
+    // timeout race could let hydration finish after route registration and leave
+    // the order path bound to a stale (env/local) adapter.
+    const restored = await hydrateAlpacaAdapterFromStore(credentialStore);
     console.log(
       `[Server] Alpaca credential store: ${credentialStore.kind}${restored ? ' — durable credentials restored.' : ' — no stored credentials.'}`
     );
@@ -215,7 +217,7 @@ async function startServer() {
     console.warn('[Server] Alpaca credential hydration warning:', e?.message || e);
   }
 
-  const streamHub = registerAlpacaRoutes(app, requireTerminalAuth);
+  const streamHub = registerAlpacaRoutes(app, requireTerminalAuth, requireOperatorAuth as any);
   registerDataFileRoutes(app, requireTerminalAuth);
   registerObservabilityRoutes(app, requireTerminalAuth);
   registerGuardianRoutes(app, requireTerminalAuth, () => terminalAuth.configured, streamHub);

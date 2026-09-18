@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getMarketSessionET, getMarketSessionCacheSize } from '../server/utils/usMarketSession.js';
+import { getMarketSessionET, getMarketSessionCacheSize, isTradingDateET } from '../server/utils/usMarketSession.js';
 
 // Monday 2026-06-15 in ET (EDT = UTC-4): 08:30Z=04:30 ET, 14:00Z=10:00 ET, 21:00Z=17:00 ET.
 const PRE_MARKET = new Date('2026-06-15T08:30:00Z');
@@ -31,4 +31,20 @@ test('market session is recomputed across the same ET date', () => {
 
   // The date-static calendar cache stays bounded.
   assert.ok(getMarketSessionCacheSize() <= 30);
+});
+
+test('isTradingDateET uses date facts, not the current time-of-day', () => {
+  assert.equal(isTradingDateET('2026-06-15'), true, 'ordinary Monday is a trading day');
+  assert.equal(isTradingDateET('2026-06-20'), false, 'Saturday is not');
+  assert.equal(isTradingDateET('2026-06-21'), false, 'Sunday is not');
+  assert.equal(isTradingDateET('2026-06-19'), false, 'Juneteenth is a holiday');
+  // A future date must not depend on "now" (the old bug made future weekdays non-trading after 20:00 ET).
+  assert.equal(isTradingDateET('2027-03-01'), true, 'future weekday is a trading day');
+  assert.equal(isTradingDateET('2027-01-01'), false, '2027 New Year is a holiday');
+});
+
+test('early-close sessions end at 13:00 ET', () => {
+  // 2026-11-27 (day after Thanksgiving, EST = UTC-5): 12:30 ET = 17:30Z, 13:30 ET = 18:30Z.
+  assert.equal(getMarketSessionET(new Date('2026-11-27T17:30:00Z')).bucket, 'REGULAR');
+  assert.equal(getMarketSessionET(new Date('2026-11-27T18:30:00Z')).bucket, 'POST_MARKET');
 });

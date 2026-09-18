@@ -21,6 +21,8 @@ export interface AlpacaExitExecutionContext {
   addToast: (type: 'SUCCESS' | 'ERROR' | 'INFO' | 'WARNING', title: string, message: string) => void;
   triggerUserFeedback: (msg: string, isError?: boolean) => void;
   triggerLinkedExits: (pos: ActivePosition, exitReason: string) => void;
+  /** Release the per-position exit reservation so the guardian can retry. */
+  releaseExitReservation?: (positionId: string) => void;
 }
 
 export async function executeAlpacaLiveExit(
@@ -141,11 +143,22 @@ export async function executeAlpacaLiveExit(
             `Exited ${pos.symbol} (${exitFilledQty} Qty @ $${exitAvgPrice}). Net P&L: $${closedRecord.realizedPnL.toFixed(2)} (${exitReason}).`
           );
         } else if (outcome.action === 'RELEASE_RETRY') {
+          // Terminal non-fill: release the reservation so the guardian retries
+          // (previously it was held forever, permanently disabling auto-exit).
+          ctx.releaseExitReservation?.(pos.id);
           ctx.triggerUserFeedback(`Exit order ${found.status || 'not filled'}: released reservation for retry.`, true);
           ctx.addToast('ERROR', 'Exit Not Filled', `Alpaca exit order ${exitOrderId} ${found.status || 'terminal'} — no fill booked.`);
         } else if (outcome.action === 'AWAIT_RECONCILIATION') {
+          // Hold the reservation: an unverified broker COMPLETE must not be re-submitted.
           ctx.addLog('SYSTEM', `[LIVE EXIT] ${pos.symbol}: broker reported COMPLETE without verified fill details — awaiting reconciliation (never book an unverified fill).`, pos.symbol);
           ctx.addToast('WARNING', 'Exit Awaiting Reconciliation', `${pos.symbol}: broker COMPLETE but fill not verified.`);
+        } else if (outcome.action === 'HOLD') {
+          // Polling exhausted while the order may still be working. Alert the
+          // operator and release the reservation after a bounded backoff so the
+          // guardian can retry instead of the position being stranded.
+          ctx.addLog('SYSTEM', `[LIVE EXIT] ${pos.symbol}: exit order ${exitOrderId} still working after ${exitPollCount} polls — will retry after backoff.`, pos.symbol);
+          ctx.addToast('WARNING', 'Exit Still Working', `${pos.symbol}: square-off not confirmed; retrying after a short backoff.`);
+          setTimeout(() => ctx.releaseExitReservation?.(pos.id), 15_000);
         } else if (outcome.action === 'POLL') {
           setTimeout(verifyExitFill, 600);
         }
@@ -157,7 +170,22 @@ export async function executeAlpacaLiveExit(
     setTimeout(verifyExitFill, 500);
   } catch (err: any) {
     ctx.addLog('SYSTEM', `Exit Order Error: ${err.message}`, pos.symbol);
-    ctx.triggerUserFeedback(`Exit Order Error: ${err.message}`, true);
-    ctx.addToast('ERROR', 'Exit Order Network Error', err.message);
+    // Unknown result: reconcile with the broker BEFORE releasing for retry, so a
+    // transport error cannot cause a duplicate square-off.
+    let brokerOrderMayExist = false;
+    try {
+      const recent = await listAlpacaOrders('all', 20);
+      brokerOrderMayExist = recent.some((o: any) => String(o.symbol).toUpperCase() === pos.symbol.toUpperCase());
+    } catch {
+      /* treat as not found */
+    }
+    if (brokerOrderMayExist) {
+      ctx.triggerUserFeedback(`Exit result uncertain for ${pos.symbol}; reconcile before retry.`, true);
+      ctx.addToast('WARNING', 'Exit Order Uncertain', `${pos.symbol}: a broker order may exist after an error — reconcile before retrying.`);
+    } else {
+      ctx.releaseExitReservation?.(pos.id);
+      ctx.triggerUserFeedback(`Exit Order Error: ${err.message}`, true);
+      ctx.addToast('ERROR', 'Exit Order Network Error', err.message);
+    }
   }
 }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { ActivePosition } from '../../types';
 import { lookupLiveQuote, calculateDynamicShadowMetrics } from '../../utils/quoteLookup';
 import { TrendingUp, TrendingDown, ArrowRightLeft, XCircle, AlertCircle, Timer, Loader2 } from 'lucide-react';
@@ -25,6 +25,10 @@ const PositionsTableBase: React.FC<PositionsTableProps> = ({
   // Tracks which row's square-off request is in flight so the row can show
   // immediate feedback instead of looking inert until the broker responds.
   const [pendingExitId, setPendingExitId] = useState<string | null>(null);
+  // Synchronous gate: React state is not updated until the next render, so two
+  // clicks in the same tick could both dispatch an exit order. A ref blocks the
+  // second click immediately.
+  const exitInFlightRef = useRef(false);
 
   if (openPositions.length === 0) {
     return (
@@ -271,11 +275,15 @@ const PositionsTableBase: React.FC<PositionsTableProps> = ({
                       aria-busy={pendingExitId === pos.id}
                       onClick={(e) => {
                         e.stopPropagation();
-                        if (pendingExitId !== null) return;
+                        if (exitInFlightRef.current || pendingExitId !== null) return;
+                        exitInFlightRef.current = true;
                         setPendingExitId(pos.id);
                         void Promise.resolve(
                           onExitPosition({ ...pos, currentPrice: currentLtp, unrealizedPnL: pnlVal, unrealizedPnLPct: pnlPct }, 'MANUAL_EXIT')
-                        ).finally(() => setPendingExitId(null));
+                        ).finally(() => {
+                          exitInFlightRef.current = false;
+                          setPendingExitId(null);
+                        });
                       }}
                       className={`font-bold px-2.5 py-1 rounded text-[9.5px] uppercase flex items-center space-x-1 shadow transition-all border ${
                         pendingExitId !== null

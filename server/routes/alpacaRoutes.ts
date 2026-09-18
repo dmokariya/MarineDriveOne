@@ -31,7 +31,7 @@ import {
   type AlpacaOptionSnapshotOut
 } from '../alpacaQuoteMapping.js';
 import { etDateKey, etMinutesOfDay, ET_TIMEZONE } from '../../src/utils/etClock.js';
-import { getMarketSessionET } from '../utils/usMarketSession.js';
+import { getMarketSessionET, isTradingDateET } from '../utils/usMarketSession.js';
 import { evaluateServerRiskAdmission } from '../riskEnforcement.js';
 import { parseOCCSymbol, buildOCCSymbol, isTradableOptionContract, isOptionSymbol, US_OPTION_LOT_SIZE } from '../../src/utils/occOptionParser.js';
 import { updateRejectedTradesWithLivePrices } from '../dataFileLogger.js';
@@ -41,6 +41,7 @@ import { assembleAlpacaConnectionState } from '../alpacaConnectionState.js';
 import { alpacaHeartbeat } from '../alpacaHeartbeat.js';
 import { getServerBuildIdentity } from '../../src/buildIdentity.js';
 import { notify } from '../alertPipeline.js';
+import { createRequireTerminalAndOperatorAuth } from '../operatorAuth.js';
 
 // ---------------------------------------------------------------------------
 // Canonical API contracts (Issue 1) — single typed shape, no `any` hiding.
@@ -173,11 +174,19 @@ export { getAlpacaStreamHub } from '../utils/alpacaStream.js';
 
 export function registerAlpacaRoutes(
   app: express.Express,
-  requireTerminalAuth: (req: express.Request, res: express.Response, next: express.NextFunction) => void
+  requireTerminalAuth: (req: express.Request, res: express.Response, next: express.NextFunction) => void,
+  requireOperatorAuth?: (req: express.Request, res: express.Response, next: express.NextFunction) => void
 ): AlpacaStreamHub {
   let adapter = getAlpacaServerAdapter();
   const streamHub = new AlpacaStreamHub(() => getAlpacaServerAdapter());
   setAlpacaStreamHub(streamHub);
+
+  // Credential mutation and LIVE arming are operator-gated (terminal session +
+  // fresh Google identity), matching the kill switch. Falls back to terminal
+  // auth only if no operator middleware was supplied (tests).
+  const requireOperator = requireOperatorAuth
+    ? createRequireTerminalAndOperatorAuth(requireTerminalAuth as any)
+    : requireTerminalAuth;
 
   // Terminal-authenticated SSE bridge for live Alpaca stream quotes (GG-MD-WS-001).
   // Browser clients subscribe via /api/alpaca/stream?symbols=A,B,... and receive
@@ -231,7 +240,7 @@ export function registerAlpacaRoutes(
    * POST /api/alpaca/credentials — Authenticated operator updates or tests Alpaca keys.
    * Performs an immediate authenticated REST probe to verify keys before persisting.
    */
-  app.post('/api/alpaca/credentials', requireTerminalAuth, async (req, res) => {
+  app.post('/api/alpaca/credentials', requireOperator, async (req, res) => {
     try {
       const body = (req.body || {}) as Record<string, unknown>;
       const apiKey = String(body.apiKey || body.keyId || '').trim();
@@ -311,6 +320,8 @@ export function registerAlpacaRoutes(
 
       // Make the just-saved credentials the ACTIVE adapter for this instance.
       adapter = resetAlpacaServerAdapter(adapterFromStoredCredential(record));
+      // A credential/environment change must never inherit a prior LIVE arm.
+      disarmLive();
       // Auto-select SIP when the account is entitled (explicit ALPACA_DATA_FEED wins).
       await applyEntitledDataFeed(adapter);
       if (!saveOnly) alpacaHeartbeat.probe(true).catch(() => {});
@@ -343,6 +354,8 @@ export function registerAlpacaRoutes(
         credentialSource: adapter.credentialSource,
         maskedKey: adapter.maskedKey,
         baseUrl: adapter.baseUrl,
+        // Server-authoritative environment so the UI can never claim the wrong one.
+        environment: adapter.isPaper ? 'PAPER' : 'LIVE',
         account: account
           ? {
               status: account.status,
@@ -363,7 +376,7 @@ export function registerAlpacaRoutes(
   /**
    * DELETE /api/alpaca/credentials — Authenticated operator clears stored keys.
    */
-  app.delete('/api/alpaca/credentials', requireTerminalAuth, async (_req, res) => {
+  app.delete('/api/alpaca/credentials', requireOperator, async (_req, res) => {
     const store = getAlpacaCredentialStore();
     try {
       await store.delete();
@@ -376,6 +389,8 @@ export function registerAlpacaRoutes(
     // Also clear any local dev copy so a stale file cannot resurrect them.
     deleteAlpacaCredentialsFile();
     adapter = resetAlpacaServerAdapter();
+    // Revoking credentials must also revoke any active LIVE arm.
+    disarmLive();
     alpacaHeartbeat.probe(true).catch(() => {});
     streamHub.onCredentialsChanged();
     res.json({ ok: true, storeKind: store.kind, message: 'Stored Alpaca credentials revoked.' });
@@ -389,7 +404,7 @@ export function registerAlpacaRoutes(
     res.json({ ok: true, paper: adapter.isPaper, ...getLiveArm() });
   });
 
-  app.post('/api/alpaca/live-arm', requireTerminalAuth, (req, res) => {
+  app.post('/api/alpaca/live-arm', requireOperator, (req, res) => {
     const body = (req.body || {}) as Record<string, unknown>;
     // Step 2 of ARM LIVE → CONFIRM LIVE must be explicit on the wire.
     if (body.confirm !== true) {
@@ -415,7 +430,7 @@ export function registerAlpacaRoutes(
     res.json({ ok: true, paper: adapter.isPaper, ...arm });
   });
 
-  app.delete('/api/alpaca/live-arm', requireTerminalAuth, (_req, res) => {
+  app.delete('/api/alpaca/live-arm', requireOperator, (_req, res) => {
     const off = disarmLive();
     notify({
       severity: 'RECOVERY',
@@ -438,8 +453,12 @@ export function registerAlpacaRoutes(
   app.get('/api/alpaca/diagnose', requireTerminalAuth, async (req, res) => {
     try {
       const identity = getServerBuildIdentity();
+      // Resolve the CURRENT adapter once and use it for BOTH the layered report
+      // and the canonical state, so the two halves cannot describe different
+      // credential environments.
+      const diagAdapter = getAlpacaServerAdapter();
       const report = await runAlpacaDiagnostic({
-        adapter,
+        adapter: diagAdapter,
         operatorIdentity: String((req.headers['x-user-id'] as string) || '').trim() || null,
         buildSha: identity.gitShortSha
       });
@@ -452,7 +471,7 @@ export function registerAlpacaRoutes(
         connection = null;
       }
       res.setHeader('Cache-Control', 'no-store');
-      res.json({ ok: true, ...report, connection, paper: adapter.isPaper, liveArmed: isLiveArmed() });
+      res.json({ ok: true, ...report, connection, paper: diagAdapter.isPaper, liveArmed: isLiveArmed() });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'diagnostic failed';
       res.status(500).json({ ok: false, error: msg });
@@ -849,7 +868,7 @@ export function registerAlpacaRoutes(
         const d = new Date(now.getTime() + i * 86_400_000);
         const key = etDateKey(d.getTime());
         const sess = getMarketSessionET(d);
-        days.push({ date: key, isTradingDay: sess.status === 'OPEN', state: sess.state, reason: sess.reason });
+        days.push({ date: key, isTradingDay: isTradingDateET(key), state: sess.state, reason: sess.reason });
       }
       res.json({ ok: true, timezone: ET_TIMEZONE, currentETDateKey: today, calendar: days });
     } catch {

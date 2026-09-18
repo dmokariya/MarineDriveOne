@@ -3,7 +3,7 @@
 // operator sign-off. Read-only by default; never enables Live or places orders.
 
 import type { Express, RequestHandler } from 'express';
-import { AlpacaServerAdapter } from '../adapters/alpacaAdapter.js';
+import { getAlpacaServerAdapter } from '../adapters/alpacaAdapter.js';
 import { getVerificationRecipes } from '../verification/recipes.js';
 import { runDueChecks, selectDueRecipes } from '../verification/engine.js';
 import { createVerificationStore } from '../verification/store.js';
@@ -22,10 +22,11 @@ export function registerVerificationRoutes(
   const recipes = getVerificationRecipes();
   const store = createVerificationStore({ dataDir: DATA_DIR, recipes });
   const evidenceLog = createEvidenceLog({ dataDir: DATA_DIR });
-  const adapter = new AlpacaServerAdapter();
 
+  // Resolve the CURRENT process adapter at run time (never a captured startup
+  // instance), so verification sees operator-saved/vault credentials.
   const makeContext = (): VerifyContext => ({
-    adapter,
+    adapter: getAlpacaServerAdapter(),
     now: () => new Date(),
     env: process.env,
     dataDir: DATA_DIR
@@ -47,7 +48,7 @@ export function registerVerificationRoutes(
   async function runPassiveDueChecks(): Promise<void> {
     try {
       if (running) return;
-      if (!adapter.hasCredentials()) return;
+      if (!getAlpacaServerAdapter().hasCredentials()) return;
       if (getMarketSessionET(new Date()).bucket !== 'REGULAR') return;
       const verifiedIds = new Set(store.listSummaries().filter((s) => s.status === 'VERIFIED').map((s) => s.recipeId));
       const due = selectDueRecipes(recipes, verifiedIds);

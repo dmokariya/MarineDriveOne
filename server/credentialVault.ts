@@ -269,6 +269,11 @@ export class EncryptedVaultCredentialStore implements AlpacaCredentialStore {
   }
 
   async delete(): Promise<void> {
-    await deleteDurableJson(VAULT_REF);
+    const ok = await deleteDurableJson(VAULT_REF);
+    if (!ok) {
+      // Never report a successful revoke when the durable copy may still exist
+      // (it would resurrect the credential on the next instance start).
+      throw new Error('Could not revoke the stored credential durably (durable store delete failed).');
+    }
   }
 }

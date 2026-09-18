@@ -248,7 +248,9 @@ export const MultiStrikeBasketModal: React.FC<MultiStrikeBasketModalProps> = ({
     setTimeout(() => {
       onExecuteBasket(basketOrder);
       setIsExecuting(false);
-      setExecutionMessage('✓ Multi-Leg Basket successfully routed to Zerodha Execution Gateway!');
+      // This modal builds a research basket; it does NOT place broker orders.
+      // Say so plainly instead of implying an order was routed.
+      setExecutionMessage('✓ Basket saved as a research preview. No order was routed to Alpaca.');
       setTimeout(() => {
         onClose();
       }, 1200);

@@ -14,7 +14,8 @@ import { getCounterfactualExits, getOpportunityReplays, updateReplayAndCounterfa
 import { getDynamicTradeableContractsMemo } from '../data/contracts.js';
 import { generateDualStranglePair } from '../utils/optionEngine.js';
 import {
-  ReconciliationReport
+  ReconciliationReport,
+  buildReconciliationReport
 } from '../utils/brokerReconciliation.js';
 import { getTerminalAuthHeaders } from '../utils/authSession.js';
 import { useAlpacaStreamSync } from './useAlpacaStreamSync.js';
@@ -408,7 +409,11 @@ export function useAlpacaHttpSync({
         quotesRef.current = quotesRecord;
         setQuotes(quotesRecord);
         setSpotIndices(spotIndicesRecord);
-        setQuoteSource('ALPACA_LIVE');
+        // Derive the source from the ACTUAL trusted quotes, not from the mere
+        // presence of an HTTP 200 (which can be all-UNAVAILABLE off-hours).
+        const trustedQuoteCount = Object.values(quotesRecord)
+          .filter((q: any) => q && q.source === 'ALPACA_LIVE' && Number(q.lastPrice) > 0).length;
+        setQuoteSource(trustedQuoteCount > 0 ? 'ALPACA_LIVE' : 'UNAVAILABLE');
         const syncTime = new Date().toLocaleTimeString();
         setLastQuoteSyncTime(syncTime);
 
@@ -418,7 +423,7 @@ export function useAlpacaHttpSync({
         // Update positions with current prices
         setPositions((prev) =>
           prev.map((p) => {
-            const q = lookupLiveQuote(p.symbol, p.tradingsymbol, data.quotes);
+            const q = lookupLiveQuote(p.symbol, p.tradingsymbol, quotesRecord);
             const isLtpAvail = !!(q && typeof q.lastPrice === 'number' && q.lastPrice > 0 && q.isLtpAvailable !== false);
             if (isLtpAvail && p.status === 'OPEN') {
               const livePx = q.lastPrice;
@@ -470,7 +475,7 @@ export function useAlpacaHttpSync({
         // Update order history with live LTP and unrealized PnL
         setOrderHistory((prev) =>
           prev.map((ord) => {
-            const q = lookupLiveQuote(ord.symbol, ord.tradingsymbol, data.quotes);
+            const q = lookupLiveQuote(ord.symbol, ord.tradingsymbol, quotesRecord);
             const isLtpAvail = !!(q && typeof q.lastPrice === 'number' && q.lastPrice > 0 && q.isLtpAvailable !== false);
             if (isLtpAvail) {
               const livePx = q.lastPrice;
@@ -498,7 +503,7 @@ export function useAlpacaHttpSync({
           hasCandleHistory: boolean;
         }>();
         for (const sig of current.liveSignals) {
-          const q = lookupLiveQuote(sig.symbol, sig.zerodhaPayload?.tradingsymbol, data.quotes);
+          const q = lookupLiveQuote(sig.symbol, sig.zerodhaPayload?.tradingsymbol, quotesRecord);
           if (!(q && typeof q.lastPrice === 'number' && q.lastPrice > 0)) continue;
           const liveLtp = q.lastPrice;
           const parsedContract = parseContractSymbol(sig.symbol);
@@ -583,10 +588,18 @@ export function useAlpacaHttpSync({
           })
         );
 
-        updateReplayAndCounterfactualTicks(data.quotes, {
-          source: data.source || 'ALPACA_LIVE',
-          receivedAtMs: Date.now()
-        });
+        // Only feed genuinely trusted quotes into replay/counterfactual research;
+        // an off-hours all-UNAVAILABLE batch must not be recorded as live ticks.
+        const trustedQuotes: Record<string, any> = {};
+        for (const [sym, q] of Object.entries(quotesRecord)) {
+          if ((q as any)?.source === 'ALPACA_LIVE' && Number((q as any)?.lastPrice) > 0) trustedQuotes[sym] = q;
+        }
+        if (Object.keys(trustedQuotes).length > 0) {
+          updateReplayAndCounterfactualTicks(trustedQuotes, {
+            source: 'ALPACA_LIVE',
+            receivedAtMs: Date.now()
+          });
+        }
 
         if (!isAuto) {
           triggerUserFeedback(`Synchronized live Alpaca market quotes! Updated at ${syncTime}.`);
@@ -641,6 +654,29 @@ export function useAlpacaHttpSync({
     return () => clearInterval(interval);
   }, [autoSyncQuotes]);
 
+  // Quiet periodic reconciliation: keeps the report fresh (45s window) for the
+  // Live gate without operator clicks or toasts. Fail-soft to null on error.
+  useEffect(() => {
+    let cancelled = false;
+    const reconcile = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      try {
+        const res = await listAlpacaPositions();
+        const broker = res.positions
+          .map((p) => mapAlpacaPosition(p, res.environment))
+          .filter((p): p is ActivePosition => p !== null);
+        if (cancelled) return;
+        const localLive = marketStateRef.current.positions.filter((p) => p.status === 'OPEN' && !isShadowBookPosition(p));
+        setReconciliationReport(buildReconciliationReport(localLive, broker, []));
+      } catch {
+        if (!cancelled) setReconciliationReport(null);
+      }
+    };
+    void reconcile();
+    const timer = setInterval(reconcile, 30000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, []);
+
   // Sync Live Positions and Orders directly from Alpaca (US broker, server-env keys)
   const handleSyncAlpacaPositionsAndOrders = async () => {
     if (brokerSyncInFlightRef.current) return;
@@ -658,6 +694,16 @@ export function useAlpacaHttpSync({
         .map((p) => mapAlpacaPosition(p, positionsResult.environment))
         .filter((p): p is ActivePosition => p !== null);
       const liveAlpacaOrders: TradeOrder[] = rawOrders.map((o) => mapAlpacaOrder(o));
+
+      // F-01: produce a REAL reconciliation report from local-vs-broker truth so
+      // the Live gate has a genuine verdict (it previously never left null, which
+      // permanently paused Live entries).
+      try {
+        const localLive = marketStateRef.current.positions.filter((p) => p.status === 'OPEN' && !isShadowBookPosition(p));
+        setReconciliationReport(buildReconciliationReport(localLive, liveAlpacaPositions, liveAlpacaOrders));
+      } catch {
+        setReconciliationReport(null);
+      }
 
       setPositions((prev) => {
         const shadowPositions = prev.filter((p) => isShadowBookPosition(p));

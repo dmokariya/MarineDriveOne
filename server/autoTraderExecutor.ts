@@ -43,11 +43,24 @@ import { calculateTransactionCosts } from '../src/utils/riskGate.js';
 import { etMinutesOfDay } from '../src/utils/etClock.js';
 import { fetchServerQuotes, extractSpotIndices, type ServerQuoteBundle } from './serverQuoteProvider.js';
 import { recordOutcomeToDb, type DbEmpiricalOutcome } from './tradeEvidenceStore.js';
-import { getAutoTraderStatus, recordHeartbeat } from './autoTraderState.js';
+import { getAutoTraderStatus, recordHeartbeat, markServerExecutorInactive } from './autoTraderState.js';
 import { notify } from './alertPipeline.js';
+import { saveDurableJson, loadDurableJson, type DurableDocRef } from './durableServerState.js';
 
 const DATA_DIR = (process.env.MARINEDRIVE_DATA_DIR || process.env.GOLDENGATE_DATA_DIR || path.join(process.cwd(), 'data'));
 const STATE_FILE = path.join(DATA_DIR, 'autotrader_executor_state.json');
+
+/**
+ * Durable executor state. On Cloud Run the container disk is replaced on every
+ * revision, so open Shadow positions/counters are persisted through the server
+ * durable store (Firestore when configured) with the local file as a mirror.
+ * A browserless executor's positions therefore survive an instance replacement.
+ */
+const EXECUTOR_STATE_REF: DurableDocRef = {
+  collection: 'marinedrive_server_state',
+  docId: 'autotrader_executor_state',
+  fileName: 'autotrader_executor_state.json'
+};
 
 const EXIT_RESERVATION_TTL_MS = 120_000;
 const SYMBOL_COOLDOWN_MS = 5 * 60 * 1000;
@@ -135,22 +148,29 @@ function ensureDir(): void {
   }
 }
 
+function buildExecutorStatePayload(): PersistedExecutorState {
+  return {
+    version: 1,
+    savedAtMs: Date.now(),
+    sessionTradesCount,
+    openPositions: [...openPositions.values()].slice(0, MAX_OPEN_POSITIONS),
+    recentlyExited: [...recentlyExitedSymbols.entries()].slice(-MAX_RECENTLY_EXITED)
+  };
+}
+
 function persistExecutorState(): void {
+  const payload = buildExecutorStatePayload();
   ensureDir();
   try {
-    const payload: PersistedExecutorState = {
-      version: 1,
-      savedAtMs: Date.now(),
-      sessionTradesCount,
-      openPositions: [...openPositions.values()].slice(0, MAX_OPEN_POSITIONS),
-      recentlyExited: [...recentlyExitedSymbols.entries()].slice(-MAX_RECENTLY_EXITED)
-    };
     const tmp = `${STATE_FILE}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(payload), 'utf-8');
     fs.renameSync(tmp, STATE_FILE);
   } catch {
     // Never let persistence break execution.
   }
+  // Durable copy (Firestore when configured). Fire-and-forget: execution never
+  // waits on persistence, and a failure is recorded by the durable store.
+  void saveDurableJson(EXECUTOR_STATE_REF, payload).catch(() => {});
 }
 
 /**
@@ -158,34 +178,56 @@ function persistExecutorState(): void {
  * being monitored. Staleness-guarded: state older than 24h is ignored. Never
  * throws and never resumes any live/broker execution.
  */
-export function hydrateServerExecutorState(nowMs: number = Date.now()): { positions: number; skipped: boolean } {
+function applyHydratedExecutorState(parsed: Partial<PersistedExecutorState>, nowMs: number): { positions: number; skipped: boolean } {
+  if (!parsed || typeof parsed.savedAtMs !== 'number' || nowMs - parsed.savedAtMs > HYDRATE_MAX_AGE_MS) {
+    return { positions: 0, skipped: true };
+  }
   let restored = 0;
-  try {
-    if (!fs.existsSync(STATE_FILE)) return { positions: 0, skipped: false };
-    const parsed = JSON.parse(fs.readFileSync(STATE_FILE, 'utf-8')) as Partial<PersistedExecutorState>;
-    if (typeof parsed.savedAtMs !== 'number' || nowMs - parsed.savedAtMs > HYDRATE_MAX_AGE_MS) {
-      return { positions: 0, skipped: true };
+  if (Array.isArray(parsed.openPositions)) {
+    for (const p of parsed.openPositions) {
+      if (!p || p.status !== 'OPEN' || !p.id) continue;
+      openPositions.set(String(p.id), p as ActivePosition);
+      restored += 1;
     }
-    if (Array.isArray(parsed.openPositions)) {
-      for (const p of parsed.openPositions) {
-        if (!p || p.status !== 'OPEN' || !p.id) continue;
-        openPositions.set(String(p.id), p as ActivePosition);
-        restored += 1;
-      }
+  }
+  if (Array.isArray(parsed.recentlyExited)) {
+    for (const [symbol, info] of parsed.recentlyExited) {
+      if (symbol && info && typeof info.exitedAtMs === 'number') recentlyExitedSymbols.set(symbol, info);
     }
-    if (Array.isArray(parsed.recentlyExited)) {
-      for (const [symbol, info] of parsed.recentlyExited) {
-        if (symbol && info && typeof info.exitedAtMs === 'number') recentlyExitedSymbols.set(symbol, info);
-      }
-    }
-    if (Number.isFinite(parsed.sessionTradesCount as number)) {
-      sessionTradesCount = Math.max(0, Math.floor(parsed.sessionTradesCount as number));
-    }
-  } catch {
-    // Hydration failure must never prevent the server from starting.
+  }
+  if (Number.isFinite(parsed.sessionTradesCount as number)) {
+    sessionTradesCount = Math.max(0, Math.floor(parsed.sessionTradesCount as number));
   }
   lastHydratedAtMs = nowMs;
   return { positions: restored, skipped: false };
+}
+
+export function hydrateServerExecutorState(nowMs: number = Date.now()): { positions: number; skipped: boolean } {
+  try {
+    if (!fs.existsSync(STATE_FILE)) return { positions: 0, skipped: false };
+    const parsed = JSON.parse(fs.readFileSync(STATE_FILE, 'utf-8')) as Partial<PersistedExecutorState>;
+    return applyHydratedExecutorState(parsed, nowMs);
+  } catch {
+    // Hydration failure must never prevent the server from starting.
+    lastHydratedAtMs = nowMs;
+    return { positions: 0, skipped: false };
+  }
+}
+
+/**
+ * Durable hydration: prefer the Firestore copy (survives instance replacement),
+ * fall back to the local file. Never throws.
+ */
+export async function hydrateServerExecutorStateDurable(nowMs: number = Date.now()): Promise<{ positions: number; skipped: boolean }> {
+  try {
+    const durable = await loadDurableJson<PersistedExecutorState>(EXECUTOR_STATE_REF);
+    if (durable && typeof durable === 'object') {
+      return applyHydratedExecutorState(durable, nowMs);
+    }
+  } catch {
+    /* fall through to the local file */
+  }
+  return hydrateServerExecutorState(nowMs);
 }
 
 // ─── Small helpers ───────────────────────────────────────────────────────────
@@ -731,7 +773,8 @@ export async function runServerExecutionCycle(): Promise<ServerCycleSummary> {
       pendingOrders: 0,
       reconciliationClean: null,
       feedAgeMs: newestTickMs > 0 ? Date.now() - newestTickMs : null,
-      note: `server-executor cycle ${cycleCount}`
+      note: `server-executor cycle ${cycleCount}`,
+      executor: 'server'
     });
 
     lastSummary = buildSummary(startedAtMs, {
@@ -766,8 +809,12 @@ async function tick(): Promise<void> {
   isCycleRunning = true;
   try {
     const status = getAutoTraderStatus();
-    if (!status.desiredRunning) return;
-    if (status.effectiveMode !== 'SHADOW') return;
+    if (!status.desiredRunning || status.effectiveMode !== 'SHADOW') {
+      // The server no longer owns execution: let the watchdog judge liveness by
+      // the browser heartbeat instead of a stale server one.
+      markServerExecutorInactive();
+      return;
+    }
     if (Date.now() - lastHydratedAtMs > HYDRATE_MAX_AGE_MS) {
       hydrateServerExecutorState();
     }

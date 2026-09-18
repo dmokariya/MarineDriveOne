@@ -43,6 +43,8 @@ export interface AutoTraderHeartbeat {
   reconciliationClean?: boolean | null;
   feedAgeMs?: number | null;
   note?: string;
+  /** Which executor reported this cycle. Server liveness must not be masked by a browser tab. */
+  executor?: 'server' | 'browser';
 }
 
 export interface AutoTraderStatus {
@@ -56,6 +58,7 @@ export interface AutoTraderStatus {
   updatedAtMs: number | null;
   updatedBy: string | null;
   lastHeartbeatAtMs: number | null;
+  lastServerHeartbeatAtMs: number | null;
   lastCycleAtMs: number | null;
   heartbeatAgeMs: number | null;
   cycleCount: number;
@@ -88,6 +91,10 @@ const DEFAULT_STATE: PersistedState = {
 let state: PersistedState = { ...DEFAULT_STATE };
 let lastHeartbeat: AutoTraderHeartbeat | null = null;
 let lastHeartbeatAtMs: number | null = null;
+// Server-executor liveness is tracked separately so a browser tab's heartbeat
+// cannot mask a dead server executor.
+let lastServerHeartbeatAtMs: number | null = null;
+let serverExecutorOwnsExecution = false;
 let recoveryState: AutoTraderRecoveryState = 'NONE';
 let stallReason: string | null = null;
 let watchdogTimer: ReturnType<typeof setInterval> | null = null;
@@ -193,9 +200,14 @@ export function recordHeartbeat(hb: AutoTraderHeartbeat, nowMs: number = Date.no
     pendingOrders: Number.isFinite(hb.pendingOrders as number) ? Math.max(0, Math.floor(hb.pendingOrders as number)) : undefined,
     reconciliationClean: typeof hb.reconciliationClean === 'boolean' ? hb.reconciliationClean : null,
     feedAgeMs: Number.isFinite(hb.feedAgeMs as number) ? Math.max(0, Math.floor(hb.feedAgeMs as number)) : null,
-    note: typeof hb.note === 'string' ? hb.note.slice(0, 200) : undefined
+    note: typeof hb.note === 'string' ? hb.note.slice(0, 200) : undefined,
+    executor: hb.executor === 'server' ? 'server' : 'browser'
   };
   lastHeartbeatAtMs = nowMs;
+  if (hb.executor === 'server') {
+    lastServerHeartbeatAtMs = nowMs;
+    serverExecutorOwnsExecution = true;
+  }
   state = { ...state, cycleCount: state.cycleCount + 1 };
   const wasRecovering = recoveryState === 'AWAITING_EXECUTOR' || recoveryState === 'NEEDS_OPERATOR';
   if (wasRecovering) {
@@ -220,14 +232,23 @@ export function recordHeartbeat(hb: AutoTraderHeartbeat, nowMs: number = Date.no
 
 function classifyActual(nowMs: number): { actual: AutoTraderActual; reason: string | null } {
   if (!state.desiredRunning) return { actual: 'STOPPED', reason: null };
-  if (lastHeartbeatAtMs === null) {
+  // When the server executor owns execution, judge liveness by the SERVER
+  // heartbeat, not the browser's — otherwise an open tab hides a dead server.
+  const source = serverExecutorOwnsExecution ? lastServerHeartbeatAtMs : lastHeartbeatAtMs;
+  if (source === null) {
     return { actual: recoveryState === 'AWAITING_EXECUTOR' ? 'AWAITING_EXECUTOR' : 'STARTING', reason: stallReason };
   }
-  const age = nowMs - lastHeartbeatAtMs;
+  const age = nowMs - source;
   if (age > AUTOTRADER_STALL_THRESHOLD_MS) {
-    return { actual: 'STALLED', reason: `No AutoTrader cycle for ${Math.round(age / 1000)}s (expected every 2.5s).` };
+    const who = serverExecutorOwnsExecution ? 'server executor' : 'AutoTrader';
+    return { actual: 'STALLED', reason: `No ${who} cycle for ${Math.round(age / 1000)}s (expected every 2.5s).` };
   }
   return { actual: 'RUNNING', reason: null };
+}
+
+/** Called by the server executor when it stops owning execution. */
+export function markServerExecutorInactive(): void {
+  serverExecutorOwnsExecution = false;
 }
 
 export function getAutoTraderStatus(nowMs: number = Date.now()): AutoTraderStatus {
@@ -244,8 +265,11 @@ export function getAutoTraderStatus(nowMs: number = Date.now()): AutoTraderStatu
     updatedAtMs: state.updatedAtMs,
     updatedBy: state.updatedBy,
     lastHeartbeatAtMs,
+    lastServerHeartbeatAtMs,
     lastCycleAtMs: lastHeartbeat?.cycleAtMs ?? null,
-    heartbeatAgeMs: lastHeartbeatAtMs === null ? null : Math.max(0, nowMs - lastHeartbeatAtMs),
+    heartbeatAgeMs: (serverExecutorOwnsExecution ? lastServerHeartbeatAtMs : lastHeartbeatAtMs) === null
+      ? null
+      : Math.max(0, nowMs - (serverExecutorOwnsExecution ? lastServerHeartbeatAtMs! : lastHeartbeatAtMs!)),
     cycleCount: state.cycleCount,
     positions: lastHeartbeat?.positions ?? null,
     pendingOrders: lastHeartbeat?.pendingOrders ?? null,

@@ -80,6 +80,8 @@ interface TerminalModalHostProps {
 
   // State & Data
   tradingMode: 'LIVE' | 'SHADOW';
+  /** Apply the header trading mode; returns false when the switch was blocked. */
+  onApplyTradingMode?: (mode: 'SHADOW' | 'LIVE') => Promise<boolean>;
   autoTradingCapital: number;
   zerodhaCreds: ZerodhaApiCredentials;
   quotes: Record<string, any>;
@@ -144,6 +146,7 @@ export function TerminalModalHost({
   showLearningHealth = true,
   shadowCapacityReport,
   tradingMode,
+  onApplyTradingMode,
   autoTradingCapital,
   zerodhaCreds,
   quotes,
@@ -178,7 +181,17 @@ export function TerminalModalHost({
           <AutoTraderConfirmModal
             isOpen={isAutoTraderConfirmOpen}
             onClose={() => setIsAutoTraderConfirmOpen(false)}
-            onConfirm={(mode, maxTrades, stratFilter, sessionQuota) => {
+            onConfirm={async (mode, maxTrades, stratFilter, sessionQuota) => {
+              // Align the header trading mode with the modal selection FIRST, so
+              // the engine runs the mode the operator actually chose. A blocked
+              // switch must not silently start the other mode.
+              if (onApplyTradingMode && mode !== tradingMode) {
+                const switched = await onApplyTradingMode(mode);
+                if (!switched) {
+                  addToast('ERROR', 'Mode switch blocked', `Could not switch to ${mode}. AutoTrader was not started.`);
+                  return;
+                }
+              }
               setIsAutoTrading(true);
               const isLive = mode === 'LIVE';
               const targetTrades = isLive ? 3 : (maxTrades || 10);
@@ -199,6 +212,7 @@ export function TerminalModalHost({
             }}
             capitalINR={autoTradingCapital}
             zerodhaCreds={zerodhaCreds}
+            localLivePositionsCount={positions.filter((p) => p.status === 'OPEN' && p.mode === 'LIVE').length}
             quotesCount={Object.keys(quotes).length}
             initialMaxTrades={maxConcurrentTrades}
             initialStrategyFilter={shadowStrategyFilter}

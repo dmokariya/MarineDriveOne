@@ -18,19 +18,25 @@ export const EmergencyStopModal: React.FC<EmergencyStopModalProps> = ({
   // actually been dispatched, instead of closing instantly and leaving the
   // operator unsure whether anything happened.
   const [isDispatching, setIsDispatching] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
   const handleConfirm = async () => {
     if (isDispatching) return;
     setIsDispatching(true);
+    setErrorMsg(null);
     try {
       await Promise.resolve(onConfirmKillSwitch());
-    } catch (err) {
-      console.error('[KillSwitch] dispatch failed:', err);
-    } finally {
+      // Only close once the server-authoritative halt actually succeeded.
       setIsDispatching(false);
       onClose();
+    } catch (err) {
+      // Keep the modal open so the operator knows the halt did NOT complete.
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error('[KillSwitch] dispatch failed:', err);
+      setErrorMsg(msg || 'Emergency halt did not complete.');
+      setIsDispatching(false);
     }
   };
 
@@ -94,6 +100,15 @@ export const EmergencyStopModal: React.FC<EmergencyStopModalProps> = ({
               </li>
             </ul>
           </div>
+
+          {errorMsg && (
+            <div className="rounded border border-rose-500/60 bg-rose-950/50 p-2.5 text-[11px] text-rose-200">
+              <strong>Kill-switch NOT confirmed:</strong> {errorMsg}
+              <div className="mt-1 text-[10px] text-rose-300/80">
+                The server halt was not acknowledged. Do not assume trading stopped — retry or use the mobile kill switch.
+              </div>
+            </div>
+          )}
 
           <p className="text-[10px] text-gray-400 italic text-center">
             This action is immediate and safeguards your capital in volatile or unexpected market conditions.

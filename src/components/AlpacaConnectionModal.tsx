@@ -13,7 +13,7 @@ import {
   Clock,
   Trash2
 } from 'lucide-react';
-import { getTerminalAuthHeaders } from '../utils/authSession';
+import { getTerminalAuthHeaders, getOperatorAuthHeaders } from '../utils/authSession';
 
 /**
  * Turn a failed /api/alpaca/diagnose response into a plain-English reason the
@@ -160,7 +160,7 @@ export function AlpacaConnectionModal({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...getTerminalAuthHeaders()
+          ...(await getOperatorAuthHeaders())
         },
         body: JSON.stringify({
           apiKey: apiKeyInput.trim(),
@@ -175,9 +175,14 @@ export function AlpacaConnectionModal({
         throw new Error(data.error || data.message || 'Failed to authenticate and save Alpaca credentials');
       }
 
+      // Use the SERVER's resolved environment, not the client radio choice: the
+      // supplied endpoint is authoritative and can differ from the radio.
+      const resolvedEnv = data.environment === 'LIVE' || data.environment === 'PAPER'
+        ? data.environment
+        : (String(data.baseUrl || '').includes('api.alpaca.markets') && !String(data.baseUrl || '').includes('paper') ? 'LIVE' : 'PAPER');
       setSaveFeedback({
         ok: true,
-        msg: `Saved and active — ${envChoice} account ${data.account?.status || 'ACTIVE'} · key ${data.maskedKey || 'saved'}. The server is now using these credentials.`
+        msg: `Saved and active — ${resolvedEnv} account ${data.account?.status || 'ACTIVE'} · key ${data.maskedKey || 'saved'}. The server is now using these credentials.`
       });
       // Keep the typed keys in the form so the operator can see they were
       // retained (masked); clearing them made a successful save look like it
@@ -239,10 +244,13 @@ export function AlpacaConnectionModal({
       const res = await fetch('/api/alpaca/credentials', {
         method: 'DELETE',
         headers: {
-          ...getTerminalAuthHeaders()
+          ...(await getOperatorAuthHeaders())
         }
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        throw new Error(data.error || data.message || `Failed to clear credentials (HTTP ${res.status})`);
+      }
       setSaveFeedback({ ok: true, msg: data.message || 'Credentials removed.' });
       if (onSuccessRefresh) onSuccessRefresh();
     } catch (err: unknown) {
