@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ShieldCheck, Lock, AlertCircle, Scale } from 'lucide-react';
 import { setTerminalAuthToken, isSessionAuthenticated } from '../utils/authSession';
 import { awaitServerReady, describeReadinessFailure } from '../utils/serverReadiness';
@@ -50,12 +50,25 @@ export function TerminalSecurityLock({ onAuthenticated }: TerminalSecurityLockPr
   // Unified Auth Bridge: If the user is already authenticated with Google via Firebase
   // (e.g. from the main screen or a persistent Firebase session), automatically exchange
   // the ID token for a terminal session without asking for redundant interaction.
+  //
+  // The latest callback is held in a ref so this subscription is NOT torn down and
+  // re-created every render. `onAuthenticated` is an inline arrow from App, so its
+  // identity changes on every App render (positions/toasts churn constantly). With the
+  // unstable function in the dependency array, every re-render re-subscribed
+  // onAuthStateChanged, which fired immediately and called onAuthenticated again,
+  // which added another toast and re-rendered — an infinite loop that made the lock
+  // screen blink back and forth and never settle into the main screen.
+  const onAuthenticatedRef = useRef(onAuthenticated);
+  useEffect(() => {
+    onAuthenticatedRef.current = onAuthenticated;
+  }, [onAuthenticated]);
+
   useEffect(() => {
     let cancelled = false;
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       if (cancelled || !fbUser || fbUser.isAnonymous || !fbUser.email) return;
       if (isSessionAuthenticated()) {
-        onAuthenticated();
+        onAuthenticatedRef.current();
         return;
       }
       try {
@@ -69,7 +82,7 @@ export function TerminalSecurityLock({ onAuthenticated }: TerminalSecurityLockPr
         const data = await parseJson(res);
         if (!cancelled && res.ok && data?.success && data?.token) {
           setTerminalAuthToken(data.token, data.expiresAt);
-          onAuthenticated();
+          onAuthenticatedRef.current();
           return;
         }
       } catch {
@@ -83,7 +96,7 @@ export function TerminalSecurityLock({ onAuthenticated }: TerminalSecurityLockPr
       cancelled = true;
       unsubscribe();
     };
-  }, [onAuthenticated]);
+  }, []);
 
   const handleGoogleSignIn = async () => {
     setErrorMsg(null);
