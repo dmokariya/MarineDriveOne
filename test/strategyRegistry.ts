@@ -1,0 +1,64 @@
+import assert from 'node:assert';
+import {
+  STRATEGY_REGISTRY,
+  STRATEGY_COUNT,
+  evaluateAllStrategies,
+  selectBestQualifiedStrategy
+} from '../src/utils/strategyRegistry.js';
+import type { CandleData } from '../src/types.js';
+
+function makeCandle(ts: number, open: number, high: number, low: number, close: number, volume = 1000): CandleData {
+  return { time: new Date(ts).toISOString(), timestamp: ts, open, high, low, close, volume };
+}
+
+function trendSeries(base: number, slope: number, n = 40): CandleData[] {
+  const out: CandleData[] = [];
+  let price = base;
+  const t0 = Date.now() - n * 60_000;
+  for (let i = 0; i < n; i++) {
+    price += slope;
+    const open = price - slope / 2;
+    const high = price + Math.abs(slope) * 1.2 + 0.1;
+    const low = price - Math.abs(slope) * 1.2 - 0.1;
+    out.push(makeCandle(t0 + i * 60_000, open, high, low, price, 1000 + i * 20));
+  }
+  return out;
+}
+
+const bullish = trendSeries(100, 0.3);
+const bearish = trendSeries(100, -0.3);
+
+// 1. A genuine, expanded universe (>= 12 distinct strategies).
+assert.ok(STRATEGY_COUNT >= 12, `expected >= 12 strategies, got ${STRATEGY_COUNT}`);
+
+// 2. Every strategy carries full rule metadata and evaluates without throwing.
+for (const [version, rule] of Object.entries(STRATEGY_REGISTRY)) {
+  assert.equal(rule.version, version, `${version} version field matches key`);
+  assert.ok(rule.name.length > 0, `${version} has a name`);
+  assert.ok(rule.entryConditionsDescription.length > 0, `${version} has entry conditions`);
+  assert.ok(rule.stopLossRule && rule.profitTargetRule && rule.invalidationRule && rule.timeStopRule, `${version} has exit/invalidation/time-stop rules`);
+  for (const series of [bullish, bearish]) {
+    const sig = rule.evaluateSignal(series, series[series.length - 1].close, 1.5, true);
+    assert.equal(typeof sig.isQualified, 'boolean', `${version} isQualified boolean`);
+    assert.ok(sig.direction === 'BUY' || sig.direction === 'SELL', `${version} direction valid`);
+    assert.ok(sig.modelScore >= 0 && sig.modelScore <= 100, `${version} modelScore bounded`);
+    assert.ok(typeof sig.rationale === 'string' && sig.rationale.length > 0, `${version} rationale present`);
+  }
+}
+
+// 3. evaluateAllStrategies returns one result per strategy.
+assert.equal(evaluateAllStrategies(bullish, bullish[bullish.length - 1].close, 2.5, true).length, STRATEGY_COUNT);
+
+// 4. selectBestQualifiedStrategy returns a registered, direction-matched result or null.
+const best = selectBestQualifiedStrategy(bullish, bullish[bullish.length - 1].close, 2.5, true, 'BUY');
+if (best) {
+  assert.ok(best.version in STRATEGY_REGISTRY, 'best version is a registered strategy');
+  assert.equal(best.signal.direction, 'BUY');
+  assert.equal(best.signal.isQualified, true);
+}
+
+// 5. Fails closed (never throws) on flat/insufficient data.
+const flat = trendSeries(100, 0, 40);
+assert.doesNotThrow(() => selectBestQualifiedStrategy(flat, 100, 1.0, true, 'BUY'));
+
+console.log(`Strategy registry: ${STRATEGY_COUNT} strategies, all evaluate cleanly.`);

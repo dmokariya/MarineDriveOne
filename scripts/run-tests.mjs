@@ -159,7 +159,8 @@ const suites = [
   "test/verificationFramework.ts",
   "test/learningDashboardComputation.ts",
   "test/fetchWithTimeout.ts",
-  "test/orderPlacementGuard.ts"
+  "test/orderPlacementGuard.ts",
+  "test/strategyRegistry.ts"
 ];
 const root = mkdtempSync(path.join(tmpdir(), 'marinedrive-tests-'));
 const tsxBin = path.join(process.cwd(), 'node_modules', '.bin', process.platform === 'win32' ? 'tsx.cmd' : 'tsx');

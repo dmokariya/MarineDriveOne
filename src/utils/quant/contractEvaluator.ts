@@ -11,7 +11,7 @@ import { calculateBlackScholes, solveImpliedVolatility } from './blackScholes';
 import { calculateUnderlyingTechnicals, deriveMarketRegime } from './technicalIndicators';
 import { calculateTransactionCosts } from '../riskGate';
 import { estimateExecutionPrice } from '../executionModel';
-import { STRATEGY_REGISTRY } from '../strategyRegistry';
+import { selectBestQualifiedStrategy } from '../strategyRegistry';
 import { getQuantTradeJournal } from '../quantMemory';
 import { calibrateStrategyProbability } from '../probabilityCalibrator';
 import { evaluatePcrConfluence, evaluateVixRegime, evaluateIvContext } from './confluenceEngine';
@@ -143,14 +143,9 @@ export function evaluateContractQuantMetrics(
 
     if (candles && candles.length >= 25 && tech.candleStatus === 'VALID') {
       const rvol = liveQuote?.volume ? +(liveQuote.volume / 25000).toFixed(1) : 1.5;
-      const vwapEval = STRATEGY_REGISTRY.VWAP_PULLBACK_V1.evaluateSignal(candles, currentPrice, rvol, false);
-      const orbEval = STRATEGY_REGISTRY.ORB_BREAKOUT_V1.evaluateSignal(candles, currentPrice, rvol, false);
-
-      if (vwapEval.isQualified && vwapEval.direction === direction) {
-        qualifiedStrategyVersion = 'VWAP_PULLBACK_V1';
-        isStrategyQualified = true;
-      } else if (orbEval.isQualified && orbEval.direction === direction) {
-        qualifiedStrategyVersion = 'ORB_BREAKOUT_V1';
+      const best = selectBestQualifiedStrategy(candles, currentPrice, rvol, false, direction);
+      if (best) {
+        qualifiedStrategyVersion = best.version;
         isStrategyQualified = true;
       } else {
         qualifiedStrategyVersion = 'SHADOW_EXPLORATION_V1';
@@ -489,20 +484,13 @@ export function evaluateContractQuantMetrics(
 
   if (candles && candles.length >= 25 && tech.candleStatus === 'VALID') {
     const rvol = liveQuote?.volume ? +(liveQuote.volume / 20000).toFixed(1) : 1.5;
-    const vwapEval = STRATEGY_REGISTRY.VWAP_PULLBACK_V1.evaluateSignal(candles, spotPrice, rvol, true);
-    const orbEval = STRATEGY_REGISTRY.ORB_BREAKOUT_V1.evaluateSignal(candles, spotPrice, rvol, true);
-
-    const isVwapOptionMatch = (isCE && vwapEval.direction === 'BUY') || (isPE && vwapEval.direction === 'SELL');
-    const isOrbOptionMatch = (isCE && orbEval.direction === 'BUY') || (isPE && orbEval.direction === 'SELL');
-
-    if (vwapEval.isQualified && isVwapOptionMatch) {
-      qualifiedStrategyVersion = 'VWAP_PULLBACK_V1';
-      isStrategyQualified = true;
-    } else if (orbEval.isQualified && isOrbOptionMatch) {
-      qualifiedStrategyVersion = 'ORB_BREAKOUT_V1';
+    const targetDirection: 'BUY' | 'SELL' = isCE ? 'BUY' : 'SELL';
+    const best = selectBestQualifiedStrategy(candles, spotPrice, rvol, true, targetDirection);
+    if (best) {
+      qualifiedStrategyVersion = best.version;
       isStrategyQualified = true;
     } else {
-      // Failed genuine VWAP and ORB candle conditions: label as SHADOW_EXPLORATION_V1 to prevent strategy corruption
+      // No strategy qualified on genuine candle conditions: label as SHADOW_EXPLORATION_V1 to prevent strategy corruption
       qualifiedStrategyVersion = !isCounterTrend ? 'SHADOW_EXPLORATION_V1' : undefined;
       isStrategyQualified = false;
     }

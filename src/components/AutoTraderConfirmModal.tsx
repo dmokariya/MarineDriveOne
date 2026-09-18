@@ -2,6 +2,16 @@ import React, { useState, useEffect } from 'react';
 import { Zap, ShieldCheck, AlertTriangle, X, CheckCircle2, XCircle, RefreshCw, Lock, Radio, Server, Activity, ShieldAlert, Cpu } from 'lucide-react';
 import { ZerodhaApiCredentials } from '../types';
 import { getTerminalAuthHeaders } from '../utils/authSession';
+import { STRATEGY_REGISTRY } from '../utils/strategyRegistry';
+
+const STRATEGY_FILTER_OPTIONS = [
+  { id: 'ALL', label: '⚡ All Qualified (Up to 20)' },
+  ...Object.values(STRATEGY_REGISTRY).map((s) => ({
+    id: s.version,
+    label: s.version.replace(/_V1$/, '').replace(/_/g, ' ')
+  })),
+  { id: 'CAS_CLOSE_FLOW_V1', label: '🌆 Closing Flow (Research)' }
+];
 
 interface PreLiveCheckResult {
   kiteAuth: { status: 'PASSED' | 'FAILED' | 'CHECKING'; details: string };
@@ -493,13 +503,7 @@ export const AutoTraderConfirmModal: React.FC<AutoTraderConfirmModalProps> = ({
                 Target Strategy Qualification Gate:
               </span>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10.5px]">
-                {[
-                  { id: 'ALL', label: '⚡ All Qualified (Up to 20)' },
-                  { id: 'VWAP_PULLBACK_V1', label: '📊 VWAP Pullback' },
-                  { id: 'ORB_BREAKOUT_V1', label: '🚀 ORB Breakout' },
-                  { id: 'OPTION_MOMENTUM_V1', label: '🎯 Option Momentum' },
-                  { id: 'CAS_CLOSE_FLOW_V1', label: '🌆 Closing Flow (Research)' }
-                ].map((strat) => (
+                {STRATEGY_FILTER_OPTIONS.map((strat) => (
                   <button
                     key={strat.id}
                     type="button"
