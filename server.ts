@@ -27,8 +27,8 @@ import { registerGuardianRoutes } from "./server/routes/guardianRoutes.js";
 import { registerAlertRoutes } from "./server/routes/alertRoutes.js";
 import { registerAutoTraderRoutes } from "./server/routes/autoTraderRoutes.js";
 import { registerOperationsRoutes } from "./server/routes/operationsRoutes.js";
-import { initAutoTraderState, startAutoTraderWatchdog } from "./server/autoTraderState.js";
-import { hydrateServerExecutorStateDurable, startServerExecutorLoop } from "./server/autoTraderExecutor.js";
+import { initAutoTraderState, startAutoTraderWatchdog, getAutoTraderStatus } from "./server/autoTraderState.js";
+import { hydrateServerExecutorStateDurable, startServerExecutorLoop, setServerExecutorConfig } from "./server/autoTraderExecutor.js";
 import { runLiveExitMonitorCycle } from "./server/liveExitMonitor.js";
 import { startLearningScheduler } from "./server/learningScheduler.js";
 import { registerShadowSampleRoutes } from "./server/routes/shadowSampleRoutes.js";
@@ -104,6 +104,10 @@ async function startServer() {
   // Prefer the durable (Firestore) copy so open Shadow positions survive an
   // instance replacement, falling back to the local file.
   await hydrateServerExecutorStateDurable();
+  // Apply the persisted launch config (maxConcurrent, session quota, strategy
+  // filter) so a browserless restart does not silently reset the operator's
+  // execution filters back to defaults.
+  setServerExecutorConfig(getAutoTraderStatus().launchConfig);
   startServerExecutorLoop();
   // Bounded server-side LIVE exit observability (F-08): alerts on stop/target
   // breaches with no browser attached. Observability only — places no orders.

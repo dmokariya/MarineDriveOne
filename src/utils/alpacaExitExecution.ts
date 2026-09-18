@@ -38,12 +38,20 @@ export async function executeAlpacaLiveExit(
   ctx.addToast('INFO', 'Square-Off Order Sent', `Closing position ${pos.symbol} (${pos.quantity} Qty @ $${pos.currentPrice})...`);
 
   try {
+    // M1: a unique per-exit nonce so distinct exits of the same symbol/qty never
+    // collide on a deterministic client_order_id (which Alpaca would silently
+    // reject and leave the position open).
+    const exitAttemptKey = (globalThis.crypto as { randomUUID?: () => string } | undefined)?.randomUUID?.()
+      || `exit-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
     const placed = await placeAlpacaOrder({
       symbol: orderSymbol,
-      qty: pos.quantity,
+      // Canonical internal quantity is shares; Alpaca order qty for options is
+      // contracts (100 shares), so convert back at the order boundary.
+      qty: isOption ? Math.max(1, Math.round(pos.quantity / 100)) : pos.quantity,
       side: exitSide as 'buy' | 'sell',
       type: isOption ? 'limit' : 'market',
       time_in_force: 'day',
+      attemptKey: exitAttemptKey,
       ...(isOption ? { limit_price: pos.currentPrice } : {}),
     });
 
@@ -67,11 +75,15 @@ export async function executeAlpacaLiveExit(
           return;
         }
         const broker = normalizeAlpacaOrderStatus(found, pos.quantity, pos.currentPrice, 'OPEN');
-        const outcome = resolveLiveExitOutcome({ broker, requestedQuantity: pos.quantity, pollCount: exitPollCount, maxPolls: maxExitPolls });
+        // Broker fill quantity is in contracts for options; convert the requested
+        // quantity to the same unit so the partial-fill comparison is correct.
+        const requestedContracts = isOption ? Math.max(1, Math.round(pos.quantity / 100)) : pos.quantity;
+        const outcome = resolveLiveExitOutcome({ broker, requestedQuantity: requestedContracts, pollCount: exitPollCount, maxPolls: maxExitPolls });
 
         if (outcome.action === 'CLOSE') {
           const exitAvgPrice = outcome.averagePrice;
-          const exitFilledQty = outcome.filledQuantity;
+          // Broker fill quantity is contracts; normalize back to shares for the book.
+          const exitFilledQty = isOption ? outcome.filledQuantity * 100 : outcome.filledQuantity;
           const exitReason = customReasonText || 'MANUAL_SQUAREOFF';
           const posToRecord: ActivePosition = { ...pos, quantity: exitFilledQty, currentPrice: exitAvgPrice };
           const existingClosure = findExistingClosureRecord(getQuantTradeJournal(), posToRecord, { fullQuantity: pos.quantity });

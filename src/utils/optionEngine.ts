@@ -263,9 +263,9 @@ export function calculatePortfolioGreeks(
     const qty = pos.quantity;
     const price = pos.currentPrice || 100;
     const isOption = isOptionSymbol(pos.tradingsymbol);
-    // US options quote quantity in contracts (1 contract = 100 shares). Normalize
-    // every position to share-equivalent units so delta/exposure are truthful.
-    const shares = qty * (isOption ? US_OPTION_LOT_SIZE : 1);
+    // Canonical unit is SHARES: options are already normalized to 100 shares per
+    // contract at entry/reconciliation, so delta/exposure are computed directly.
+    const shares = qty;
     const occType = occOptionChar(pos.tradingsymbol);
 
     const delta = pos.delta !== undefined ? pos.delta : (occType === 'P' || pos.tradingsymbol.includes('PE') ? -0.5 : (isOption ? 0.5 : 1.0));

@@ -698,6 +698,21 @@ export function useAlpacaHttpSync({
         const localLive = marketStateRef.current.positions.filter((p) => p.status === 'OPEN' && !isShadowBookPosition(p));
         setReconciliationReport(buildReconciliationReport(localLive, broker, []));
 
+        // M10: broker truth is authoritative on the quiet cycle too, not only on
+        // manual Sync. Drop a local LIVE position the broker no longer holds so a
+        // stale phantom cannot later fire a spurious exit order. Only drop when the
+        // broker responded authoritatively (res.ok), never on a transient fetch error.
+        if (res.ok) {
+          const brokerSymbols = new Set(broker.map((p) => p.symbol.toUpperCase()));
+          const phantomIds = localLive
+            .filter((p) => !brokerSymbols.has(p.symbol.toUpperCase()))
+            .map((p) => p.id);
+          if (phantomIds.length > 0) {
+            setPositions((prev) => prev.filter((p) => !phantomIds.includes(p.id)));
+            addLog('SYSTEM', `[RECONCILIATION] ${phantomIds.length} local LIVE position(s) no longer held at Alpaca; dropped from active book (no closure journaled).`, '');
+          }
+        }
+
         // F-08 prerequisite: push LIVE position metadata to the server so it can
         // observe exit levels even when no browser is attached (observability
         // only; the server places no LIVE orders yet).

@@ -57,7 +57,7 @@ export async function runLiveExitMonitorCycle(nowMs: number = Date.now()): Promi
     const hit: string[] = [];
     const stillOpen: typeof positions = [];
     // Cache broker truth once per cycle (dedupe + flat checks).
-    let brokerSymbols: Set<string> | null = null;
+    let brokerQtyBySymbol: Map<string, number> | null = null;
     let openOrderSymbols: Set<string> | null = null;
 
     for (const p of positions) {
@@ -82,16 +82,26 @@ export async function runLiveExitMonitorCycle(nowMs: number = Date.now()): Promi
           openOrderSymbols = new Set((openOrders as any[]).map((o) => String(o.symbol || '').toUpperCase()));
         }
         if (openOrderSymbols.has(p.symbol.toUpperCase())) { stillOpen.push(p); continue; }
-        if (brokerSymbols === null) {
+        if (brokerQtyBySymbol === null) {
           const bp = await adapter.getPositions().catch(() => []);
-          brokerSymbols = new Set((bp as any[]).filter((x) => Number(x.qty) !== 0).map((x) => String(x.symbol || '').toUpperCase()));
+          brokerQtyBySymbol = new Map<string, number>();
+          for (const x of bp as any[]) {
+            const qty = Number(x?.qty ?? 0);
+            if (Number.isFinite(qty) && qty !== 0) brokerQtyBySymbol.set(String(x.symbol || '').toUpperCase(), qty);
+          }
         }
-        if (!brokerSymbols.has(p.symbol.toUpperCase())) { continue; } // already flat
+        // M9: exit only the broker's actual held quantity — never the stale
+        // browser-pushed quantity — so a partial/manual close can't be over-exited
+        // (which would reverse into an unintended opening position).
+        const brokerQty = brokerQtyBySymbol.get(p.symbol.toUpperCase());
+        if (brokerQty === undefined || brokerQty === 0) { continue; } // already flat
 
         const side = p.direction === 'BUY' ? 'sell' : 'buy';
+        const exitQty = Math.min(Number(p.quantity) || 0, Math.abs(brokerQty));
+        if (exitQty <= 0) { continue; }
         await adapter.placeOrder({
           symbol: p.symbol,
-          qty: p.quantity,
+          qty: exitQty,
           side,
           type: 'market',
           time_in_force: 'day',

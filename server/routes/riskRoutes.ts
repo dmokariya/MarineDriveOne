@@ -99,7 +99,7 @@ export function registerRiskRoutes(app: Express, requireTerminalAuth: RequestHan
     const userId = getReqUserId(req);
     // Only configuration fields belong in persisted state, never transport credentials.
     const params: Record<string, number> = {};
-    for (const key of ['accountEquity', 'maxConsecutiveLosses', 'maxPortfolioDirectionalLimit', 'riskPerTradePct', 'slippageTolerancePct', 'staleThresholdMs']) {
+    for (const key of ['accountEquity', 'maxConsecutiveLosses', 'riskPerTradePct', 'slippageTolerancePct', 'staleThresholdMs']) {
       if (req.body[key] === undefined) continue;
       if (typeof req.body[key] !== 'number' || !Number.isFinite(req.body[key]) || req.body[key] <= 0) {
         res.status(400).json({ success: false, error: `Invalid risk parameter: ${key}` });
@@ -116,6 +116,28 @@ export function registerRiskRoutes(app: Express, requireTerminalAuth: RequestHan
   });
 
   app.post('/api/zerodha/record-trade-result', requireTerminalAuth, (req, res) => {
+    const userId = getReqUserId(req);
+    const { pnlINR = 0 } = req.body;
+    if (typeof pnlINR !== 'number' || !Number.isFinite(pnlINR)) {
+      res.status(400).json({ success: false, error: 'pnlINR must be a finite number' });
+      return;
+    }
+    const updated = recordTradeResult(pnlINR, userId);
+    res.json({
+      success: true,
+      userId: updated.userId || userId,
+      dailyRealizedPnlINR: updated.dailyRealizedPnlINR,
+      consecutiveLossCount: updated.consecutiveLossCount,
+      totalOrdersPlacedToday: updated.totalOrdersPlacedToday,
+      updatedAt: updated.updatedAt
+    });
+  });
+
+  // US/Alpaca endpoint feeding the server risk circuit breakers. The browser
+  // LIVE exit path POSTs here so the daily-loss and consecutive-loss gates in
+  // riskEnforcement.ts actually track real broker P&L (C1/C2 fix). SHADOW exits
+  // must NOT feed this: they are simulated and would falsely trip the breaker.
+  app.post('/api/server/record-trade-result', requireTerminalAuth, (req, res) => {
     const userId = getReqUserId(req);
     const { pnlINR = 0 } = req.body;
     if (typeof pnlINR !== 'number' || !Number.isFinite(pnlINR)) {

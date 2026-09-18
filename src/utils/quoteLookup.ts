@@ -23,6 +23,7 @@ export interface NormalizedQuote {
   foundKey?: string;
   timestampMs?: number;
   isLtpAvailable?: boolean;
+  isStale?: boolean;
   ohlc?: { open: number; high: number; low: number; close: number };
   depth?: { buy?: { price?: number; quantity?: number; orders?: number }[]; sell?: { price?: number; quantity?: number; orders?: number }[] };
 }

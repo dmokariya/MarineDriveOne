@@ -25,6 +25,11 @@ export function constructLivePosition({
 }: ConstructLivePositionParams): ActivePosition {
   const initialStopLoss = signal.stopLossPrice || +(executedAvgPrice * 0.90).toFixed(2);
   const initialTrailingSL = +(executedAvgPrice * 0.95).toFixed(2);
+  // Canonical quantity unit is SHARES: Alpaca reports option fills in contracts
+  // (1 contract = 100 shares), so normalize to shares here for consistent risk/P&L
+  // math across the whole stack.
+  const isOption = signal.optionStyle === 'CALL' || signal.optionStyle === 'PUT';
+  const normalizedQty = isOption ? filledQty * 100 : filledQty;
   const opportunityClassification = classifyOpportunity({
     rvol: signal.priceAction?.rvol,
     goldenGateScore: signal.goldenGateScore,
@@ -54,7 +59,8 @@ export function constructLivePosition({
     tradingsymbol,
     exchange: (exchange || 'CBOE') as ActivePosition['exchange'],
     direction: transactionType,
-    quantity: filledQty,
+    quantity: normalizedQty,
+    lotSizeAtEntry: isOption ? 100 : 1,
     entryPrice: executedAvgPrice,
     currentPrice: executedAvgPrice,
     highestPriceReached: executedAvgPrice,

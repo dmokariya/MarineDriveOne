@@ -10,7 +10,7 @@ function position(overrides: Partial<ActivePosition>): ActivePosition {
     tradingsymbol: 'SPY250306C00580000',
     exchange: 'CBOE',
     direction: 'BUY',
-    quantity: 1,
+    quantity: 100,
     entryPrice: 5.80,
     currentPrice: 5.80,
     stopLossPrice: 5.20,
@@ -32,7 +32,7 @@ function candidate(overrides: Record<string, unknown> = {}) {
     optionStyle: 'CALL' as const,
     entryPrice: 5.80,
     stopLossPrice: 5.20,
-    quantity: 1,
+    quantity: 100,
     lotSize: 100,
     strategyVersion: 'ORB_BREAKOUT_V1',
     spreadPct: 0.3,
@@ -60,9 +60,9 @@ function testExcessivePortfolioHeatBlocks() {
     mode: 'LIVE',
     accountEquityINR: 100000,
     activePositions: [
-      position({ symbol: 'SPY250306C00580000', tradingsymbol: 'SPY250306C00580000', quantity: 1, entryPrice: 30, stopLossPrice: 25 })
+      position({ symbol: 'SPY250306C00580000', tradingsymbol: 'SPY250306C00580000', quantity: 100, entryPrice: 30, stopLossPrice: 25 })
     ],
-    candidate: candidate({ quantity: 1, entryPrice: 30, stopLossPrice: 10 })
+    candidate: candidate({ quantity: 100, entryPrice: 30, stopLossPrice: 10 })
   });
   assert.equal(result.approved, false);
   assert.ok(result.reasonCodes.includes('PORTFOLIO_HEAT_LIMIT_EXCEEDED'));
@@ -75,7 +75,7 @@ function testDiversifiedExposureStillWorks() {
     activePositions: [
       position({ symbol: 'SPY', tradingsymbol: 'SPY', exchange: 'NASDAQ', quantity: 100, entryPrice: 580, stopLossPrice: 570, strategyVersion: 'VWAP_PULLBACK_V1' })
     ],
-    candidate: candidate({ symbol: 'QQQ260306P00530000', underlying: 'QQQ', optionStyle: 'PUT', entryPrice: 3.0, stopLossPrice: 2.6, quantity: 1, lotSize: 100 })
+    candidate: candidate({ symbol: 'QQQ260306P00530000', underlying: 'QQQ', optionStyle: 'PUT', entryPrice: 3.0, stopLossPrice: 2.6, quantity: 100, lotSize: 100 })
   });
   assert.equal(result.approved, true);
   assert.equal(result.decision, 'ALLOW');
@@ -141,7 +141,7 @@ function testDiverseGreeksPortfolioStaysApproved() {
     activePositions: [
       position({ symbol: 'SPY', tradingsymbol: 'SPY', exchange: 'NASDAQ', quantity: 100, entryPrice: 580, stopLossPrice: 570, strategyVersion: 'VWAP_PULLBACK_V1' })
     ],
-    candidate: candidate({ symbol: 'QQQ260306P00530000', underlying: 'QQQ', optionStyle: 'PUT', entryPrice: 3.0, stopLossPrice: 2.6, quantity: 1, lotSize: 100 })
+    candidate: candidate({ symbol: 'QQQ260306P00530000', underlying: 'QQQ', optionStyle: 'PUT', entryPrice: 3.0, stopLossPrice: 2.6, quantity: 100, lotSize: 100 })
   });
   assert.ok(result.portfolioGreeks, 'governor always exposes measured portfolio greeks');
   assert.equal(result.approved, true);

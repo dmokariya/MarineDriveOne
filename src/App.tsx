@@ -465,6 +465,14 @@ export default function App() {
   // clear it once polls fail so a replaced/scaled-down instance cannot keep the
   // browser from dispatching (useAutoTraderServerState nulls it after 3 failures).
   const serverExecutorActive = serverExecutor !== null && serverExecutor.active === true && serverExecutor.effectiveMode === 'SHADOW';
+  // M2: the server executor's open Shadow symbols, so the browser never double-books
+  // the same symbol into its own book during the startup/handoff window.
+  const serverOpenSymbols = new Set<string>();
+  if (serverExecutor?.openPositions) {
+    for (const p of serverExecutor.openPositions) {
+      if (p?.symbol) serverOpenSymbols.add(String(p.symbol).toUpperCase());
+    }
+  }
   const pendingOrdersCount = orderHistory.filter((o) => o.status === 'PENDING').length;
   const handleAutoTraderCycle = React.useCallback(
     (info: { cycleAtMs: number; openPositions: number; reconciliationClean: boolean | null; feedAgeMs: number | null }) => {
@@ -504,7 +512,8 @@ export default function App() {
     void syncDesiredState(isAutoTrading, tradingMode, {
       maxConcurrentTrades,
       targetSessionTrades,
-      scannerFilter
+      scannerFilter,
+      strategyFilter: shadowStrategyFilter
     }).catch((err) => {
       addToast('ERROR', 'AutoTrader state not saved', err instanceof Error ? err.message : 'Server did not acknowledge the change.');
     });
@@ -535,6 +544,7 @@ export default function App() {
     handleExecuteSignalShadow,
     handleExecuteSignal,
     serverExecutorActive,
+    serverOpenSymbols,
     onCycle: handleAutoTraderCycle
   });
 
@@ -810,7 +820,7 @@ export default function App() {
 
     // 3. Stop the desired AutoTrader state (server + local), confirmed.
     setIsAutoTrading(false);
-    await syncDesiredState(false, tradingMode, { maxConcurrentTrades, targetSessionTrades, scannerFilter })
+    await syncDesiredState(false, tradingMode, { maxConcurrentTrades, targetSessionTrades, scannerFilter, strategyFilter: shadowStrategyFilter })
       .catch((err) => { throw new Error(err instanceof Error ? err.message : 'AutoTrader STOP was not acknowledged.'); });
 
     const openPositions = positions.filter((p) => p.status === 'OPEN');

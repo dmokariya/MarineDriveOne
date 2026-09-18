@@ -33,6 +33,7 @@ import {
 import { etDateKey, etMinutesOfDay, ET_TIMEZONE } from '../../src/utils/etClock.js';
 import { getMarketSessionET, isTradingDateET } from '../utils/usMarketSession.js';
 import { evaluateServerRiskAdmission } from '../riskEnforcement.js';
+import { updateRiskParameters } from '../riskStore.js';
 import { parseOCCSymbol, buildOCCSymbol, isTradableOptionContract, isOptionSymbol, US_OPTION_LOT_SIZE } from '../../src/utils/occOptionParser.js';
 import { updateRejectedTradesWithLivePrices } from '../dataFileLogger.js';
 import { armLive, disarmLive, getLiveArm, isLiveArmed } from '../liveArmStore.js';
@@ -811,9 +812,29 @@ export function registerAlpacaRoutes(
       // broker call. A reduce-only close/cancel flattens exposure even under a
       // halt; new exposure is blocked on kill switch / loss limits.
       const userId = String((req.headers['x-user-id'] as string) || (req.headers['x-client-uid'] as string) || '').trim() || 'default_user';
-      // reduceOnly is a server-side risk-admission hint only; Alpaca has no
-      // broker-side reduce-only order flag, so it is never forwarded.
-      const reduceOnly = body.reduceOnly === true;
+      // C2: refresh the account-equity basis for the daily-loss circuit breaker
+      // from broker truth before risk admission reads it.
+      const accountEquity = Number((acct as any)?.equity ?? (acct as any)?.portfolio_value);
+      if (Number.isFinite(accountEquity) && accountEquity > 0) {
+        try { updateRiskParameters({ accountEquity }, userId); } catch { /* non-fatal */ }
+      }
+      // H1: derive reduce-only from broker positions, never trust a client flag.
+      let reduceOnly = false;
+      if (body.reduceOnly === true) {
+        try {
+          const positions = await adapter.getPositions().catch(() => [] as any[]);
+          const symbol = String((body.symbol as unknown) ?? '').toUpperCase();
+          const held = positions.find((p: any) => String(p?.symbol ?? '').toUpperCase() === symbol);
+          const heldQty = Number((held as any)?.qty ?? 0);
+          const orderQty = Number((body.qty as unknown) ?? 0);
+          const orderSide = String((body.side as unknown) ?? '').toLowerCase();
+          reduceOnly = orderQty > 0 &&
+            ((heldQty > 0 && orderSide === 'sell' && orderQty <= heldQty) ||
+             (heldQty < 0 && orderSide === 'buy' && orderQty <= Math.abs(heldQty)));
+        } catch {
+          reduceOnly = false; // unknown → fail closed to the full risk admission
+        }
+      }
       const admission = evaluateServerRiskAdmission({ userId, isRiskReducing: reduceOnly });
       if (!admission.allowed) {
         return res.status(403).json({ ok: false, error: admission.reason, riskState: admission.riskState });

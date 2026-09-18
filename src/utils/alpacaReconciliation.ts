@@ -30,7 +30,10 @@ export function mapAlpacaPosition(
   const avgP = Number(p.avg_entry_price ?? 0);
   const curP = Number(p.current_price ?? avgP);
   const pnl = Number(p.unrealized_pl ?? 0);
-  const quantity = Math.abs(qty);
+  // Canonical quantity unit is SHARES: Alpaca reports option positions in
+  // contracts (1 = 100 shares), so normalize to shares for consistent risk/P&L.
+  const isOption = isAlpacaOptionSymbol(symbol);
+  const quantity = isOption ? Math.abs(qty) * 100 : Math.abs(qty);
   return {
     id: `pos-${symbol}`,
     orderId: `ALPACA-${symbol}`,
@@ -39,6 +42,7 @@ export function mapAlpacaPosition(
     exchange: mapAlpacaExchange(symbol, String(p.exchange ?? '')),
     direction: String(p.side ?? '').toLowerCase() === 'short' ? 'SELL' : 'BUY',
     quantity,
+    lotSizeAtEntry: isOption ? 100 : 1,
     entryPrice: avgP,
     currentPrice: curP,
     unrealizedPnL: pnl,

@@ -49,7 +49,7 @@ function candidateRank(
       signal.strategyVersion || 'VWAP_PULLBACK_V1',
       signal.category || 'INDEX_FNO',
       signal.marketRegime as any,
-      true, // includeShadowAndUnverified
+      false, // AUTO-origin only — never let MANUAL/mixed/unverified outcomes nudge ranking (M4)
       { underlying: signal.underlyingSymbol, instrumentType: 'OPTION', optionType: signal.optionStyle === 'PUT' ? 'PE' : signal.optionStyle === 'CALL' ? 'CE' : 'NA', positionSide: signal.direction === 'BUY' ? 'LONG' : 'SHORT', expiryClass: 'WEEKLY' }
     );
 

@@ -34,6 +34,8 @@ export interface AutoTraderLaunchConfig {
   maxConcurrentTrades?: number;
   targetSessionTrades?: number | null;
   scannerFilter?: string;
+  /** Execution strategy filter (browser `shadowStrategyFilter`); 'ALL' = unfiltered. */
+  strategyFilter?: string;
 }
 
 export interface AutoTraderHeartbeat {
@@ -116,6 +118,7 @@ function clampConfig(config: AutoTraderLaunchConfig | undefined): AutoTraderLaun
     out.targetSessionTrades = config.targetSessionTrades === null ? null : Math.max(0, Math.min(10_000, Math.floor(config.targetSessionTrades as number)));
   }
   if (typeof config.scannerFilter === 'string') out.scannerFilter = config.scannerFilter.slice(0, 32);
+  if (typeof config.strategyFilter === 'string') out.strategyFilter = config.strategyFilter.slice(0, 64);
   return out;
 }
 

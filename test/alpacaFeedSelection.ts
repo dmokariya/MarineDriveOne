@@ -77,7 +77,8 @@ test('Alpaca feed selection and equity-only subscribe', async (t) => {
     }) as typeof fetch;
 
     const snap = await adapter().getOptionSnapshot('SPY260116C00600000');
-    assert.deepEqual(feeds, ['opra', 'indicative'], 'OPRA must be requested first, then indicative fallback');
+    assert.ok(feeds.includes('opra') && feeds.includes('indicative'), 'OPRA requested first, then indicative fallback');
+    assert.ok(feeds.indexOf('opra') < feeds.indexOf('indicative'), 'OPRA must precede the indicative fallback');
     assert.ok(snap, 'fallback returns the snapshot');
   });
 

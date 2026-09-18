@@ -10,6 +10,7 @@ import {
   TimeOfDayBucket
 } from '../src/types.js';
 import { resolveExactOptionContract } from './instrumentMaster.js';
+import { isOptionSymbol, occOptionChar } from '../src/utils/occOptionParser.js';
 
 export interface StrikeStepConfig {
   underlying: string;
@@ -401,20 +402,23 @@ export function calculatePortfolioGreeks(
     if (pos.quantity === 0) continue;
     const qty = pos.quantity;
     const price = pos.currentPrice || 100;
-    const isOption = pos.tradingsymbol.includes('CE') || pos.tradingsymbol.includes('PE');
-    
+    const isOption = isOptionSymbol(pos.tradingsymbol);
+    // Canonical unit is SHARES (matches the client engine exactly).
+    const shares = qty;
+    const occType = occOptionChar(pos.tradingsymbol);
+
     // Greeks defaults if not provided
-    const delta = pos.delta !== undefined ? pos.delta : (pos.tradingsymbol.includes('PE') ? -0.5 : 0.5);
+    const delta = pos.delta !== undefined ? pos.delta : (occType === 'P' ? -0.5 : (isOption ? 0.5 : 1.0));
     const gamma = pos.gamma || 0.002;
     const theta = pos.theta || -12.0;
     const vega = pos.vega || 6.5;
 
-    netDelta += delta * (qty / 50);
-    netGamma += gamma * Math.abs(qty / 50);
-    netThetaINR += theta * (qty / 50);
-    netVegaINR += vega * (qty / 50);
+    netDelta += delta * shares;
+    netGamma += gamma * Math.abs(shares);
+    netThetaINR += theta * shares;
+    netVegaINR += vega * shares;
 
-    const positionValue = Math.abs(qty * price);
+    const positionValue = Math.abs(shares * price);
     totalExposureINR += positionValue;
     if (isOption && qty > 0) {
       totalPremiumAtRiskINR += positionValue;

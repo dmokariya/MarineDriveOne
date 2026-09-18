@@ -2,7 +2,7 @@ import type { ActivePosition, LiveTradeSignal } from '../types.js';
 import { inferStrategyMandate, type StrategyMandateMetadata } from '../config/strategyMandates.js';
 import { LIVE_DAILY_LOSS_LIMIT_PCT } from '../config/riskPolicy.js';
 import { calculatePortfolioGreeks } from './optionEngine.js';
-import { isOptionSymbol, occOptionChar, US_OPTION_LOT_SIZE } from './occOptionParser.js';
+import { isOptionSymbol, occOptionChar } from './occOptionParser.js';
 
 export type PortfolioRiskDecision = 'ALLOW' | 'REDUCE' | 'BLOCK';
 
@@ -96,8 +96,9 @@ function positionRiskINR(pos: ActivePosition): number {
   const entry = Math.max(0, Number(pos.entryPrice) || 0);
   const stop = Number(pos.stopLossPrice || pos.initialStopLossPrice);
   if (!qty || !entry || !Number.isFinite(stop) || stop <= 0) return 0;
-  const shares = qty * (isOptionItem(pos) ? US_OPTION_LOT_SIZE : 1);
-  return +(Math.abs(entry - stop) * shares).toFixed(2);
+  // Canonical unit is SHARES: options are normalized to 100 shares/contract at
+  // entry and reconciliation, so no contract multiplier is applied here.
+  return +(Math.abs(entry - stop) * qty).toFixed(2);
 }
 
 function candidateRiskINR(candidate: PortfolioRiskCandidate, quantity = candidate.quantity): number {
@@ -105,8 +106,7 @@ function candidateRiskINR(candidate: PortfolioRiskCandidate, quantity = candidat
   const entry = Math.max(0, Number(candidate.entryPrice) || 0);
   const stop = Number(candidate.stopLossPrice);
   if (!qty || !entry || !Number.isFinite(stop) || stop <= 0) return 0;
-  const shares = qty * (isOptionItem(candidate) ? US_OPTION_LOT_SIZE : 1);
-  return +(Math.abs(entry - stop) * shares).toFixed(2);
+  return +(Math.abs(entry - stop) * qty).toFixed(2);
 }
 
 function reduceToHeatLimit(candidate: PortfolioRiskCandidate, accountEquity: number, existingRisk: number, limitPct: number): number {
@@ -114,11 +114,8 @@ function reduceToHeatLimit(candidate: PortfolioRiskCandidate, accountEquity: num
   const perUnitRisk = Math.abs(Number(candidate.entryPrice) - Number(candidate.stopLossPrice));
   if (!Number.isFinite(perUnitRisk) || perUnitRisk <= 0) return 0;
   const remainingRisk = Math.max(0, accountEquity * (limitPct / 100) - existingRisk);
-  // Option quantity is contract-denominated (1 contract = 100 shares) and the
-  // returned adjustedQuantity must stay in contracts for the Alpaca order qty.
-  if (isOptionItem(candidate)) {
-    return Math.max(0, Math.floor(remainingRisk / (perUnitRisk * US_OPTION_LOT_SIZE)));
-  }
+  // Quantity is shares; `lot` is the shares-per-contract (100 for options, 1 for
+  // equity), so the returned reduced quantity stays a whole-contract multiple.
   const rawQty = Math.floor(remainingRisk / perUnitRisk);
   return Math.floor(rawQty / lot) * lot;
 }

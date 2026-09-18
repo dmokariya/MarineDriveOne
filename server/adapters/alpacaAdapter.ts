@@ -778,7 +778,14 @@ export class AlpacaServerAdapter {
     const requested = feed ?? 'opra';
     let res = await this.fetchOptionSnapshotsResponse(symbols, requested);
     if (!res.ok && requested === 'opra' && [401, 403, 422].includes(res.status)) {
-      res = await this.fetchOptionSnapshotsResponse(symbols, 'indicative');
+      // H4: fall back to the free indicative feed ONLY when the account is not
+      // entitled to OPRA. An entitled account that transiently fails must fail
+      // closed — returning indicative data here would let a non-tradable snapshot
+      // be mislabeled as ALPACA_LIVE by the caller's trust gate.
+      const entitlements = await this.getEntitlements().catch(() => null);
+      if (entitlements?.options !== true) {
+        res = await this.fetchOptionSnapshotsResponse(symbols, 'indicative');
+      }
     }
     if (!res.ok) throw new Error(`Failed to fetch option snapshots: HTTP ${res.status}`);
     const data = await res.json().catch(() => ({})) as Record<string, unknown>;
@@ -795,7 +802,10 @@ export class AlpacaServerAdapter {
     const requested = feed ?? 'opra';
     let res = await this.fetchOptionSnapshotsResponse([occ], requested);
     if (!res.ok && requested === 'opra' && [401, 403, 422].includes(res.status)) {
-      res = await this.fetchOptionSnapshotsResponse([occ], 'indicative');
+      const entitlements = await this.getEntitlements().catch(() => null);
+      if (entitlements?.options !== true) {
+        res = await this.fetchOptionSnapshotsResponse([occ], 'indicative');
+      }
     }
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`Failed to fetch option snapshot: HTTP ${res.status}`);

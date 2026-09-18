@@ -72,6 +72,7 @@ function toNormalizedQuote(raw: AlpacaQuoteOut | AlpacaOptionSnapshotOut): Norma
     source: raw.source,
     timestampMs: raw.timestampMs ?? (raw.timestamp ? Date.parse(raw.timestamp) : undefined),
     isLtpAvailable: raw.source === 'ALPACA_LIVE' && raw.lastPrice > 0,
+    isStale: raw.isStale === true,
     ohlc: { open: raw.open, high: raw.high, low: raw.low, close: raw.close },
     depth: {
       buy: raw.bid !== null && raw.bid !== undefined
@@ -89,7 +90,9 @@ export function extractSpotIndices(quotes: Record<string, NormalizedQuote>): Rec
   const spots: Record<string, number> = {};
   for (const key of CORE_ETFS) {
     const q = quotes[key];
-    if (q && Number(q.lastPrice) > 0) spots[key] = Number(q.lastPrice);
+    // L1: only a trusted live quote may drive the strike ladder; a UNAVAILABLE
+    // daily-close fallback must never seed the ladder as a "healthy spot".
+    if (q && q.source === 'ALPACA_LIVE' && Number(q.lastPrice) > 0) spots[key] = Number(q.lastPrice);
   }
   return spots;
 }

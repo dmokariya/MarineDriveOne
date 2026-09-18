@@ -6,6 +6,7 @@ import { istMinutesOfDay } from './istClock';
 import { saveTradeJournalRecordToFirestore } from '../services/firestoreDurableStore';
 import { getTerminalAuthHeaders } from './authSession';
 import { isVerifiedShadowPosition } from './shadowEvidence';
+import { isOptionSymbol } from './occOptionParser';
 import { shadowLifecycleTracker } from './shadowLifecycleTracker';
 import { getReplayAndCounterfactualLearningFeedback, ReplayLearningFeedback } from './opportunityReplay';
 import { deriveEvidenceDimensions } from './evidenceDimensions';
@@ -275,8 +276,11 @@ export function normalizeEmpiricalMarketRegime(regime?: string): 'BULLISH_TREND'
 export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: string): QuantTradeRecord | null {
   const currentJournal = getQuantTradeJournal();
   
-  const isOption = pos.symbol.includes('CE') || pos.symbol.includes('PE');
+  const isOption = isOptionSymbol(pos.symbol) || isOptionSymbol(pos.tradingsymbol);
   const isDerivativeExchange = pos.exchange === 'NFO' || pos.exchange === 'BFO';
+  // Canonical quantity unit is SHARES everywhere (options normalized to 100 shares
+  // per contract at entry and reconciliation); no contract multiplier is applied.
+  const shares = Math.max(0, Number(pos.quantity) || 0);
   const costSegment: 'OPTION' | 'FUTURE' | 'EQUITY_INTRADAY' = isOption
     ? 'OPTION'
     : isDerivativeExchange
@@ -287,12 +291,12 @@ export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: stri
   const closedInMarketHours = evaluateMarketCalendar(new Date()).isOpen;
   const isOffHoursEvidence = !openedInMarketHours || !closedInMarketHours;
   const priceDiff = pos.direction === 'BUY' ? pos.currentPrice - pos.entryPrice : pos.entryPrice - pos.currentPrice;
-  const grossPnL = +(priceDiff * pos.quantity).toFixed(2);
+  const grossPnL = +(priceDiff * shares).toFixed(2);
   
   // Real Indian Brokerage & Regulatory Taxes calculation (STT, GST, Exchange, SEBI, Stamp Duty)
   const txCostResult = calculateTransactionCosts(
     pos.direction === 'BUY' ? pos.entryPrice : pos.currentPrice,
-    pos.direction === 'BUY' ? pos.currentPrice : pos.entryPrice, pos.quantity, costSegment, costExchange);
+    pos.direction === 'BUY' ? pos.currentPrice : pos.entryPrice, shares, costSegment, costExchange);
   const transactionCosts = +txCostResult.totalCostUSD.toFixed(2);
 
   // Market impact slippage beyond quoted bid-ask spread
@@ -301,11 +305,11 @@ export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: stri
   const additionalMarketImpactPerUnit = !pos.entryDepth && pos.entryTimeContext?.estimatedSlippage
     ? Math.max(0, pos.entryTimeContext.estimatedSlippage - (pos.entryPrice * (pos.entryTimeContext.spreadPct ? pos.entryTimeContext.spreadPct / 200 : 0.0005)))
     : 0;
-  const slippageIncurred = +(additionalMarketImpactPerUnit * pos.quantity).toFixed(2);
+  const slippageIncurred = +(additionalMarketImpactPerUnit * shares).toFixed(2);
 
   // Net realized PnL after all taxes and incremental market impact
   const netRealizedPnL = +(grossPnL - transactionCosts - slippageIncurred).toFixed(2);
-  const realizedPnLPct = pos.entryPrice > 0 ? +((netRealizedPnL / (pos.entryPrice * pos.quantity)) * 100).toFixed(2) : 0;
+  const realizedPnLPct = pos.entryPrice > 0 ? +((netRealizedPnL / (pos.entryPrice * shares)) * 100).toFixed(2) : 0;
   const capitalProductivityMetrics = calculateCompletedTradeCapitalProductivity(
     pos,
     netRealizedPnL,
@@ -343,7 +347,7 @@ export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: stri
   const defaultSlPrice = pos.direction === 'BUY' ? pos.entryPrice * 0.95 : pos.entryPrice * 1.05;
   const entrySlPrice = pos.stopLossPrice || defaultSlPrice;
   const entryRiskPerUnit = Math.max(0.1, Math.abs(pos.entryPrice - entrySlPrice));
-  const entryRiskINR = entryRiskPerUnit * pos.quantity;
+  const entryRiskINR = entryRiskPerUnit * shares;
   const rMultiple = entryRiskINR > 0 ? +(netRealizedPnL / entryRiskINR).toFixed(2) : +(realizedPnLPct / 10).toFixed(2);
   const exceptionalProvenance = buildExceptionalOutcomeProvenance({
     classification: {
@@ -408,7 +412,7 @@ export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: stri
     id: `journal-${mode.toLowerCase()}-${nowMs}-${Math.floor(Math.random() * 1000)}`,
     tradingMode: mode,
     symbol: pos.symbol,
-    category: isOption ? 'NIFTY_FNO' : 'EQUITY_INTRADAY',
+    category: categoryType,
     strategyVersion,
     strategyMandate: strategyMandate.mandate,
     strategyMandateVersion: strategyMandate.mandateVersion,
@@ -560,6 +564,17 @@ export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: stri
 
       // Persist to Firestore for durable cloud backup
       saveTradeJournalRecordToFirestore(newRecord).catch(err => console.warn('[QuantMemory] Failed to persist journal to Firestore:', err));
+
+      // C1/C2: feed the server risk circuit breakers with real broker P&L. Only
+      // LIVE (real/paper Alpaca) outcomes may move the daily-loss and
+      // consecutive-loss counters; SHADOW simulations must never trip them.
+      if (mode === 'LIVE') {
+        fetch('/api/server/record-trade-result', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() },
+          body: JSON.stringify({ pnlINR: netRealizedPnL })
+        }).catch(err => console.warn('Failed to record trade result to risk store:', err));
+      }
     }
   } catch (e) {
     console.error('Error saving quant trade journal:', e);

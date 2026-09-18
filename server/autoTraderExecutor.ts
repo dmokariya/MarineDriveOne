@@ -138,8 +138,12 @@ let sessionTradesCount = 0;
 let sessionDateET = '';
 let targetSessionTrades: number | null = null;
 let maxConcurrentPositions = DEFAULT_MAX_CONCURRENT;
+let strategyFilter = 'ALL';
 let lastSummary: ServerCycleSummary | null = null;
 let lastHydratedAtMs = 0;
+// H5: monotonically increasing discriminator so two entries in one cycle never
+// collide on `POS_SHD_SRV_${nowMs}` (which would silently overwrite one of them).
+let shadowEntrySeq = 0;
 
 // ─── Persistence ─────────────────────────────────────────────────────────────
 
@@ -390,7 +394,7 @@ function selectEligibleCandidates(
       mode: 'SHADOW',
       executionQuoteApproved: executionEligibility.approved,
       signalExecutionApproved: sig.executionVerdict === 'EXECUTE_ORDER',
-      strategyMatched: true,
+      strategyMatched: strategyFilter === 'ALL' || (sig.strategyVersion || 'VWAP_PULLBACK_V1') === strategyFilter,
       strategyQualified: sig.isStrategyQualified,
       isMustTakeTrade: sig.isMustTakeTrade,
       isBadTradeWarning: sig.isBadTradeWarning,
@@ -439,12 +443,14 @@ function executeServerShadowEntry(
   if (!riskResult.approved) return null;
 
   const executionQuantity = riskResult.adjustedQuantity || prep.quantity;
-  const shadowOrderId = `SHD_${nowMs}`;
+  shadowEntrySeq += 1;
+  const entryNonce = `${nowMs}_${shadowEntrySeq}`;
+  const shadowOrderId = `SHD_${entryNonce}`;
   const timestamp = new Date(nowMs).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
   const isOptionSell = signal.direction === 'SELL' && isOptionSignal(signal);
 
   const position: ActivePosition = {
-    id: `POS_SHD_SRV_${nowMs}`,
+    id: `POS_SHD_SRV_${entryNonce}`,
     orderId: shadowOrderId,
     symbol: signal.symbol,
     tradingsymbol: signal.zerodhaPayload?.tradingsymbol || signal.symbol,
@@ -498,7 +504,7 @@ function executeServerShadowEntry(
     entryQuoteTimestampMs: prep.entryQuoteTimestampMs,
     quoteSource: 'ALPACA_LIVE',
     signalId: signal.id,
-    decisionId: `DEC_SRV_${nowMs}_${signal.symbol}`,
+    decisionId: `DEC_SRV_${entryNonce}_${signal.symbol}`,
     entryTimeContext: {
       predictionVersion: 'entry-model-2026-08-31',
       marketRegime: signal.marketRegime,
@@ -531,7 +537,7 @@ function recordClosedOutcome(position: ActivePosition, exitPrice: number, exitRe
   const priceDiff = position.direction === 'BUY' ? exitPrice - entryPrice : entryPrice - exitPrice;
   const grossPnl = +(priceDiff * quantity).toFixed(2);
   const isOption = position.symbol.includes('CE') || position.symbol.includes('PE') ||
-    (position.instrumentToken !== undefined && /^[A-Z]{1,5}\d{6}[CP]\d{8}$/.test(String(position.instrumentToken)));
+    (position.instrumentToken !== undefined && /^[A-Z]{1,6}\d{6}[CP]\d{8}$/.test(String(position.instrumentToken)));
   const costSegment: 'OPTION' | 'EQUITY_INTRADAY' = isOption ? 'OPTION' : 'EQUITY_INTRADAY';
   const costs = +calculateTransactionCosts(entryPrice, exitPrice, quantity, costSegment, 'OPRA').totalCostUSD.toFixed(2);
   const netPnl = +(grossPnl - costs).toFixed(2);
@@ -882,12 +888,15 @@ export function stopServerExecutorLoop(): void {
   }
 }
 
-export function setServerExecutorConfig(config: { maxConcurrentTrades?: number; targetSessionTrades?: number | null }): void {
+export function setServerExecutorConfig(config: { maxConcurrentTrades?: number; targetSessionTrades?: number | null; strategyFilter?: string }): void {
   if (Number.isFinite(config.maxConcurrentTrades as number)) {
     maxConcurrentPositions = Math.max(1, Math.min(MAX_OPEN_POSITIONS, Math.floor(config.maxConcurrentTrades as number)));
   }
   if (config.targetSessionTrades === null || Number.isFinite(config.targetSessionTrades as number)) {
     targetSessionTrades = config.targetSessionTrades === null ? null : Math.max(0, Math.floor(config.targetSessionTrades as number));
+  }
+  if (typeof config.strategyFilter === 'string' && config.strategyFilter.trim()) {
+    strategyFilter = config.strategyFilter.trim().slice(0, 64);
   }
 }
 

@@ -58,7 +58,7 @@ export function registerAutoTraderRoutes(app: Express, requireTerminalAuth: Requ
     const mode = body.mode === 'LIVE' ? 'LIVE' : body.mode === 'SHADOW' ? 'SHADOW' : undefined;
     const operator = String((req.headers['x-user-id'] as string) || '').trim() || undefined;
     const before = getAutoTraderStatus();
-    const config = body.config as { maxConcurrentTrades?: number; targetSessionTrades?: number | null } | undefined;
+    const config = body.config as { maxConcurrentTrades?: number; targetSessionTrades?: number | null; strategyFilter?: string } | undefined;
     if (config) setServerExecutorConfig(config);
     const status = setDesiredState({
       running: body.running,

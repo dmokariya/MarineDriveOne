@@ -51,7 +51,9 @@ export async function executeAlpacaLiveEntry(
       optionStyle: signal.optionStyle,
       entryPrice: signal.entryPrice,
       stopLossPrice: signal.stopLossPrice,
-      quantity: orderReq.qty,
+      // Canonical risk unit is shares: pass the share-equivalent quantity to the
+      // governor (orderReq.qty is contracts for options).
+      quantity: orderReq.qty * lotSize,
       lotSize,
       strategyVersion: signal.strategyVersion,
       eventState: signal.eventState,
@@ -65,7 +67,9 @@ export async function executeAlpacaLiveEntry(
     ctx.addLog('SYSTEM', `LIVE ORDER BLOCKED BY PORTFOLIO RISK GOVERNOR: ${livePortfolioRisk.explanation}`, signal.symbol);
     return false;
   }
-  const liveQuantity = livePortfolioRisk.adjustedQuantity || orderReq.qty;
+  const liveShares = livePortfolioRisk.adjustedQuantity || (orderReq.qty * lotSize);
+  // Convert the share-equivalent quantity back to contracts for the Alpaca order.
+  const liveQuantity = isOption ? Math.max(1, Math.round(liveShares / lotSize)) : liveShares;
 
   ctx.addLog('FILL_BUY', `Routing ${signal.direction} Alpaca order for ${orderReq.symbol} (${liveQuantity} ${isOption ? 'contracts' : 'shares'})...`, signal.symbol);
   ctx.addToast('INFO', 'Order Routing Initiated', `Routing ${signal.direction} ${liveQuantity} ${isOption ? 'contracts' : 'shares'} of ${orderReq.symbol} to Alpaca Paper...`);
@@ -73,8 +77,9 @@ export async function executeAlpacaLiveEntry(
   try {
     const placementStartedAtMs = Date.now();
     // F-07: a per-logical-attempt nonce so a legitimate re-entry gets a unique
-    // client_order_id (previously identical params collided and were rejected),
-    // while retries of THIS attempt reuse the same id.
+    // client_order_id (previously identical params collided and were rejected).
+    // It is generated once per entry attempt; a retry of THIS attempt (if ever
+    // added) must reuse this same value for idempotency.
     const attemptKey = (globalThis.crypto as { randomUUID?: () => string } | undefined)?.randomUUID?.()
       || `att-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
     const placed = await placeAlpacaOrder({ ...orderReq, qty: liveQuantity, attemptKey });

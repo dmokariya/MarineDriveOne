@@ -59,6 +59,13 @@ export interface UseAutoTraderEngineProps {
    */
   serverExecutorActive?: boolean;
   /**
+   * M2: the server executor's currently-open Shadow symbols. When present, the
+   * browser must skip dispatching an AUTO entry for any symbol the server already
+   * holds, so the startup/handoff window cannot double-book the same symbol into
+   * two independent books.
+   */
+  serverOpenSymbols?: ReadonlySet<string>;
+  /**
    * Server continuity: called once per executing cycle so the server can hold the
    * authoritative running state and detect a stall. Must never throw or block the
    * cycle.
@@ -95,6 +102,7 @@ export function useAutoTraderEngine({
   handleExecuteSignalShadow,
   handleExecuteSignal,
   serverExecutorActive = false,
+  serverOpenSymbols,
   onCycle
 }: UseAutoTraderEngineProps) {
   const lastAutoScannerRunRef = useRef<number>(0);
@@ -456,6 +464,11 @@ export function useAutoTraderEngine({
           batchToExecute.forEach((topSig) => {
             const symbolKey = topSig.symbol.toUpperCase();
             if (inFlightSymbolsRef.current.has(symbolKey)) return;
+            if (serverOpenSymbols?.has(symbolKey)) {
+              // M2: the server executor already holds this symbol; never double-book it.
+              reportWorker('entry', `SKIP ${symbolKey}: already open in the server executor book.`);
+              return;
+            }
             inFlightSymbolsRef.current.add(symbolKey);
             // GGMD-004: record the execution decision (append-only, links the attempt).
             emitEvidenceSafely('COUNTERFACTUAL', () => {
