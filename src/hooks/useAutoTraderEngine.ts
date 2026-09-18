@@ -52,6 +52,13 @@ export interface UseAutoTraderEngineProps {
   handleExecuteSignalShadow: (signal: LiveTradeSignal, origin: 'MANUAL' | 'AUTO') => Promise<boolean>;
   handleExecuteSignal: (signal: LiveTradeSignal, origin: 'MANUAL' | 'AUTO') => Promise<boolean>;
   /**
+   * When true, the server-side executor owns entry dispatch. The browser still
+   * scans and records observations for the UI, but MUST NOT dispatch entries —
+   * this is the single-executor guarantee that prevents double execution during
+   * handoff or restart.
+   */
+  serverExecutorActive?: boolean;
+  /**
    * Server continuity: called once per executing cycle so the server can hold the
    * authoritative running state and detect a stall. Must never throw or block the
    * cycle.
@@ -87,6 +94,7 @@ export function useAutoTraderEngine({
   addToast,
   handleExecuteSignalShadow,
   handleExecuteSignal,
+  serverExecutorActive = false,
   onCycle
 }: UseAutoTraderEngineProps) {
   const lastAutoScannerRunRef = useRef<number>(0);
@@ -385,7 +393,11 @@ export function useAutoTraderEngine({
           addLog('SYSTEM', `🤖 AUTO-TRADER DIAGNOSTICS: observed=${diagnostics.observed} eligible=${diagnostics.eligible} blocked=${diagnostics.blocked} | ${Object.entries(diagnostics.blockedBy).map(([k,v]) => `${k}:${v}`).join(' ')}`, '');
         }
 
-        if (highlyConfidentCandidates.length > 0) {
+        if (serverExecutorActive) {
+          // Single-executor guarantee: the server owns AUTO entry dispatch. Keep
+          // observing/diagnosing here, but never dispatch a duplicate entry.
+          reportWorker('entry', `SERVER_EXECUTOR owns entry dispatch (${highlyConfidentCandidates.length} eligible observed)`);
+        } else if (highlyConfidentCandidates.length > 0) {
           if (slotsAvailable <= 0) {
             reportWorker('entry', `CAPACITY_BLOCKED: ${highlyConfidentCandidates.length} eligible observed; ${slotsAvailable} slots.`);
             addLog('SYSTEM', `🤖 AUTO-TRADER: capacity full — ${highlyConfidentCandidates.length} eligible candidate(s) observed, execution blocked (CAPACITY_BLOCKED).`, '');

@@ -105,6 +105,7 @@ const suites = [
   "test/liveArmAndDiagnostics.ts",
   "test/alertPipeline.ts",
   "test/autoTraderServerState.ts",
+  "test/serverAutoTraderExecutor.ts",
   "test/alpacaStream.ts",
   "test/occOptionParser.ts",
   "test/alpacaOrderApi.ts",

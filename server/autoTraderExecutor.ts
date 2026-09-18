@@ -1,0 +1,841 @@
+// server/autoTraderExecutor.ts
+// Server-side AutoTrader execution engine (GG-ZERO-IDLE-02, US/Alpaca adaptation).
+//
+// The browser used to be the only executor: when no tab was open the terminal
+// stopped scanning, evaluating, entering, exiting and reconciling. This module
+// runs the SAME canonical pure functions from `src/utils/` from the existing
+// Node/Cloud Run process, so execution continues with no browser attached.
+//
+// SAFETY / EVIDENCE INVARIANTS
+//   - Reuses the canonical scanner, execution-eligibility gate, candidate policy,
+//     portfolio risk governor, risk guardian and shadow-evidence preparation.
+//     No formula, threshold, sizing, or gate is changed here.
+//   - SHADOW-only in this phase. LIVE entries remain browser/ARM-gated; the server
+//     never places a real order. A LIVE intent therefore does not execute
+//     server-side and is surfaced honestly rather than silently downgraded.
+//   - A closed position writes exactly one outcome to the server evidence store
+//     with full entry+exit depth proof (`ALPACA_LIVE`, `VERIFIED_SHADOW`), so the
+//     learning chain is fed without any browser.
+//   - Exits are fail-closed: without a fresh, matching, executable opposite-side
+//     quote the position stays OPEN and is retried; no price is invented.
+//   - The loop is bounded, unref'd, and never holds the process open.
+
+import fs from 'fs';
+import path from 'path';
+import type { ActivePosition, LiveTradeSignal } from '../src/types.js';
+import { getDynamicTradeableContractsMemo } from '../src/data/contracts.js';
+import { scanGoldenFunnelUniverse } from '../src/utils/quant/signalScanner.js';
+import { lookupLiveQuote } from '../src/utils/quoteLookup.js';
+import { evaluateExecutionQuoteEligibility } from '../src/utils/executionEligibility.js';
+import {
+  evaluateAutoTraderCandidatePolicy,
+  isAutoTraderSignalLifecycleEligible
+} from '../src/utils/autoTraderCandidatePolicy.js';
+import { availableAutoSlots } from '../src/utils/autoTraderCapacity.js';
+import { rankAutoTraderCandidates } from '../src/utils/autoTraderShadowRotation.js';
+import { prepareShadowPositionEntry, prepareShadowPositionExit } from '../src/utils/shadowExecutionPreparation.js';
+import { evaluatePortfolioRiskGovernor } from '../src/utils/portfolioRiskGovernor.js';
+import { evaluateAllOpenPositionsRisk } from '../src/utils/positionRiskGuardian.js';
+import { normalizeQuantityToLot } from '../src/utils/shadowEvidence.js';
+import { deriveEvidenceDimensions } from '../src/utils/evidenceDimensions.js';
+import { EVIDENCE_CONFIG_FREEZE_VERSION } from '../src/utils/outcomeProvenance.js';
+import { calculateTransactionCosts } from '../src/utils/riskGate.js';
+import { etMinutesOfDay } from '../src/utils/etClock.js';
+import { fetchServerQuotes, extractSpotIndices, type ServerQuoteBundle } from './serverQuoteProvider.js';
+import { recordOutcomeToDb, type DbEmpiricalOutcome } from './tradeEvidenceStore.js';
+import { getAutoTraderStatus, recordHeartbeat } from './autoTraderState.js';
+import { notify } from './alertPipeline.js';
+
+const DATA_DIR = (process.env.MARINEDRIVE_DATA_DIR || process.env.GOLDENGATE_DATA_DIR || path.join(process.cwd(), 'data'));
+const STATE_FILE = path.join(DATA_DIR, 'autotrader_executor_state.json');
+
+const EXIT_RESERVATION_TTL_MS = 120_000;
+const SYMBOL_COOLDOWN_MS = 5 * 60 * 1000;
+const MAX_RECENTLY_EXITED = 200;
+const MAX_OPEN_POSITIONS = 120;
+const MAX_BATCH_PER_CYCLE = 2;
+const DEFAULT_MAX_CONCURRENT = 3;
+const HYDRATE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const CORE_ETFS = ['SPY', 'QQQ', 'DIA', 'IWM', 'XLK', 'XLF'];
+
+export interface ServerCycleSummary {
+  startedAtMs: number;
+  completedAtMs: number;
+  durationMs: number;
+  quotesRequested: number;
+  quotesTrusted: number;
+  candidatesScanned: number;
+  candidatesEligible: number;
+  entriesExecuted: number;
+  exitsTriggered: number;
+  openPositionsAfter: number;
+  errors: string[];
+}
+
+export interface ServerExecutorStatus {
+  running: boolean;
+  mode: 'SHADOW' | 'LIVE';
+  effectiveMode: 'SHADOW' | 'LIVE';
+  active: boolean;
+  lastCycleAtMs: number | null;
+  cycleCount: number;
+  maxConcurrentPositions: number;
+  sessionTradesCount: number;
+  targetSessionTrades: number | null;
+  openPositionCount: number;
+  openPositions: ActivePosition[];
+  lastSummary: ServerCycleSummary | null;
+}
+
+interface RecentlyExited {
+  exitPrice: number;
+  reason: string;
+  exitedAtMs: number;
+}
+
+interface PersistedExecutorState {
+  version: 1;
+  savedAtMs: number;
+  sessionTradesCount: number;
+  openPositions: ActivePosition[];
+  recentlyExited: Array<[string, RecentlyExited]>;
+}
+
+// ─── Singleton state ─────────────────────────────────────────────────────────
+
+const openPositions = new Map<string, ActivePosition>();
+const inFlightSymbols = new Set<string>();
+const recentlyExitedSymbols = new Map<string, RecentlyExited>();
+const exitsInFlight = new Map<string, number>();
+
+// Quote source seam. Production uses the real Alpaca REST provider; tests inject
+// a deterministic provider so the full entry/exit cycle can be exercised offline.
+let serverQuoteFetcher: (symbols: string[]) => Promise<ServerQuoteBundle> = fetchServerQuotes;
+
+export function setServerQuoteFetcherForTests(fn: (symbols: string[]) => Promise<ServerQuoteBundle>): void {
+  serverQuoteFetcher = fn;
+}
+
+let loopHandle: ReturnType<typeof setInterval> | null = null;
+let lastCycleAtMs: number | null = null;
+let cycleCount = 0;
+let sessionTradesCount = 0;
+let targetSessionTrades: number | null = null;
+let maxConcurrentPositions = DEFAULT_MAX_CONCURRENT;
+let lastSummary: ServerCycleSummary | null = null;
+let lastHydratedAtMs = 0;
+
+// ─── Persistence ─────────────────────────────────────────────────────────────
+
+function ensureDir(): void {
+  try {
+    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+  } catch {
+    // best effort; the executor still runs in memory
+  }
+}
+
+function persistExecutorState(): void {
+  ensureDir();
+  try {
+    const payload: PersistedExecutorState = {
+      version: 1,
+      savedAtMs: Date.now(),
+      sessionTradesCount,
+      openPositions: [...openPositions.values()].slice(0, MAX_OPEN_POSITIONS),
+      recentlyExited: [...recentlyExitedSymbols.entries()].slice(-MAX_RECENTLY_EXITED)
+    };
+    const tmp = `${STATE_FILE}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(payload), 'utf-8');
+    fs.renameSync(tmp, STATE_FILE);
+  } catch {
+    // Never let persistence break execution.
+  }
+}
+
+/**
+ * Restore open Shadow positions + cooldowns after a server restart so exits keep
+ * being monitored. Staleness-guarded: state older than 24h is ignored. Never
+ * throws and never resumes any live/broker execution.
+ */
+export function hydrateServerExecutorState(nowMs: number = Date.now()): { positions: number; skipped: boolean } {
+  let restored = 0;
+  try {
+    if (!fs.existsSync(STATE_FILE)) return { positions: 0, skipped: false };
+    const parsed = JSON.parse(fs.readFileSync(STATE_FILE, 'utf-8')) as Partial<PersistedExecutorState>;
+    if (typeof parsed.savedAtMs !== 'number' || nowMs - parsed.savedAtMs > HYDRATE_MAX_AGE_MS) {
+      return { positions: 0, skipped: true };
+    }
+    if (Array.isArray(parsed.openPositions)) {
+      for (const p of parsed.openPositions) {
+        if (!p || p.status !== 'OPEN' || !p.id) continue;
+        openPositions.set(String(p.id), p as ActivePosition);
+        restored += 1;
+      }
+    }
+    if (Array.isArray(parsed.recentlyExited)) {
+      for (const [symbol, info] of parsed.recentlyExited) {
+        if (symbol && info && typeof info.exitedAtMs === 'number') recentlyExitedSymbols.set(symbol, info);
+      }
+    }
+    if (Number.isFinite(parsed.sessionTradesCount as number)) {
+      sessionTradesCount = Math.max(0, Math.floor(parsed.sessionTradesCount as number));
+    }
+  } catch {
+    // Hydration failure must never prevent the server from starting.
+  }
+  lastHydratedAtMs = nowMs;
+  return { positions: restored, skipped: false };
+}
+
+// ─── Small helpers ───────────────────────────────────────────────────────────
+
+function normalizeRegime(regime?: string): DbEmpiricalOutcome['marketRegime'] {
+  switch (regime) {
+    case 'BULLISH_TREND':
+    case 'BULL_TREND_STRONG':
+    case 'BULL_TREND_PULLBACK':
+      return 'BULLISH_TREND';
+    case 'BEARISH_TREND':
+    case 'BEAR_TREND_STRONG':
+    case 'BEAR_TREND_PULLBACK':
+      return 'BEARISH_TREND';
+    case 'HIGH_VOLATILITY':
+    case 'HIGH_VOLATILITY_EXPANSION':
+      return 'HIGH_VOLATILITY';
+    case 'CHOPPY_SIDEWAYS':
+    case 'RANGE_BOUND_LOW_VOL':
+    case 'RANGE_BOUND_HIGH_VOL':
+    case 'BREAKOUT_PENDING':
+      return 'CHOPPY_SIDEWAYS';
+    default:
+      return 'UNKNOWN';
+  }
+}
+
+function etTimeBucket(nowMs: number): DbEmpiricalOutcome['timeBucket'] {
+  const minutes = etMinutesOfDay(nowMs);
+  if (minutes < 10 * 60 + 15) return 'OPENING_ORB';
+  if (minutes < 13 * 60 + 30) return 'MIDDAY_CONSOLIDATION';
+  return 'AFTERNOON_TREND';
+}
+
+function isOptionSignal(signal: LiveTradeSignal): boolean {
+  return signal.optionStyle === 'CALL' || signal.optionStyle === 'PUT';
+}
+
+function reserveExit(id: string): void {
+  exitsInFlight.set(id, Date.now() + EXIT_RESERVATION_TTL_MS);
+}
+
+function releaseExit(id: string): void {
+  exitsInFlight.delete(id);
+}
+
+function isExitReserved(id: string): boolean {
+  const deadline = exitsInFlight.get(id);
+  return deadline !== undefined && deadline > Date.now();
+}
+
+function cleanExpiredExits(): void {
+  const now = Date.now();
+  for (const [id, deadline] of exitsInFlight) {
+    if (deadline <= now) exitsInFlight.delete(id);
+  }
+}
+
+function recordRecentlyExited(symbol: string, exitPrice: number, reason: string): void {
+  recentlyExitedSymbols.set(symbol, { exitPrice, reason, exitedAtMs: Date.now() });
+  if (recentlyExitedSymbols.size > MAX_RECENTLY_EXITED) {
+    const oldest = recentlyExitedSymbols.keys().next().value;
+    if (oldest) recentlyExitedSymbols.delete(oldest);
+  }
+}
+
+function isRecentlyExited(symbol: string): boolean {
+  const info = recentlyExitedSymbols.get(symbol);
+  if (!info) return false;
+  return Date.now() - info.exitedAtMs < SYMBOL_COOLDOWN_MS;
+}
+
+function openList(): ActivePosition[] {
+  return [...openPositions.values()].filter((p) => p.status === 'OPEN');
+}
+
+// ─── Public state ────────────────────────────────────────────────────────────
+
+export function getServerExecutorStatus(): ServerExecutorStatus {
+  const status = getAutoTraderStatus();
+  return {
+    running: openList().length > 0 || lastCycleAtMs !== null,
+    mode: 'SHADOW',
+    effectiveMode: status.effectiveMode,
+    active: status.desiredRunning && status.effectiveMode === 'SHADOW',
+    lastCycleAtMs,
+    cycleCount,
+    maxConcurrentPositions,
+    sessionTradesCount,
+    targetSessionTrades,
+    openPositionCount: openList().length,
+    openPositions: openList(),
+    lastSummary
+  };
+}
+
+// ─── Entry ───────────────────────────────────────────────────────────────────
+
+function selectEligibleCandidates(
+  signals: LiveTradeSignal[],
+  quotes: Record<string, any>,
+  nowMs: number
+): LiveTradeSignal[] {
+  const currentOpen = openList();
+  const eligible: LiveTradeSignal[] = [];
+  for (const sig of signals) {
+    if (currentOpen.some((p) => p.symbol.toUpperCase() === sig.symbol.toUpperCase())) continue;
+    if (inFlightSymbols.has(sig.symbol.toUpperCase())) continue;
+    if (isRecentlyExited(sig.symbol)) continue;
+
+    const expMs = sig.expiresAtMs || ((sig.generatedAtMs || (nowMs - 180000)) + (sig.validDurationMins || 15) * 60000);
+    if (!isAutoTraderSignalLifecycleEligible('SHADOW', sig.status, expMs, nowMs)) continue;
+
+    const candidateQuote = lookupLiveQuote(sig.symbol, sig.zerodhaPayload?.tradingsymbol, quotes);
+    const lotSize = Number(candidateQuote?.lotSize) || 0;
+    const requestedQuantity = Number(sig.zerodhaPayload?.quantity) || lotSize || 1;
+    const quantity = Number.isInteger(lotSize) && lotSize > 0
+      ? (normalizeQuantityToLot(requestedQuantity, lotSize) || lotSize)
+      : requestedQuantity;
+    const isOption = isOptionSignal(sig);
+
+    const executionEligibility = evaluateExecutionQuoteEligibility({
+      quote: candidateQuote as any,
+      direction: sig.direction,
+      quantity,
+      requireOpenInterest: isOption,
+      nowMs,
+      tradingMode: 'SHADOW'
+    });
+    if (!executionEligibility.approved) continue;
+
+    const candidatePolicy = evaluateAutoTraderCandidatePolicy({
+      mode: 'SHADOW',
+      executionQuoteApproved: executionEligibility.approved,
+      signalExecutionApproved: sig.executionVerdict === 'EXECUTE_ORDER',
+      strategyMatched: true,
+      strategyQualified: sig.isStrategyQualified,
+      isMustTakeTrade: sig.isMustTakeTrade,
+      isBadTradeWarning: sig.isBadTradeWarning,
+      isCounterTrend: sig.isCounterTrend,
+      netExpectedValueINR: sig.netExpectedValueINR ?? sig.likelihoodCalculation?.expectedValueINR ?? 0,
+      delta: sig.greeks?.delta,
+      goldenGateScore: sig.goldenGateScore,
+      winProbabilityPct: sig.winProbabilityPct
+    });
+    if (!candidatePolicy.qualified) continue;
+
+    eligible.push(sig);
+  }
+  return eligible;
+}
+
+function executeServerShadowEntry(
+  signal: LiveTradeSignal,
+  quotes: Record<string, any>,
+  nowMs: number
+): ActivePosition | null {
+  const q = lookupLiveQuote(signal.symbol, signal.zerodhaPayload?.tradingsymbol, quotes);
+  if (!q) return null;
+
+  const prep = prepareShadowPositionEntry(signal, q, nowMs);
+  if (!prep.approved) return null;
+
+  const riskResult = evaluatePortfolioRiskGovernor({
+    mode: 'SHADOW',
+    activePositions: openList(),
+    candidate: {
+      symbol: signal.symbol,
+      underlying: signal.underlyingSymbol,
+      direction: signal.direction,
+      optionStyle: signal.optionStyle,
+      entryPrice: prep.fillPrice,
+      stopLossPrice: prep.slPrice,
+      quantity: prep.quantity,
+      lotSize: prep.resolvedLotSize,
+      strategyVersion: signal.strategyVersion,
+      eventState: signal.eventState,
+      spreadPct: signal.spreadPct,
+      liquidityVerified: prep.executableDepth >= prep.quantity
+    }
+  });
+  if (!riskResult.approved) return null;
+
+  const executionQuantity = riskResult.adjustedQuantity || prep.quantity;
+  const shadowOrderId = `SHD_${nowMs}`;
+  const timestamp = new Date(nowMs).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
+  const isOptionSell = signal.direction === 'SELL' && isOptionSignal(signal);
+
+  const position: ActivePosition = {
+    id: `POS_SHD_SRV_${nowMs}`,
+    orderId: shadowOrderId,
+    symbol: signal.symbol,
+    tradingsymbol: signal.zerodhaPayload?.tradingsymbol || signal.symbol,
+    exchange: (q.exchange || signal.zerodhaPayload?.exchange || 'NSE') as ActivePosition['exchange'],
+    direction: signal.direction,
+    quantity: executionQuantity,
+    lotSizeAtEntry: prep.resolvedLotSize,
+    entryPrice: prep.fillPrice,
+    currentPrice: prep.currentLtp,
+    highestPriceReached: prep.fillPrice,
+    lowestPriceReached: prep.fillPrice,
+    stopLossPrice: prep.slPrice,
+    initialStopLossPrice: prep.slPrice,
+    isBreakevenLocked: false,
+    targetPrice: prep.tgPrice,
+    trailingStopLossPrice: prep.slPrice,
+    trailingDistancePct: 5.0,
+    status: 'OPEN',
+    mode: 'SHADOW',
+    isPaper: true,
+    origin: 'AUTO',
+    strategyVersion: signal.strategyVersion || 'SHADOW_EXPLORATION_V1',
+    executionStrategyTag: signal.executionStrategyTag || 'SINGLE_DIRECTIONAL',
+    legRoleTag: signal.legRoleTag,
+    comboGroupId: signal.comboGroupId,
+    isDualLeg: signal.executionStrategyTag === 'DUAL_STRANGLE_COMBO',
+    isOptionSell,
+    underlyingSymbol: signal.underlyingSymbol,
+    winProbabilityPct: Number.isFinite(signal.winProbabilityPct as number) ? (signal.winProbabilityPct as number) : 0,
+    unrealizedPnL: 0,
+    unrealizedPnLPct: 0,
+    pnlInR: 0,
+    mfe: 0,
+    mae: 0,
+    distanceToSL: +(Math.abs(prep.currentLtp - prep.slPrice)).toFixed(2),
+    distanceToTarget: +(Math.abs(prep.tgPrice - prep.currentLtp)).toFixed(2),
+    timestamp,
+    openedAtMs: nowMs,
+    holdingTimeMins: 0,
+    maxAllowedMins: 12,
+    durationFormatted: '00:00',
+    isLtpAvailable: true,
+    isStale: false,
+    instrumentToken: prep.instrumentToken,
+    expiryDate: q.expiry,
+    bidPriceAtEntry: prep.bestBid,
+    askPriceAtEntry: prep.bestAsk,
+    executableDepthAtEntry: prep.executableDepth,
+    entryDepth: (signal.direction === 'BUY' ? q?.depth?.sell : q?.depth?.buy)?.slice(0, 5)
+      .map((l: { price?: number; quantity?: number }) => ({ price: Number(l.price), quantity: Number(l.quantity) })),
+    entryQuoteTimestampMs: prep.entryQuoteTimestampMs,
+    quoteSource: 'ALPACA_LIVE',
+    signalId: signal.id,
+    decisionId: `DEC_SRV_${nowMs}_${signal.symbol}`,
+    entryTimeContext: {
+      predictionVersion: 'entry-model-2026-08-31',
+      marketRegime: signal.marketRegime,
+      rvol: signal.priceAction?.rvol,
+      spreadPct: signal.spreadPct,
+      goldenGateScore: signal.goldenGateScore,
+      confidenceLevel: signal.confidenceLevel,
+      keyMarketLevels: signal.keyMarketLevels,
+      portfolioRiskGovernor: {
+        decision: riskResult.decision,
+        portfolioHeatPctAfter: riskResult.portfolioHeatPctAfter,
+        candidateRiskINR: riskResult.candidateRiskINR,
+        reasonCodes: riskResult.reasonCodes,
+        learningOverrideAllowed: false
+      }
+    }
+  };
+
+  openPositions.set(position.id, position);
+  return position;
+}
+
+// ─── Exit ────────────────────────────────────────────────────────────────────
+
+function recordClosedOutcome(position: ActivePosition, exitPrice: number, exitReason: string, nowMs: number): boolean {
+  const quantity = Number(position.quantity) || 0;
+  const entryPrice = Number(position.entryPrice) || 0;
+  if (quantity <= 0 || entryPrice <= 0 || exitPrice <= 0) return false;
+
+  const priceDiff = position.direction === 'BUY' ? exitPrice - entryPrice : entryPrice - exitPrice;
+  const grossPnl = +(priceDiff * quantity).toFixed(2);
+  const isOption = position.symbol.includes('CE') || position.symbol.includes('PE') ||
+    (position.instrumentToken !== undefined && /^[A-Z]{1,5}\d{6}[CP]\d{8}$/.test(String(position.instrumentToken)));
+  const costSegment: 'OPTION' | 'EQUITY_INTRADAY' = isOption ? 'OPTION' : 'EQUITY_INTRADAY';
+  const costs = +calculateTransactionCosts(entryPrice, exitPrice, quantity, costSegment, 'OPRA').totalCostUSD.toFixed(2);
+  const netPnl = +(grossPnl - costs).toFixed(2);
+
+  const stop = Number(position.stopLossPrice || position.initialStopLossPrice) || (position.direction === 'BUY' ? entryPrice * 0.95 : entryPrice * 1.05);
+  const entryRisk = Math.max(0.1, Math.abs(entryPrice - stop)) * quantity;
+  const rMultiple = entryRisk > 0 ? +(netPnl / entryRisk).toFixed(2) : 0;
+  const result: DbEmpiricalOutcome['result'] = Math.abs(netPnl) <= 10 ? 'BREAKEVEN' : netPnl > 10 ? 'WIN' : 'LOSS';
+
+  const dims = deriveEvidenceDimensions({
+    symbol: position.symbol,
+    exchange: position.exchange,
+    direction: position.direction,
+    isOptionSell: position.isOptionSell,
+    expiryDate: position.expiryDate
+  });
+
+  const outcome: DbEmpiricalOutcome = {
+    id: `srv-${position.id}`,
+    tradingMode: 'SHADOW',
+    isExecutionVerified: true,
+    quoteSource: 'ALPACA_LIVE',
+    depthAvailable: true,
+    executionQuality: 'VERIFIED_SHADOW',
+    strategyVersion: position.strategyVersion || 'SHADOW_EXPLORATION_V1',
+    symbol: position.symbol,
+    category: dims.instrumentType === 'OPTION' ? 'STOCK_FNO' : 'EQUITY_INTRADAY',
+    underlying: dims.underlying,
+    instrumentType: dims.instrumentType,
+    optionType: dims.optionType,
+    positionSide: dims.positionSide,
+    expiryClass: dims.expiryClass,
+    marketRegime: normalizeRegime(position.entryTimeContext?.marketRegime),
+    timeBucket: etTimeBucket(nowMs),
+    entryPrice,
+    exitPrice,
+    quantity,
+    grossPnlINR: grossPnl,
+    netPnlINR: netPnl,
+    rMultiple,
+    costsINR: costs,
+    result,
+    timestampMs: nowMs,
+    origin: 'AUTO',
+    signalId: position.signalId,
+    decisionId: position.decisionId,
+    executionStrategyTag: position.executionStrategyTag,
+    legRoleTag: position.legRoleTag,
+    comboGroupId: position.comboGroupId,
+    entryOrderId: position.orderId,
+    evidenceConfigVersion: EVIDENCE_CONFIG_FREEZE_VERSION,
+    evidenceProof: {
+      entryDepth: position.entryDepth,
+      exitDepth: position.exitDepth,
+      direction: position.direction,
+      openedAtMs: Number(position.openedAtMs),
+      instrumentToken: position.instrumentToken!,
+      exitInstrumentToken: position.exitInstrumentToken!,
+      lotSizeAtEntry: Number(position.lotSizeAtEntry),
+      bidPriceAtEntry: Number(position.bidPriceAtEntry),
+      askPriceAtEntry: Number(position.askPriceAtEntry),
+      executableDepthAtEntry: Number(position.executableDepthAtEntry),
+      bidPriceAtExit: Number(position.bidPriceAtExit),
+      askPriceAtExit: Number(position.askPriceAtExit),
+      executableDepthAtExit: Number(position.executableDepthAtExit),
+      entryQuoteTimestampMs: Number(position.entryQuoteTimestampMs),
+      exitQuoteTimestampMs: Number(position.exitQuoteTimestampMs)
+    }
+  };
+
+  const recorded = recordOutcomeToDb(outcome, { silent: true });
+  return recorded.success;
+}
+
+function runServerExitCycle(quotes: Record<string, any>, nowMs: number): { exitsTriggered: number; errors: string[] } {
+  const errors: string[] = [];
+  cleanExpiredExits();
+
+  const positions = openList();
+  if (positions.length === 0) return { exitsTriggered: 0, errors: [] };
+
+  const openIds = new Set(positions.map((p) => p.id));
+  for (const [id] of exitsInFlight) if (!openIds.has(id)) exitsInFlight.delete(id);
+
+  const { updatedPositions, triggeredExits } = evaluateAllOpenPositionsRisk(positions, quotes);
+
+  if (updatedPositions && updatedPositions.length > 0) {
+    const updateMap = new Map(updatedPositions.map((u) => [u.id, u]));
+    for (const [id, pos] of openPositions) {
+      const update = updateMap.get(id);
+      if (!update) continue;
+      pos.trailingStopLossPrice = update.trailingStopLossPrice || pos.trailingStopLossPrice;
+      pos.isBreakevenLocked = update.isBreakevenLocked ?? pos.isBreakevenLocked;
+      pos.breakevenLockedPrice = update.breakevenLockedPrice;
+      pos.holdingTimeMins = update.holdingTimeMins ?? pos.holdingTimeMins;
+    }
+  }
+
+  let exitsTriggered = 0;
+  for (const exit of triggeredExits) {
+    const pos = openPositions.get(exit.position.id);
+    if (!pos || pos.status !== 'OPEN') continue;
+    if (isExitReserved(pos.id)) continue;
+
+    const quote = lookupLiveQuote(pos.symbol, pos.tradingsymbol, quotes);
+    const prepExit = prepareShadowPositionExit(pos, quote, exit.exitReason, nowMs);
+    if (!prepExit.approved || !prepExit.hasVerifiedExitEvidence) {
+      errors.push(`Exit deferred for ${pos.symbol}: ${prepExit.blockReason || 'no verified executable exit quote'}`);
+      continue;
+    }
+
+    reserveExit(pos.id);
+    try {
+      pos.currentPrice = prepExit.executableExitPrice;
+      pos.exitInstrumentToken = prepExit.exitInstrumentToken;
+      pos.bidPriceAtExit = prepExit.bidPriceAtExit;
+      pos.askPriceAtExit = prepExit.askPriceAtExit;
+      pos.executableDepthAtExit = prepExit.executableDepthAtExit;
+      pos.exitDepth = (pos.direction === 'BUY' ? quote?.depth?.buy : quote?.depth?.sell)?.slice(0, 5)
+        .map((l: { price?: number; quantity?: number }) => ({ price: Number(l.price), quantity: Number(l.quantity) }));
+      pos.exitQuoteTimestampMs = prepExit.exitQuoteTimestampMs;
+      pos.status = 'CLOSED';
+      pos.exitReason = prepExit.exitReason;
+
+      const recorded = recordClosedOutcome(pos, prepExit.executableExitPrice, prepExit.exitReason, nowMs);
+      if (!recorded) {
+        // Fail-closed: keep the position open and retry; never silently drop evidence.
+        pos.status = 'OPEN';
+        errors.push(`Outcome persistence failed for ${pos.symbol}; position kept OPEN for retry.`);
+        continue;
+      }
+      openPositions.delete(pos.id);
+      recordRecentlyExited(pos.symbol, prepExit.executableExitPrice, prepExit.exitReason);
+      exitsTriggered += 1;
+    } catch (err: unknown) {
+      errors.push(`Exit ${pos.symbol}: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      releaseExit(pos.id);
+    }
+  }
+
+  return { exitsTriggered, errors };
+}
+
+// ─── Cycle ───────────────────────────────────────────────────────────────────
+
+function buildSummary(startedAtMs: number, fields: Omit<ServerCycleSummary, 'startedAtMs' | 'completedAtMs' | 'durationMs' | 'openPositionsAfter'>): ServerCycleSummary {
+  const completedAtMs = Date.now();
+  return {
+    startedAtMs,
+    completedAtMs,
+    durationMs: completedAtMs - startedAtMs,
+    openPositionsAfter: openList().length,
+    ...fields
+  };
+}
+
+/**
+ * Run one full server-side execution cycle. Never throws. Only SHADOW executes
+ * in this phase; LIVE is reported as unsupported rather than downgraded.
+ */
+export async function runServerExecutionCycle(): Promise<ServerCycleSummary> {
+  const startedAtMs = Date.now();
+  const errors: string[] = [];
+
+  try {
+    const status = getAutoTraderStatus();
+    if (status.effectiveMode === 'LIVE') {
+      return buildSummary(startedAtMs, {
+        quotesRequested: 0,
+        quotesTrusted: 0,
+        candidatesScanned: 0,
+        candidatesEligible: 0,
+        entriesExecuted: 0,
+        exitsTriggered: 0,
+        errors: ['LIVE server-side entry execution is not enabled; LIVE remains browser/ARM-gated.']
+      });
+    }
+
+    // Quota guard.
+    if (targetSessionTrades !== null && targetSessionTrades > 0 && sessionTradesCount >= targetSessionTrades) {
+      return buildSummary(startedAtMs, {
+        quotesRequested: 0, quotesTrusted: 0, candidatesScanned: 0, candidatesEligible: 0,
+        entriesExecuted: 0, exitsTriggered: 0,
+        errors: [`Session quota reached: ${sessionTradesCount}/${targetSessionTrades}`]
+      });
+    }
+
+    // Phase 1: core ETF spots so the dynamic ladder is built from real prices.
+    const core = await serverQuoteFetcher(CORE_ETFS);
+    const spotIndices = Object.keys(core.spotIndices).length > 0 ? core.spotIndices : extractSpotIndices(core.quotes);
+
+    // Phase 2: universe + open-position symbols.
+    const universe = getDynamicTradeableContractsMemo(spotIndices);
+    const symbols = new Set<string>();
+    for (const c of universe) symbols.add(c.symbol);
+    for (const p of openList()) symbols.add(p.symbol);
+
+    const bundle: ServerQuoteBundle = await serverQuoteFetcher([...symbols]);
+    const quotes = bundle.quotes;
+    errors.push(...bundle.errors);
+
+    const nowMs = Date.now();
+    let entriesExecuted = 0;
+
+    // Honesty: a cycle with zero trusted quotes cannot evaluate entries or exits.
+    // Surface it once (bounded/deduped) rather than silently reporting RUNNING.
+    if (bundle.trusted === 0 && errors.length > 0) {
+      notifyServerExecutorUnavailable(errors[0]);
+    }
+
+    // Entry scan.
+    let candidatesScanned = 0;
+    let candidatesEligible = 0;
+    try {
+      const scan = scanGoldenFunnelUniverse(quotes, spotIndices, {});
+      const signals: LiveTradeSignal[] = Array.isArray(scan?.rankedSignals) ? scan.rankedSignals : [];
+      candidatesScanned = signals.length;
+      const eligible = selectEligibleCandidates(signals, quotes, nowMs);
+      candidatesEligible = eligible.length;
+
+      const currentOpen = openList();
+      const slots = availableAutoSlots(currentOpen, 'SHADOW', maxConcurrentPositions);
+      if (slots > 0 && eligible.length > 0) {
+        const batchLimit = Math.min(slots, eligible.length, MAX_BATCH_PER_CYCLE);
+        const batch = rankAutoTraderCandidates(eligible, 'SHADOW', batchLimit);
+        for (const signal of batch) {
+          const key = signal.symbol.toUpperCase();
+          if (inFlightSymbols.has(key)) continue;
+          inFlightSymbols.add(key);
+          try {
+            const position = executeServerShadowEntry(signal, quotes, nowMs);
+            if (position) {
+              entriesExecuted += 1;
+              sessionTradesCount += 1;
+            }
+          } catch (err: unknown) {
+            errors.push(`Entry ${signal.symbol}: ${err instanceof Error ? err.message : String(err)}`);
+          } finally {
+            inFlightSymbols.delete(key);
+          }
+        }
+      }
+    } catch (err: unknown) {
+      errors.push(`Funnel scan failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+
+    // Exit monitoring for server-owned Shadow positions.
+    const exitResult = runServerExitCycle(quotes, nowMs);
+    errors.push(...exitResult.errors);
+
+    lastCycleAtMs = Date.now();
+    cycleCount += 1;
+
+    if (entriesExecuted > 0 || exitResult.exitsTriggered > 0) persistExecutorState();
+
+    const newestTickMs = Object.values(quotes).reduce((max, q: any) => {
+      if (q?.source !== 'ALPACA_LIVE' || !(Number(q?.lastPrice) > 0)) return max;
+      return Math.max(max, Number(q?.timestampMs) || 0);
+    }, 0);
+
+    // Server heartbeat makes the watchdog reflect true liveness.
+    recordHeartbeat({
+      cycleAtMs: lastCycleAtMs,
+      positions: openList().length,
+      pendingOrders: 0,
+      reconciliationClean: null,
+      feedAgeMs: newestTickMs > 0 ? Date.now() - newestTickMs : null,
+      note: `server-executor cycle ${cycleCount}`
+    });
+
+    lastSummary = buildSummary(startedAtMs, {
+      quotesRequested: bundle.requested,
+      quotesTrusted: bundle.trusted,
+      candidatesScanned,
+      candidatesEligible,
+      entriesExecuted,
+      exitsTriggered: exitResult.exitsTriggered,
+      errors
+    });
+    return lastSummary;
+  } catch (err: unknown) {
+    errors.push(`Cycle error: ${err instanceof Error ? err.message : String(err)}`);
+    lastCycleAtMs = Date.now();
+    cycleCount += 1;
+    const summary = buildSummary(startedAtMs, {
+      quotesRequested: 0, quotesTrusted: 0, candidatesScanned: 0, candidatesEligible: 0,
+      entriesExecuted: 0, exitsTriggered: 0, errors
+    });
+    lastSummary = summary;
+    return summary;
+  }
+}
+
+// ─── Loop ────────────────────────────────────────────────────────────────────
+
+async function tick(): Promise<void> {
+  try {
+    const status = getAutoTraderStatus();
+    if (!status.desiredRunning) return;
+    if (status.effectiveMode !== 'SHADOW') return;
+    if (Date.now() - lastHydratedAtMs > HYDRATE_MAX_AGE_MS) {
+      hydrateServerExecutorState();
+    }
+    await runServerExecutionCycle();
+  } catch {
+    // A loop failure must never crash the server; the watchdog will surface a stall.
+  }
+}
+
+/** Start the bounded server executor loop. Idempotent and unref'd. */
+export function startServerExecutorLoop(intervalMs = 3000): void {
+  if (loopHandle) return;
+  loopHandle = setInterval(() => { void tick(); }, intervalMs);
+  if (typeof (loopHandle as { unref?: () => void }).unref === 'function') {
+    (loopHandle as { unref: () => void }).unref();
+  }
+}
+
+export function stopServerExecutorLoop(): void {
+  if (loopHandle) {
+    clearInterval(loopHandle);
+    loopHandle = null;
+  }
+}
+
+export function setServerExecutorConfig(config: { maxConcurrentTrades?: number; targetSessionTrades?: number | null }): void {
+  if (Number.isFinite(config.maxConcurrentTrades as number)) {
+    maxConcurrentPositions = Math.max(1, Math.min(MAX_OPEN_POSITIONS, Math.floor(config.maxConcurrentTrades as number)));
+  }
+  if (config.targetSessionTrades === null || Number.isFinite(config.targetSessionTrades as number)) {
+    targetSessionTrades = config.targetSessionTrades === null ? null : Math.max(0, Math.floor(config.targetSessionTrades as number));
+  }
+}
+
+/** Test-only: clear all in-memory and persisted executor state. */
+export function resetServerExecutorForTests(): void {
+  stopServerExecutorLoop();
+  openPositions.clear();
+  inFlightSymbols.clear();
+  recentlyExitedSymbols.clear();
+  exitsInFlight.clear();
+  lastCycleAtMs = null;
+  cycleCount = 0;
+  sessionTradesCount = 0;
+  targetSessionTrades = null;
+  maxConcurrentPositions = DEFAULT_MAX_CONCURRENT;
+  lastSummary = null;
+  lastHydratedAtMs = 0;
+  try {
+    if (fs.existsSync(STATE_FILE)) fs.rmSync(STATE_FILE, { force: true });
+  } catch {
+    // ignore
+  }
+}
+
+// ─── Safety alerts ───────────────────────────────────────────────────────────
+
+let lastSafetyNotifyAtMs = 0;
+/** Bounded, deduped operator alert when the server executor cannot run at all. */
+export function notifyServerExecutorUnavailable(reason: string): void {
+  const now = Date.now();
+  if (now - lastSafetyNotifyAtMs < 15 * 60_000) return;
+  lastSafetyNotifyAtMs = now;
+  notify({
+    severity: 'WARNING',
+    component: 'AUTOTRADER',
+    eventCode: 'AUTOTRADER_NO_DATA',
+    title: 'Server AutoTrader executor unavailable',
+    whatHappened: reason,
+    impact: 'Server-side scanning/execution is not running.',
+    automaticActionTaken: 'None.',
+    humanActionRequired: 'Open the terminal or correct the configuration.',
+    suggestedFix: 'Verify Alpaca credentials and server env; see docs/DEPLOYMENT_TODO.md.'
+  });
+}

@@ -117,8 +117,28 @@ export const MobileOperatorDashboard: React.FC = () => {
   const runKillSwitch = async () => {
     setKillSwitchBusy(true);
     try {
-      // The kill switch is triggered via the App's handleExecuteEmergencyKillSwitch
-      // which is not directly accessible here. We'll emit the alert directly.
+      const headers = { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() };
+      // Trip the authoritative server kill switch (terminal + operator gated) AND
+      // clear the desired AutoTrader state so server-side execution halts too.
+      const [killRes, stopRes] = await Promise.all([
+        fetch('/api/server/kill-switch', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ active: true, reason: 'Mobile emergency kill switch', isGlobalMaster: true })
+        }),
+        fetch('/api/autotrader/state', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ running: false })
+        })
+      ]);
+      const killData = await killRes.json().catch(() => null);
+      if (!killRes.ok) {
+        throw new Error(killData?.error || killData?.message || `Kill switch failed (HTTP ${killRes.status})`);
+      }
+      if (!stopRes.ok) {
+        throw new Error(`Kill switch engaged but AutoTrader STOP failed (HTTP ${stopRes.status}).`);
+      }
       emitKillSwitchActivated(autoTrader?.positions || 0);
       await loadAll();
     } catch (err: any) {

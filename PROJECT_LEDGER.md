@@ -12,12 +12,13 @@ Compact source of truth for unfinished development work. Completed history lives
 
 ## Current state snapshot (5 lines)
 
-**NEXT:** runtime verification (Phase 4) — configure Alpaca Paper/paid-feed creds, sign in with the allowlisted Google operator, then run "Runtime Verification → Run due checks" during US regular hours (09:30–16:00 ET) so `FIXED_UNVERIFIED` recipes self-promote to `FIXED_VERIFIED`. See `docs/DEPLOYMENT_TODO.md` + `docs/READINESS_CHECKLIST.md`.
+**NEXT:** runtime verification (Phase 4) — configure Alpaca Paper/paid-feed creds + Cloud Run min-instances=1, sign in with the allowlisted Google operator, START AutoTrader (SHADOW), close the browser, and confirm `/api/autotrader/status` keeps advancing server-side cycles (`serverExecutor.lastCycleAtMs`/`openPositionCount`) and a closed Shadow trade lands in `/api/trade-evidence/outcomes`. Then run "Runtime Verification → Run due checks" during US regular hours so `FIXED_UNVERIFIED` recipes self-promote. See `docs/DEPLOYMENT_TODO.md` §4a/4c + `docs/READINESS_CHECKLIST.md`.
 
 - **Active priority:** GG-005 — representative verified Shadow sample (BLOCKED_MIGRATION)
 - **GG-MD-WS-002:** Alpaca WebSocket protocol correction (FIXED_UNVERIFIED) — liveness honesty landed: pre-first-data stall detection (`isStreamStalled`), status `lastDataAgeMs`/`ackedSubscriptionsCount`/`symbolLimit`/`symbolsTruncated`, client resets reconnect budget on healthy open, capped indefinite retry + SSE watchdog, and HTTP auto-poll now throttled only when the stream delivered a trusted tick in the last 5s. Needs US-market-hours live proof.
 - **TS/lint:** `tsc --noEmit` 0 errors; `npm run build` green
-- **Build:** 138/138 suites pass; `npm run lint` 0 errors; `npm run build` green
+- **Build:** 143/143 suites pass; `npm run lint` 0 errors; `npm run build` green (after GG-ZERO-IDLE-02)
+- **GG-ZERO-IDLE-02 (2026-09-18):** server-side AutoTrader execution landed — canonical scan/entry/exit runs in `server/autoTraderExecutor.ts` on the existing warm Node instance; `server/serverQuoteProvider.ts` feeds trust-gated Alpaca REST quotes; `server/alpacaQuoteMapping.ts` is the shared REST/executor mapping+trust gate (extracted, no rule change); restart hydration + one-outcome-per-close to the server evidence store; single-executor handoff via `serverExecutorActive`. LIVE stays browser/ARM-gated (server never places real orders). New `test/serverAutoTraderExecutor.ts` 4/4; suite 143/143; tsc/build green. External actions recorded in `docs/DEPLOYMENT_TODO.md` §4c.
 - **New this week:** GG-MD-RSK-001 option 100× multiplier risk fix (shares unit, greeks ×100, REDUCE in contracts)
 - **New this week (2):** GG-MD-EXP-001 Shadow expiry-class breadth — WEEKLY/MONTHLY classified from contract's own OCC expiry; monthly SPY/QQQ candidates confirmed in Shadow pool
 - **GG-MD-PORT-001 (2026-09-11):** golden ports from GoldenGate: GG-070 counterfactualExitBenchmarks, GG-071 profitGivebackLearning, GG-072 exitRoutinePolicy, G5b effectiveSampleSize (test only), GG-LR-08 learningProvenance registry — read-only/research-only, USD/US labels; suite 100/100, tsc/lint/build green; pushed auto (commit 51c02ce)
@@ -35,6 +36,7 @@ Compact source of truth for unfinished development work. Completed history lives
 
 | ID | Status | Problem summary |
 |---|---|---|
+| GG-ZERO-IDLE-02 | FIXED_UNVERIFIED | Server-side AutoTrader executor (US/Alpaca): `server/autoTraderExecutor.ts` + `server/serverQuoteProvider.ts` + `server/alpacaQuoteMapping.ts` run the canonical scan/entry/exit engine on the existing Node process with no browser. SHADOW-only (LIVE stays browser/ARM-gated); persists/hydrates open Shadow positions across restart; writes one `VERIFIED_SHADOW` outcome per close to the server evidence store; browser yields AUTO dispatch while the server is reachable (`useAutoTraderEngine.serverExecutorActive`). Evidence: `test/serverAutoTraderExecutor.ts` 4/4, full suite 143/143, tsc/build green. Needs deployed warm-instance runtime proof (close-browser cycle continuation + a real Alpaca-feed round trip). |
 | GG-005 | BLOCKED_MIGRATION | Small/regime-concentrated sample cannot establish repeatable edge |
 | GG-MD-WS-002 | FIXED_UNVERIFIED | WS layer: array-frame parsing, auth FSM, monotonic gap detection, bounded coalescing; liveness honesty (pre-data stall, status fields, reconnect budget reset, capped indefinite retry, SSE watchdog); needs live market-hours proof |
 | GG-MD-ORD-001 | FIXED_UNVERIFIED | Alpaca order execution (entry/exit/reconciliation) wired into usePositionManager/useZerodhaKiteSync, gated by activeBrokerKind; needs live Paper round-trip proof |

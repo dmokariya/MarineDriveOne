@@ -26,6 +26,7 @@ import { registerAlertRoutes } from "./server/routes/alertRoutes.js";
 import { registerAutoTraderRoutes } from "./server/routes/autoTraderRoutes.js";
 import { registerOperationsRoutes } from "./server/routes/operationsRoutes.js";
 import { initAutoTraderState, startAutoTraderWatchdog } from "./server/autoTraderState.js";
+import { hydrateServerExecutorState, startServerExecutorLoop } from "./server/autoTraderExecutor.js";
 import { startLearningScheduler } from "./server/learningScheduler.js";
 import { registerShadowSampleRoutes } from "./server/routes/shadowSampleRoutes.js";
 import { registerLearningPipelineRoutes } from "./server/routes/learningPipelineRoutes.js";
@@ -85,6 +86,12 @@ async function startServer() {
   // it never places orders and never resumes LIVE (the live arm is in-memory).
   initAutoTraderState();
   startAutoTraderWatchdog();
+  // Server-side execution: restore any open Shadow positions from a prior process
+  // and run the canonical scan/entry/exit engine on this warm instance so the
+  // terminal keeps trading with no browser attached. SHADOW-only; never places a
+  // real order. The loop is unref'd and idles until desiredRunning is set.
+  hydrateServerExecutorState();
+  startServerExecutorLoop();
 
   // Server-side learning pipeline scheduler: runs the learning pipeline on a
   // bounded cadence during market hours so evidence observation continues

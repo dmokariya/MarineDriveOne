@@ -401,7 +401,12 @@ export default function App() {
 
   // Server-authoritative AutoTrader continuity: persists START/STOP intent and
   // receives cycle heartbeats so a stale tab cannot claim RUNNING on its own.
-  const { status: serverAutoTrader, syncDesiredState, sendHeartbeat } = useAutoTraderServerState();
+  const { status: serverAutoTrader, serverExecutor, syncDesiredState, sendHeartbeat } = useAutoTraderServerState();
+  // Single-executor guarantee: when the server execution endpoint is reachable and
+  // the effective mode is SHADOW, the server owns AUTO entry dispatch and the
+  // browser only observes. If the server is unreachable, the browser falls back to
+  // dispatching so a healthy browser is never left unable to trade.
+  const serverExecutorActive = serverExecutor !== null && serverExecutor.effectiveMode === 'SHADOW';
   const pendingOrdersCount = orderHistory.filter((o) => o.status === 'PENDING').length;
   const handleAutoTraderCycle = React.useCallback(
     (info: { cycleAtMs: number; openPositions: number; reconciliationClean: boolean | null; feedAgeMs: number | null }) => {
@@ -457,6 +462,7 @@ export default function App() {
     addToast,
     handleExecuteSignalShadow,
     handleExecuteSignal,
+    serverExecutorActive,
     onCycle: handleAutoTraderCycle
   });
 
@@ -947,8 +953,9 @@ export default function App() {
         onTriggerFeedback={triggerUserFeedback}
       />
 
-      {/* Mobile Operator Dashboard - shows on small screens */}
-      <div className="hidden sm:block lg:hidden">
+      {/* Mobile Operator Dashboard — phones AND tablets (<1024px). Previously
+          `hidden sm:block` kept it invisible on phones (<640px). */}
+      <div className="block lg:hidden">
         <MobileOperatorDashboard />
       </div>
 

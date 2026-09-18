@@ -10,12 +10,28 @@ import {
   setDesiredState,
   type AutoTraderMode
 } from '../autoTraderState.js';
+import {
+  getServerExecutorStatus,
+  runServerExecutionCycle,
+  setServerExecutorConfig
+} from '../autoTraderExecutor.js';
 import { notify } from '../alertPipeline.js';
 
 export function registerAutoTraderRoutes(app: Express, requireTerminalAuth: RequestHandler): void {
   app.get('/api/autotrader/status', requireTerminalAuth, (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ success: true, status: getAutoTraderStatus() });
+    res.json({ success: true, status: getAutoTraderStatus(), serverExecutor: getServerExecutorStatus() });
+  });
+
+  // Manual trigger for one server-side execution cycle. Terminal-authenticated
+  // and safe to call from a Cloud Scheduler job; it never loosens a gate.
+  app.post('/api/autotrader/cycle', requireTerminalAuth, async (_req, res) => {
+    try {
+      const summary = await runServerExecutionCycle();
+      res.json({ success: true, summary });
+    } catch (err: unknown) {
+      res.status(500).json({ success: false, message: err instanceof Error ? err.message : 'cycle failed' });
+    }
   });
 
   app.post('/api/autotrader/state', requireTerminalAuth, (req, res) => {
@@ -26,6 +42,8 @@ export function registerAutoTraderRoutes(app: Express, requireTerminalAuth: Requ
     const mode = body.mode === 'LIVE' ? 'LIVE' : body.mode === 'SHADOW' ? 'SHADOW' : undefined;
     const operator = String((req.headers['x-user-id'] as string) || '').trim() || undefined;
     const before = getAutoTraderStatus();
+    const config = body.config as { maxConcurrentTrades?: number; targetSessionTrades?: number | null } | undefined;
+    if (config) setServerExecutorConfig(config);
     const status = setDesiredState({
       running: body.running,
       mode: mode as AutoTraderMode | undefined,

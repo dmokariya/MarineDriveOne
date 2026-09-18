@@ -538,3 +538,16 @@ readonly wsUrl: string;
     return snapshots[occ] ?? null;
   }
 }
+
+/**
+ * Process-wide singleton adapter. Sharing one instance keeps the entitlements
+ * cache and the per-symbol open-interest cache warm across the REST routes and
+ * the server-side AutoTrader executor (which otherwise would double-probe
+ * Alpaca on every cycle).
+ */
+let serverAdapterSingleton: AlpacaServerAdapter | null = null;
+
+export function getAlpacaServerAdapter(): AlpacaServerAdapter {
+  if (!serverAdapterSingleton) serverAdapterSingleton = new AlpacaServerAdapter();
+  return serverAdapterSingleton;
+}

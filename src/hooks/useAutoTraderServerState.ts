@@ -32,11 +32,27 @@ export interface HeartbeatInput {
   note?: string;
 }
 
+/** Server-side executor truth: when `active`, the server is the executor and the
+ * browser must NOT dispatch AutoTrader entries (single-executor guarantee). */
+export interface ServerExecutorStatus {
+  running: boolean;
+  mode: 'SHADOW' | 'LIVE';
+  effectiveMode: 'SHADOW' | 'LIVE';
+  active: boolean;
+  lastCycleAtMs: number | null;
+  cycleCount: number;
+  maxConcurrentPositions: number;
+  sessionTradesCount: number;
+  targetSessionTrades: number | null;
+  openPositionCount: number;
+}
+
 const POLL_MS = 10_000;
 const HEARTBEAT_MIN_INTERVAL_MS = 5_000;
 
 export function useAutoTraderServerState() {
   const [status, setStatus] = useState<AutoTraderServerStatus | null>(null);
+  const [serverExecutor, setServerExecutor] = useState<ServerExecutorStatus | null>(null);
   const lastHeartbeatSentMsRef = useRef(0);
 
   const refresh = useCallback(async () => {
@@ -45,6 +61,7 @@ export function useAutoTraderServerState() {
       if (!res.ok) return;
       const data = await res.json().catch(() => null);
       if (data?.status) setStatus(data.status as AutoTraderServerStatus);
+      if (data?.serverExecutor) setServerExecutor(data.serverExecutor as ServerExecutorStatus);
     } catch {
       // transient: keep the last known server status
     }
@@ -70,6 +87,7 @@ export function useAutoTraderServerState() {
         });
         const data = await res.json().catch(() => null);
         if (data?.status) setStatus(data.status as AutoTraderServerStatus);
+        if (data?.serverExecutor) setServerExecutor(data.serverExecutor as ServerExecutorStatus);
       } catch {
         // The executor keeps running locally; the server will flag the stall.
       }
@@ -89,5 +107,5 @@ export function useAutoTraderServerState() {
     }).catch(() => {});
   }, []);
 
-  return { status, refresh, syncDesiredState, sendHeartbeat };
+  return { status, serverExecutor, refresh, syncDesiredState, sendHeartbeat };
 }

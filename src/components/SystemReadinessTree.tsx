@@ -121,13 +121,16 @@ export const SystemReadinessTree: React.FC<SystemReadinessTreeProps> = ({
 
     const [healthResult, instrumentResult, riskResult, regressionResult] = await Promise.allSettled([
       fetch('/api/health').then((response) => response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`))),
-      fetch('/api/zerodha/instruments-status').then((response) => response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`))),
+      // Real Alpaca instrument (option-contract) endpoint — replaces the removed
+      // Zerodha `/api/zerodha/instruments-status` route, which never existed in
+      // this US/Alpaca build and made this readiness check always fail.
+      fetch('/api/alpaca/options/contracts?underlying_symbols=SPY&limit=5', { headers: getTerminalAuthHeaders() }).then((response) => response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`))),
       fetch('/api/server/risk-state').then((response) => response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`))),
       fetch('/api/server/regression-errors?limit=100', { headers: getTerminalAuthHeaders() }).then((response) => response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`)))
     ]);
 
     next.serverHealthy = healthResult.status === 'fulfilled' && healthResult.value?.status === 'ok';
-    if (instrumentResult.status === 'fulfilled') next.instrumentCount = Number(instrumentResult.value?.count || 0);
+    if (instrumentResult.status === 'fulfilled') next.instrumentCount = Array.isArray(instrumentResult.value?.contracts) ? instrumentResult.value.contracts.length : 0;
     if (riskResult.status === 'fulfilled' && riskResult.value?.riskState) {
       next.riskStateAvailable = true;
       next.killSwitchActive = Boolean(riskResult.value.riskState.isServerKillSwitchActive);
