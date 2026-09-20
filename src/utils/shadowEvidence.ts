@@ -95,3 +95,13 @@ export function isTrustedLearningOutcome(outcome: EmpiricalTradeOutcome): boolea
     outcome.quoteSource === 'ALPACA_LIVE' &&
     hasCompleteShadowEvidenceProof(outcome);
 }
+
+
+export type MarineDriveEvidenceClass='FORWARD_SIMULATED'|'PAPER_PROVIDER_FILLED'|'LIVE_PROVIDER_FILLED'|'HELD_OUT';
+/** Canonical provenance label for UI/research. It does not change learning eligibility. */
+export function classifyMarineDriveEvidence(outcome:EmpiricalTradeOutcome):MarineDriveEvidenceClass{
+ if(outcome.tradingMode==='LIVE'&&Boolean(outcome.brokerOrderId)&&Boolean(outcome.brokerExitId))return 'LIVE_PROVIDER_FILLED';
+ if((outcome as any).isPaper===true&&Boolean(outcome.brokerOrderId))return 'PAPER_PROVIDER_FILLED';
+ if(outcome.tradingMode==='SHADOW'&&outcome.executionQuality==='VERIFIED_SHADOW')return 'FORWARD_SIMULATED';
+ return 'HELD_OUT';
+}
