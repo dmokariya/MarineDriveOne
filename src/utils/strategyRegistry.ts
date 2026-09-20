@@ -605,12 +605,22 @@ export function selectBestQualifiedStrategy(
   currentLtp: number,
   rvol: number,
   isOption: boolean,
-  targetDirection: 'BUY' | 'SELL'
+  targetDirection: 'BUY' | 'SELL',
+  preferVersions?: ReadonlySet<string>
 ): { version: StrategyVersion; signal: StrategySignalResult } | null {
   const candidates = evaluateAllStrategies(candles, currentLtp, rvol, isOption)
     .filter((e) => e.signal.isQualified && e.signal.direction === targetDirection);
   if (candidates.length === 0) return null;
   candidates.sort((a, b) => b.signal.modelScore - a.signal.modelScore);
+  // Broad-exploration preference: when under-quota strategy versions are
+  // supplied (SHADOW coverage rotation), the highest-scoring preferred strategy
+  // wins; otherwise the plain highest-scoring strategy wins. Never changes the
+  // strategy's own math — only WHICH qualified strategy gets attributed, so a
+  // strategy's track record is still only ever its own results.
+  if (preferVersions && preferVersions.size > 0) {
+    const preferred = candidates.find((c) => preferVersions.has(c.version));
+    if (preferred) return { version: preferred.version, signal: preferred.signal };
+  }
   return { version: candidates[0].version, signal: candidates[0].signal };
 }
 

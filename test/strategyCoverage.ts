@@ -7,6 +7,7 @@ import {
   recordStrategyExecution,
   getExecutedTodayByStrategy,
   resetStrategyCoverage,
+  underQuotaStrategyVersions,
   DAILY_STRATEGY_COVERAGE_QUOTA
 } from '../src/utils/strategyCoverage';
 
@@ -90,6 +91,19 @@ test('LIVE ranking ignores the coverage map (strict EV ranking)', () => {
   const overQuota = signal({ symbol: 'QQQ260920C00510000', strategyVersion: 'VWAP_PULLBACK_V1', netExpectedValueINR: 500 });
   const ranked = rankAutoTraderCandidates([underQuota, overQuota], 'LIVE', 1, { executedTodayByStrategy: map });
   assert.equal(ranked[0].strategyVersion, 'VWAP_PULLBACK_V1');
+});
+
+test('underQuotaStrategyVersions returns registered strategies under their daily quota', () => {
+  resetStrategyCoverage();
+  const counts = new Map<string, number>([
+    ['ORB_BREAKOUT_V1', DAILY_STRATEGY_COVERAGE_QUOTA], // at quota -> excluded
+    ['VWAP_PULLBACK_V1', DAILY_STRATEGY_COVERAGE_QUOTA - 1] // under quota -> included
+  ]);
+  const under = underQuotaStrategyVersions(counts);
+  assert.equal(under.has('ORB_BREAKOUT_V1'), false);
+  assert.equal(under.has('VWAP_PULLBACK_V1'), true);
+  assert.equal(under.has('MEAN_REVERSION_V1'), true, 'absent strategy counts as 0 (under quota)');
+  resetStrategyCoverage();
 });
 
 console.log('Strategy coverage: quota ordering, counting, and SHADOW rotation verified.');

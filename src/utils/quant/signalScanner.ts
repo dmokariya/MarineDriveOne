@@ -38,7 +38,8 @@ function isTrustedLiveQuote(q: unknown): boolean {
 export function scanGoldenFunnelUniverse(
   quotes?: Record<string, any>,
   spotIndices?: Record<string, number>,
-  candlesCache?: Record<string, CandleData[]>
+  candlesCache?: Record<string, CandleData[]>,
+  strategyPreference?: ReadonlySet<string>
 ): {
   funnelSummary: {
     scannedCount: number;
@@ -119,8 +120,11 @@ export function scanGoldenFunnelUniverse(
     }
   }
 
-  // Slice to exactly 100 candidates
-  const universe100 = candidatePool.slice(0, 100);
+  // Evaluate the FULL dynamic universe (equities + every option ladder). The
+  // former 100-candidate truncation silently dropped 11 of 13 stock ladders and
+  // every cash equity, so the contract expansion never reached the scanner. The
+  // universe is already bounded to ~234 symbols (< the 250-symbol Alpaca cap).
+  const universe = candidatePool;
 
   const evaluatedCandidates: Array<{
     funnelCandidate: FunnelCandidate;
@@ -128,7 +132,7 @@ export function scanGoldenFunnelUniverse(
     compositeScore: number;
   }> = [];
 
-  universe100.forEach((c, idx) => {
+  universe.forEach((c, idx) => {
     const q = lookupLiveQuote(c.symbol, (c as any).tradingsymbol || c.symbol, quotes || {});
 
     // Only a genuinely trusted Alpaca quote counts as "live": a positive
@@ -150,7 +154,7 @@ export function scanGoldenFunnelUniverse(
       (parsedContract.isIwm ? candlesCache['IWM'] : undefined)
     ) : undefined;
 
-    const evaluated = evaluateContractQuantMetrics(c.symbol, ltp, q, spotIndices, matchedCandles);
+    const evaluated = evaluateContractQuantMetrics(c.symbol, ltp, q, spotIndices, matchedCandles, strategyPreference);
     const effectivePrice = evaluated.entryPrice || (ltp > 0 ? ltp : 0);
     const spot = evaluated.spotPriceUsed || 0;
     const delta = evaluated.greeks?.delta || (isOption ? 0.5 : 1.0);

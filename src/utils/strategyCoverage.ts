@@ -7,6 +7,7 @@
 // in the server executor it is process-local (resets on restart, which is fine).
 
 import { etDateKey } from './etClock';
+import { STRATEGY_REGISTRY } from './strategyRegistry';
 
 export const DAILY_STRATEGY_COVERAGE_QUOTA = 2;
 
@@ -74,4 +75,21 @@ export function resetStrategyCoverage(): void {
 export function strategyCoveragePriority(version: string | undefined, executed: number): number {
   if (!version || UNSTRATEGIZED.has(version)) return 0;
   return executed < DAILY_STRATEGY_COVERAGE_QUOTA ? 2 : 1;
+}
+
+/**
+ * Set of registered strategy versions still under their ET-day coverage quota.
+ * Used as a soft preference in `selectBestQualifiedStrategy` so broad Shadow
+ * exploration rotates which qualified strategy gets attributed, instead of the
+ * highest-scoring strategy monopolizing every contract. Never affects the
+ * strategy's own math, eligibility, or LIVE ranking.
+ */
+export function underQuotaStrategyVersions(
+  counts: ReadonlyMap<string, number> = getExecutedTodayByStrategy()
+): Set<string> {
+  const under = new Set<string>();
+  for (const version of Object.keys(STRATEGY_REGISTRY)) {
+    if ((counts.get(version) ?? 0) < DAILY_STRATEGY_COVERAGE_QUOTA) under.add(version);
+  }
+  return under;
 }

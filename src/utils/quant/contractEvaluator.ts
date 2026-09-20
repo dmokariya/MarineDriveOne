@@ -56,7 +56,8 @@ export function evaluateContractQuantMetrics(
   price: number,
   liveQuote?: any,
   spotIndices?: Record<string, number>,
-  candles?: CandleData[]
+  candles?: CandleData[],
+  strategyPreference?: ReadonlySet<string>
 ): Partial<LiveTradeSignal> & { lotSize?: number } {
   const parsed = parseContractSymbol(symbol);
   const { cleanSym, underlying, strike, optionType, isOption, isSpy, isQqq, isDia, isIwm } = parsed as ParsedContractSymbol & { isSpy: boolean; isQqq: boolean; isDia: boolean; isIwm: boolean };
@@ -143,7 +144,7 @@ export function evaluateContractQuantMetrics(
 
     if (candles && candles.length >= 25 && tech.candleStatus === 'VALID') {
       const rvol = liveQuote?.volume ? +(liveQuote.volume / 25000).toFixed(1) : 1.5;
-      const best = selectBestQualifiedStrategy(candles, currentPrice, rvol, false, direction);
+      const best = selectBestQualifiedStrategy(candles, currentPrice, rvol, false, direction, strategyPreference);
       if (best) {
         qualifiedStrategyVersion = best.version;
         isStrategyQualified = true;
@@ -485,7 +486,7 @@ export function evaluateContractQuantMetrics(
   if (candles && candles.length >= 25 && tech.candleStatus === 'VALID') {
     const rvol = liveQuote?.volume ? +(liveQuote.volume / 20000).toFixed(1) : 1.5;
     const targetDirection: 'BUY' | 'SELL' = isCE ? 'BUY' : 'SELL';
-    const best = selectBestQualifiedStrategy(candles, spotPrice, rvol, true, targetDirection);
+    const best = selectBestQualifiedStrategy(candles, spotPrice, rvol, true, targetDirection, strategyPreference);
     if (best) {
       qualifiedStrategyVersion = best.version;
       isStrategyQualified = true;

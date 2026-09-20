@@ -61,4 +61,17 @@ if (best) {
 const flat = trendSeries(100, 0, 40);
 assert.doesNotThrow(() => selectBestQualifiedStrategy(flat, 100, 1.0, true, 'BUY'));
 
+// 6. Coverage-aware selection: an under-quota preference wins when it also
+// qualifies in the target direction (broad-exploration rotation, never changes
+// the strategy's own math).
+const bullishLtp = bullish[bullish.length - 1].close;
+const qualifiedBuy = evaluateAllStrategies(bullish, bullishLtp, 2.5, true)
+  .filter((e) => e.signal.isQualified && e.signal.direction === 'BUY');
+if (qualifiedBuy.length > 1) {
+  const unpreferred = selectBestQualifiedStrategy(bullish, bullishLtp, 2.5, true, 'BUY');
+  const alt = qualifiedBuy.find((e) => e.version !== unpreferred!.version)!;
+  const preferred = selectBestQualifiedStrategy(bullish, bullishLtp, 2.5, true, 'BUY', new Set([alt.version]));
+  assert.equal(preferred!.version, alt.version, 'under-quota preference selects the preferred qualified strategy');
+}
+
 console.log(`Strategy registry: ${STRATEGY_COUNT} strategies, all evaluate cleanly.`);

@@ -35,6 +35,7 @@ import { emitKillSwitchActivated, emitAuthActionRequired, emitRuntimeVerificatio
 
 // Extracted Architectural Hooks
 import { useAlpacaHttpSync } from './hooks/useAlpacaHttpSync';
+import { useCandleCache } from './hooks/useCandleCache';
 import { useOpenPositionEvidenceCheckpoint } from './hooks/useOpenPositionEvidenceCheckpoint';
 import { usePositionManager } from './hooks/usePositionManager';
 import { useAutoTraderEngine } from './hooks/useAutoTraderEngine';
@@ -178,6 +179,9 @@ export default function App() {
 
   const autoSyncQuotes = true;
   const candlesCacheRef = useRef<Record<string, any>>({});
+  // Populate the intraday candle cache so strategy qualification works in the
+  // browser path too (bounded, fail-soft; the server executor has its own provider).
+  useCandleCache(candlesCacheRef);
 
   // Signal Scanning State
   const [isAiScanning, setIsAiScanning] = useState<boolean>(false);

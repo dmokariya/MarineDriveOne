@@ -17,7 +17,7 @@ import { emitEvidenceSafely } from '../utils/executionBoundary.js';
 import { ReconciliationReport } from '../utils/brokerReconciliation.js';
 import { evaluateAutoTraderCandidatePolicy, isAutoTraderSignalLifecycleEligible } from '../utils/autoTraderCandidatePolicy.js';
 import { rankAutoTraderCandidates } from '../utils/autoTraderShadowRotation.js';
-import { getExecutedTodayByStrategy, recordStrategyExecution } from '../utils/strategyCoverage.js';
+import { getExecutedTodayByStrategy, recordStrategyExecution, underQuotaStrategyVersions } from '../utils/strategyCoverage.js';
 import { evaluateCasClosingFlowPortfolio } from '../utils/casStrategy.js';
 import { validateTradeCountObjective } from '../config/tradingPhilosophy.js';
 import {
@@ -199,7 +199,7 @@ export function useAutoTraderEngine({
       if (now - lastAutoScannerRunRef.current >= 15000) {
         lastAutoScannerRunRef.current = now;
         try {
-          const scanRes = scanGoldenFunnelUniverse(quotes, spotIndices, candlesCache);
+          const scanRes = scanGoldenFunnelUniverse(quotes, spotIndices, candlesCache, tradingMode === 'SHADOW' ? underQuotaStrategyVersions(getExecutedTodayByStrategy()) : undefined);
           const mergedSignals: LiveTradeSignal[] = scanRes.rankedSignals && scanRes.rankedSignals.length > 0
             ? [...scanRes.rankedSignals]
             : [];

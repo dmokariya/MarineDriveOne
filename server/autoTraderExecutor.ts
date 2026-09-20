@@ -22,7 +22,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import type { ActivePosition, LiveTradeSignal } from '../src/types.js';
+import type { ActivePosition, LiveTradeSignal, CandleData } from '../src/types.js';
 import { getDynamicTradeableContractsMemo } from '../src/data/contracts.js';
 import { scanGoldenFunnelUniverse } from '../src/utils/quant/signalScanner.js';
 import { lookupLiveQuote } from '../src/utils/quoteLookup.js';
@@ -33,7 +33,7 @@ import {
 } from '../src/utils/autoTraderCandidatePolicy.js';
 import { availableAutoSlots } from '../src/utils/autoTraderCapacity.js';
 import { rankAutoTraderCandidates } from '../src/utils/autoTraderShadowRotation.js';
-import { getExecutedTodayByStrategy, recordStrategyExecution } from '../src/utils/strategyCoverage.js';
+import { getExecutedTodayByStrategy, recordStrategyExecution, underQuotaStrategyVersions } from '../src/utils/strategyCoverage.js';
 import { prepareShadowPositionEntry, prepareShadowPositionExit } from '../src/utils/shadowExecutionPreparation.js';
 import { evaluatePortfolioRiskGovernor } from '../src/utils/portfolioRiskGovernor.js';
 import { evaluateAllOpenPositionsRisk } from '../src/utils/positionRiskGuardian.js';
@@ -43,6 +43,9 @@ import { EVIDENCE_CONFIG_FREEZE_VERSION } from '../src/utils/outcomeProvenance.j
 import { calculateTransactionCosts } from '../src/utils/riskGate.js';
 import { etDateKey, etMinutesOfDay } from '../src/utils/etClock.js';
 import { fetchServerQuotes, extractSpotIndices, type ServerQuoteBundle } from './serverQuoteProvider.js';
+import { fetchServerCandles } from './serverCandleProvider.js';
+import { getAlpacaServerAdapter } from './adapters/alpacaAdapter.js';
+import { parseOCCSymbol } from '../src/utils/occOptionParser.js';
 import { recordOutcomeToDb, type DbEmpiricalOutcome } from './tradeEvidenceStore.js';
 import { getAutoTraderStatus, recordHeartbeat, markServerExecutorInactive } from './autoTraderState.js';
 import { notify } from './alertPipeline.js';
@@ -83,6 +86,8 @@ export interface ServerCycleSummary {
   entriesExecuted: number;
   exitsTriggered: number;
   openPositionsAfter: number;
+  /** true when the account is OPRA-entitled (options can become ALPACA_LIVE). */
+  optionEntitled?: boolean;
   errors: string[];
 }
 
@@ -130,6 +135,13 @@ let serverQuoteFetcher: (symbols: string[]) => Promise<ServerQuoteBundle> = fetc
 
 export function setServerQuoteFetcherForTests(fn: (symbols: string[]) => Promise<ServerQuoteBundle>): void {
   serverQuoteFetcher = fn;
+}
+
+// Candle fetch seam for tests (production uses the real 5m Alpaca bar provider).
+let serverCandleFetcher: (symbols: string[]) => Promise<Record<string, CandleData[]>> = fetchServerCandles;
+
+export function setServerCandleFetcherForTests(fn: (symbols: string[]) => Promise<Record<string, CandleData[]>>): void {
+  serverCandleFetcher = fn;
 }
 
 let loopHandle: ReturnType<typeof setInterval> | null = null;
@@ -754,7 +766,33 @@ export async function runServerExecutionCycle(): Promise<ServerCycleSummary> {
     const quotes = bundle.quotes;
     errors.push(...bundle.errors);
 
+    // Option entitlement: without OPRA the option quotes stay INDICATIVE and can
+    // never become ALPACA_LIVE, so surface it honestly instead of silently not
+    // trading options.
+    let optionEntitled: boolean | undefined;
+    try {
+      optionEntitled = (await getAlpacaServerAdapter().getEntitlements().catch(() => null))?.options === true;
+    } catch {
+      optionEntitled = undefined;
+    }
+
+    // Intraday candles for every underlying so the strategy registry can actually
+    // qualify (>=25 genuine 5m bars). Fail-soft: no credentials/feed yields an
+    // empty cache and strategies stay SHADOW_EXPLORATION_V1 (unchanged behavior).
+    const underlyings = [...new Set(universe.map((c) => {
+      const s = String(c.symbol || '');
+      const occ = parseOCCSymbol(s);
+      return occ.isValid ? occ.rootSymbol : s;
+    }))].filter((s) => s && /^[A-Z0-9.\-]+$/.test(s) && s.length <= 16);
+
     const nowMs = Date.now();
+    let candleCache: Record<string, CandleData[]> = {};
+    try {
+      candleCache = await serverCandleFetcher(underlyings);
+    } catch {
+      candleCache = {};
+    }
+    const coveragePreference = underQuotaStrategyVersions(getExecutedTodayByStrategy());
     let entriesExecuted = 0;
 
     // Honesty: a cycle with zero trusted quotes cannot evaluate entries or exits.
@@ -767,7 +805,7 @@ export async function runServerExecutionCycle(): Promise<ServerCycleSummary> {
     let candidatesScanned = 0;
     let candidatesEligible = 0;
     try {
-      const scan = scanGoldenFunnelUniverse(quotes, spotIndices, {});
+      const scan = scanGoldenFunnelUniverse(quotes, spotIndices, candleCache, coveragePreference);
       const signals: LiveTradeSignal[] = Array.isArray(scan?.rankedSignals) ? scan.rankedSignals : [];
       candidatesScanned = signals.length;
       const eligible = selectEligibleCandidates(signals, quotes, nowMs);
@@ -832,6 +870,7 @@ export async function runServerExecutionCycle(): Promise<ServerCycleSummary> {
       candidatesEligible,
       entriesExecuted,
       exitsTriggered: exitResult.exitsTriggered,
+      optionEntitled,
       errors
     });
     return lastSummary;
