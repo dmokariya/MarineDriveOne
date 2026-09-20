@@ -59,7 +59,8 @@ const HEARTBEAT_MIN_INTERVAL_MS = 5_000;
 // Coalesce the polls into one request per TTL so the two consumers cannot hold
 // different snapshots of the same server status.
 const STATUS_TTL_MS = 5_000;
-interface SharedStatus { status: AutoTraderServerStatus | null; serverExecutor: ServerExecutorStatus | null }
+export interface ProviderProtectionStatus { symbol:string; state:'PROTECTED'|'UNPROTECTED'|'UNKNOWN'|'SERVER_MANAGED_OPTION'|'FLAT'; providerOrderId:string|null; qty:number; stop:number|null; target:number|null; updatedAtMs:number; detail?:string }
+interface SharedStatus { status: AutoTraderServerStatus | null; serverExecutor: ServerExecutorStatus | null; providerProtection: ProviderProtectionStatus[] }
 let statusInFlight: Promise<SharedStatus | null> | null = null;
 let statusCache: { atMs: number; value: SharedStatus } | null = null;
 
@@ -75,7 +76,8 @@ async function fetchAutoTraderStatusShared(): Promise<SharedStatus | null> {
       if (!data) throw new Error('malformed status');
       const value: SharedStatus = {
         status: (data.status as AutoTraderServerStatus) ?? null,
-        serverExecutor: (data.serverExecutor as ServerExecutorStatus) ?? null
+        serverExecutor: (data.serverExecutor as ServerExecutorStatus) ?? null,
+        providerProtection: Array.isArray(data.providerProtection) ? data.providerProtection : []
       };
       statusCache = { atMs: Date.now(), value };
       return value;
@@ -91,6 +93,7 @@ async function fetchAutoTraderStatusShared(): Promise<SharedStatus | null> {
 export function useAutoTraderServerState() {
   const [status, setStatus] = useState<AutoTraderServerStatus | null>(null);
   const [serverExecutor, setServerExecutor] = useState<ServerExecutorStatus | null>(null);
+  const [providerProtection, setProviderProtection] = useState<ProviderProtectionStatus[]>([]);
   const lastHeartbeatSentMsRef = useRef(0);
   // Consecutive failed polls. After MAX_FAILURES the cached server status is
   // cleared so a stale snapshot cannot keep claiming the server owns execution
@@ -104,11 +107,13 @@ export function useAutoTraderServerState() {
       failureCountRef.current = 0;
       if (shared.status) setStatus(shared.status);
       if (shared.serverExecutor) setServerExecutor(shared.serverExecutor);
+      setProviderProtection(shared.providerProtection);
     } else {
       failureCountRef.current += 1;
       if (failureCountRef.current >= MAX_FAILURES) {
         setStatus(null);
         setServerExecutor(null);
+        setProviderProtection([]);
       }
     }
   }, []);
@@ -160,5 +165,5 @@ export function useAutoTraderServerState() {
     }).catch(() => {});
   }, []);
 
-  return { status, serverExecutor, refresh, syncDesiredState, sendHeartbeat };
+  return { status, serverExecutor, providerProtection, refresh, syncDesiredState, sendHeartbeat };
 }
