@@ -18,6 +18,7 @@ import type { EmpiricalTradeOutcome } from './probabilityCalibrator.js';
 import { isTrustedLearningOutcome } from './shadowEvidence.js';
 import { evaluateLearningEligibility, type LearningEligibility } from './learningEligibility.js';
 import { buildEvidenceSummary, type EvidenceSummaryReport } from './evidenceSummary.js';
+import { buildEntryEdgeResearch } from './entryEdgeResearch.js';
 import {
   classifyOpportunity,
   type OpportunityClassificationInput
@@ -75,6 +76,9 @@ export interface ExitLearningResearchReport {
   researchOnly: true;
   version: string;
   evidenceSummary: EvidenceSummaryReport;
+  /** Entry quality measured independently of the actual exit. */
+  entryEdge: ReturnType<typeof buildEntryEdgeResearch>;
+  diagnosis: Array<{strategyVersion:string;entryVerdict:'GOOD'|'WEAK'|'UNKNOWN';exitVerdict:'GOOD'|'WEAK'|'UNKNOWN';summary:string}>;
 }
 
 const PREMATURE_MFE_PCT = 10;
@@ -214,6 +218,16 @@ export function buildExitLearningResearch(input: {
   }
   hypotheses.sort((a, b) => b.prematureExitRatePct - a.prematureExitRatePct);
 
+  const entryEdge = buildEntryEdgeResearch(input.replays ?? []);
+  const diagnosis = [...new Set([...hypotheses.map(h=>h.strategyVersion), ...entryEdge.byStrategy.map(e=>e.strategyVersion)])].map(strategyVersion => {
+    const e = entryEdge.byStrategy.find(x=>x.strategyVersion===strategyVersion);
+    const h = hypotheses.find(x=>x.strategyVersion===strategyVersion);
+    const entryVerdict:'GOOD'|'WEAK'|'UNKNOWN' = !e || e.sampleSize < 5 ? 'UNKNOWN' : (e.avgMfePct > Math.abs(e.avgMaePct) ? 'GOOD' : 'WEAK');
+    const exitVerdict:'GOOD'|'WEAK'|'UNKNOWN' = !h || h.sampleSize < 5 ? 'UNKNOWN' : (h.exitEfficiencyScorePct >= 60 ? 'GOOD' : 'WEAK');
+    const summary = entryVerdict==='UNKNOWN'||exitVerdict==='UNKNOWN' ? 'Insufficient independent entry/exit evidence.' : entryVerdict==='WEAK'&&exitVerdict==='GOOD' ? 'Entry edge is weak; exits are comparatively efficient.' : entryVerdict==='GOOD'&&exitVerdict==='WEAK' ? 'Entry edge is positive; exit management is leaking edge.' : entryVerdict==='GOOD' ? 'Entry and exit evidence are both constructive.' : 'Both entry and exit evidence need improvement.';
+    return {strategyVersion,entryVerdict,exitVerdict,summary};
+  });
+
   return {
     exitPaths,
     hypotheses,
@@ -223,6 +237,8 @@ export function buildExitLearningResearch(input: {
     fallbackMode: 'NORMAL_DEFENSIVE',
     researchOnly: true,
     version: EXIT_LEARNING_VERSION,
-    evidenceSummary: buildEvidenceSummary(trustedOutcomes)
+    evidenceSummary: buildEvidenceSummary(trustedOutcomes),
+    entryEdge,
+    diagnosis
   };
 }
