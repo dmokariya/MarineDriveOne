@@ -17,6 +17,7 @@ import {
 } from '../autoTraderExecutor.js';
 import { notify } from '../alertPipeline.js';
 import { assembleAlpacaConnectionState } from '../alpacaConnectionState.js';
+import { getProtectionRecords } from '../alpacaProviderProtection.js';
 
 export function registerAutoTraderRoutes(app: Express, requireTerminalAuth: RequestHandler): void {
   app.get('/api/autotrader/status', requireTerminalAuth, async (_req, res) => {
@@ -30,12 +31,14 @@ export function registerAutoTraderRoutes(app: Express, requireTerminalAuth: Requ
     } catch (err: unknown) {
       connectionError = err instanceof Error ? err.message : 'connection-state unavailable';
     }
+    const providerProtection = await getProtectionRecords().catch(() => []);
     res.json({
       success: true,
       status: getAutoTraderStatus(),
       serverExecutor: getServerExecutorStatus(),
       connection,
-      connectionError
+      connectionError,
+      providerProtection
     });
   });
 

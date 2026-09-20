@@ -383,9 +383,9 @@ export class AlpacaServerAdapter {
     return res.json();
   }
 
-  async getOrders(status = 'all', limit = 50): Promise<any[]> {
+  async getOrders(status = 'all', limit = 50, nested = false): Promise<any[]> {
     if (!this.hasCredentials()) return [];
-    const res = await fetchWithTimeout(`${this.baseUrl}/v2/orders?status=${status}&limit=${limit}`, { headers: this.getHeaders() });
+    const res = await fetchWithTimeout(`${this.baseUrl}/v2/orders?status=${status}&limit=${limit}&nested=${nested ? 'true' : 'false'}`, { headers: this.getHeaders() });
     if (!res.ok) throw new Error(`Failed to fetch orders: HTTP ${res.status}`);
     return res.json();
   }
@@ -446,6 +446,9 @@ export class AlpacaServerAdapter {
     stop_price?: number | string;
     client_order_id?: string;
     extended_hours?: boolean;
+    order_class?: 'simple' | 'oco' | 'oto' | 'bracket';
+    take_profit?: { limit_price: number | string };
+    stop_loss?: { stop_price: number | string; limit_price?: number | string };
   }): Promise<any> {
     if (!this.hasCredentials()) throw new Error('Alpaca credentials unavailable; order not dispatched.');
     const payload: Record<string, any> = {
@@ -459,6 +462,9 @@ export class AlpacaServerAdapter {
     if (order.limit_price !== undefined && order.limit_price !== '') payload.limit_price = String(order.limit_price);
     if (order.stop_price !== undefined && order.stop_price !== '') payload.stop_price = String(order.stop_price);
     if (order.extended_hours !== undefined) payload.extended_hours = order.extended_hours;
+    if (order.order_class) payload.order_class = order.order_class;
+    if (order.take_profit) payload.take_profit = { limit_price: String(order.take_profit.limit_price) };
+    if (order.stop_loss) payload.stop_loss = { stop_price: String(order.stop_loss.stop_price), ...(order.stop_loss.limit_price !== undefined ? { limit_price: String(order.stop_loss.limit_price) } : {}) };
 
     const res = await fetchWithTimeout(`${this.baseUrl}/v2/orders`, {
       method: 'POST',
@@ -469,6 +475,14 @@ export class AlpacaServerAdapter {
       const err = await res.json().catch(() => ({})) as any;
       throw new Error(err.message || `Order placement rejected: HTTP ${res.status}`);
     }
+    return res.json();
+  }
+
+  async getOrderByClientOrderId(clientOrderId: string): Promise<any | null> {
+    if (!this.hasCredentials()) return null;
+    const res = await fetchWithTimeout(`${this.baseUrl}/v2/orders:by_client_order_id?client_order_id=${encodeURIComponent(clientOrderId)}`, { headers: this.getHeaders() });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`Failed to fetch order by client id: HTTP ${res.status}`);
     return res.json();
   }
 

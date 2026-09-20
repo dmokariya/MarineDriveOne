@@ -15,6 +15,7 @@ import { fetchServerQuotes } from './serverQuoteProvider.js';
 import { loadLivePositions, saveLivePositions } from './livePositionStore.js';
 import { isLiveArmed } from './liveArmStore.js';
 import { notify } from './alertPipeline.js';
+import { reconcileAlpacaProviderProtection } from './alpacaProviderProtection.js';
 
 export interface LiveExitMonitorResult {
   evaluated: number;
@@ -50,6 +51,11 @@ export async function runLiveExitMonitorCycle(nowMs: number = Date.now()): Promi
 
     const positions = await loadLivePositions();
     if (positions.length === 0) return idle;
+    // Ensure broker-held protection exists before relying on the server monitor.
+    // Equity OCO protection is provider-native; options remain server-managed because Alpaca does not support OCO/bracket for options.
+    const protection = await reconcileAlpacaProviderProtection(nowMs).catch(() => []);
+    const protectionBySymbol = new Map<string, Awaited<ReturnType<typeof reconcileAlpacaProviderProtection>>[number]>();
+    for (const item of protection) protectionBySymbol.set(item.symbol, item);
 
     const bundle = await fetchServerQuotes(positions.map((p) => p.symbol));
     let breaches = 0;
@@ -71,6 +77,9 @@ export async function runLiveExitMonitorCycle(nowMs: number = Date.now()): Promi
       breaches += 1;
       hit.push(`${p.symbol}(${hitStop ? 'STOP' : 'TARGET'})`);
 
+      const providerProtection = protectionBySymbol.get(p.symbol.toUpperCase());
+      // A confirmed Alpaca OCO already owns this exact stop/target breach. Do not race it with a second market exit.
+      if (providerProtection?.state === 'PROTECTED') { stillOpen.push(p); continue; }
       if (!placementEnabled) { stillOpen.push(p); continue; }
 
       // Automatic placement guards: cooldown, no working order, position held.

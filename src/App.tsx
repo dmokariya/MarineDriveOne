@@ -256,7 +256,7 @@ export default function App() {
   const [brokerIsPaper, setBrokerIsPaper] = useState(false);
 
   // Active View Tab
-  const [activeTab, setActiveTab] = useState<TerminalActiveTab>('SNIPER_HUB');
+  const [activeTab, setActiveTab] = useState<TerminalActiveTab>('POSITIONS_ORDERS');
 
   // Hub Layout Mode
   const [hubLayoutMode, setHubLayoutMode] = useState<'SIDE_BY_SIDE' | 'TABS' | 'STACKED'>('SIDE_BY_SIDE');
@@ -461,7 +461,7 @@ export default function App() {
 
   // Server-authoritative AutoTrader continuity: persists START/STOP intent and
   // receives cycle heartbeats so a stale tab cannot claim RUNNING on its own.
-  const { status: serverAutoTrader, serverExecutor, syncDesiredState, sendHeartbeat } = useAutoTraderServerState();
+  const { status: serverAutoTrader, serverExecutor, providerProtection, syncDesiredState, sendHeartbeat } = useAutoTraderServerState();
   // Single-executor guarantee: when the server execution endpoint is reachable and
   // the effective mode is SHADOW, the server owns AUTO entry dispatch and the
   // browser only observes. If the server is unreachable, the browser falls back to
@@ -1122,6 +1122,10 @@ export default function App() {
             handleForceRemovePosition={handleForceRemovePosition}
             handleFetchLiveQuotes={handleFetchLiveQuotes}
             handleSyncPositionsAndOrders={handleSyncPositionsAndOrders}
+            serverAutoTrader={serverAutoTrader}
+            serverExecutor={serverExecutor}
+            providerProtection={providerProtection}
+            tradingMode={tradingMode}
           />
         )}
 

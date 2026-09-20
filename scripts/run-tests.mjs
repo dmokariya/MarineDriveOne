@@ -147,6 +147,7 @@ const suites = [
   "test/marketBreadthHonesty.ts",
   "test/spreadGate.ts",
   "test/entryExitReplay.ts",
+  "test/entryEdgeAndExitResearch.ts",
   "test/swingLab.ts",
   "test/swingLabExpansion.ts",
   "test/firestoreUndefinedSanitization.ts",

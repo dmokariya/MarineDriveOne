@@ -6,6 +6,9 @@ import {
 } from 'lucide-react';
 import { InfoTooltip } from './InfoTooltip';
 import { getStoredEmpiricalOutcomes } from '../utils/probabilityCalibrator';
+import { getTerminalAuthHeaders } from '../utils/authSession';
+import { evaluateChallengerPromotion } from '../utils/championEvaluation';
+import { classifyMarineDriveEvidence } from '../utils/shadowEvidence';
 import { subscribeToLearningOutcomes } from '../utils/learningEventBus';
 import { computeDashboardData, type DashboardData, type RegimePerf, type StrategyPerf, type ConditionBucket } from '../utils/learningDashboardComputation';
 import { buildForwardEvidenceReport, type ForwardEvidenceReport } from '../utils/forwardEvidence';
@@ -48,22 +51,28 @@ function EmptyState({ message }: { message: string }) {
 
 export const LearningDashboard: React.FC = () => {
   const [tick, setTick] = useState(0);
+  const [serverOutcomes, setServerOutcomes] = useState<any[] | null>(null);
 
   useEffect(() => {
     const unsub = subscribeToLearningOutcomes(() => setTick(t => t + 1));
-    const interval = setInterval(() => setTick(t => t + 1), REFRESH_INTERVAL_MS);
-    return () => { unsub(); clearInterval(interval); };
+    let cancelled=false;
+    const refresh=async()=>{try{const res=await fetch('/api/evidence/outcomes',{headers:getTerminalAuthHeaders()});if(!res.ok)return;const body=await res.json();if(!cancelled&&Array.isArray(body?.outcomes))setServerOutcomes(body.outcomes)}catch{}};
+    void refresh();
+    const interval = setInterval(() => { setTick(t => t + 1); void refresh(); }, REFRESH_INTERVAL_MS);
+    return () => { cancelled=true; unsub(); clearInterval(interval); };
   }, []);
 
   const data: DashboardData = useMemo(() => {
-    return computeDashboardData(getStoredEmpiricalOutcomes());
-  }, [tick]);
+    return computeDashboardData(serverOutcomes ?? getStoredEmpiricalOutcomes());
+  }, [tick, serverOutcomes]);
 
   const forwardEvidence: ForwardEvidenceReport = useMemo(() => {
-    return buildForwardEvidenceReport(getStoredEmpiricalOutcomes());
-  }, [tick]);
+    return buildForwardEvidenceReport(serverOutcomes ?? getStoredEmpiricalOutcomes());
+  }, [tick, serverOutcomes]);
 
   const { summary, regimePerformance, strategyPerformance, bestConditions, worstConditions, selectedRejected, didLearningHelp } = data;
+  const provenance = useMemo(()=>{const rows=serverOutcomes ?? getStoredEmpiricalOutcomes();const counts={FORWARD_SIMULATED:0,PAPER_PROVIDER_FILLED:0,LIVE_PROVIDER_FILLED:0,HELD_OUT:0};for(const o of rows)counts[classifyMarineDriveEvidence(o)]++;return counts},[tick,serverOutcomes]);
+  const entryExitDiagnosis=useMemo(()=>{const rows=(serverOutcomes ?? getStoredEmpiricalOutcomes()).filter((o:any)=>Number.isFinite(o.maxFavourableExcursionPct)&&Number.isFinite(o.maxAdverseExcursionPct));const by=new Map<string,any[]>();for(const o of rows){const k=o.strategyVersion||'UNKNOWN';by.set(k,[...(by.get(k)||[]),o])}return [...by.entries()].map(([strategyVersion,x])=>{const mfe=x.reduce((s,o)=>s+Number(o.maxFavourableExcursionPct),0)/x.length,mae=x.reduce((s,o)=>s+Math.abs(Number(o.maxAdverseExcursionPct)),0)/x.length;const realized=x.reduce((s,o)=>s+((Number(o.exitPrice)-Number(o.entryPrice))/Math.max(.000001,Number(o.entryPrice))*(o.evidenceProof?.direction==='SELL'?-1:1)*100),0)/x.length;return{strategyVersion,n:x.length,mfe,mae,entry:x.length<5?'UNKNOWN':mfe>mae?'GOOD':'WEAK',exit:x.length<5?'UNKNOWN':mfe>0&&realized/mfe>=.5?'GOOD':'WEAK'}}).sort((a,b)=>b.n-a.n).slice(0,12)},[tick,serverOutcomes]);
 
   return (
     <div className="p-4 bg-slate-950/60 border border-slate-800 rounded-xl space-y-4">
@@ -139,6 +148,15 @@ export const LearningDashboard: React.FC = () => {
             </p>
           )}
 
+          <div className="p-3 bg-slate-900/80 border border-slate-800 rounded-lg space-y-2">
+            <SectionHeader icon={<Database size={12} className="text-cyan-400" />} title="Evidence Provenance" subtitle="never mix simulated and provider-filled evidence silently" />
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px]"><Metric label="Forward simulated" value={provenance.FORWARD_SIMULATED}/><Metric label="Alpaca paper fills" value={provenance.PAPER_PROVIDER_FILLED}/><Metric label="Alpaca live fills" value={provenance.LIVE_PROVIDER_FILLED}/><Metric label="Held out" value={provenance.HELD_OUT}/></div>
+          </div>
+          <div className="p-3 bg-slate-900/80 border border-slate-800 rounded-lg space-y-2">
+            <SectionHeader icon={<Target size={12} className="text-cyan-400" />} title="Entry vs Exit Diagnosis" subtitle="MFE/MAE vs realized capture" />
+            {entryExitDiagnosis.length===0?<p className="text-[10px] text-slate-500">Collecting path evidence.</p>:<div className="space-y-1">{entryExitDiagnosis.map(x=><div key={x.strategyVersion} className="grid grid-cols-6 gap-2 border-t border-slate-800 py-1 text-[10px]"><span className="col-span-2">{x.strategyVersion}</span><span>N={x.n}</span><span>MFE {x.mfe.toFixed(1)} / MAE {x.mae.toFixed(1)}</span><span>ENTRY {x.entry}</span><span>EXIT {x.exit}</span></div>)}</div>}
+          </div>
+
           {/* ── Strategy Performance (Champion vs Challenger) ── */}
           <div className="p-3 bg-slate-900/80 border border-slate-800 rounded-lg space-y-2">
             <SectionHeader icon={<Trophy size={12} className="text-amber-400" />} title="Strategy Performance" subtitle="Champion vs Challenger" />
@@ -151,6 +169,13 @@ export const LearningDashboard: React.FC = () => {
                 ))}
               </div>
             )}
+          </div>
+
+          <div className="p-3 bg-slate-900/80 border border-slate-800 rounded-lg space-y-2">
+            <SectionHeader icon={<Swords size={12} className="text-purple-400" />} title="Champion / Challenger Evidence" subtitle="research-only; explicit approval required" />
+            {strategyPerformance.length < 2 ? <p className="text-[10px] text-slate-500">Need evidence from at least two strategies before comparison.</p> :
+              <div className="space-y-1">{strategyPerformance.slice(1,8).map((s,i)=>{const d=evaluateChallengerPromotion(s.challengerEvidence,i+2);return <div key={s.strategyVersion} className="flex flex-wrap justify-between gap-2 rounded border border-slate-800 p-2 text-[10px]"><span>{s.strategyVersion}</span><span className={d.decision==='CHALLENGER_ELIGIBLE_FOR_APPROVAL'?'text-emerald-300':'text-slate-400'}>{d.lifecycleStage} · {d.decision} · {d.approvalState}</span></div>})}</div>}
+            <p className="text-[9px] text-slate-500">No automatic promotion. A challenger can only become approval-ready after the existing sample, multi-day, out-of-sample, walk-forward, drawdown, regime and capital-efficiency gates.</p>
           </div>
 
           {/* ── Regime Performance ── */}
