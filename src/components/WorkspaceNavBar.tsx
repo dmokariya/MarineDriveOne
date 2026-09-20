@@ -174,7 +174,7 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
           <button
             id="tab-sniper-hub"
             onClick={() => setActiveTab('SNIPER_HUB')}
-            className={`px-3 sm:px-4 py-2 rounded-md transition-all flex items-center space-x-1.5 sm:space-x-2 whitespace-nowrap ${
+            className={`px-3 sm:px-4 py-2 rounded-md transition-colors flex items-center space-x-1.5 sm:space-x-2 whitespace-nowrap ${
               activeTab === 'SNIPER_HUB'
                 ? 'bg-cyan-500 text-slate-950 shadow-lg font-black'
                 : 'bg-slate-900 text-slate-300 hover:text-white hover:bg-slate-800'
@@ -189,7 +189,7 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
           <button
             id="tab-positions-orders"
             onClick={() => setActiveTab('POSITIONS_ORDERS')}
-            className={`px-3 sm:px-4 py-2 rounded-md transition-all flex items-center space-x-1.5 sm:space-x-2 whitespace-nowrap ${
+            className={`px-3 sm:px-4 py-2 rounded-md transition-colors flex items-center space-x-1.5 sm:space-x-2 whitespace-nowrap ${
               activeTab === 'POSITIONS_ORDERS'
                 ? 'bg-blue-600 text-white shadow-lg font-black'
                 : 'bg-gray-900 text-gray-300 hover:text-white hover:bg-gray-800'
@@ -204,7 +204,7 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
           <button
             id="tab-pnl-statement"
             onClick={() => setActiveTab('PNL_STATEMENT')}
-            className={`px-3 sm:px-4 py-2 rounded-md transition-all flex items-center space-x-1.5 sm:space-x-2 whitespace-nowrap ${
+            className={`px-3 sm:px-4 py-2 rounded-md transition-colors flex items-center space-x-1.5 sm:space-x-2 whitespace-nowrap ${
               activeTab === 'PNL_STATEMENT'
                 ? 'bg-emerald-600 text-white shadow-lg font-black ring-1 ring-emerald-400'
                 : 'bg-gray-900 text-emerald-400 hover:text-white hover:bg-gray-800'
@@ -224,7 +224,7 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
                 positionResearchMenu();
                 setIsResearchMenuOpen(!isResearchMenuOpen);
               }}
-              className={`px-3 sm:px-4 py-2 rounded-md transition-all flex items-center space-x-1.5 sm:space-x-2 whitespace-nowrap ${
+              className={`px-3 sm:px-4 py-2 rounded-md transition-colors flex items-center space-x-1.5 sm:space-x-2 whitespace-nowrap ${
                 isResearchActive
                   ? 'bg-purple-700 text-white shadow-lg font-black ring-1 ring-purple-400'
                   : 'bg-gray-900 text-purple-300 hover:text-white hover:bg-gray-800 border border-purple-900/40'
@@ -409,7 +409,7 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
           <button
             id="tab-audit-journal"
             onClick={() => setActiveTab('JOURNAL_LOGS')}
-            className={`px-3 sm:px-4 py-2 rounded-md transition-all flex items-center space-x-1.5 sm:space-x-2 whitespace-nowrap ${
+            className={`px-3 sm:px-4 py-2 rounded-md transition-colors flex items-center space-x-1.5 sm:space-x-2 whitespace-nowrap ${
               activeTab === 'JOURNAL_LOGS'
                 ? 'bg-teal-600 text-white shadow-lg font-black'
                 : 'bg-gray-900 text-gray-300 hover:text-white hover:bg-gray-800'
@@ -441,7 +441,7 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
           <button
             id="btn-emergency-stop"
             onClick={onOpenEmergencyStop}
-            className="flex items-center space-x-1.5 bg-gradient-to-r from-rose-700 via-red-600 to-rose-700 hover:from-rose-600 hover:to-red-500 text-white font-black px-3 py-1.5 rounded text-[11px] shadow-lg border border-rose-400 transition-all uppercase tracking-wider active:scale-95 shrink-0"
+            className="flex items-center space-x-1.5 bg-gradient-to-r from-rose-700 via-red-600 to-rose-700 hover:from-rose-600 hover:to-red-500 text-white font-black px-3 py-1.5 rounded text-[11px] shadow-lg border border-rose-400 transition-colors uppercase tracking-wider active:scale-95 shrink-0"
             title="Emergency Stop: Immediately Halt Auto-Trader, Cancel Orders, Unhook API, and Exit All Positions"
           >
             <AlertOctagon className="w-3.5 h-3.5 text-white animate-pulse" />
@@ -455,7 +455,7 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
             <button
               id="btn-start-autotrade"
               onClick={onToggleAutoTrading}
-              className={`flex items-center space-x-1.5 font-black px-3 py-1.5 rounded text-[11px] shadow border transition-all uppercase tracking-wider active:scale-95 shrink-0 whitespace-nowrap ${
+              className={`flex items-center space-x-1.5 font-black px-3 py-1.5 rounded text-[11px] shadow border transition-colors uppercase tracking-wider active:scale-95 shrink-0 whitespace-nowrap ${
                 displayIsAutoTrading
                   ? 'bg-gradient-to-r from-emerald-400 via-cyan-400 to-emerald-500 text-slate-950 border-white ring-4 ring-emerald-300/60 shadow-[0_0_24px_rgba(52,211,153,0.9)] animate-pulse'
                   : isStalled
@@ -495,7 +495,7 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
                       key={String(item.value)}
                       type="button"
                       onClick={() => onChangeTargetSessionTrades?.(item.value)}
-                      className={`px-1.5 py-0.5 rounded font-black transition-all ${
+                      className={`px-1.5 py-0.5 rounded font-black transition-colors ${
                         isSelected
                           ? 'bg-emerald-500 text-slate-950 shadow-sm'
                           : 'text-gray-400 hover:text-gray-200 hover:bg-slate-800'
@@ -524,7 +524,7 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
           <button
             id="btn-open-pe-ce-breakdown"
             onClick={onOpenAnalyticsReport}
-            className="flex items-center space-x-1.5 bg-gradient-to-r from-indigo-700 via-purple-700 to-indigo-800 hover:from-indigo-600 hover:to-purple-600 text-white font-extrabold px-3 py-1.5 rounded text-[11px] shadow border border-indigo-400 transition-all uppercase tracking-wider active:scale-95 shrink-0 whitespace-nowrap"
+            className="flex items-center space-x-1.5 bg-gradient-to-r from-indigo-700 via-purple-700 to-indigo-800 hover:from-indigo-600 hover:to-purple-600 text-white font-extrabold px-3 py-1.5 rounded text-[11px] shadow border border-indigo-400 transition-colors uppercase tracking-wider active:scale-95 shrink-0 whitespace-nowrap"
             title="Win/Loss Breakdown: Index PE vs CE vs Equities, Return Rates, Profit Factor & Quantitative Alpha"
           >
             <PieChart className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
@@ -537,7 +537,7 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
           <button
             id="btn-open-quant-journal"
             onClick={onOpenJournalModal}
-            className="flex items-center space-x-1.5 bg-gradient-to-r from-amber-600 via-amber-500 to-yellow-500 hover:from-amber-500 hover:to-yellow-400 text-black font-black px-3 py-1.5 rounded text-[11px] shadow border border-amber-300 transition-all uppercase tracking-wider active:scale-95 shrink-0 whitespace-nowrap"
+            className="flex items-center space-x-1.5 bg-gradient-to-r from-amber-600 via-amber-500 to-yellow-500 hover:from-amber-500 hover:to-yellow-400 text-black font-black px-3 py-1.5 rounded text-[11px] shadow border border-amber-300 transition-colors uppercase tracking-wider active:scale-95 shrink-0 whitespace-nowrap"
             title="Quant Learning Journal & Historical Memory Modal"
           >
             <Brain className="w-3.5 h-3.5 text-black" />
@@ -550,7 +550,7 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
           <button
             id="btn-open-data-logbook"
             onClick={onOpenDataLogbook}
-            className="flex items-center space-x-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold px-3 py-1.5 rounded text-[11px] shadow border border-slate-700 transition-all uppercase tracking-wider active:scale-95 shrink-0 whitespace-nowrap"
+            className="flex items-center space-x-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold px-3 py-1.5 rounded text-[11px] shadow border border-slate-700 transition-colors uppercase tracking-wider active:scale-95 shrink-0 whitespace-nowrap"
             title="Data Files & Permanent Audit Hub: Real Live vs Shadow P&L, Rejected Trades, Price Errors & Exports"
           >
             <Database className="w-3.5 h-3.5 text-amber-400" />
@@ -562,7 +562,7 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
         <button
           id="btn-open-multi-strike-basket"
           onClick={onOpenBasketModal}
-          className="px-3 py-1.5 rounded transition-all flex items-center space-x-1.5 whitespace-nowrap bg-gradient-to-r from-purple-900/80 to-indigo-900/80 hover:from-purple-800 hover:to-indigo-800 text-purple-200 border border-purple-500/50 shadow active:scale-95 text-[11px] font-black shrink-0"
+          className="px-3 py-1.5 rounded transition-colors flex items-center space-x-1.5 whitespace-nowrap bg-gradient-to-r from-purple-900/80 to-indigo-900/80 hover:from-purple-800 hover:to-indigo-800 text-purple-200 border border-purple-500/50 shadow active:scale-95 text-[11px] font-black shrink-0"
           title="Multi-Strike Basket & Hedge Order Desk"
         >
           <Briefcase className="w-3.5 h-3.5 shrink-0 text-purple-300" />
@@ -573,7 +573,7 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
         <button
           id="btn-prune-storage"
           onClick={handlePruneStorage}
-          className="px-3 py-1.5 rounded transition-all flex items-center space-x-1.5 whitespace-nowrap bg-slate-900 hover:bg-slate-800 text-cyan-300 border border-cyan-500/40 shadow active:scale-95 text-[11px] font-bold shrink-0"
+          className="px-3 py-1.5 rounded transition-colors flex items-center space-x-1.5 whitespace-nowrap bg-slate-900 hover:bg-slate-800 text-cyan-300 border border-cyan-500/40 shadow active:scale-95 text-[11px] font-bold shrink-0"
           title="Safe Storage Quota Shield: Prune disposable replay logs and cache while preserving credentials"
         >
           <HardDrive className="w-3.5 h-3.5 shrink-0 text-cyan-400" />
