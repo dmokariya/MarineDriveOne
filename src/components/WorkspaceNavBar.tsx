@@ -181,8 +181,8 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
             }`}
           >
             <Zap className="w-4 h-4 shrink-0" />
-            <span className="hidden sm:inline">🎯 LIVE SNIPER HUB</span>
-            <span className="sm:hidden">🎯 SNIPER HUB</span>
+            <span className="hidden sm:inline">🎯 SCANNER & SIGNALS</span>
+            <span className="sm:hidden">🎯 SCANNER</span>
           </button>
 
           {/* TAB 2: Positions & Orders */}
@@ -196,8 +196,8 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
             }`}
           >
             <Layers className="w-4 h-4 shrink-0" />
-            <span className="hidden sm:inline">💼 POSITIONS & ORDERS ({openPositionsCount})</span>
-            <span className="sm:hidden">💼 DESK ({openPositionsCount})</span>
+            <span className="hidden sm:inline">🤖 AUTOTRADER COCKPIT ({openPositionsCount})</span>
+            <span className="sm:hidden">🤖 AUTOTRADER ({openPositionsCount})</span>
           </button>
 
           {/* TAB 3: Verified P&L Statement */}
