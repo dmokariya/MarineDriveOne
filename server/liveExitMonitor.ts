@@ -54,7 +54,7 @@ export async function runLiveExitMonitorCycle(nowMs: number = Date.now()): Promi
     // Ensure broker-held protection exists before relying on the server monitor.
     // Equity OCO protection is provider-native; options remain server-managed because Alpaca does not support OCO/bracket for options.
     const protection = await reconcileAlpacaProviderProtection(nowMs).catch(() => []);
-    const protectionBySymbol = new Map(protection.map((x) => [x.symbol, x]));
+    const protectionBySymbol = new Map<string, (typeof protection)[number]>(protection.map((x) => [x.symbol, x]));
 
     const bundle = await fetchServerQuotes(positions.map((p) => p.symbol));
     let breaches = 0;
