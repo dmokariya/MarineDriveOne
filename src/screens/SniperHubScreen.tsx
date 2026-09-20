@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { InactivityWatchdog } from '../components/InactivityWatchdog.js';
 import { QuickSelectRibbon } from '../components/QuickSelectRibbon.js';
 import { ContractCatalog } from '../components/ContractCatalog.js';
@@ -66,7 +66,7 @@ export const SniperHubScreen: React.FC<SniperHubScreenProps> = ({
   handleDiscardAndRefreshTrade,
   setActiveTab,
 }) => {
-  const filteredSignals = liveSignals.filter((sig) => {
+  const filteredSignals = useMemo(() => liveSignals.filter((sig) => {
     if (scannerFilter === 'ALPHA_PICK') return sig.funnelRank === 1;
     if (scannerFilter === 'TOP_3') return sig.funnelRank && sig.funnelRank <= 3;
     if (scannerFilter === 'TOP_12') return sig.funnelRank && sig.funnelRank <= 12;
@@ -74,9 +74,12 @@ export const SniperHubScreen: React.FC<SniperHubScreenProps> = ({
     if (scannerFilter === 'QQQ') return sig.symbol.includes('QQQ');
     if (scannerFilter === 'STOCKS') return sig.category === 'EQUITY_INTRADAY' || (!['SPY','QQQ','DIA','IWM'].some(etf => sig.symbol.includes(etf)));
     return true;
-  });
+  }), [liveSignals, scannerFilter]);
 
-  const contracts = getDynamicTradeableContractsMemo(spotIndices);
+  const contracts = useMemo(() => getDynamicTradeableContractsMemo(spotIndices), [spotIndices]);
+  const openPositions = useMemo(() => positions.filter((p) => p.status === 'OPEN'), [positions]);
+  const openPositionSymbols = useMemo(() => openPositions.map((p) => p.symbol), [openPositions]);
+  const openPositionsUnrealizedPnL = useMemo(() => openPositions.reduce((acc, p) => acc + (p.unrealizedPnL || 0), 0), [openPositions]);
 
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
@@ -293,7 +296,7 @@ export const SniperHubScreen: React.FC<SniperHubScreenProps> = ({
               onFetchLiveQuotes={() => handleFetchLiveQuotes(false)}
               isFetchingQuotes={isFetchingQuotes}
               onUserActionFeedback={triggerUserFeedback}
-              openPositionSymbols={positions.filter((p) => p.status === 'OPEN').map((p) => p.symbol)}
+              openPositionSymbols={openPositionSymbols}
               recentlyExitedSymbols={recentlyExitedSymbols}
               onDiscardAndRefreshTrade={handleDiscardAndRefreshTrade}
               onViewPositionsTab={() => setActiveTab('POSITIONS_ORDERS')}
@@ -376,7 +379,7 @@ export const SniperHubScreen: React.FC<SniperHubScreenProps> = ({
               onFetchLiveQuotes={() => handleFetchLiveQuotes(false)}
               isFetchingQuotes={isFetchingQuotes}
               onUserActionFeedback={triggerUserFeedback}
-              openPositionSymbols={positions.filter((p) => p.status === 'OPEN').map((p) => p.symbol)}
+              openPositionSymbols={openPositionSymbols}
               recentlyExitedSymbols={recentlyExitedSymbols}
               onDiscardAndRefreshTrade={handleDiscardAndRefreshTrade}
               onViewPositionsTab={() => setActiveTab('POSITIONS_ORDERS')}
@@ -431,7 +434,7 @@ export const SniperHubScreen: React.FC<SniperHubScreenProps> = ({
             onFetchLiveQuotes={() => handleFetchLiveQuotes(false)}
             isFetchingQuotes={isFetchingQuotes}
             onUserActionFeedback={triggerUserFeedback}
-            openPositionSymbols={positions.filter((p) => p.status === 'OPEN').map((p) => p.symbol)}
+            openPositionSymbols={openPositionSymbols}
             recentlyExitedSymbols={recentlyExitedSymbols}
             onDiscardAndRefreshTrade={handleDiscardAndRefreshTrade}
             onViewPositionsTab={() => setActiveTab('POSITIONS_ORDERS')}
@@ -450,13 +453,13 @@ export const SniperHubScreen: React.FC<SniperHubScreenProps> = ({
             <span className="w-3 h-3 rounded-full bg-emerald-400 animate-pulse" />
             <div>
               <span className="text-xs font-black text-white uppercase">
-                {positions.filter((p) => p.status === 'OPEN').length} Active Position(s) Running
+                {openPositions.length} Active Position(s) Running
               </span>
               <div className="text-[11px] font-mono font-bold flex items-center space-x-2">
                 <span className="text-gray-400">Total Unrealized MTM:</span>
-                <span className={positions.filter((p) => p.status === 'OPEN').reduce((acc, p) => acc + (p.unrealizedPnL || 0), 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
-                  {positions.filter((p) => p.status === 'OPEN').reduce((acc, p) => acc + (p.unrealizedPnL || 0), 0) >= 0 ? '+' : ''}
-                  ${positions.filter((p) => p.status === 'OPEN').reduce((acc, p) => acc + (p.unrealizedPnL || 0), 0).toFixed(2)}
+                <span className={openPositionsUnrealizedPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                  {openPositionsUnrealizedPnL >= 0 ? '+' : ''}
+                  ${openPositionsUnrealizedPnL.toFixed(2)}
                 </span>
               </div>
             </div>
