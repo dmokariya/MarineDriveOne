@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { useAutoTraderServerState } from '../hooks/useAutoTraderServerState';
 import { useAlpacaConnectionState } from '../hooks/useAlpacaConnectionState';
@@ -44,22 +44,22 @@ const LiveTickerBarBase: React.FC<LiveTickerBarProps> = ({
   isFetchingQuotes,
   onTriggerFeedback
 }) => {
-  const indexItems: TickerItem[] = INDEX_ORDER
-    .filter((symbol) => !!liveIndexQuote(quotes, symbol))
-    .map((symbol) => ({ symbol, lastPrice: Number(liveIndexQuote(quotes, symbol).lastPrice) }));
-
-  const indexSymbols = new Set(indexItems.map((item) => item.symbol));
-  const quoteItems: TickerItem[] = (Object.entries(quotes) as [string, QuoteTickerValue][])
-    .filter(([symbol, data]) => (
-      !indexSymbols.has(canonicalMarketSymbol(symbol)) && freshMarketQuote(data)
-    ))
-    .filter(([symbol], index, all) => all.findIndex(([other])=>canonicalMarketSymbol(other)===canonicalMarketSymbol(symbol))===index)
-    .slice(0, 12)
-    .map(([symbol, data]) => ({
-      symbol: canonicalMarketSymbol(symbol),
-      lastPrice: Number(data.lastPrice),
-      changePct: Number.isFinite(Number(data.changePct)) ? Number(data.changePct) : undefined
-    }));
+  const tickerItems = useMemo<TickerItem[]>(() => {
+    const indexItems: TickerItem[] = INDEX_ORDER
+      .filter((symbol) => !!liveIndexQuote(quotes, symbol))
+      .map((symbol) => ({ symbol, lastPrice: Number(liveIndexQuote(quotes, symbol).lastPrice) }));
+    const indexSymbols = new Set(indexItems.map((item) => item.symbol));
+    const seen = new Set<string>();
+    const quoteItems: TickerItem[] = [];
+    for (const [symbol, data] of Object.entries(quotes) as [string, QuoteTickerValue][]) {
+      const canonical = canonicalMarketSymbol(symbol);
+      if (indexSymbols.has(canonical) || seen.has(canonical) || !freshMarketQuote(data)) continue;
+      seen.add(canonical);
+      quoteItems.push({ symbol: canonical, lastPrice: Number(data.lastPrice), changePct: Number.isFinite(Number(data.changePct)) ? Number(data.changePct) : undefined });
+      if (quoteItems.length >= 12) break;
+    }
+    return [...indexItems, ...quoteItems];
+  }, [quotes]);
 
   const [sessionInfo, setSessionInfo] = useState(() => getMarketSessionState());
   const [isAuthenticated, setIsAuthenticated] = useState(() => isSessionAuthenticated());
@@ -97,8 +97,6 @@ const LiveTickerBarBase: React.FC<LiveTickerBarProps> = ({
       window.removeEventListener('marinedrive:locked', onLock);
     };
   }, []);
-
-  const tickerItems = [...indexItems, ...quoteItems];
 
   // Flash each LTP on change so a quiet market still visibly "ticks".
   const prevPricesRef = useRef<Record<string, number>>({});
