@@ -7,6 +7,7 @@ import {
   Loader2,
   Play,
   PlugZap,
+  ShieldAlert,
   ShieldCheck,
   Smartphone,
   Square,
@@ -147,20 +148,19 @@ export const MobileOperatorDashboard: React.FC = () => {
     }
   }, []);
 
-  const runKillSwitch = async () => {
+  const runEmergencyStop = async () => {
     setKillSwitchBusy(true);
     try {
-      // Single EMERGENCY STOP contract (shared with desktop): kill switch + disarm
-      // LIVE + stop AutoTrader + cancel open broker orders. The kill switch itself
-      // blocks all new exposure server-side.
-      const flow = await runEmergencyStopFlow('Mobile emergency kill switch');
+      // Single EMERGENCY STOP contract (shared with desktop): halt server engine +
+      // disarm LIVE + stop AutoTrader + cancel open broker orders + unhook API.
+      const flow = await runEmergencyStopFlow('Mobile emergency stop');
       if (!flow.killSwitch) {
-        throw new Error(flow.errors.find((e) => e.startsWith('kill-switch')) || `Kill switch failed: ${flow.errors.join('; ')}`);
+        throw new Error(flow.errors.find((e) => e.startsWith('kill-switch')) || `Emergency stop failed: ${flow.errors.join('; ')}`);
       }
       emitKillSwitchActivated(autoTrader?.positions || 0);
       await loadAll();
     } catch (err: any) {
-      setError(err?.message || 'Kill switch failed');
+      setError(err?.message || 'Emergency stop failed');
     } finally {
       setKillSwitchBusy(false);
     }
@@ -402,14 +402,14 @@ export const MobileOperatorDashboard: React.FC = () => {
       {/* Alert Channels */}
       {getAlertCard()}
 
-      {/* Kill Switch - Touch friendly, full width */}
+      {/* Emergency Stop - Touch friendly, full width */}
       <button
-        onClick={runKillSwitch}
+        onClick={runEmergencyStop}
         disabled={killSwitchBusy}
         className="w-full py-3 bg-gradient-to-r from-rose-700 via-red-600 to-rose-700 hover:from-rose-600 hover:to-red-500 text-white font-black rounded-lg border border-rose-400 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2"
       >
-        <Trash2 className="w-5 h-5" />
-        <span className="text-sm uppercase tracking-wider">EMERGENCY KILL SWITCH</span>
+        <ShieldAlert className="w-5 h-5" />
+        <span className="text-sm uppercase tracking-wider">EMERGENCY STOP</span>
         {killSwitchBusy && <Loader2 className="w-4 h-4 animate-spin" />}
       </button>
 

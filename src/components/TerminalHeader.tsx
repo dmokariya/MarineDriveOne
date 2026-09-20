@@ -17,6 +17,7 @@ interface TerminalHeaderProps {
   onOpenOperations: () => void;
   onLock: () => void;
   onFeedback?: (msg: string, isError?: boolean) => void;
+  onSignOutExplicit?: () => Promise<void> | void;
 }
 
 export function TerminalHeader({
@@ -31,7 +32,8 @@ export function TerminalHeader({
   onOpenSettings,
   onOpenOperations,
   onLock,
-  onFeedback
+  onFeedback,
+  onSignOutExplicit
 }: TerminalHeaderProps) {
   // LIVE is available on every viewport: the deliberate two-step ARM LIVE →
   // CONFIRM LIVE flow is the confirmation gate, not the screen size.
@@ -92,7 +94,7 @@ export function TerminalHeader({
         </button>
 
         {/* Home Screen Google Cloud Persistence Sign-In / Account Status */}
-        <GoogleAuthButton onFeedback={onFeedback} />
+        <GoogleAuthButton onFeedback={onFeedback} onSignOutExplicit={onSignOutExplicit} />
 
         <button onClick={onOpenHelp} className="flex items-center space-x-1.5 bg-slate-800/50 hover:bg-slate-700/60 text-slate-300 font-bold px-2.5 sm:px-3 py-1.5 rounded text-[10.5px] sm:text-[11px] border border-slate-700/60 transition-colors uppercase tracking-wider active:scale-95 shrink-0" title="System Help & Knowledge">
           <HelpCircle className="w-3.5 h-3.5 text-blue-400/80" /><span className="hidden sm:inline">ℹ️ HELP</span>

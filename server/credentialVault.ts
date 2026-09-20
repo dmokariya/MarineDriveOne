@@ -60,6 +60,7 @@ function parseKeyMaterial(raw: string): Buffer | null {
 }
 
 function isDeployment(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.MARINEDRIVE_DURABLE_STORE === 'file' || env.NODE_ENV === 'test') return false;
   return Boolean(env.K_SERVICE || env.FUNCTION_TARGET || env.GAE_ENV);
 }
 

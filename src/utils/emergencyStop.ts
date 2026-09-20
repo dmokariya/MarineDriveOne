@@ -13,6 +13,7 @@ export interface EmergencyStopResult {
   liveDisarmed: boolean;
   autoTraderStopped: boolean;
   ordersCancelled: number;
+  apiUnhooked: boolean;
   errors: string[];
 }
 
@@ -92,5 +93,18 @@ export async function runEmergencyStopFlow(reason: string = 'Operator emergency 
     /* non-fatal: order cancellation is best-effort */
   }
 
-  return { killSwitch, liveDisarmed, autoTraderStopped, ordersCancelled, errors };
+  // 5. Unhook from broker API connection (disconnects stream and disarms live).
+  let apiUnhooked = false;
+  try {
+    const unhookRes = await fetch('/api/alpaca/unhook', {
+      method: 'POST',
+      headers: terminalHeaders
+    });
+    apiUnhooked = unhookRes.ok;
+    if (!apiUnhooked) errors.push(`API unhook failed (HTTP ${unhookRes.status})`);
+  } catch (e: any) {
+    errors.push(`API unhook error: ${e?.message || e}`);
+  }
+
+  return { killSwitch, liveDisarmed, autoTraderStopped, ordersCancelled, apiUnhooked, errors };
 }

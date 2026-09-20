@@ -411,6 +411,20 @@ export function registerAlpacaRoutes(
   });
 
   // ---------------------------------------------------------------------------
+  // Unhook broker API connection (part of Emergency Stop)
+  // ---------------------------------------------------------------------------
+  app.post('/api/alpaca/unhook', requireTerminalAuth, async (_req, res) => {
+    try {
+      disarmLive();
+      streamHub.unhook();
+      alpacaHeartbeat.probe(true).catch(() => {});
+      res.json({ ok: true, message: 'Broker API connection unhooked successfully.' });
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err?.message || 'Unhook failed' });
+    }
+  });
+
+  // ---------------------------------------------------------------------------
   // LIVE arm — explicit, expiring, never persisted. Pressing LIVE in the UI is
   // not sufficient on its own; the server only accepts real orders while armed.
   // ---------------------------------------------------------------------------

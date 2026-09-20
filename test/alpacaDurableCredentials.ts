@@ -118,12 +118,16 @@ test('durable Alpaca credential store', async (t) => {
       secret: process.env.ALPACA_CREDENTIALS_SECRET,
       project: process.env.GOOGLE_CLOUD_PROJECT,
       firebase: process.env.FIREBASE_PROJECT_ID,
+      vaultKey: process.env.MARINEDRIVE_CREDENTIAL_ENCRYPTION_KEY,
+      vaultSecret: process.env.MARINEDRIVE_CREDENTIAL_ENCRYPTION_SECRET,
       env: process.env.NODE_ENV
     };
     try {
       delete process.env.ALPACA_CREDENTIALS_SECRET;
       delete process.env.GOOGLE_CLOUD_PROJECT;
       delete process.env.FIREBASE_PROJECT_ID;
+      delete process.env.MARINEDRIVE_CREDENTIAL_ENCRYPTION_KEY;
+      delete process.env.MARINEDRIVE_CREDENTIAL_ENCRYPTION_SECRET;
       process.env.NODE_ENV = 'production';
       resetAlpacaCredentialStoreCache();
       assert.equal(createAlpacaCredentialStore().kind, 'NONE', 'production with no durable store is NONE, not the ephemeral file');
@@ -142,6 +146,8 @@ test('durable Alpaca credential store', async (t) => {
         ALPACA_CREDENTIALS_SECRET: prev.secret,
         GOOGLE_CLOUD_PROJECT: prev.project,
         FIREBASE_PROJECT_ID: prev.firebase,
+        MARINEDRIVE_CREDENTIAL_ENCRYPTION_KEY: prev.vaultKey,
+        MARINEDRIVE_CREDENTIAL_ENCRYPTION_SECRET: prev.vaultSecret,
         NODE_ENV: prev.env
       })) {
         if (v === undefined) delete process.env[k]; else process.env[k] = v;

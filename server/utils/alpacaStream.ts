@@ -483,6 +483,17 @@ export class AlpacaStreamHub {
     }
   }
 
+  /**
+   * Emergency Stop / unhook: immediately disconnect upstream socket, stop timers,
+   * block reconnect retries until operator explicitly re-arms or re-configures,
+   * and broadcast DISCONNECTED to all attached SSE clients.
+   */
+  unhook(): void {
+    this.retryBlocked = true;
+    this.stop();
+    this.broadcastStatus(null);
+  }
+
   private start(): void {
     if (this.socket?.readyState === WebSocket.OPEN || this.socket?.readyState === WebSocket.CONNECTING) return;
     if (this.reconnectTimer) return;

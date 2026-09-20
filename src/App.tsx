@@ -798,19 +798,22 @@ export default function App() {
   };
 
   const handleExecuteEmergencyKillSwitch = async (): Promise<void> => {
-    // Single EMERGENCY STOP contract (shared with mobile): kill switch + disarm
-    // LIVE + stop AutoTrader + cancel open broker orders.
-    const flow = await runEmergencyStopFlow('Operator emergency kill switch');
+    // Single EMERGENCY STOP contract (shared with mobile):
+    // halt server risk engine + disarm LIVE + stop AutoTrader + cancel open broker orders + unhook API.
+    const flow = await runEmergencyStopFlow('Operator emergency stop');
 
     // 1. The server kill switch is MANDATORY. If it is not acknowledged, throw so
     //    the modal stays open and the operator is not misled into thinking trading stopped.
     if (!flow.killSwitch) {
-      throw new Error(flow.errors.find((e) => e.startsWith('kill-switch')) || `Server kill switch failed: ${flow.errors.join('; ')}`);
+      throw new Error(flow.errors.find((e) => e.startsWith('kill-switch')) || `Server emergency halt failed: ${flow.errors.join('; ')}`);
     }
 
     // 2. Surface the non-mandatory steps so the operator sees the full picture.
     if (flow.ordersCancelled > 0) {
       addLog('SYSTEM', `🚨 EMERGENCY STOP: cancelled ${flow.ordersCancelled} open broker order(s).`);
+    }
+    if (flow.apiUnhooked) {
+      addLog('SYSTEM', '🚨 EMERGENCY STOP: broker API connection unhooked.');
     }
     if (flow.errors.length > 0) {
       addLog('SYSTEM', `⚠️ EMERGENCY STOP: ${flow.errors.join('; ')}`);
@@ -822,8 +825,8 @@ export default function App() {
     const openPositions = positions.filter((p) => p.status === 'OPEN');
 
     if (openPositions.length === 0) {
-      addLog('SYSTEM', '🚨 EMERGENCY KILL-SWITCH ACTIVATED: server halt confirmed; no open positions to exit.');
-      triggerUserFeedback('🚨 EMERGENCY KILL-SWITCH EXECUTED! Server halt + STOP confirmed (no open positions).', true);
+      addLog('SYSTEM', '🚨 EMERGENCY STOP ACTIVATED: server halt, orders cancelled & API unhooked; no open positions to exit.');
+      triggerUserFeedback('🚨 EMERGENCY STOP EXECUTED! Server halt + STOP confirmed (no open positions).', true);
       emitKillSwitchActivated(0);
       return;
     }
@@ -839,13 +842,38 @@ export default function App() {
       const detail = failures
         .map((r) => (r as PromiseRejectedResult).reason?.message || String((r as PromiseRejectedResult).reason))
         .join('; ');
-      addLog('SYSTEM', `⚠️ KILL-SWITCH: ${failures.length}/${openPositions.length} exit dispatch(es) FAILED — ${detail}`);
-      addToast('ERROR', 'Kill-Switch Exit Failures', `${failures.length} of ${openPositions.length} exit request(s) could not be dispatched. Verify positions manually.`);
+      addLog('SYSTEM', `⚠️ EMERGENCY STOP: ${failures.length}/${openPositions.length} exit dispatch(es) FAILED — ${detail}`);
+      addToast('ERROR', 'Emergency Stop Exit Failures', `${failures.length} of ${openPositions.length} exit request(s) could not be dispatched. Verify positions manually.`);
     }
 
-    addLog('SYSTEM', `🚨 EMERGENCY KILL-SWITCH ACTIVATED: Auto-Trader halted; exit REQUESTED for ${openPositions.length} open position(s). Confirmed square-off is reported per-position on broker fill.`);
-    triggerUserFeedback(`🚨 EMERGENCY KILL-SWITCH EXECUTED! Auto-Trader halted; exit requested for ${openPositions.length} position(s) (${failures.length} failed). Confirmed fills report separately.`, true);
+    addLog('SYSTEM', `🚨 EMERGENCY STOP ACTIVATED: Auto-Trader halted, API unhooked; exit REQUESTED for ${openPositions.length} open position(s). Confirmed square-off is reported per-position on broker fill.`);
+    triggerUserFeedback(`🚨 EMERGENCY STOP EXECUTED! Auto-Trader halted, API unhooked; exit requested for ${openPositions.length} position(s) (${failures.length} failed). Confirmed fills report separately.`, true);
     emitKillSwitchActivated(openPositions.length);
+  };
+
+  const handleExplicitSignOut = async (): Promise<void> => {
+    addLog('SYSTEM', '🚪 EXPLICIT LOGOUT CLICKED: Stopping autotrader and closing all open trades...');
+    // 1. Stop local autotrader
+    setIsAutoTrading(false);
+    // 2. Stop server autotrader
+    try {
+      await fetch('/api/autotrader/state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() },
+        body: JSON.stringify({ running: false })
+      });
+    } catch {
+      // non-fatal server sync
+    }
+    // 3. Close all open positions on explicit logout
+    const openPositions = positions.filter((p) => p.status === 'OPEN');
+    if (openPositions.length > 0) {
+      addLog('SYSTEM', `🚪 EXPLICIT LOGOUT: Closing ${openPositions.length} open position(s)...`);
+      await Promise.allSettled(
+        openPositions.map((pos) => Promise.resolve(handleExitPosition(pos, 'MANUAL_EXIT')))
+      );
+      addLog('SYSTEM', `🚪 EXPLICIT LOGOUT: Exit requests dispatched for ${openPositions.length} position(s).`);
+    }
   };
 
   // Local Quant Signal Reader
@@ -954,6 +982,7 @@ export default function App() {
           setIsLocked(true);
           triggerUserFeedback('🔒 Terminal Locked.');
         }}
+        onSignOutExplicit={handleExplicitSignOut}
       />
 
       {/* Real-Money Live Trading Caution Banner */}

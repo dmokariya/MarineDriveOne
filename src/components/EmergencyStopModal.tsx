@@ -55,10 +55,10 @@ export const EmergencyStopModal: React.FC<EmergencyStopModalProps> = ({
             </div>
             <div>
               <h2 className="text-sm font-black text-rose-200 uppercase tracking-wider">
-                🚨 Emergency Stop / Kill-Switch
+                🚨 Emergency Stop
               </h2>
               <p className="text-[10px] text-rose-400 font-bold mt-0.5">
-                Immediate Halt & Squareoff Engine
+                Immediate Containment: Halt, Exit All Trades & Unhook Broker API
               </p>
             </div>
           </div>
@@ -76,36 +76,40 @@ export const EmergencyStopModal: React.FC<EmergencyStopModalProps> = ({
           <div className="bg-[#0D0405] p-3.5 rounded border border-rose-900/80 space-y-2">
             <div className="font-extrabold text-rose-300 text-xs uppercase flex items-center space-x-1.5">
               <ShieldAlert className="w-4 h-4 text-rose-400" />
-              <span>Critical System Emergency Action</span>
+              <span>Unified Emergency Stop Containment</span>
             </div>
 
             <p className="text-[11px] text-gray-300 leading-relaxed">
-              Activating the <strong>Kill-Switch</strong> will immediately execute the following safety actions:
+              Activating <strong>Emergency Stop</strong> executes all containment actions immediately:
             </p>
 
             <ul className="space-y-1.5 text-[11px] text-rose-200 pt-1 font-sans">
               <li className="flex items-start space-x-2">
                 <span className="text-rose-400 font-bold">•</span>
-                <span><strong>Disable Auto-Trading Bot:</strong> Immediately turns off the background trading loop.</span>
+                <span><strong>Halt Auto-Trader & Server Engine:</strong> Shuts down the trading bot and stops all new order evaluations.</span>
               </li>
               <li className="flex items-start space-x-2">
                 <span className="text-rose-400 font-bold">•</span>
                 <span>
-                  <strong>Squareoff Active Positions ({activePositionsCount}):</strong> Immediately sends Market Squareoff Orders to Alpaca for all open positions.
+                  <strong>Exit All Open Trades ({activePositionsCount}):</strong> Dispatches exit square-off orders to close all open positions.
                 </span>
               </li>
               <li className="flex items-start space-x-2">
                 <span className="text-rose-400 font-bold">•</span>
-                <span><strong>Cancel Pending Orders:</strong> Stops any ongoing buy triggers in queue.</span>
+                <span><strong>Cancel Pending Broker Orders:</strong> Cancels all unfilled and open broker orders.</span>
+              </li>
+              <li className="flex items-start space-x-2">
+                <span className="text-rose-400 font-bold">•</span>
+                <span><strong>Unhook Broker API Connection:</strong> Sever stream feeds and disarm broker connection.</span>
               </li>
             </ul>
           </div>
 
           {errorMsg && (
             <div className="rounded border border-rose-500/60 bg-rose-950/50 p-2.5 text-[11px] text-rose-200">
-              <strong>Kill-switch NOT confirmed:</strong> {errorMsg}
+              <strong>Emergency stop NOT confirmed:</strong> {errorMsg}
               <div className="mt-1 text-[10px] text-rose-300/80">
-                The server halt was not acknowledged. Do not assume trading stopped — retry or use the mobile kill switch.
+                The server halt was not acknowledged. Do not assume trading stopped — retry immediately.
               </div>
             </div>
           )}
@@ -135,7 +139,7 @@ export const EmergencyStopModal: React.FC<EmergencyStopModalProps> = ({
             {isDispatching
               ? <Loader2 className="w-4 h-4 animate-spin" />
               : <AlertOctagon className="w-4 h-4 text-white" />}
-            <span>{isDispatching ? 'DISPATCHING EXITS…' : '🚨 EXECUTE EMERGENCY KILL-SWITCH NOW'}</span>
+            <span>{isDispatching ? 'DISPATCHING EXITS…' : '🚨 EXECUTE EMERGENCY STOP'}</span>
           </button>
         </div>
 

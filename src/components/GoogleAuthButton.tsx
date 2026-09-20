@@ -29,9 +29,10 @@ import { verifyFirestoreContinuity } from '../services/firestoreDurableStore';
 
 interface GoogleAuthButtonProps {
   onFeedback?: (msg: string, isError?: boolean) => void;
+  onSignOutExplicit?: () => Promise<void> | void;
 }
 
-export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({ onFeedback }) => {
+export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({ onFeedback, onSignOutExplicit }) => {
   const [user, setUser] = useState<User | null>(() => getCurrentFirebaseUser());
   const [isLoading, setIsLoading] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -159,13 +160,15 @@ export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({ onFeedback }
   const handleSignOut = async () => {
     setIsLoading(true);
     try {
-      // Deliberate logout: stop AutoTrader + revoke server sessions (no new
-      // actions), then sign out Google. Positions are NOT liquidated.
+      // Deliberate logout by button click: stop AutoTrader and close all open trades
+      if (onSignOutExplicit) {
+        await onSignOutExplicit();
+      }
       await signOutTerminal();
       await signOutFirebaseUser();
       setUser(null);
       setIsMenuOpen(false);
-      onFeedback?.('Signed out from Google account. AutoTrader stopped; terminal locked. Existing positions remain managed by protective controls.');
+      onFeedback?.('Signed out from Google account. AutoTrader stopped and all open trades closed.');
     } catch (err: any) {
       onFeedback?.(err?.message || 'Error signing out', true);
     } finally {
