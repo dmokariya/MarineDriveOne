@@ -27,13 +27,24 @@ export function TerminalSecurityLock({ onAuthenticated }: TerminalSecurityLockPr
   // GG-029 runbook: surface the fail-closed barrier BEFORE sign-in so an offline/
   // misconfigured environment shows the exact fix instead of a generic error.
   // GGMD reliability: distinguish a cold-starting backend from an auth-config issue.
+  // A cold start / restart can keep the port closed for several seconds, so probe
+  // patiently (awaitServerReady retries internally) and, if still not ready, run a
+  // bounded number of follow-up rounds instead of declaring failure after ~1s.
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    const MAX_ROUNDS = 3;
+    const RETRY_DELAY_MS = 5000;
+
+    const runReadinessCheck = async (round: number): Promise<void> => {
       try {
-        const ready = await awaitServerReady({ attempts: 3 });
+        const ready = await awaitServerReady();
         if (cancelled) return;
         if (!ready.ready) {
+          if (round < MAX_ROUNDS) {
+            retryTimer = setTimeout(() => { void runReadinessCheck(round + 1); }, RETRY_DELAY_MS);
+            return;
+          }
           setAuthStatus({ configured: false, operatorAllowlistConfigured: false, message: describeReadinessFailure(ready) });
           return;
         }
@@ -41,10 +52,20 @@ export function TerminalSecurityLock({ onAuthenticated }: TerminalSecurityLockPr
         const json = await res.json();
         if (!cancelled && json && typeof json === 'object') setAuthStatus(json);
       } catch {
-        if (!cancelled) setAuthStatus({ configured: false, operatorAllowlistConfigured: false, message: 'Could not reach /api/auth/status — is the latest server build running?' });
+        if (cancelled) return;
+        if (round < MAX_ROUNDS) {
+          retryTimer = setTimeout(() => { void runReadinessCheck(round + 1); }, RETRY_DELAY_MS);
+          return;
+        }
+        setAuthStatus({ configured: false, operatorAllowlistConfigured: false, message: 'Could not reach /api/auth/status — is the latest server build running?' });
       }
-    })();
-    return () => { cancelled = true; };
+    };
+
+    void runReadinessCheck(1);
+    return () => {
+      cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
+    };
   }, []);
 
   // Unified Auth Bridge: If the user is already authenticated with Google via Firebase
@@ -164,7 +185,7 @@ export function TerminalSecurityLock({ onAuthenticated }: TerminalSecurityLockPr
                 ⚠️ <span className="font-semibold text-cyan-300">Notice:</span> MarineDrive Terminal is proprietary US quantitative trading software. Access is restricted to authorized operators.
               </p>
               <p className="text-[11.5px] text-slate-300 mt-2 font-mono flex items-center gap-1.5">
-                <span>✉️</span> Support: <span className="text-cyan-400 font-semibold">ops@marinedrive.trade</span>
+                <span>✉️</span> Support: <span className="text-cyan-400 font-semibold">hello@swarnimcapital.com</span>
               </p>
             </div>
 

@@ -3,6 +3,8 @@ import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { installGlobalStorageQuotaShield } from './utils/safeStorage.ts';
+import { recordPageLoad } from './utils/uiStability.ts';
+import { reportRegressionError } from './utils/regressionLogger.ts';
 import './index.css';
 
 declare global {
@@ -24,6 +26,10 @@ window.__MARINEDRIVE_CANCEL_WATCHDOG__?.();
 
 // Install quota protection before React mounts (cheap, synchronous wrapper).
 installGlobalStorageQuotaShield();
+
+// Record this document load; a burst of reloads is the visible "flicker" symptom
+// and is reported to the regression-error log for later inspection.
+recordPageLoad(reportRegressionError);
 
 createRoot(document.getElementById('root')!, {
   onRecoverableError(error, errorInfo) {

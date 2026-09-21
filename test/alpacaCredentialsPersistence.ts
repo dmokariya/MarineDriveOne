@@ -13,9 +13,10 @@ import {
   ALPACA_PAPER_BASE_URL,
   ALPACA_LIVE_BASE_URL
 } from '../server/adapters/alpacaAdapter.js';
+import { getMarineDriveDataDir } from '../server/dataDir.js';
 
 test('Alpaca credentials resolution and persistence', async (t) => {
-  const credentialsFilePath = path.join(process.cwd(), 'data', 'alpaca_credentials.json');
+  const credentialsFilePath = path.join(getMarineDriveDataDir(), 'alpaca_credentials.json');
 
   // Backup any existing credentials file if present
   let existingBackup: string | null = null;
@@ -154,5 +155,13 @@ test('Alpaca credentials resolution and persistence', async (t) => {
       }
       deleteAlpacaCredentialsFile();
     }
+  });
+
+  await t.test('credential save pins ALPACA_ENV in lockstep with the verified environment', () => {
+    const source = fs.readFileSync(new URL('../server/routes/alpacaRoutes.ts', import.meta.url), 'utf8');
+    assert.ok(
+      /process\.env\.ALPACA_ENV\s*=\s*environment/.test(source),
+      'the credentials route must set ALPACA_ENV to the resolved environment (PAPER/LIVE) on save'
+    );
   });
 });

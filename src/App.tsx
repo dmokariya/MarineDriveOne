@@ -1063,6 +1063,7 @@ export default function App() {
         setActiveTab={setActiveTab}
         openPositionsCount={positions.filter((p) => p.status === 'OPEN').length}
         tradingMode={tradingMode}
+        brokerIsPaper={brokerIsPaper}
         capacityReport={shadowCapacityReport}
         onOpenJournalModal={() => {
           triggerUserFeedback('Opened Trade Audit Journal.');

@@ -32,6 +32,11 @@ interface GoogleAuthButtonProps {
   onSignOutExplicit?: () => Promise<void> | void;
 }
 
+// Explicit sign-out dispatches position exits, but must not block the UI waiting
+// for broker fills. Past this bound the sign-out continues regardless; the exit
+// requests have already been sent.
+const SIGN_OUT_POSITION_CLOSE_TIMEOUT_MS = 5000;
+
 export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({ onFeedback, onSignOutExplicit }) => {
   const [user, setUser] = useState<User | null>(() => getCurrentFirebaseUser());
   const [isLoading, setIsLoading] = useState(false);
@@ -160,9 +165,13 @@ export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({ onFeedback, 
   const handleSignOut = async () => {
     setIsLoading(true);
     try {
-      // Deliberate logout by button click: stop AutoTrader and close all open trades
+      // Deliberate logout by button click: stop AutoTrader and close all open trades.
+      // Bounded so a slow broker/fill cannot leave the button spinning.
       if (onSignOutExplicit) {
-        await onSignOutExplicit();
+        await Promise.race([
+          Promise.resolve(onSignOutExplicit()),
+          new Promise<void>((resolve) => setTimeout(resolve, SIGN_OUT_POSITION_CLOSE_TIMEOUT_MS))
+        ]);
       }
       await signOutTerminal();
       await signOutFirebaseUser();

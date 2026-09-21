@@ -235,13 +235,6 @@ async function startServer() {
     console.log(
       `[Server] Alpaca credential store: ${credentialStore.kind}${restored ? ' — durable credentials restored.' : ' — no stored credentials.'}`
     );
-    // Auto-select SIP when the account is entitled (no ALPACA_DATA_FEED needed).
-    // Bounded so a slow probe cannot delay startup.
-    const feed = await Promise.race([
-      applyEntitledDataFeed(getAlpacaServerAdapter()),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000))
-    ]);
-    if (feed) console.log(`[Server] Alpaca market-data feed: ${feed}`);
   } catch (e: any) {
     console.warn('[Server] Alpaca credential hydration warning:', e?.message || e);
   }
@@ -314,6 +307,17 @@ async function startServer() {
 
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`MarineDrive Terminal server running on http://0.0.0.0:${PORT}`);
+    // Auto-select SIP when the account is entitled (no ALPACA_DATA_FEED needed).
+    // This is a market-data optimization, NOT a startup dependency: run it after
+    // the port is open (fire-and-forget) so a cold start / restart never delays
+    // /api/health, which the UI would surface as "connection refused". Bounded so
+    // a slow probe cannot linger; mutates the existing singleton adapter in place.
+    void Promise.race([
+      applyEntitledDataFeed(getAlpacaServerAdapter()),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000))
+    ]).then((feed) => {
+      if (feed) console.log(`[Server] Alpaca market-data feed: ${feed}`);
+    }).catch(() => { /* keep the current feed */ });
   });
 }
 

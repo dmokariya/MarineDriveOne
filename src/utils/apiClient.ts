@@ -25,6 +25,12 @@ export interface SharedAlpacaAccountResult {
   data: Record<string, any> | null;
   /** True when the server answered with a non-JSON body (HTML misroute, SPA fallback). */
   nonJson: boolean;
+  /**
+   * True when this request actually carried a terminal session token. A 401 from
+   * a request sent WITHOUT a token (the header mounts behind the lock screen) must
+   * never clear a session that was minted after the request was issued.
+   */
+  sentAuth: boolean;
 }
 
 // PERF-007: both the connection header and the LIVE-mode gate hook poll
@@ -46,8 +52,10 @@ export function fetchAlpacaAccountShared(
   if (alpacaAccountInFlight) return alpacaAccountInFlight;
 
   alpacaAccountInFlight = (async () => {
+    const authHeaders = getTerminalAuthHeaders();
+    const sentAuth = !!authHeaders.Authorization;
     try {
-      const res = await fetch('/api/alpaca/account', { headers: { ...getTerminalAuthHeaders() } });
+      const res = await fetch('/api/alpaca/account', { headers: { ...authHeaders } });
       const contentType = res.headers.get('content-type') || '';
       let data: Record<string, any> | null = null;
       let nonJson = false;
@@ -61,11 +69,11 @@ export function fetchAlpacaAccountShared(
       } else {
         nonJson = true;
       }
-      const result: SharedAlpacaAccountResult = { ok: res.ok, status: res.status, data, nonJson };
+      const result: SharedAlpacaAccountResult = { ok: res.ok, status: res.status, data, nonJson, sentAuth };
       alpacaAccountCached = { atMs: Date.now(), result };
       return result;
     } catch (err: any) {
-      return { ok: false, status: 0, data: null, nonJson: false };
+      return { ok: false, status: 0, data: null, nonJson: false, sentAuth };
     } finally {
       alpacaAccountInFlight = null;
     }
@@ -101,6 +109,7 @@ export async function authenticatedFetch<T = any>(
 
     try {
       const authHeaders = skipAuth ? {} : getTerminalAuthHeaders();
+      const sentAuth = !!authHeaders.Authorization;
       const mergedHeaders = {
         'Content-Type': 'application/json',
         ...authHeaders,
@@ -117,10 +126,13 @@ export async function authenticatedFetch<T = any>(
       lastStatus = response.status;
 
       if (response.status === 401) {
-        // Session expired OR invalidated by a server restart. Clear the stale
-        // token so the lock screen reappears and the operator can re-authenticate.
-        console.warn(`[authenticatedFetch] Received 401 Unauthorized for ${url} — clearing stale terminal session`);
-        clearTerminalAuthToken();
+        // Only a request that actually carried a session token proves the session
+        // is stale. A 401 from an unauthenticated request (e.g. issued before the
+        // operator signed in) must not revoke a session minted afterwards.
+        if (sentAuth) {
+          console.warn(`[authenticatedFetch] Received 401 Unauthorized for ${url} — clearing stale terminal session`);
+          clearTerminalAuthToken();
+        }
         return {
           ok: false,
           status: 401,

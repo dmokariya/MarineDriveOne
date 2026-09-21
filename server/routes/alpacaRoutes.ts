@@ -326,6 +326,12 @@ export function registerAlpacaRoutes(
       adapter = resetAlpacaServerAdapter(adapterFromStoredCredential(record));
       // A credential/environment change must never inherit a prior LIVE arm.
       disarmLive();
+      // Keep ALPACA_ENV in lockstep with the verified/saved key: choosing a Paper
+      // key pins ALPACA_ENV=PAPER, verifying a Live key pins ALPACA_ENV=LIVE. The
+      // durable record's environment is still the source of truth across restarts;
+      // this mirror keeps env-reading fallbacks, diagnostics, and the active
+      // adapter from disagreeing within this process.
+      process.env.ALPACA_ENV = environment;
       // Auto-select SIP when the account is entitled (explicit ALPACA_DATA_FEED wins).
       await applyEntitledDataFeed(adapter);
       if (!saveOnly) alpacaHeartbeat.probe(true).catch(() => {});

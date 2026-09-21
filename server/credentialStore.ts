@@ -23,6 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { SecretManagerServiceClient } from '@google-cloud/secret-manager';
 import { EncryptedVaultCredentialStore, isVaultKeyConfigured } from './credentialVault.js';
+import { getMarineDriveDataDir } from './dataDir.js';
 
 export interface StoredAlpacaCredential {
   apiKey: string;
@@ -45,10 +46,14 @@ export interface AlpacaCredentialStore {
 }
 
 export const DEFAULT_ALPACA_SECRET_NAME = 'marinedrive-alpaca-credentials';
-const LOCAL_FILE_RELATIVE = path.join('data', 'alpaca_credentials.json');
+const LOCAL_FILE_NAME = 'alpaca_credentials.json';
 
 export function localCredentialFilePath(): string {
-  return path.join(process.cwd(), LOCAL_FILE_RELATIVE);
+  // Honor the canonical data directory (as every other persistence module does)
+  // so tests and non-default deployments never read or write the repository's
+  // `data/` file — an isolated data dir must not be shadowed by a stale repo
+  // credential.
+  return path.join(getMarineDriveDataDir(), LOCAL_FILE_NAME);
 }
 
 /**
@@ -137,7 +142,8 @@ export function readLocalCredentialFile(): StoredAlpacaCredential | null {
 }
 
 export function writeLocalCredentialFile(cred: StoredAlpacaCredential): void {
-  const dir = path.join(process.cwd(), 'data');
+  const target = localCredentialFilePath();
+  const dir = path.dirname(target);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   const payload = {
     apiKey: cred.apiKey,
@@ -148,7 +154,7 @@ export function writeLocalCredentialFile(cred: StoredAlpacaCredential): void {
     operatorEmail: cred.operatorEmail,
     updatedAt: cred.updatedAt
   };
-  fs.writeFileSync(localCredentialFilePath(), JSON.stringify(payload, null, 2), { encoding: 'utf8', mode: 0o600 });
+  fs.writeFileSync(target, JSON.stringify(payload, null, 2), { encoding: 'utf8', mode: 0o600 });
 }
 
 export function deleteLocalCredentialFile(): boolean {

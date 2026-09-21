@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   ShieldCheck,
   AlertTriangle,
@@ -100,6 +100,17 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
   // AutoTrader readiness. Preferred over the local heartbeat derivation.
   const connectionState = useAlpacaConnectionState();
 
+  // `onTriggerFeedback` is an inline arrow from App, so its identity changes on
+  // every App render. Holding the latest in a ref keeps `fetchStatus` (and the
+  // polling effect below) stable — otherwise the effect tore down and re-ran on
+  // every render, firing an immediate fetch each time and resetting the 30s
+  // interval so it never elapsed. That produced a continuous request/render
+  // churn (the visible flicker) and flooded the regression log with 5xx.
+  const onTriggerFeedbackRef = useRef(onTriggerFeedback);
+  useEffect(() => {
+    onTriggerFeedbackRef.current = onTriggerFeedback;
+  }, [onTriggerFeedback]);
+
   // Authoritative ET session + trading calendar from the server (holiday-aware).
   // The client-side session helper is intentionally NOT used: it has no holiday
   // calendar and would falsely report the market OPEN on US holidays.
@@ -175,7 +186,7 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
   const fetchStatus = useCallback(async (isManual = false) => {
     if (isManual) {
       setRefreshing(true);
-      onTriggerFeedback?.('Syncing Alpaca paper account state...');
+      onTriggerFeedbackRef.current?.('Syncing Alpaca paper account state...');
     } else {
       setLoading(true);
     }
@@ -198,12 +209,18 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
       // short-circuit every error branch below — the header then rendered a bare
       // "NOT CONNECTED" with the real reason silently discarded.
       if (accountRes.status === 401 || accountRes.status === 403) {
-        // Stale/invalid terminal session (e.g. after a server restart). Clear it so
-        // the lock screen returns and the operator can sign in again.
-        clearTerminalAuthToken();
+        // Only revoke the session when the request actually carried a token. The
+        // header mounts BEHIND the lock screen, so its first poll is unauthenticated
+        // and 401s by design; clearing then would bounce the operator straight back
+        // to the lock screen right after a successful Google sign-in.
+        if (accountRes.sentAuth) {
+          clearTerminalAuthToken();
+          setError('Terminal session required — sign in with Google');
+        } else {
+          setError(null);
+        }
         setAccount(null);
         setGate(null);
-        setError('Terminal session required — sign in with Google');
       } else if (!accountRes.ok) {
         const detail = raw && typeof raw.error === 'string'
           ? raw.error
@@ -221,7 +238,7 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
           setError(`Account not active (status: ${(acct && acct.status) || 'UNKNOWN'})`);
         }
         if (isManual) {
-          onTriggerFeedback?.(`Alpaca synced: Status ${acct?.status || 'UNKNOWN'}, Cash $${Number(acct?.cash || 0).toLocaleString()}`);
+          onTriggerFeedbackRef.current?.(`Alpaca synced: Status ${acct?.status || 'UNKNOWN'}, Cash $${Number(acct?.cash || 0).toLocaleString()}`);
         }
       } else if (accountRes.nonJson) {
         setError('API unreachable — server returned HTML (check the server is running on this port)');
@@ -234,7 +251,7 @@ export const AlpacaConnectionHeader: React.FC<AlpacaConnectionHeaderProps> = ({
       setLoading(false);
       setRefreshing(false);
     }
-  }, [onTriggerFeedback]);
+  }, []);
 
   useEffect(() => {
     fetchStatus();

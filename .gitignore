@@ -37,6 +37,7 @@ data/verification_evidence.json
 data/verification_store.json
 data/autotrader_state.json
 data/terminal_revocation.json
+data/live_position_metadata.json
 
 # Retain only seed fixtures
 !data/seed_*.json

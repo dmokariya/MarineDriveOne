@@ -202,18 +202,25 @@ test('durable Alpaca credential store', async (t) => {
     const path = await import('node:path');
     const tmp = fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'alpaca-store-'));
     const prevCwd = process.cwd();
+    const prevDataDir = process.env.MARINEDRIVE_DATA_DIR;
+    const prevGoldDir = process.env.GOLDENGATE_DATA_DIR;
+    const dataDir = path.join(tmp, 'data');
     process.chdir(tmp);
+    process.env.MARINEDRIVE_DATA_DIR = dataDir;
+    delete process.env.GOLDENGATE_DATA_DIR;
     try {
       const store = new LocalFileCredentialStore();
       await store.set(paperRecord());
       const loaded = await store.get();
       assert.equal(loaded?.apiKey, 'PKPAPER1234567890');
-      const onDisk = JSON.parse(fs.readFileSync(path.join(tmp, 'data', 'alpaca_credentials.json'), 'utf8'));
+      const onDisk = JSON.parse(fs.readFileSync(path.join(dataDir, 'alpaca_credentials.json'), 'utf8'));
       assert.equal(onDisk.environment, 'PAPER');
       await store.delete();
       assert.equal(await store.get(), null);
     } finally {
       process.chdir(prevCwd);
+      if (prevDataDir === undefined) delete process.env.MARINEDRIVE_DATA_DIR; else process.env.MARINEDRIVE_DATA_DIR = prevDataDir;
+      if (prevGoldDir === undefined) delete process.env.GOLDENGATE_DATA_DIR; else process.env.GOLDENGATE_DATA_DIR = prevGoldDir;
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });

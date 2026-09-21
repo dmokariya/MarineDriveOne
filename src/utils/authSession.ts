@@ -7,6 +7,18 @@ import { getCurrentFirebaseUser } from '../services/firebase';
 export const TERMINAL_AUTH_STORAGE_KEY = 'marinedrive_terminal_auth_token';
 export const TERMINAL_AUTH_EXPIRY_KEY = 'marinedrive_terminal_auth_expiry';
 
+// Sign-out must never leave the operator staring at a disabled button: the
+// server-side cleanup calls are best-effort and bounded. A slow/unreachable
+// backend must not block the local sign-out.
+const SIGN_OUT_NETWORK_TIMEOUT_MS = 4000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+  return Promise.race([
+    promise,
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))
+  ]);
+}
+
 // Legacy fallback keys to ensure smooth migration if user previously logged in
 const LEGACY_STORAGE_KEYS = [
   'marinedrive_auth_session_token',
@@ -133,15 +145,22 @@ export async function signOutTerminal(): Promise<void> {
     await fetch('/api/autotrader/state', {
       method: 'POST',
       headers,
-      body: JSON.stringify({ running: false })
+      body: JSON.stringify({ running: false }),
+      signal: AbortSignal.timeout(SIGN_OUT_NETWORK_TIMEOUT_MS)
     });
   } catch {
     /* non-fatal: local sign-out must still proceed */
   }
-  // 2. Revoke all server sessions (operator-gated logout-all).
+  // 2. Revoke all server sessions (operator-gated logout-all). The Firebase ID
+  // token is minted per call and can itself stall, so the whole step is bounded.
   try {
-    const opHeaders = { 'Content-Type': 'application/json', ...(await getOperatorAuthHeaders()) };
-    await fetch('/api/auth/logout-all', { method: 'POST', headers: opHeaders });
+    const operatorHeaders = await withTimeout(getOperatorAuthHeaders(), SIGN_OUT_NETWORK_TIMEOUT_MS);
+    const opHeaders = { 'Content-Type': 'application/json', ...(operatorHeaders ?? {}) };
+    await fetch('/api/auth/logout-all', {
+      method: 'POST',
+      headers: opHeaders,
+      signal: AbortSignal.timeout(SIGN_OUT_NETWORK_TIMEOUT_MS)
+    });
   } catch {
     /* non-fatal */
   }

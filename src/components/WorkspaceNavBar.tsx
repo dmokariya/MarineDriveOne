@@ -48,6 +48,7 @@ interface WorkspaceNavBarProps {
   setActiveTab: (tab: TerminalActiveTab) => void;
   openPositionsCount: number;
   tradingMode: 'SHADOW' | 'LIVE';
+  brokerIsPaper?: boolean;
   isAutoTrading?: boolean;
   targetSessionTrades?: number | null;
   sessionTradesCount?: number;
@@ -69,6 +70,7 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
   setActiveTab,
   openPositionsCount,
   tradingMode,
+  brokerIsPaper = false,
   isAutoTrading = false,
   targetSessionTrades = 20,
   sessionTradesCount = 0,
@@ -466,7 +468,7 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
         </div>
 
         <div className="hidden lg:flex items-center space-x-2 text-[11px] text-slate-400 pl-2 shrink-0">
-          <span>Active Book: <strong className={tradingMode === 'LIVE' ? 'text-rose-400' : 'text-emerald-400'}>{tradingMode === 'LIVE' ? '🔴 LIVE ALPACA' : '🟢 SHADOW PAPER'}</strong></span>
+          <span>Active Book: <strong className={tradingMode === 'LIVE' ? 'text-rose-400' : 'text-emerald-400'}>{tradingMode === 'LIVE' ? (brokerIsPaper ? '🟠 LIVE-API (PAPER)' : '🔴 LIVE ALPACA') : '🟢 SHADOW PAPER'}</strong></span>
         </div>
       </div>
 
