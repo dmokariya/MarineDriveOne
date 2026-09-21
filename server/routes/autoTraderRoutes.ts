@@ -18,6 +18,7 @@ import {
 import { notify } from '../alertPipeline.js';
 import { assembleAlpacaConnectionState } from '../alpacaConnectionState.js';
 import { getProtectionRecords } from '../alpacaProviderProtection.js';
+import { getKillLatchState } from '../entryAdmissionGate.js';
 
 export function registerAutoTraderRoutes(app: Express, requireTerminalAuth: RequestHandler): void {
   app.get('/api/autotrader/status', requireTerminalAuth, async (_req, res) => {
@@ -32,13 +33,16 @@ export function registerAutoTraderRoutes(app: Express, requireTerminalAuth: Requ
       connectionError = err instanceof Error ? err.message : 'connection-state unavailable';
     }
     const providerProtection = await getProtectionRecords().catch(() => []);
+    const killLatch = getKillLatchState();
     res.json({
       success: true,
       status: getAutoTraderStatus(),
       serverExecutor: getServerExecutorStatus(),
       connection,
       connectionError,
-      providerProtection
+      providerProtection,
+      killSwitchActive: killLatch.latched,
+      killSwitchReason: killLatch.latched ? killLatch.reason : null
     });
   });
 
@@ -60,6 +64,19 @@ export function registerAutoTraderRoutes(app: Express, requireTerminalAuth: Requ
     }
     const mode = body.mode === 'LIVE' ? 'LIVE' : body.mode === 'SHADOW' ? 'SHADOW' : undefined;
     const operator = String((req.headers['x-user-id'] as string) || '').trim() || undefined;
+    // A latched emergency kill switch blocks starting AutoTrader. It must be
+    // explicitly reset first — the latch survives refresh/restart and cannot be
+    // cleared as a side effect of START.
+    if (body.running === true) {
+      const latch = getKillLatchState(operator);
+      if (latch.latched) {
+        return res.status(409).json({
+          success: false,
+          killSwitchActive: true,
+          message: `EMERGENCY KILL SWITCH ACTIVE — AUTO ENTRY BLOCKED. ${latch.reason} Reset the kill switch before starting AutoTrader.`
+        });
+      }
+    }
     const before = getAutoTraderStatus();
     const config = body.config as { maxConcurrentTrades?: number; targetSessionTrades?: number | null; strategyFilter?: string } | undefined;
     if (config) setServerExecutorConfig(config);

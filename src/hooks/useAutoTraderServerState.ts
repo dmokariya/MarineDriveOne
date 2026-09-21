@@ -60,7 +60,7 @@ const HEARTBEAT_MIN_INTERVAL_MS = 5_000;
 // different snapshots of the same server status.
 const STATUS_TTL_MS = 5_000;
 export interface ProviderProtectionStatus { symbol:string; state:'PROTECTED'|'UNPROTECTED'|'UNKNOWN'|'SERVER_MANAGED_OPTION'|'FLAT'; providerOrderId:string|null; qty:number; stop:number|null; target:number|null; updatedAtMs:number; detail?:string }
-interface SharedStatus { status: AutoTraderServerStatus | null; serverExecutor: ServerExecutorStatus | null; providerProtection: ProviderProtectionStatus[] }
+interface SharedStatus { status: AutoTraderServerStatus | null; serverExecutor: ServerExecutorStatus | null; providerProtection: ProviderProtectionStatus[]; killSwitchActive: boolean; killSwitchReason: string | null }
 let statusInFlight: Promise<SharedStatus | null> | null = null;
 let statusCache: { atMs: number; value: SharedStatus } | null = null;
 
@@ -77,7 +77,9 @@ async function fetchAutoTraderStatusShared(): Promise<SharedStatus | null> {
       const value: SharedStatus = {
         status: (data.status as AutoTraderServerStatus) ?? null,
         serverExecutor: (data.serverExecutor as ServerExecutorStatus) ?? null,
-        providerProtection: Array.isArray(data.providerProtection) ? data.providerProtection : []
+        providerProtection: Array.isArray(data.providerProtection) ? data.providerProtection : [],
+        killSwitchActive: data.killSwitchActive === true,
+        killSwitchReason: typeof data.killSwitchReason === 'string' ? data.killSwitchReason : null
       };
       statusCache = { atMs: Date.now(), value };
       return value;
@@ -94,6 +96,8 @@ export function useAutoTraderServerState() {
   const [status, setStatus] = useState<AutoTraderServerStatus | null>(null);
   const [serverExecutor, setServerExecutor] = useState<ServerExecutorStatus | null>(null);
   const [providerProtection, setProviderProtection] = useState<ProviderProtectionStatus[]>([]);
+  const [killSwitchActive, setKillSwitchActive] = useState(false);
+  const [killSwitchReason, setKillSwitchReason] = useState<string | null>(null);
   const lastHeartbeatSentMsRef = useRef(0);
   // Consecutive failed polls. After MAX_FAILURES the cached server status is
   // cleared so a stale snapshot cannot keep claiming the server owns execution
@@ -108,6 +112,10 @@ export function useAutoTraderServerState() {
       if (shared.status) setStatus(shared.status);
       if (shared.serverExecutor) setServerExecutor(shared.serverExecutor);
       setProviderProtection(shared.providerProtection);
+      // Fail-closed for entries: never clear a latched kill switch because of a
+      // poll failure; only a successful poll reflecting an explicit reset clears it.
+      setKillSwitchActive(shared.killSwitchActive);
+      setKillSwitchReason(shared.killSwitchReason);
     } else {
       failureCountRef.current += 1;
       if (failureCountRef.current >= MAX_FAILURES) {
@@ -165,5 +173,5 @@ export function useAutoTraderServerState() {
     }).catch(() => {});
   }, []);
 
-  return { status, serverExecutor, providerProtection, refresh, syncDesiredState, sendHeartbeat };
+  return { status, serverExecutor, providerProtection, killSwitchActive, killSwitchReason, refresh, syncDesiredState, sendHeartbeat };
 }

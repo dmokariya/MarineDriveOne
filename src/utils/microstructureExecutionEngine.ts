@@ -1,6 +1,7 @@
 import { MicrostructureExecutionLog, SmartContractSelectionVerdict, MarketRegime } from '../types';
 import { calculateTransactionCosts } from './riskGate';
 import { calculateBlackScholes } from './quantEngine';
+import { resolveStrategyVersion } from './strategyAttribution.js';
 
 const MICROSTRUCTURE_LOGS_KEY = 'marinedrive_microstructure_logs';
 
@@ -69,7 +70,7 @@ export function recordMicrostructureExecution(params: {
     totalStatutoryCostsINR: costBreakdown.totalCostUSD,
     timeBucket,
     marketRegime: params.marketRegime || 'BULL_TREND_STRONG',
-    strategyVersion: params.strategyVersion || 'ORB_BREAKOUT_V1',
+    strategyVersion: resolveStrategyVersion(params.strategyVersion),
     netAchievableExpectancyR: computeNetAchievableExpectancy(slippageINR, costBreakdown.totalCostUSD, qty)
   };
 

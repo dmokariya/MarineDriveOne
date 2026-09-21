@@ -1,7 +1,14 @@
 import React from 'react';
 import { QuantTradeRecord } from '../../utils/quantMemory';
+import { computeProfitCaptureRatioPct } from '../../utils/exitRetentionStudy';
 import { deriveClosedTradeBadges, TradeBadges } from './TradeBadges';
 import { CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react';
+
+/** N/A for missing/legacy excursion data — never fabricate a value. */
+const fmtExcursion = (value: number | null | undefined, digits = 2, prefix = '', suffix = ''): string => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 'N/A';
+  return `${prefix}${value.toFixed(digits)}${suffix}`;
+};
 
 interface ClosedTradesTableProps {
   todayTradesForBook: QuantTradeRecord[];
@@ -66,6 +73,13 @@ const ClosedTradesTableBase: React.FC<ClosedTradesTableProps> = ({
                     <th className="p-2">Gross P&L</th>
                     <th className="p-2">Taxes & Costs</th>
                     <th className="p-2">Net Realized</th>
+                    <th className="p-2 text-amber-300" title="Maximum Favourable Excursion (peak unrealized profit)">MFE $</th>
+                    <th className="p-2 text-amber-300">MFE %</th>
+                    <th className="p-2 text-amber-300">MFE R</th>
+                    <th className="p-2 text-rose-300" title="Maximum Adverse Excursion (peak unrealized drawdown)">MAE $</th>
+                    <th className="p-2 text-rose-300">MAE %</th>
+                    <th className="p-2 text-rose-300">MAE R</th>
+                    <th className="p-2 text-cyan-300" title="Realized gross P&L as a % of maximum favourable P&L">Capture %</th>
                     <th className="p-2">Exit Reason</th>
                     <th className="p-2 text-right">Time</th>
                   </tr>
@@ -96,6 +110,11 @@ const ClosedTradesTableBase: React.FC<ClosedTradesTableProps> = ({
                       : status === 'Unverified'
                       ? 'bg-amber-950 text-amber-300 border-amber-500/50'
                       : 'bg-purple-950 text-purple-300 border-purple-500/50';
+
+                    // Authoritative excursion data persisted into the canonical record
+                    // (capitalProductivityMetrics). Legacy/absent data shows N/A.
+                    const cpm = t.capitalProductivityMetrics;
+                    const profitCapturePct = computeProfitCaptureRatioPct(cpm?.MFE_INR ?? null, t.grossPnL);
 
                     return (
                       <tr key={t.id || idx} className="hover:bg-gray-900/40">
@@ -138,6 +157,13 @@ const ClosedTradesTableBase: React.FC<ClosedTradesTableProps> = ({
                         <td className={`p-2 font-black ${isWin ? 'text-emerald-400' : 'text-rose-400'}`}>
                           {isWin ? '+' : ''}${t.realizedPnL.toFixed(2)} ({t.realizedPnLPct >= 0 ? '+' : ''}{t.realizedPnLPct.toFixed(1)}%)
                         </td>
+                        <td className="p-2 text-amber-300">{fmtExcursion(cpm?.MFE_INR, 2, '$')}</td>
+                        <td className="p-2 text-amber-300">{fmtExcursion(cpm?.MFE_PCT, 2, '', '%')}</td>
+                        <td className="p-2 text-amber-300">{fmtExcursion(cpm?.MFE_R, 2)}</td>
+                        <td className="p-2 text-rose-300">{fmtExcursion(cpm?.MAE_INR, 2, '$')}</td>
+                        <td className="p-2 text-rose-300">{fmtExcursion(cpm?.MAE_PCT, 2, '', '%')}</td>
+                        <td className="p-2 text-rose-300">{fmtExcursion(cpm?.MAE_R, 2)}</td>
+                        <td className="p-2 text-cyan-300 font-bold">{fmtExcursion(profitCapturePct, 1, '', '%')}</td>
                         <td className="p-2 text-[10px] text-gray-400">{t.exitReason}</td>
                         <td className="p-2 text-right text-[10px] text-gray-400">{t.closedAtTime}</td>
                       </tr>

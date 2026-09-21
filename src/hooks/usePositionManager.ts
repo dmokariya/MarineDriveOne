@@ -23,6 +23,15 @@ import { evaluatePortfolioRiskGovernor } from '../utils/portfolioRiskGovernor.js
 import { isEntryVerifiedShadowPosition } from '../utils/shadowEvidence.js';
 import { buildDecisionTimeSnapshot } from '../utils/decisionTimeSnapshot.js';
 import { emitPositionExit, emitRealizedPnLThreshold } from '../utils/alertEmit.js';
+import {
+  buildEntryIntentKey,
+  hasActiveEntryIntent,
+  recordEntryIntent,
+  pruneEntryIntents,
+  type EntryIntentMap
+} from '../utils/entryIntentLedger.js';
+import { etDateKey } from '../utils/etClock.js';
+import { resolveStrategyVersion } from '../utils/strategyAttribution.js';
 
 export interface UsePositionManagerProps {
   tradingMode: 'SHADOW' | 'LIVE';
@@ -65,11 +74,37 @@ export function usePositionManager({
   // Continuous Risk Guardian Loop (SL, TSL, Target, Time-Stop)
   const exitsInFlight = useRef(new Set<string>());
   const pendingExitRetries = useRef(new Set<string>());
+  // Durable entry-intent ledger: one intent cannot create two economic entries,
+  // and the reservation survives a refresh. Stale entries (position no longer
+  // open) are ignored and pruned, so a closed trade never blocks a later re-entry.
+  const entryIntentsRef = useRef<EntryIntentMap | null>(null);
+  if (entryIntentsRef.current === null) {
+    try {
+      const raw = localStorage.getItem('marinedrive_entry_intents');
+      const parsed = raw ? JSON.parse(raw) : {};
+      entryIntentsRef.current = parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      entryIntentsRef.current = {};
+    }
+  }
+  const persistEntryIntents = () => {
+    try {
+      localStorage.setItem('marinedrive_entry_intents', JSON.stringify(entryIntentsRef.current || {}));
+    } catch {
+      // Blocked/quota storage: the reservation degrades to in-memory only.
+    }
+  };
   const latestQuotes = useRef(quotes);
   latestQuotes.current = quotes;
   useStableInterval(() => {
       const openIds = new Set(positions.filter(p => p.status === 'OPEN').map(p => p.id));
       for (const id of exitsInFlight.current) if (!openIds.has(id)) exitsInFlight.current.delete(id);
+      // Prune stale entry intents (closed/crashed) so they never block re-entry.
+      const prunedIntents = pruneEntryIntents(entryIntentsRef.current || {}, openIds, Date.now());
+      if (Object.keys(prunedIntents).length !== Object.keys(entryIntentsRef.current || {}).length) {
+        entryIntentsRef.current = prunedIntents;
+        persistEntryIntents();
+      }
       const { updatedPositions, triggeredExits } = evaluateAllOpenPositionsRisk(positions, quotes);
       reportWorker('exit', `${openIds.size} open; ${triggeredExits.length} exit triggers; ${exitsInFlight.current.size} exits pending. Missing quotes defer evaluation.`);
 
@@ -126,6 +161,25 @@ export function usePositionManager({
     }
     if (isExpired) {
       addLog('SYSTEM', `⚠️ MANUAL OVERRIDE: operator is deliberately taking the expired setup for ${signal.symbol}.`, signal.symbol);
+    }
+
+    // ONE INTENT = ONE ECONOMIC ENTRY. Block a duplicate/concurrent entry for the
+    // same (mode, symbol, direction, strategy, ET session) while the prior
+    // position is still open — durable across a refresh via the ledger.
+    const intentKey = buildEntryIntentKey({
+      mode: 'SHADOW',
+      symbol: signal.symbol,
+      direction: signal.direction,
+      strategyVersion: signal.strategyVersion,
+      sessionDateET: etDateKey(now)
+    });
+    const openIdsNow = new Set(positions.filter(p => p.status === 'OPEN').map(p => p.id));
+    if (hasActiveEntryIntent(entryIntentsRef.current || {}, intentKey, openIdsNow)) {
+      addLog('REJECT', `Duplicate entry blocked: an equivalent SHADOW intent for ${signal.symbol} is already open.`, signal.symbol);
+      if (origin === 'MANUAL') {
+        addToast('WARNING', 'Duplicate Entry Blocked', `${signal.symbol}: an equivalent position is already open.`);
+      }
+      return false;
     }
 
     // Explicit 250ms paper latency assumption; refresh quote at execution, not signal time.
@@ -221,7 +275,7 @@ export function usePositionManager({
       unrealizedPnL: 0,
       unrealizedPnLPct: 0,
       origin,
-      strategyVersion: signal.strategyVersion || 'ORB_BREAKOUT_V1',
+      strategyVersion: resolveStrategyVersion(signal.strategyVersion),
       verificationStatus: 'VERIFIED_SHADOW',
       quoteSource: prep.quoteSource,
       signalId: signal.id,
@@ -277,7 +331,7 @@ export function usePositionManager({
       origin,
       signalId: signal.id,
       decisionId,
-      strategyVersion: signal.strategyVersion || 'VWAP_PULLBACK_V1',
+      strategyVersion: resolveStrategyVersion(signal.strategyVersion),
       executionStrategyTag: signal.executionStrategyTag || 'SINGLE_DIRECTIONAL',
       legRoleTag: signal.legRoleTag,
       comboGroupId: signal.comboGroupId,
@@ -290,6 +344,10 @@ export function usePositionManager({
       pnlInR: 0,
       mfe: 0,
       mae: 0,
+      mfePct: 0,
+      maePct: 0,
+      mfeR: 0,
+      maeR: 0,
       distanceToSL: +(Math.abs(prep.currentLtp - prep.slPrice)).toFixed(2),
       distanceToTarget: +(Math.abs(prep.tgPrice - prep.currentLtp)).toFixed(2),
       timestamp,
@@ -369,6 +427,8 @@ export function usePositionManager({
       return true;
     }
     shadowLifecycleTracker.registerShadowExecution(newPos);
+    entryIntentsRef.current = recordEntryIntent(entryIntentsRef.current || {}, intentKey, newPos.id, Date.now());
+    persistEntryIntents();
     setTimeout(() => handleFetchLiveQuotes(true), 50);
     addLog('FILL_BUY', `⚡ Shadow Trade Executed: ${signal.symbol} (${executionQuantity} Qty @ $${prep.fillPrice.toFixed(2)})`, signal.symbol);
     addToast('SUCCESS', 'Shadow Order Executed', `${signal.symbol}: ${executionQuantity} Qty @ $${prep.fillPrice.toFixed(2)}`);

@@ -10,6 +10,7 @@ import { classifyExpirySeries, type ExpirySeriesType } from './candidateUniverse
 import { calculateBlackScholes, solveImpliedVolatility } from './blackScholes';
 import { calculateUnderlyingTechnicals, deriveMarketRegime } from './technicalIndicators';
 import { calculateTransactionCosts } from '../riskGate';
+import { roundTripSpreadCostUSD, isEconomicallyUnattractive } from '../entryFriction';
 import { estimateExecutionPrice } from '../executionModel';
 import { selectBestQualifiedStrategy } from '../strategyRegistry';
 import { getQuantTradeJournal } from '../quantMemory';
@@ -184,6 +185,13 @@ export function evaluateContractQuantMetrics(
 
     const expectedValueINR = Math.round(lotSize * ((winProbabilityPct / 100) * Math.abs(targetPrice - executableEntryPrice) - (1 - winProbabilityPct / 100) * Math.abs(executableEntryPrice - stopLossPrice)));
     const txCost = calculateTransactionCosts(executableEntryPrice, targetPrice, lotSize, 'EQUITY_INTRADAY', 'NSE');
+    // Net edge must clear REALISTIC round-trip friction. `netExpectedValueINR`
+    // stays statutory-only so SHADOW emission/ranking is byte-identical; the
+    // friction-aware verdict is a SEPARATE LIVE-only admission flag.
+    const spreadCostUSD = roundTripSpreadCostUSD(bestBid, bestAsk, lotSize);
+    const totalFrictionUSD = +(txCost.totalCostUSD + spreadCostUSD).toFixed(4);
+    const grossTargetMoveUSD = Math.abs(targetPrice - executableEntryPrice) * lotSize;
+    const economicallyUnattractive = isEconomicallyUnattractive(grossTargetMoveUSD, totalFrictionUSD);
     const netExpectedValueINR = Math.round(expectedValueINR - txCost.totalCostUSD);
 
     const totalScore = Math.min(100, Math.max(10, Math.round(winProbabilityPct)));
@@ -228,6 +236,7 @@ export function evaluateContractQuantMetrics(
       isMustTakeTrade,
       mustTakeReason: isMustTakeTrade ? `🔥 INSTITUTIONAL ACCUMULATION: ${cleanSym} intraday momentum with Delta 1.00, qualified ${qualifiedStrategyVersion || 'EQUITY_INTRADAY_V1'} setup.` : undefined,
       isBadTradeWarning,
+      economicallyUnattractive,
       badTradeReason,
       isCounterTrend: false,
       optionStyle: 'EQUITY' as const,
@@ -517,6 +526,10 @@ export function evaluateContractQuantMetrics(
   const expectedValueINR = Math.round(lotSize * ((winProbRatio * potentialReward) - ((1 - winProbRatio) * potentialRisk)));
 
   const txCost = calculateTransactionCosts(executableEntryPrice, targetPrice, lotSize, 'OPTION', underlying === 'IWM' || underlying === 'XLF' ? 'BSE' : 'NSE');
+  const spreadCostUSD = roundTripSpreadCostUSD(bestBid, bestAsk, lotSize);
+  const totalFrictionUSD = +(txCost.totalCostUSD + spreadCostUSD).toFixed(4);
+  const grossTargetMoveUSD = Math.abs(targetPrice - executableEntryPrice) * lotSize;
+  const economicallyUnattractive = isEconomicallyUnattractive(grossTargetMoveUSD, totalFrictionUSD);
   const netExpectedValueINR = Math.round(expectedValueINR - txCost.totalCostUSD);
 
   let thetaStatus: 'SAFE_LOW_DECAY' | 'MODERATE' | 'HIGH_DECAY_RISK' | 'SEVERE_HIGH_DECAY' = 'MODERATE';
@@ -600,6 +613,7 @@ export function evaluateContractQuantMetrics(
     isMustTakeTrade,
     mustTakeReason,
     isBadTradeWarning,
+    economicallyUnattractive,
     badTradeReason,
     isCounterTrend,
     counterTrendWarning: isCounterTrend ? `⚠️ COUNTER-TREND WARNING: Market regime is ${marketRegime}. Buying ${isCE ? 'Calls' : 'Puts'} carries lower directional probability.` : undefined,

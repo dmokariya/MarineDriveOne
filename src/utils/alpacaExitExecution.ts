@@ -63,7 +63,9 @@ export async function executeAlpacaLiveExit(
 
     const exitOrderId = placed.orderId;
     let exitPollCount = 0;
+    let holdRetries = 0;
     const maxExitPolls = 8;
+    const MAX_HOLD_RETRIES = 2;
 
     const verifyExitFill = async () => {
       exitPollCount++;
@@ -85,7 +87,7 @@ export async function executeAlpacaLiveExit(
           // Broker fill quantity is contracts; normalize back to shares for the book.
           const exitFilledQty = isOption ? outcome.filledQuantity * 100 : outcome.filledQuantity;
           const exitReason = customReasonText || 'MANUAL_SQUAREOFF';
-          const posToRecord: ActivePosition = { ...pos, quantity: exitFilledQty, currentPrice: exitAvgPrice };
+          const posToRecord: ActivePosition = { ...pos, quantity: exitFilledQty, currentPrice: exitAvgPrice, brokerExitId: exitOrderId };
           const existingClosure = findExistingClosureRecord(getQuantTradeJournal(), posToRecord, { fullQuantity: pos.quantity });
           let closedRecord: { realizedPnL: number; realizedPnLPct: number };
           if (existingClosure) {
@@ -144,7 +146,11 @@ export async function executeAlpacaLiveExit(
             ctx.setPositions((prev) => prev.filter((p) => p.id !== pos.id));
             ctx.triggerLinkedExits(pos, exitReason);
           } else {
+            // Partial close: the broker order is COMPLETE for what filled, so the
+            // remaining quantity is genuinely still held. Release the reservation
+            // or the remainder would be stranded and unexitable for the tab's life.
             ctx.setPositions((prev) => prev.map((p) => (p.id === pos.id ? { ...p, quantity: p.quantity - exitFilledQty } : p)));
+            ctx.releaseExitReservation?.(pos.id);
           }
 
           ctx.addLog('API_ACK', `POSITION EXITED ON ALPACA! ${pos.symbol} (${exitFilledQty} Qty @ $${exitAvgPrice}). Net Realized P&L: $${closedRecord.realizedPnL.toFixed(2)}`, pos.symbol);
@@ -165,12 +171,19 @@ export async function executeAlpacaLiveExit(
           ctx.addLog('SYSTEM', `[LIVE EXIT] ${pos.symbol}: broker reported COMPLETE without verified fill details — awaiting reconciliation (never book an unverified fill).`, pos.symbol);
           ctx.addToast('WARNING', 'Exit Awaiting Reconciliation', `${pos.symbol}: broker COMPLETE but fill not verified.`);
         } else if (outcome.action === 'HOLD') {
-          // Polling exhausted while the order may still be working. Alert the
-          // operator and release the reservation after a bounded backoff so the
-          // guardian can retry instead of the position being stranded.
-          ctx.addLog('SYSTEM', `[LIVE EXIT] ${pos.symbol}: exit order ${exitOrderId} still working after ${exitPollCount} polls — will retry after backoff.`, pos.symbol);
-          ctx.addToast('WARNING', 'Exit Still Working', `${pos.symbol}: square-off not confirmed; retrying after a short backoff.`);
-          setTimeout(() => ctx.releaseExitReservation?.(pos.id), 15_000);
+          // Polling exhausted while the order may still be working. Re-verify the
+          // broker order before releasing — releasing a still-working exit risks a
+          // second closing order (over-exit). Only after bounded re-checks do we
+          // release for a retry, and never while the order is still working.
+          if (holdRetries < MAX_HOLD_RETRIES) {
+            holdRetries++;
+            ctx.addLog('SYSTEM', `[LIVE EXIT] ${pos.symbol}: exit order ${exitOrderId} still working after ${exitPollCount} polls — re-verifying (${holdRetries}/${MAX_HOLD_RETRIES}) before any retry.`, pos.symbol);
+            setTimeout(() => { void verifyExitFill(); }, 15_000);
+          } else {
+            ctx.addLog('SYSTEM', `[LIVE EXIT] ${pos.symbol}: exit order ${exitOrderId} still working after bounded re-checks — releasing reservation for reconciliation-driven retry.`, pos.symbol);
+            ctx.addToast('WARNING', 'Exit Still Working', `${pos.symbol}: square-off not confirmed; released for retry after reconciliation.`);
+            ctx.releaseExitReservation?.(pos.id);
+          }
         } else if (outcome.action === 'POLL') {
           setTimeout(verifyExitFill, 600);
         }

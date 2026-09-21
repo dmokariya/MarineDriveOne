@@ -567,6 +567,8 @@ export interface LiveTradeSignal {
   isMustTakeTrade?: boolean; // 🔥 Institutional High-Probability Setup (≥80% Calibrated Win Rate & Positive EV)
   mustTakeReason?: string; // Explanation of CAS system loophole
   isBadTradeWarning?: boolean; // ⚠️ True if low probability / OTM theta trap
+  /** LIVE-only net-edge-after-friction verdict: expected move does not clear spread + fees. */
+  economicallyUnattractive?: boolean;
   badTradeReason?: string; // Detailed warning explanation
   isCounterTrend?: boolean; // True if opposing current market regime
   counterTrendWarning?: string; // Warning banner text

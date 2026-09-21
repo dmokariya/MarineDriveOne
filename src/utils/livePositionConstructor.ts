@@ -1,6 +1,7 @@
 import { ActivePosition, LiveTradeSignal } from '../types.js';
 import { buildExceptionalManagementPolicy, classifyOpportunity } from './exceptionalOpportunity.js';
 import { buildDecisionTimeSnapshot } from './decisionTimeSnapshot.js';
+import { resolveStrategyVersion } from './strategyAttribution.js';
 
 export interface ConstructLivePositionParams {
   orderId: string;
@@ -80,13 +81,19 @@ export function constructLivePosition({
     stopLossPrice: initialStopLoss,
     unrealizedPnL: 0,
     unrealizedPnLPct: 0,
+    mfe: 0,
+    mae: 0,
+    mfePct: 0,
+    maePct: 0,
+    mfeR: 0,
+    maeR: 0,
     timestamp: new Date().toLocaleTimeString(),
     openedAtMs: Date.now(),
     status: 'OPEN',
     mode: 'LIVE',
     isPaper: false,
     origin,
-    strategyVersion: signal.strategyVersion || 'VWAP_PULLBACK_V1',
+    strategyVersion: resolveStrategyVersion(signal.strategyVersion),
     executionStrategyTag: signal.executionStrategyTag || 'SINGLE_DIRECTIONAL',
     legRoleTag: signal.legRoleTag,
     comboGroupId: signal.comboGroupId,
@@ -120,7 +127,7 @@ export function constructLivePosition({
       marketRegime: signal.marketRegime,
       rvol: signal.priceAction?.rvol,
       atr: signal.atr,
-      strategyVersion: signal.strategyVersion || 'VWAP_PULLBACK_V1',
+      strategyVersion: resolveStrategyVersion(signal.strategyVersion),
       quoteSource: 'ALPACA_LIVE'
     })
   };

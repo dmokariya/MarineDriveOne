@@ -1,6 +1,11 @@
 import React from 'react';
 import type { ShadowCapacityReport } from '../utils/autoTraderCapacityReport';
 import { getAutoTraderDiagnostics, type AutoTraderDiagnosticsSummary } from '../utils/autoTraderDiagnostics';
+import {
+  getStrategyAttributionSummary,
+  classifyAttributionGap,
+  type StrategyAttributionSummary
+} from '../utils/strategyAttributionDiagnostics';
 
 interface AutoTraderCapacityPanelProps {
   report: ShadowCapacityReport;
@@ -37,6 +42,7 @@ const BLOCK_LABELS: Record<string, string> = {
  */
 export const AutoTraderCapacityPanel: React.FC<AutoTraderCapacityPanelProps> = ({ report }) => {
   const diagnostics: AutoTraderDiagnosticsSummary | null = getAutoTraderDiagnostics();
+  const attribution: StrategyAttributionSummary | null = getStrategyAttributionSummary();
   const r = report;
 
   const quotaText = r.remainingQuota === null ? `∞ / target ${r.targetSessionTrades ?? 1}` : `${r.remainingQuota} left / ${r.targetSessionTrades}`;
@@ -74,6 +80,24 @@ export const AutoTraderCapacityPanel: React.FC<AutoTraderCapacityPanelProps> = (
             .join(', ')}]
         </div>
       )}
+      {attribution && attribution.candidates > 0 && (() => {
+        const gap = classifyAttributionGap(attribution);
+        const top = Object.entries(attribution.selectedByStrategy)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 4)
+          .map(([v, n]) => `${v} ${n}`)
+          .join(', ');
+        const gapColor = gap === 'DATA_GAP' ? 'text-rose-300' : gap === 'STRICT_RULES' ? 'text-amber-300' : 'text-gray-400';
+        return (
+          <div className="font-mono text-gray-400" title="Strategy attribution: candles valid vs unstrategized (data-gap vs strict-rules)">
+            <span className={gapColor}>attr: {gap}</span>
+            {' · '}candles {attribution.validCandleCandidates}/{attribution.candidates}
+            {' · '}named {attribution.strategizedCandidates}
+            {' · '}fallback {attribution.unstrategizedCandidates}
+            {top ? <span className="block truncate">top: {top}</span> : null}
+          </div>
+        );
+      })()}
     </div>
   );
 };

@@ -10,6 +10,7 @@ import { depthFill } from '../src/utils/depthFill.js';
 import { istDateKey as getIstDateKey } from '../src/utils/istClock.js';
 import { EVIDENCE_CONFIG_FREEZE_VERSION } from '../src/utils/outcomeProvenance.js';
 import type { CapitalProductivityMetrics } from '../src/utils/capitalProductivityMetrics.js';
+import { resolveStrategyVersion } from '../src/utils/strategyAttribution.js';
 
 export interface DbEmpiricalOutcome {
   id: string;
@@ -803,7 +804,7 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
       outcome.quoteSource || 'UNKNOWN',
       isDepthBool ? 1 : 0,
       outcome.executionQuality || 'UNVERIFIED_LTP',
-      outcome.strategyVersion || 'ORB_BREAKOUT_V1',
+      resolveStrategyVersion(outcome.strategyVersion),
       outcome.symbol,
       outcome.category || 'INDEX_FNO',
       outcome.underlying || 'UNKNOWN',
@@ -846,7 +847,16 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
     try {
       const cache = loadMirrorCache();
       if (outcome && outcome.id) {
-        cache[outcome.id] = outcome;
+        // B3-3: store the SANITIZED verification verdict, not the caller's raw
+        // claim. The SQLite row already uses `finalVerified`; the mirror must
+        // match so a future hydrate-from-mirror can never import a false
+        // VERIFIED_SHADOW/`isExecutionVerified:true` record into trusted learning.
+        cache[outcome.id] = {
+          ...outcome,
+          isExecutionVerified: finalVerified,
+          depthAvailable: isDepthBool,
+          executionQuality: finalVerified ? outcome.executionQuality : 'UNVERIFIED_LTP'
+        };
         mirrorDirty = true;
       }
     } catch (mirrorErr: any) {

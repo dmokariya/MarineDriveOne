@@ -69,4 +69,13 @@ function shadowPos(id: string, symbol: string, orderId: string, openedAtMs: numb
   assert.equal(carried, MAX_RECOVERABLE_SHADOW_POSITIONS, 'shadow bodies bounded');
 }
 
+// 6. Staleness: a stale checkpoint must not resurrect a phantom OPEN trade.
+{
+  const cp = buildOpenPositionEvidenceCheckpoint([shadowPos('P1', 'AAPL', 'SHD_1', 1000)], 5000);
+  const stale = restoreShadowPositionsFromCheckpoint([], cp, new Set(), 5000 + 3 * 60_000 + 1);
+  assert.equal(stale.length, 0, 'stale checkpoint does not resurrect');
+  const fresh = restoreShadowPositionsFromCheckpoint([], cp, new Set(), 5000 + 60_000);
+  assert.equal(fresh.length, 1, 'fresh checkpoint still recovers');
+}
+
 console.log('openPositionEvidenceCheckpoint: all assertions passed');

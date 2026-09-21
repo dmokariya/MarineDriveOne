@@ -285,6 +285,16 @@ export interface RiskGateValidationParams {
  * Evaluates session calendar, opening filters, EOD cutoffs, freshness,
  * depth absorption, OI/volume liquidity, spread, slippage, IV sanity, and sizing.
  * In SHADOW mode, execution and timing restrictions are relaxed to foster quant learning.
+ *
+ * ⚠️ NON-AUTHORITATIVE / LEGACY (B3-6): this function is NOT on any live or shadow
+ * entry path and must not be wired as-is. Its session/EOD/opening gates call
+ * `evaluateMarketCalendar`, which is the LEGACY India (IST/NSE) calendar, not the
+ * canonical US/ET session (`server/utils/usMarketSession.ts`). The authoritative
+ * automatic-entry admission is `server/entryAdmissionGate.ts`; quote freshness,
+ * spread, depth and OI are enforced by `executionEligibility.ts`; directional
+ * concentration by `portfolioRiskGovernor.ts`. Wiring this function would enforce
+ * the wrong market calendar. Kept only as a pure, unit-tested reference; do not
+ * add a production caller without first porting it to the US/ET session model.
  */
 export function evaluatePreTradeRiskGate(params: RiskGateValidationParams): PreTradeValidationResult {
   const nowMs = Date.now();

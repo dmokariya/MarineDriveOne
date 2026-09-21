@@ -5,6 +5,7 @@ import { lookupLiveQuote } from '../quoteLookup';
 import { parseContractSymbol } from './symbolParser';
 import { evaluateContractQuantMetrics } from './contractEvaluator';
 import { calculateVerifiedKeyMarketLevels } from '../keyMarketLevels';
+import { buildStrategyAttributionSummary, type StrategyAttributionSummary } from '../strategyAttributionDiagnostics';
 
 /**
  * A quote is "live" only when it is genuinely trusted Alpaca data. A positive
@@ -52,6 +53,8 @@ export function scanGoldenFunnelUniverse(
   interestingCandidates: FunnelCandidate[];
   allCandidates: FunnelCandidate[];
   rankedSignals: LiveTradeSignal[];
+  /** Read-only attribution diagnostic: data-gap vs strict-rules per scan. */
+  strategyAttribution: StrategyAttributionSummary;
 } {
   const timeStr = new Date().toTimeString().split(' ')[0];
   const nowMs = Date.now();
@@ -394,7 +397,10 @@ export function scanGoldenFunnelUniverse(
     strongCandidates,
     interestingCandidates,
     allCandidates,
-    rankedSignals
+    rankedSignals,
+    strategyAttribution: buildStrategyAttributionSummary(
+      evaluatedCandidates.map((c) => ({ candleStatus: c.signal.candleStatus, strategyVersion: c.signal.strategyVersion }))
+    )
   };
 }
 

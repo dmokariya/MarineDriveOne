@@ -26,6 +26,8 @@ import {
   type AutoTraderDiagnosticsSummary
 } from '../utils/autoTraderDiagnostics.js';
 import { dispatchPendingSquareOffs } from '../utils/pendingSquareOffDispatch.js';
+import { resolveStrategyVersion } from '../utils/strategyAttribution.js';
+import { publishStrategyAttributionSummary } from '../utils/strategyAttributionDiagnostics.js';
 import { requestScreenWakeLock, releaseScreenWakeLock, setupWakeLockReacquisition } from '../utils/wakeLock.js';
 
 export interface UseAutoTraderEngineProps {
@@ -66,6 +68,12 @@ export interface UseAutoTraderEngineProps {
    */
   serverOpenSymbols?: ReadonlySet<string>;
   /**
+   * Server-authoritative emergency kill latch. When true, ALL new automatic
+   * entries are blocked (browser SHADOW included) until an explicit authorized
+   * reset. Scanning/observation and position exits are unaffected.
+   */
+  killLatched?: boolean;
+  /**
    * Server continuity: called once per executing cycle so the server can hold the
    * authoritative running state and detect a stall. Must never throw or block the
    * cycle.
@@ -103,6 +111,7 @@ export function useAutoTraderEngine({
   handleExecuteSignal,
   serverExecutorActive = false,
   serverOpenSymbols,
+  killLatched = false,
   onCycle
 }: UseAutoTraderEngineProps) {
   const lastAutoScannerRunRef = useRef<number>(0);
@@ -200,6 +209,8 @@ export function useAutoTraderEngine({
         lastAutoScannerRunRef.current = now;
         try {
           const scanRes = scanGoldenFunnelUniverse(quotes, spotIndices, candlesCache, tradingMode === 'SHADOW' ? underQuotaStrategyVersions(getExecutedTodayByStrategy()) : undefined);
+          // Read-only attribution diagnostic (data-gap vs strict-rules).
+          publishStrategyAttributionSummary(scanRes.strategyAttribution);
           const mergedSignals: LiveTradeSignal[] = scanRes.rankedSignals && scanRes.rankedSignals.length > 0
             ? [...scanRes.rankedSignals]
             : [];
@@ -289,7 +300,7 @@ export function useAutoTraderEngine({
 
           // Enforce strategy filter when in single-strategy shadow mode
           const isStrategyMatched = tradingMode === 'SHADOW' && shadowStrategyFilter !== 'ALL'
-            ? ((sig.strategyVersion || 'VWAP_PULLBACK_V1') === shadowStrategyFilter)
+            ? ((resolveStrategyVersion(sig.strategyVersion)) === shadowStrategyFilter)
             : true;
 
           const candidatePolicy = evaluateAutoTraderCandidatePolicy({
@@ -300,6 +311,7 @@ export function useAutoTraderEngine({
             strategyQualified: sig.isStrategyQualified,
             isMustTakeTrade: sig.isMustTakeTrade,
             isBadTradeWarning: sig.isBadTradeWarning,
+            economicallyUnattractive: sig.economicallyUnattractive,
             isCounterTrend: sig.isCounterTrend,
             netExpectedValueINR,
             delta: sig.greeks?.delta,
@@ -349,7 +361,7 @@ export function useAutoTraderEngine({
               decisionId: `DEC_${nowMs}_${sig.symbol}_${idx}`,
               symbol: sig.symbol,
               side: sig.direction,
-              strategyVersion: sig.strategyVersion || 'VWAP_PULLBACK_V1',
+              strategyVersion: resolveStrategyVersion(sig.strategyVersion),
               predictionVersion: (sig as any).entryTimeContext?.predictionVersion,
               rankingIndex: idx + 1,
               marketRegime: normalizeEmpiricalMarketRegime(sig.marketRegime),
@@ -394,7 +406,7 @@ export function useAutoTraderEngine({
                   decisionId: `DEC_${Date.now()}_${sig.symbol}_CAP`,
                   symbol: sig.symbol,
                   side: sig.direction,
-                  strategyVersion: sig.strategyVersion || 'VWAP_PULLBACK_V1',
+                  strategyVersion: resolveStrategyVersion(sig.strategyVersion),
                   rankingIndex: 0,
                   marketRegime: normalizeEmpiricalMarketRegime(sig.marketRegime),
                   sessionBucket: 'REGULAR',
@@ -439,6 +451,15 @@ export function useAutoTraderEngine({
             executedCount: batchToExecute.length
           }));
 
+          if (killLatched) {
+            // EMERGENCY KILL LATCH: block ALL new automatic entries (browser
+            // SHADOW included) until an explicit authorized reset. Scanning and
+            // observation continue; position exits are handled by the position
+            // manager loop and are never blocked by this latch.
+            reportWorker('entry', 'BLOCKED — emergency kill switch latched');
+            return;
+          }
+
           batchToExecute.forEach((topSig) => {
             const symbolKey = topSig.symbol.toUpperCase();
             if (inFlightSymbolsRef.current.has(symbolKey)) return;
@@ -454,7 +475,7 @@ export function useAutoTraderEngine({
                 decisionId: `DEC_${Date.now()}_${topSig.symbol}_EXEC`,
                 symbol: topSig.symbol,
                 side: topSig.direction,
-                strategyVersion: topSig.strategyVersion || 'VWAP_PULLBACK_V1',
+                strategyVersion: resolveStrategyVersion(topSig.strategyVersion),
                 predictionVersion: (topSig as any).entryTimeContext?.predictionVersion,
                 rankingIndex: 0,
                 marketRegime: normalizeEmpiricalMarketRegime(topSig.marketRegime),

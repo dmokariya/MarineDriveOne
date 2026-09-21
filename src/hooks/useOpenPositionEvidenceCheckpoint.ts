@@ -45,7 +45,7 @@ export function useOpenPositionEvidenceCheckpoint(args: {
         getQuantTradeJournal().map((r) => String(r.entryOrderId || '')).filter(Boolean)
       );
       setPositions((prev) => {
-        const withRestored = restoreShadowPositionsFromCheckpoint(prev, checkpoint, closedEntryOrderIds);
+        const withRestored = restoreShadowPositionsFromCheckpoint(prev, checkpoint, closedEntryOrderIds, Date.now());
         return mergeCheckpointIntoPositions(withRestored, checkpoint);
       });
     })();

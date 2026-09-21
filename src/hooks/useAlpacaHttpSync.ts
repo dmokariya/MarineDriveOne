@@ -474,6 +474,13 @@ export function useAlpacaHttpSync({
                 pnlInR: shadowMetrics.pnlInR,
                 mfe: shadowMetrics.mfe,
                 mae: shadowMetrics.mae,
+                // Persist the FULL excursion set, not just INR. Omitting mfePct/maePct
+                // left `capitalProductivityMetrics.MFE_PCT/R` and
+                // `profitGivebackLearning.peakProfitPct` null on every closed trade.
+                mfePct: shadowMetrics.mfePct,
+                maePct: shadowMetrics.maePct,
+                mfeR: shadowMetrics.mfeR,
+                maeR: shadowMetrics.maeR,
                 distanceToSL: shadowMetrics.distanceToSL,
                 distanceToTarget: shadowMetrics.distanceToTarget,
                 durationFormatted: shadowMetrics.durationFormatted,
@@ -710,6 +717,21 @@ export function useAlpacaHttpSync({
           if (phantomIds.length > 0) {
             setPositions((prev) => prev.filter((p) => !phantomIds.includes(p.id)));
             addLog('SYSTEM', `[RECONCILIATION] ${phantomIds.length} local LIVE position(s) no longer held at Alpaca; dropped from active book (no closure journaled).`, '');
+          }
+
+          // B3-5: broker truth also RECOVERS. A position the broker holds but the
+          // terminal is not tracking (crash/restart/storage wipe) is re-imported as
+          // an UNMANAGED position — recovery reconstructs an existing trade, it
+          // never creates a new economic one (no order is placed here).
+          const localSymbols = new Set(localLive.map((p) => p.symbol.toUpperCase()));
+          const orphans = broker.filter((p) => !localSymbols.has(p.symbol.toUpperCase()));
+          if (orphans.length > 0) {
+            setPositions((prev) => {
+              const existingIds = new Set(prev.map((p) => p.id));
+              const add = orphans.filter((o) => !existingIds.has(o.id));
+              return add.length > 0 ? [...prev, ...add] : prev;
+            });
+            addLog('SYSTEM', `[RECOVERY] ${orphans.length} broker position(s) not tracked locally were reconstructed as unmanaged (auto risk controls disabled).`, '');
           }
         }
 

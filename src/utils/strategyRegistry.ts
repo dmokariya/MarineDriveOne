@@ -436,11 +436,14 @@ export const STRATEGY_REGISTRY: Record<string, DefinedStrategyRule> = {
         return { isQualified: false, direction: 'BUY', modelScore: 0, stopLossPrice: 0, targetPrice: 0, rationale: 'Missing flag data', invalidationReason: 'Insufficient candle history' };
       }
       const n = candles.length;
-      const impulseStart = candles[n - 8].close;
-      const impulseEnd = candles[n - 4].close;
+      const impulseStart = candles[n - 9].close;
+      const impulseEnd = candles[n - 5].close;
       const bullImpulse = (impulseEnd - impulseStart) >= ind.atr14 * 1.5;
       const bearImpulse = (impulseStart - impulseEnd) >= ind.atr14 * 1.5;
-      const flagBars = candles.slice(n - 4);
+      // Flag = the consolidation AFTER the impulse, EXCLUDING the current breakout
+      // bar. Including the current bar made `currentLtp > flagHigh` self-referential
+      // (price can never exceed a high that already contains it) => never qualified.
+      const flagBars = candles.slice(n - 4, n - 1);
       const flagHigh = Math.max(...flagBars.map((c) => c.high));
       const flagLow = Math.min(...flagBars.map((c) => c.low));
       const tightFlag = (flagHigh - flagLow) <= ind.atr14 * 1.2;

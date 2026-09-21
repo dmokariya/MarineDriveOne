@@ -7,6 +7,7 @@ import fs from 'fs';
 import path from 'path';
 import { getStoredOrders, getStoredJournal, getStoredRejectedTrades, getStoredAuditLogs } from './dataFileLogger.js';
 import { getOutcomesFromDb, recordOutcomeToDb, DbEmpiricalOutcome } from './tradeEvidenceStore.js';
+import { resolveStrategyVersion } from '../src/utils/strategyAttribution.js';
 
 const DATA_DIR = (process.env.MARINEDRIVE_DATA_DIR || process.env.GOLDENGATE_DATA_DIR || path.join(process.cwd(), 'data'));
 const SEED_MEMORY_PATH = path.join(DATA_DIR, 'seed_empirical_memory.json');
@@ -195,7 +196,7 @@ export async function hydrateFromSeedIfEmpty(): Promise<{ hydrated: boolean; cou
           quoteSource: outcome.quoteSource || 'UNKNOWN',
           depthAvailable: hasDepth,
           executionQuality: outcome.executionQuality || (isVerified ? 'VERIFIED_DEPTH' : 'UNVERIFIED_LTP'),
-          strategyVersion: outcome.strategyVersion || 'VWAP_PULLBACK_V1',
+          strategyVersion: resolveStrategyVersion(outcome.strategyVersion),
           symbol: outcome.symbol,
           category: outcome.category || 'INDEX_FNO',
           marketRegime: outcome.marketRegime || 'UNKNOWN',

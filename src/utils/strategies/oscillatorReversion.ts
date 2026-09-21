@@ -135,9 +135,16 @@ export const oscillatorReversionStrategies: Record<string, DefinedStrategyRule> 
       const newHigh = latestClose > Math.max(...priorHighs);
       const newLow = latestClose < Math.min(...priorLows);
       const obvNow = obv[n - 1];
-      const obvPrior = Math.max(...obv.slice(n - 12, n - 1));
-      const bullDiv = newLow && obvNow > obvPrior;
-      const bearDiv = newHigh && obvNow < obvPrior;
+      // Compare OBV at the NEW extreme against OBV at the PRIOR extreme bar (the
+      // bar that defined the range), not the max/min of the whole window. The old
+      // comparison (`obvNow > max(obv)`) was mathematically impossible whenever
+      // price made a new low, so the bullish-divergence branch never fired.
+      const priorLowIdx = n - 12 + priorLows.indexOf(Math.min(...priorLows));
+      const priorHighIdx = n - 12 + priorHighs.indexOf(Math.max(...priorHighs));
+      const obvAtPriorLow = obv[priorLowIdx];
+      const obvAtPriorHigh = obv[priorHighIdx];
+      const bullDiv = newLow && obvNow > obvAtPriorLow;
+      const bearDiv = newHigh && obvNow < obvAtPriorHigh;
       if (!bullDiv && !bearDiv) {
         return { isQualified: false, direction: 'BUY', modelScore: 28, stopLossPrice: 0, targetPrice: 0, rationale: 'No OBV divergence at the extreme.' };
       }

@@ -20,6 +20,7 @@ import { UnifiedPnLDashboard } from './components/UnifiedPnLDashboard';
 import { ToastContainer, ToastNotification } from './components/ToastContainer';
 import { reduceToastGrouped, toastGroupKey } from './utils/toastGrouping';
 import { LiveTradingCautionBanner } from './components/LiveTradingCautionBanner';
+import { KillSwitchBanner } from './components/KillSwitchBanner';
 import { LiveTradingCornerIndicator } from './components/LiveTradingCornerIndicator';
 import { flushPendingRegressionErrors, installGlobalRegressionCapture } from './utils/regressionLogger';
 import { hydrateOpportunityReplaysFromDurableSource, hydrateCounterfactualsFromDurableSource } from './utils/opportunityReplay';
@@ -188,7 +189,24 @@ export default function App() {
   const [logs, setLogs] = useState<ExecutionLogItem[]>([]);
 
   // Recently Exited, Journal, EOD Summary & Modals State
-  const [recentlyExitedSymbols, setRecentlyExitedSymbols] = useState<Record<string, { exitPrice: number; reason: string; exitedAt: string; exitedAtMs?: number }>>({});
+  // Re-entry cooldown memory. Persisted so a browser refresh cannot erase a
+  // stop-out cooldown and let the same stale signal re-enter immediately.
+  const [recentlyExitedSymbols, setRecentlyExitedSymbols] = useState<Record<string, { exitPrice: number; reason: string; exitedAt: string; exitedAtMs?: number }>>(() => {
+    try {
+      const raw = localStorage.getItem('marinedrive_recently_exited');
+      const parsed = raw ? JSON.parse(raw) : {};
+      if (!parsed || typeof parsed !== 'object') return {};
+      const now = Date.now();
+      const out: Record<string, { exitPrice: number; reason: string; exitedAt: string; exitedAtMs?: number }> = {};
+      for (const [sym, info] of Object.entries(parsed as Record<string, any>)) {
+        const ms = Number(info?.exitedAtMs);
+        if (Number.isFinite(ms) && now - ms < 15 * 60 * 1000) out[sym] = info;
+      }
+      return out;
+    } catch {
+      return {};
+    }
+  });
   const [isJournalModalOpen, setIsJournalModalOpen] = useState<boolean>(false);
   const [isEodSummaryModalOpen, setIsEodSummaryModalOpen] = useState<boolean>(false);
   const [isHelpModalOpen, setIsHelpModalOpen] = useState<boolean>(false);
@@ -279,7 +297,11 @@ export default function App() {
   const [positions, setPositions] = useState<ActivePosition[]>(() => {
     try {
       const saved = localStorage.getItem('marinedrive_positions');
-      return saved ? JSON.parse(saved) : [];
+      const parsed = saved ? JSON.parse(saved) : [];
+      if (!Array.isArray(parsed)) return [];
+      // Recovery reconstructs existing OPEN trades only; a CLOSED/unknown record
+      // must never be rehydrated as an open position (no resurrection).
+      return parsed.filter((p: any) => p && typeof p === 'object' && p.status === 'OPEN');
     } catch {
       return [];
     }
@@ -310,6 +332,14 @@ export default function App() {
     const timer = setTimeout(persistPositionsAndOrders, 750);
     return () => clearTimeout(timer);
   }, [positions, orderHistory]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('marinedrive_recently_exited', JSON.stringify(recentlyExitedSymbols));
+    } catch {
+      // Quota / blocked storage: the cooldown degrades to in-memory only.
+    }
+  }, [recentlyExitedSymbols]);
 
   useEffect(() => {
     const flush = () => persistPositionsAndOrders();
@@ -461,7 +491,7 @@ export default function App() {
 
   // Server-authoritative AutoTrader continuity: persists START/STOP intent and
   // receives cycle heartbeats so a stale tab cannot claim RUNNING on its own.
-  const { status: serverAutoTrader, serverExecutor, providerProtection, syncDesiredState, sendHeartbeat } = useAutoTraderServerState();
+  const { status: serverAutoTrader, serverExecutor, providerProtection, killSwitchActive, killSwitchReason, syncDesiredState, sendHeartbeat } = useAutoTraderServerState();
   // Single-executor guarantee: when the server execution endpoint is reachable and
   // the effective mode is SHADOW, the server owns AUTO entry dispatch and the
   // browser only observes. If the server is unreachable, the browser falls back to
@@ -550,6 +580,7 @@ export default function App() {
     handleExecuteSignal,
     serverExecutorActive,
     serverOpenSymbols,
+    killLatched: killSwitchActive,
     onCycle: handleAutoTraderCycle
   });
 
@@ -988,6 +1019,9 @@ export default function App() {
         }}
         onSignOutExplicit={handleExplicitSignOut}
       />
+
+      {/* Emergency kill latch: blocks ALL new automatic entries until reset */}
+      <KillSwitchBanner active={killSwitchActive} reason={killSwitchReason} />
 
       {/* Real-Money Live Trading Caution Banner */}
       <LiveTradingCautionBanner

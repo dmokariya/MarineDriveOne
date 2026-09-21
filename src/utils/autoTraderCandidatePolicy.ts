@@ -8,6 +8,8 @@ export interface AutoTraderCandidatePolicyInput {
   isBadTradeWarning?: boolean;
   isCounterTrend?: boolean;
   netExpectedValueINR: number;
+  /** LIVE-only: expected move does not clear realistic round-trip friction. */
+  economicallyUnattractive?: boolean;
   delta?: number;
   goldenGateScore?: number;
   winProbabilityPct?: number;
@@ -53,6 +55,7 @@ export function evaluateAutoTraderCandidatePolicy(
   if (!input.signalExecutionApproved) return { qualified: false, reason: 'Signal execution model rejected the trade.', rejectionCategory: 'P2_OPINION_GATE' };
   if (input.isBadTradeWarning || input.isCounterTrend) return { qualified: false, reason: 'Live quality/counter-trend gate rejected the trade.', rejectionCategory: 'P2_OPINION_GATE' };
   if (input.netExpectedValueINR <= 0) return { qualified: false, reason: 'Live expected value is not positive.', rejectionCategory: 'P2_OPINION_GATE' };
+  if (input.economicallyUnattractive) return { qualified: false, reason: 'Live expected move does not clear realistic round-trip friction (spread + fees).', rejectionCategory: 'P2_OPINION_GATE' };
   if (input.delta && Math.abs(input.delta) < 0.20) return { qualified: false, reason: 'Live delta is below 0.20.', rejectionCategory: 'P2_OPINION_GATE' };
 
   const hasSufficientQuality = (input.goldenGateScore || 0) >= 45 ||

@@ -1,6 +1,7 @@
 import { LiveTradeSignal } from '../types.js';
 import { calibrateStrategyProbability } from '../utils/probabilityCalibrator.js';
 import { strategyCoveragePriority } from './strategyCoverage.js';
+import { resolveStrategyVersion } from './strategyAttribution.js';
 import {
   championResearchBoost,
   type ChallengerResearchContext,
@@ -53,7 +54,7 @@ function candidateRank(
     // Soft evidence adjustment: only adjust when we have canonical eligible evidence
     // Look up historical performance for this strategy version
     const histOutcomes = calibrateStrategyProbability(
-      signal.strategyVersion || 'VWAP_PULLBACK_V1',
+      resolveStrategyVersion(signal.strategyVersion),
       signal.category || 'INDEX_FNO',
       signal.marketRegime as any,
       false, // AUTO-origin only — never let MANUAL/mixed/unverified outcomes nudge ranking (M4)

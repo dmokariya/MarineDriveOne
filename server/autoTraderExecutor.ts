@@ -25,7 +25,7 @@ import path from 'path';
 import type { ActivePosition, LiveTradeSignal, CandleData } from '../src/types.js';
 import { getDynamicTradeableContractsMemo } from '../src/data/contracts.js';
 import { scanGoldenFunnelUniverse } from '../src/utils/quant/signalScanner.js';
-import { lookupLiveQuote } from '../src/utils/quoteLookup.js';
+import { lookupLiveQuote, calculateDynamicShadowMetrics } from '../src/utils/quoteLookup.js';
 import { evaluateExecutionQuoteEligibility } from '../src/utils/executionEligibility.js';
 import {
   evaluateAutoTraderCandidatePolicy,
@@ -41,6 +41,7 @@ import { normalizeQuantityToLot } from '../src/utils/shadowEvidence.js';
 import { deriveEvidenceDimensions } from '../src/utils/evidenceDimensions.js';
 import { EVIDENCE_CONFIG_FREEZE_VERSION } from '../src/utils/outcomeProvenance.js';
 import { calculateTransactionCosts } from '../src/utils/riskGate.js';
+import { calculateCompletedTradeCapitalProductivity } from '../src/utils/capitalProductivityMetrics.js';
 import { etDateKey, etMinutesOfDay } from '../src/utils/etClock.js';
 import { fetchServerQuotes, extractSpotIndices, type ServerQuoteBundle } from './serverQuoteProvider.js';
 import { fetchServerCandles } from './serverCandleProvider.js';
@@ -48,6 +49,9 @@ import { getAlpacaServerAdapter } from './adapters/alpacaAdapter.js';
 import { parseOCCSymbol } from '../src/utils/occOptionParser.js';
 import { recordOutcomeToDb, type DbEmpiricalOutcome } from './tradeEvidenceStore.js';
 import { getAutoTraderStatus, recordHeartbeat, markServerExecutorInactive } from './autoTraderState.js';
+import { evaluateAutomaticEntryAdmission } from './entryAdmissionGate.js';
+import { resolveStrategyVersion } from '../src/utils/strategyAttribution.js';
+import { publishStrategyAttributionSummary } from '../src/utils/strategyAttributionDiagnostics.js';
 import { notify } from './alertPipeline.js';
 import { saveDurableJson, loadDurableJson, type DurableDocRef } from './durableServerState.js';
 
@@ -154,6 +158,9 @@ let maxConcurrentPositions = DEFAULT_MAX_CONCURRENT;
 let strategyFilter = 'ALL';
 let lastSummary: ServerCycleSummary | null = null;
 let lastHydratedAtMs = 0;
+// Guards against overlapping cycle invocations from the 3s loop and the
+// terminal-authenticated `POST /api/autotrader/cycle` trigger.
+let executionCycleRunning = false;
 // H5: monotonically increasing discriminator so two entries in one cycle never
 // collide on `POS_SHD_SRV_${nowMs}` (which would silently overwrite one of them).
 let shadowEntrySeq = 0;
@@ -407,10 +414,11 @@ function selectEligibleCandidates(
       mode: 'SHADOW',
       executionQuoteApproved: executionEligibility.approved,
       signalExecutionApproved: sig.executionVerdict === 'EXECUTE_ORDER',
-      strategyMatched: strategyFilter === 'ALL' || (sig.strategyVersion || 'VWAP_PULLBACK_V1') === strategyFilter,
+      strategyMatched: strategyFilter === 'ALL' || (resolveStrategyVersion(sig.strategyVersion)) === strategyFilter,
       strategyQualified: sig.isStrategyQualified,
       isMustTakeTrade: sig.isMustTakeTrade,
       isBadTradeWarning: sig.isBadTradeWarning,
+      economicallyUnattractive: sig.economicallyUnattractive,
       isCounterTrend: sig.isCounterTrend,
       netExpectedValueINR: sig.netExpectedValueINR ?? sig.likelihoodCalculation?.expectedValueINR ?? 0,
       delta: sig.greeks?.delta,
@@ -498,6 +506,10 @@ function executeServerShadowEntry(
     pnlInR: 0,
     mfe: 0,
     mae: 0,
+    mfePct: 0,
+    maePct: 0,
+    mfeR: 0,
+    maeR: 0,
     distanceToSL: +(Math.abs(prep.currentLtp - prep.slPrice)).toFixed(2),
     distanceToTarget: +(Math.abs(prep.tgPrice - prep.currentLtp)).toFixed(2),
     timestamp,
@@ -559,6 +571,9 @@ function recordClosedOutcome(position: ActivePosition, exitPrice: number, exitRe
   const entryRisk = Math.max(0.1, Math.abs(entryPrice - stop)) * quantity;
   const rMultiple = entryRisk > 0 ? +(netPnl / entryRisk).toFixed(2) : 0;
   const result: DbEmpiricalOutcome['result'] = Math.abs(netPnl) <= 10 ? 'BREAKEVEN' : netPnl > 10 ? 'WIN' : 'LOSS';
+  // Same authoritative excursion measurement the browser path persists, so
+  // SHADOW/LIVE lifecycle parity holds and exit-retention research sees it.
+  const capitalProductivityMetrics = calculateCompletedTradeCapitalProductivity(position, netPnl, costs);
 
   const dims = deriveEvidenceDimensions({
     symbol: position.symbol,
@@ -601,6 +616,7 @@ function recordClosedOutcome(position: ActivePosition, exitPrice: number, exitRe
     legRoleTag: position.legRoleTag,
     comboGroupId: position.comboGroupId,
     entryOrderId: position.orderId,
+    capitalProductivityMetrics,
     evidenceConfigVersion: EVIDENCE_CONFIG_FREEZE_VERSION,
     evidenceProof: {
       entryDepth: position.entryDepth,
@@ -631,6 +647,37 @@ function runServerExitCycle(quotes: Record<string, any>, nowMs: number): { exits
 
   const positions = openList();
   if (positions.length === 0) return { exitsTriggered: 0, errors: [] };
+
+  // Accumulate lifecycle excursions (MFE/MAE) for every open server position from
+  // the trusted quote, so a closed server SHADOW outcome carries the SAME
+  // measurement a browser trade would. Measurement only — never changes exits.
+  for (const pos of positions) {
+    const q = lookupLiveQuote(pos.symbol, pos.tradingsymbol, quotes);
+    if (!q || typeof q.lastPrice !== 'number' || q.lastPrice <= 0 || q.isLtpAvailable === false) continue;
+    const metrics = calculateDynamicShadowMetrics(
+      {
+        direction: pos.direction,
+        entryPrice: pos.entryPrice,
+        quantity: pos.quantity,
+        stopLossPrice: pos.stopLossPrice,
+        targetPrice: pos.targetPrice,
+        highestPriceReached: pos.highestPriceReached,
+        lowestPriceReached: pos.lowestPriceReached,
+        openedAtMs: pos.openedAtMs
+      },
+      q.lastPrice,
+      Number(q.timestampMs) || Date.now()
+    );
+    pos.currentPrice = q.lastPrice;
+    pos.highestPriceReached = metrics.highestPriceReached;
+    pos.lowestPriceReached = metrics.lowestPriceReached;
+    pos.mfe = metrics.mfe;
+    pos.mae = metrics.mae;
+    pos.mfePct = metrics.mfePct;
+    pos.maePct = metrics.maePct;
+    pos.mfeR = metrics.mfeR;
+    pos.maeR = metrics.maeR;
+  }
 
   const openIds = new Set(positions.map((p) => p.id));
   for (const [id] of exitsInFlight) if (!openIds.has(id)) exitsInFlight.delete(id);
@@ -685,6 +732,10 @@ function runServerExitCycle(quotes: Record<string, any>, nowMs: number): { exits
       openPositions.delete(pos.id);
       recordRecentlyExited(pos.symbol, prepExit.executableExitPrice, prepExit.exitReason);
       exitsTriggered += 1;
+      // B3-4: persist IMMEDIATELY on close. The end-of-cycle persist left a crash
+      // window where a position deleted here could be rehydrated as OPEN on the
+      // next boot (the prior persisted payload still listed it).
+      persistExecutorState();
     } catch (err: unknown) {
       errors.push(`Exit ${pos.symbol}: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
@@ -711,8 +762,28 @@ function buildSummary(startedAtMs: number, fields: Omit<ServerCycleSummary, 'sta
 /**
  * Run one full server-side execution cycle. Never throws. Only SHADOW executes
  * in this phase; LIVE is reported as unsupported rather than downgraded.
+ *
+ * Re-entry guarded: a second concurrent invocation (e.g. the 3s loop plus a
+ * Cloud Scheduler/manual `POST /api/autotrader/cycle`) is skipped rather than
+ * allowed to scan/enter against a half-updated book.
  */
 export async function runServerExecutionCycle(): Promise<ServerCycleSummary> {
+  if (executionCycleRunning) {
+    return buildSummary(Date.now(), {
+      quotesRequested: 0, quotesTrusted: 0, candidatesScanned: 0, candidatesEligible: 0,
+      entriesExecuted: 0, exitsTriggered: 0,
+      errors: ['Overlapping cycle invocation skipped (a cycle is already in progress).']
+    });
+  }
+  executionCycleRunning = true;
+  try {
+    return await runServerExecutionCycleInner();
+  } finally {
+    executionCycleRunning = false;
+  }
+}
+
+async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
   const startedAtMs = Date.now();
   const errors: string[] = [];
 
@@ -801,11 +872,19 @@ export async function runServerExecutionCycle(): Promise<ServerCycleSummary> {
       notifyServerExecutorUnavailable(errors[0]);
     }
 
-    // Entry scan.
+    // Entry scan. Gated by the ONE authoritative automatic-entry admission gate
+    // so a kill latch / stopped AutoTrader / mode mismatch blocks NEW entries,
+    // while exits and reconciliation below still run (a halt must flatten, not
+    // freeze). This covers the direct `POST /api/autotrader/cycle` path too.
     let candidatesScanned = 0;
     let candidatesEligible = 0;
+    const entryAdmission = evaluateAutomaticEntryAdmission({ scope: 'AUTO_SHADOW' });
+    if (!entryAdmission.allowed) {
+      errors.push(`Automatic entry blocked [${entryAdmission.code}]: ${entryAdmission.reason}`);
+    } else {
     try {
       const scan = scanGoldenFunnelUniverse(quotes, spotIndices, candleCache, coveragePreference);
+      publishStrategyAttributionSummary(scan.strategyAttribution);
       const signals: LiveTradeSignal[] = Array.isArray(scan?.rankedSignals) ? scan.rankedSignals : [];
       candidatesScanned = signals.length;
       const eligible = selectEligibleCandidates(signals, quotes, nowMs);
@@ -836,6 +915,7 @@ export async function runServerExecutionCycle(): Promise<ServerCycleSummary> {
       }
     } catch (err: unknown) {
       errors.push(`Funnel scan failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
     }
 
     // Exit monitoring for server-owned Shadow positions.

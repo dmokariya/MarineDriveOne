@@ -5,6 +5,7 @@ import { calculateCandidateCapitalProductivity, CandidateCapitalMetrics } from '
 import { deriveEvidenceDimensions, EvidenceInstrumentType, EvidenceOptionType, EvidenceExpiryClass, EvidencePositionSide } from './evidenceDimensions';
 import { classifyEventRegimeState, EventRegimeState } from './exceptionalOpportunity';
 import { istMinutesOfDay } from './istClock';
+import { resolveStrategyVersion } from './strategyAttribution.js';
 
 /**
  * Persist a replay/counterfactual key. A `QuotaExceededError` (or any throw) is no
@@ -383,7 +384,7 @@ export function registerRejectedSignalForReplay(
     id: `REPLAY_${now}_${Math.floor(Math.random() * 1000)}`,
     signalId: signal.id,
     symbol: signal.symbol,
-    strategyVersion: signal.strategyVersion || 'ORB_BREAKOUT_V1',
+    strategyVersion: resolveStrategyVersion(signal.strategyVersion),
     direction: signal.direction,
     entryPrice: signal.entryPrice,
     stopLoss: signal.stopLossPrice || (signal.direction === 'BUY' ? signal.entryPrice * 0.90 : signal.entryPrice * 1.10),
@@ -456,7 +457,7 @@ export function registerClosedTradeForCounterfactual(
     id: `COUNTER_${now}_${Math.floor(Math.random() * 1000)}`,
     tradeId: pos.id,
     symbol: pos.symbol,
-    strategyVersion: pos.strategyVersion || 'ORB_BREAKOUT_V1',
+    strategyVersion: resolveStrategyVersion(pos.strategyVersion),
     direction: pos.direction,
     quantity: pos.quantity || 1,
     actualEntryPrice: pos.entryPrice,

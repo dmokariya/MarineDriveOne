@@ -127,8 +127,20 @@ export function mergeCheckpointIntoPositions(
 export function restoreShadowPositionsFromCheckpoint(
   positions: ActivePosition[],
   checkpoint: OpenPositionEvidenceCheckpoint,
-  closedEntryOrderIds: ReadonlySet<string>
+  closedEntryOrderIds: ReadonlySet<string>,
+  nowMs?: number
 ): ActivePosition[] {
+  // Staleness bound (CHECKPOINT_STALE_MS): a checkpoint older than the bound
+  // means an unobserved interval occurred, so an entry may have closed with no
+  // surviving closure record. Recovery must never resurrect a phantom trade —
+  // refuse to restore from a stale checkpoint. Callers that pass `nowMs` opt in;
+  // pure callers/tests without a clock keep the historical merge behavior.
+  if (typeof nowMs === 'number' && Number.isFinite(nowMs)) {
+    const frozen = Number(checkpoint?.frozenAtMs);
+    if (!Number.isFinite(frozen) || nowMs - frozen > CHECKPOINT_STALE_MS) {
+      return positions;
+    }
+  }
   const existingIds = new Set(positions.map((p) => p.id));
   const restored: ActivePosition[] = [];
   for (const cp of checkpoint.positions) {

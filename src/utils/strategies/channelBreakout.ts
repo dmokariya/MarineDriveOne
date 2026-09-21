@@ -22,7 +22,10 @@ export const channelBreakoutStrategies: Record<string, DefinedStrategyRule> = {
       if (ind.status === 'MISSING_DATA' || !ind.atr14) {
         return { isQualified: false, direction: 'BUY', modelScore: 0, stopLossPrice: 0, targetPrice: 0, rationale: 'Missing Donchian data', invalidationReason: 'Insufficient candle history' };
       }
-      const ch = calculateDonchian(candles, 20);
+      // Exclude the current bar: a Donchian channel that includes the latest bar
+      // makes `currentLtp > ch.upper` self-referential (the channel high already
+      // contains the current price) => the strategy could never qualify.
+      const ch = calculateDonchian(candles.slice(0, -1), 20);
       if (!ch) {
         return { isQualified: false, direction: 'BUY', modelScore: 0, stopLossPrice: 0, targetPrice: 0, rationale: 'Missing Donchian data', invalidationReason: 'Insufficient candle history' };
       }
