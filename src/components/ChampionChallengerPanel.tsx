@@ -16,6 +16,8 @@ interface StrategyEvidence {
   calendarSpanDays: number;
   maxSingleDayContributionPct: number;
   netExpectancyR: number;
+  grossProfitUSD: number;
+  totalCostsUSD: number;
   netProfitUSD: number;
   winRatePct: number;
   avgRMultiple: number;
@@ -49,6 +51,8 @@ interface Accumulator {
   strategyVersion: string;
   rSum: number;
   pnl: number;
+  gross: number;
+  costs: number;
   wins: number;
   losses: number;
   days: Set<string>;
@@ -63,6 +67,8 @@ function emptyAccumulator(key: string): Accumulator {
     strategyVersion: key,
     rSum: 0,
     pnl: 0,
+    gross: 0,
+    costs: 0,
     wins: 0,
     losses: 0,
     days: new Set(),
@@ -88,15 +94,20 @@ export const ChampionChallengerPanel: React.FC = () => {
       const key = o.strategyVersion || 'UNKNOWN';
       const entry = byStrategy.get(key) ?? emptyAccumulator(key);
       const r = Number(o.rMultiple) || 0;
+      const net = Number(o.netPnlINR) || 0;
+      const costs = Number(o.costsINR ?? ((Number(o.grossPnlINR) || net) - net)) || 0;
+      const gross = Number(o.grossPnlINR ?? (net + costs)) || 0;
       entry.rSum += r;
-      entry.pnl += Number(o.netPnlINR) || 0;
+      entry.pnl += net;
+      entry.gross += gross;
+      entry.costs += costs;
       if (r > 0) entry.wins++;
       else if (r < 0) entry.losses++;
       if (o.timestampMs) {
         const day = new Date(Number(o.timestampMs)).toISOString().slice(0, 10);
         entry.days.add(day);
         entry.daysByDate.set(day, (entry.daysByDate.get(day) || 0) + 1);
-        entry.outcomes.push({ r, pnl: Number(o.netPnlINR) || 0, ts: Number(o.timestampMs) });
+        entry.outcomes.push({ r, pnl: net, ts: Number(o.timestampMs) });
       }
       byStrategy.set(key, entry);
     }
@@ -151,6 +162,8 @@ export const ChampionChallengerPanel: React.FC = () => {
           ? +((Math.max(...perDay) / n) * 100).toFixed(1)
           : 0,
         netExpectancyR: n > 0 ? +(e.rSum / n).toFixed(3) : 0,
+        grossProfitUSD: +e.gross.toFixed(2),
+        totalCostsUSD: +e.costs.toFixed(2),
         netProfitUSD: +e.pnl.toFixed(2),
         winRatePct: n > 0 ? +((e.wins / n) * 100).toFixed(1) : 0,
         avgRMultiple: n > 0 ? +(e.rSum / n).toFixed(3) : 0,
@@ -207,7 +220,9 @@ export const ChampionChallengerPanel: React.FC = () => {
               <span className={champion.profitFactor >= 1 ? 'text-emerald-300' : 'text-rose-300'}>PF={champion.profitFactor}</span>
             )}
             <span>Win {champion.winRatePct}%</span>
-            <span className={champion.netProfitUSD >= 0 ? 'text-emerald-300' : 'text-rose-300'}>${champion.netProfitUSD}</span>
+            <span className={champion.grossProfitUSD >= 0 ? 'text-emerald-300' : 'text-rose-300'}>gross ${champion.grossProfitUSD}</span>
+            <span className="text-amber-300/80">fees ${Math.abs(champion.totalCostsUSD)}</span>
+            <span className={champion.netProfitUSD >= 0 ? 'text-emerald-300' : 'text-rose-300'}>net ${champion.netProfitUSD}</span>
             {champion.rocPerHour !== null && <span>ROC/hr=${champion.rocPerHour}</span>}
             <span>DD={champion.maxDrawdownPct}R</span>
             <span className={champion.hasOutOfSampleConfirmation ? 'text-emerald-300' : 'text-amber-300'}>OOS:{champion.hasOutOfSampleConfirmation ? '✓' : '✗'}</span>
@@ -224,6 +239,8 @@ export const ChampionChallengerPanel: React.FC = () => {
               <th className="text-left py-1 px-2">Strategy</th>
               <th className="text-right py-1 px-2">N</th>
               <th className="text-right py-1 px-2">Win%</th>
+              <th className="text-right py-1 px-2">Gross P&amp;L</th>
+              <th className="text-right py-1 px-2" title="US regulatory fees/taxes (SEC §31, FINRA TAF, OCC clearing) + $0 Alpaca commission">Fees/Tax</th>
               <th className="text-right py-1 px-2">Net P&amp;L</th>
               <th className="text-right py-1 px-2">Net R</th>
               <th className="text-right py-1 px-2">PF</th>
@@ -265,6 +282,8 @@ export const ChampionChallengerPanel: React.FC = () => {
                   </td>
                   <td className="text-right py-1 px-2">{c.sampleSizeN}</td>
                   <td className="text-right py-1 px-2">{c.winRatePct}%</td>
+                  <td className={`text-right py-1 px-2 ${c.grossProfitUSD >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>${c.grossProfitUSD}</td>
+                  <td className="text-right py-1 px-2 text-amber-300/80">{c.totalCostsUSD !== 0 ? `-$${Math.abs(c.totalCostsUSD)}` : '—'}</td>
                   <td className={`text-right py-1 px-2 ${c.netProfitUSD >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>${c.netProfitUSD}</td>
                   <td className={`text-right py-1 px-2 ${c.netExpectancyR >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>{c.netExpectancyR}</td>
                   <td className={`text-right py-1 px-2 ${c.profitFactor !== null && c.profitFactor >= 1 ? 'text-emerald-300' : 'text-rose-300'}`}>
