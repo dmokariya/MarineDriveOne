@@ -521,47 +521,6 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
                 {isStalled ? '🤖 AUTO-TRADE STALLED' : isStarting ? '🤖 AUTO-TRADE STARTING...' : displayIsAutoTrading ? '🤖 AUTO-TRADE ACTIVE (ON)' : '🤖 START AUTO-TRADE'}
               </span>
             </button>
-
-            {/* Quota Selector & Session Counter Strip */}
-            <div className="flex items-center bg-[#131B2E] border border-emerald-500/40 rounded px-2 py-1 space-x-1.5 text-[10.5px]">
-              <span className="text-gray-400 font-bold hidden md:inline">Quota:</span>
-              <div className="flex items-center space-x-1">
-                {[
-                  { value: 5, label: '5' },
-                  { value: 10, label: '10' },
-                  { value: 20, label: '20' },
-                  { value: 40, label: '40' },
-                  { value: 60, label: '60' },
-                  { value: 100, label: '100' },
-                  { value: null, label: '∞' }
-                ].map((item) => {
-                  const isSelected = targetSessionTrades === item.value;
-                  return (
-                    <button
-                      key={String(item.value)}
-                      type="button"
-                      onClick={() => onChangeTargetSessionTrades?.(item.value)}
-                      className={`px-1.5 py-0.5 rounded font-black transition-colors ${
-                        isSelected
-                          ? 'bg-emerald-500 text-slate-950 shadow-sm'
-                          : 'text-gray-400 hover:text-gray-200 hover:bg-slate-800'
-                      }`}
-                      title={item.value ? `Auto-stop after ${item.value} trades` : 'Continuous / Unlimited trades'}
-                    >
-                      {item.label}
-                    </button>
-                  );
-                })}
-              </div>
-              {displayIsAutoTrading && (
-                <span className="text-[10px] bg-emerald-950/80 border border-emerald-400/50 text-emerald-300 px-1.5 py-0.5 rounded font-mono font-black animate-pulse whitespace-nowrap ml-1">
-                  ⚡ {sessionTradesCount}/{targetSessionTrades ?? '∞'}
-                </span>
-              )}
-            </div>
-            {capacityReport && displayIsAutoTrading && showCapacityPanel && showCapacityReport && (
-              <AutoTraderCapacityPanel report={capacityReport} />
-            )}
           </div>
         )}
 
@@ -633,6 +592,59 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
         )}
 
       </div>
+
+      {/* FIXED QUOTA + CAPACITY STRIP — its own stable line directly below the
+          utility row, so the live capacity readout can never reflow the action
+          buttons above it. */}
+      {onToggleAutoTrading && (
+        <div className="bg-[#0b101d] px-2 sm:px-6 py-1.5 flex items-center gap-2 sm:gap-3 overflow-x-auto no-scrollbar border-b border-[#1E293B]/40">
+          {/* Quota Selector & Session Counter Strip */}
+          <div className="flex items-center bg-[#131B2E] border border-emerald-500/40 rounded px-2 py-1 space-x-1.5 text-[10.5px] shrink-0">
+            <span className="text-gray-400 font-bold hidden md:inline">Quota:</span>
+            <div className="flex items-center space-x-1">
+              {[
+                { value: 5, label: '5' },
+                { value: 10, label: '10' },
+                { value: 20, label: '20' },
+                { value: 40, label: '40' },
+                { value: 60, label: '60' },
+                { value: 100, label: '100' },
+                { value: null, label: '∞' }
+              ].map((item) => {
+                const isSelected = targetSessionTrades === item.value;
+                return (
+                  <button
+                    key={String(item.value)}
+                    type="button"
+                    onClick={() => onChangeTargetSessionTrades?.(item.value)}
+                    className={`px-1.5 py-0.5 rounded font-black transition-colors ${
+                      isSelected
+                        ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                        : 'text-gray-400 hover:text-gray-200 hover:bg-slate-800'
+                    }`}
+                    title={item.value ? `Auto-stop after ${item.value} trades` : 'Continuous / Unlimited trades'}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+            {displayIsAutoTrading && (
+              <span className="text-[10px] bg-emerald-950/80 border border-emerald-400/50 text-emerald-300 px-1.5 py-0.5 rounded font-mono font-black animate-pulse whitespace-nowrap ml-1">
+                ⚡ {sessionTradesCount}/{targetSessionTrades ?? '∞'}
+              </span>
+            )}
+          </div>
+
+          {/* Fixed-width capacity readout: min-width keeps the numeric churn from
+              shifting the strip as scan/blocked counts change. */}
+          {capacityReport && displayIsAutoTrading && showCapacityPanel && showCapacityReport && (
+            <div className="shrink-0 min-w-[300px] sm:min-w-[380px]">
+              <AutoTraderCapacityPanel report={capacityReport} />
+            </div>
+          )}
+        </div>
+      )}
 
     </div>
   );

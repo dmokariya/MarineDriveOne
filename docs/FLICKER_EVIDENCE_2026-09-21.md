@@ -119,3 +119,24 @@ obvious during the RC-1/RC-2 flicker. **Fix:** `WorkspaceNavBar` now takes
   credentials themselves must still be correct.
 - This report is evidence, not proof of correctness. Runtime confirmation of the
   flicker fix requires observing the local app after a hard refresh.
+
+## 8. Shadow activation (2026-09-21T13:26Z)
+
+Readiness confirmed against the running server (port 3002):
+
+- Alpaca PAPER account `/v2/account` → **200**; market data IEX → **200**.
+- Options entitlement probe `feed=opra` → **200** (OPRA entitled); server reports
+  `optionEntitlement: OPRA`.
+- Server `/api/alpaca/config`: `env=PAPER`, `paper=true`, `credentialSource=DURABLE`,
+  `dataFeed=IEX`, `feedTier=IEX_FREE`.
+- Market clock: `is_open=false`, next open 09:30 ET (13:30Z).
+
+Action taken: set server AutoTrader desired-state to **RUNNING / SHADOW** via
+`POST /api/autotrader/state` (terminal-authenticated, operator attributed).
+Observed `actual=RUNNING`, `effectiveMode=SHADOW`, `cycleCount` advancing 1→4,
+`positions=1`, `pendingOrders=12`, `reconciliationClean=true`, `liveArmActive=false`.
+
+Errors since the 13:14Z restart: **1** transient `HTTP 502 GET /api/alpaca/account`
+at 13:23:11Z; the same endpoint returned **200** immediately after. No reload-loop
+warnings.
+

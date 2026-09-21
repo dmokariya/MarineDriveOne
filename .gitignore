@@ -36,6 +36,7 @@ data/free_tier_quota_errors.json
 data/verification_evidence.json
 data/verification_store.json
 data/autotrader_state.json
+data/autotrader_executor_state.json
 data/terminal_revocation.json
 data/live_position_metadata.json
 
