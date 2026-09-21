@@ -6,6 +6,7 @@ import { isTrustedLearningOutcome } from '../utils/shadowEvidence';
 import { subscribeToLearningOutcomes } from '../utils/learningEventBus';
 import { evaluateChallengerPromotion, type ChallengerPromotionEvidence } from '../utils/championEvaluation';
 import { computeEffectiveSampleSize } from '../utils/effectiveSampleSize';
+import { evaluateLearningEligibility, type LearningEligibilityStatus } from '../utils/learningEligibility';
 
 interface StrategyEvidence {
   strategyVersion: string;
@@ -18,10 +19,30 @@ interface StrategyEvidence {
   netProfitUSD: number;
   winRatePct: number;
   avgRMultiple: number;
+  avgWinUSD: number;
+  avgLossUSD: number;
   profitFactor: number | null;
   maxDrawdownPct: number;
   rocPerHour: number | null;
   hasOutOfSampleConfirmation: boolean;
+}
+
+type EvidenceTier = 'CONFIDENT' | 'PROVISIONAL' | 'INSUFFICIENT DATA';
+
+/** Maps existing learning-eligibility gates to a display tier. Read-only: reuses
+ *  evaluateLearningEligibility thresholds, invents no new ones, and never feeds
+ *  a promotion or execution decision. */
+function evidenceTierOf(e: StrategyEvidence): { tier: EvidenceTier; status: LearningEligibilityStatus } {
+  const eligibility = evaluateLearningEligibility({
+    sampleSize: e.sampleSizeN,
+    uniqueTradingDays: e.uniqueTradingDays,
+    calendarSpanDays: e.calendarSpanDays,
+    maxSingleDayContributionPct: e.maxSingleDayContributionPct,
+    hasOutOfSampleConfirmation: e.hasOutOfSampleConfirmation
+  });
+  if (eligibility.mayInfluenceAutoTrader) return { tier: 'CONFIDENT', status: eligibility.status };
+  if (eligibility.status === 'PROVISIONAL_SHADOW_ONLY') return { tier: 'PROVISIONAL', status: eligibility.status };
+  return { tier: 'INSUFFICIENT DATA', status: eligibility.status };
 }
 
 interface Accumulator {
@@ -92,9 +113,13 @@ export const ChampionChallengerPanel: React.FC = () => {
         getStoredEmpiricalOutcomes().filter(o => isTrustedLearningOutcome(o) && (o.strategyVersion || 'UNKNOWN') === e.strategyVersion)
       );
 
-      const gw = e.outcomes.filter(o => o.r > 0).reduce((s, o) => s + o.r, 0);
-      const gl = Math.abs(e.outcomes.filter(o => o.r < 0).reduce((s, o) => s + o.r, 0));
+      const winning = e.outcomes.filter(o => o.r > 0);
+      const losing = e.outcomes.filter(o => o.r < 0);
+      const gw = winning.reduce((s, o) => s + o.r, 0);
+      const gl = Math.abs(losing.reduce((s, o) => s + o.r, 0));
       const pf = gl > 0 ? gw / gl : gw > 0 ? Infinity : null;
+      const avgWinUSD = winning.length > 0 ? winning.reduce((s, o) => s + o.pnl, 0) / winning.length : 0;
+      const avgLossUSD = losing.length > 0 ? losing.reduce((s, o) => s + o.pnl, 0) / losing.length : 0;
 
       let peakR = 0, cumR = 0, maxDD = 0;
       for (const o of e.outcomes) {
@@ -129,6 +154,8 @@ export const ChampionChallengerPanel: React.FC = () => {
         netProfitUSD: +e.pnl.toFixed(2),
         winRatePct: n > 0 ? +((e.wins / n) * 100).toFixed(1) : 0,
         avgRMultiple: n > 0 ? +(e.rSum / n).toFixed(3) : 0,
+        avgWinUSD: +avgWinUSD.toFixed(2),
+        avgLossUSD: +avgLossUSD.toFixed(2),
         profitFactor: pf !== null && isFinite(pf) ? +pf.toFixed(2) : null,
         maxDrawdownPct: maxDD > 0 ? +maxDD.toFixed(2) : 0,
         rocPerHour: roc !== null && isFinite(roc) ? +roc.toFixed(2) : null,
@@ -189,74 +216,86 @@ export const ChampionChallengerPanel: React.FC = () => {
         </div>
       </div>
 
-      {/* Comparison table */}
-      {challengers.length > 0 && (
-        <div className="overflow-x-auto">
-          <table className="w-full text-[10px] font-mono">
-            <thead>
-              <tr className="text-slate-500 border-b border-slate-800">
-                <th className="text-left py-1 px-2">Strategy</th>
-                <th className="text-right py-1 px-2">N</th>
-                <th className="text-right py-1 px-2">Eff N</th>
-                <th className="text-right py-1 px-2">Net R</th>
-                <th className="text-right py-1 px-2">PF</th>
-                <th className="text-right py-1 px-2">Avg R</th>
-                <th className="text-right py-1 px-2">Win%</th>
-                <th className="text-right py-1 px-2">ROC/hr</th>
-                <th className="text-right py-1 px-2">Max DD</th>
-                <th className="text-right py-1 px-2">OOS</th>
-                <th className="text-right py-1 px-2">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {challengers.map((c) => {
-                const ev: ChallengerPromotionEvidence = {
-                  modelId: c.strategyVersion,
-                  name: c.strategyVersion,
-                  sampleSizeN: c.sampleSizeN,
-                  uniqueTradingDays: c.uniqueTradingDays,
-                  calendarSpanDays: c.calendarSpanDays,
-                  maxSingleDayContributionPct: c.maxSingleDayContributionPct,
-                  netExpectancyR: c.netExpectancyR,
-                  netProfitINR: c.netProfitUSD,
-                  hasOutOfSampleConfirmation: c.hasOutOfSampleConfirmation,
-                  championNetExpectancyR: champion.netExpectancyR
-                };
-                const decision = evaluateChallengerPromotion(ev, 1);
-                const eligible = decision.decision === 'CHALLENGER_ELIGIBLE_FOR_APPROVAL';
-                return (
-                  <tr key={c.strategyVersion} className="border-b border-slate-800/50">
-                    <td className="py-1 px-2 text-slate-300 flex items-center space-x-1">
-                      <Swords size={10} className="text-purple-400" />
-                      <span>{c.strategyVersion}</span>
-                    </td>
-                    <td className="text-right py-1 px-2">{c.sampleSizeN}</td>
-                    <td className="text-right py-1 px-2">{c.effectiveN}</td>
-                    <td className={`text-right py-1 px-2 ${c.netExpectancyR >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>{c.netExpectancyR}</td>
-                    <td className={`text-right py-1 px-2 ${c.profitFactor !== null && c.profitFactor >= 1 ? 'text-emerald-300' : 'text-rose-300'}`}>
-                      {c.profitFactor !== null ? c.profitFactor : '—'}
-                    </td>
-                    <td className="text-right py-1 px-2">{c.avgRMultiple}</td>
-                    <td className="text-right py-1 px-2">{c.winRatePct}%</td>
-                    <td className="text-right py-1 px-2">{c.rocPerHour !== null ? `$${c.rocPerHour}` : '—'}</td>
-                    <td className={`text-right py-1 px-2 ${c.maxDrawdownPct > 5 ? 'text-rose-300' : ''}`}>{c.maxDrawdownPct}R</td>
-                    <td className={`text-right py-1 px-2 ${c.hasOutOfSampleConfirmation ? 'text-emerald-300' : 'text-amber-300'}`}>
-                      {c.hasOutOfSampleConfirmation ? '✓' : '✗'}
-                    </td>
-                    <td className="text-right py-1 px-2">
+      {/* Strategy performance table */}
+      <div className="overflow-x-auto">
+        <table className="w-full text-[10px] font-mono">
+          <thead>
+            <tr className="text-slate-500 border-b border-slate-800">
+              <th className="text-left py-1 px-2">Strategy</th>
+              <th className="text-right py-1 px-2">N</th>
+              <th className="text-right py-1 px-2">Win%</th>
+              <th className="text-right py-1 px-2">Net P&amp;L</th>
+              <th className="text-right py-1 px-2">Net R</th>
+              <th className="text-right py-1 px-2">PF</th>
+              <th className="text-right py-1 px-2">Avg R</th>
+              <th className="text-right py-1 px-2">Avg win</th>
+              <th className="text-right py-1 px-2">Avg loss</th>
+              <th className="text-right py-1 px-2">ROC/hr</th>
+              <th className="text-right py-1 px-2">Max DD</th>
+              <th className="text-right py-1 px-2">Eff N</th>
+              <th className="text-right py-1 px-2">Evidence</th>
+              <th className="text-right py-1 px-2">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sorted.map((c) => {
+              const isChampionRow = c.strategyVersion === champion.strategyVersion;
+              const ev: ChallengerPromotionEvidence = {
+                modelId: c.strategyVersion,
+                name: c.strategyVersion,
+                sampleSizeN: c.sampleSizeN,
+                uniqueTradingDays: c.uniqueTradingDays,
+                calendarSpanDays: c.calendarSpanDays,
+                maxSingleDayContributionPct: c.maxSingleDayContributionPct,
+                netExpectancyR: c.netExpectancyR,
+                netProfitINR: c.netProfitUSD,
+                hasOutOfSampleConfirmation: c.hasOutOfSampleConfirmation,
+                championNetExpectancyR: champion.netExpectancyR
+              };
+              const decision = isChampionRow ? null : evaluateChallengerPromotion(ev, 1);
+              const eligible = decision?.decision === 'CHALLENGER_ELIGIBLE_FOR_APPROVAL';
+              const { tier } = evidenceTierOf(c);
+              return (
+                <tr key={c.strategyVersion} className={`border-b border-slate-800/50 ${isChampionRow ? 'bg-amber-950/10' : ''}`}>
+                  <td className="py-1 px-2 text-slate-300 flex items-center space-x-1">
+                    {isChampionRow
+                      ? <Trophy size={10} className="text-amber-400" />
+                      : <Swords size={10} className="text-purple-400" />}
+                    <span>{c.strategyVersion}</span>
+                  </td>
+                  <td className="text-right py-1 px-2">{c.sampleSizeN}</td>
+                  <td className="text-right py-1 px-2">{c.winRatePct}%</td>
+                  <td className={`text-right py-1 px-2 ${c.netProfitUSD >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>${c.netProfitUSD}</td>
+                  <td className={`text-right py-1 px-2 ${c.netExpectancyR >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>{c.netExpectancyR}</td>
+                  <td className={`text-right py-1 px-2 ${c.profitFactor !== null && c.profitFactor >= 1 ? 'text-emerald-300' : 'text-rose-300'}`}>
+                    {c.profitFactor !== null ? c.profitFactor : '—'}
+                  </td>
+                  <td className="text-right py-1 px-2">{c.avgRMultiple}</td>
+                  <td className="text-right py-1 px-2 text-emerald-300">{c.avgWinUSD !== 0 ? `$${c.avgWinUSD}` : '—'}</td>
+                  <td className="text-right py-1 px-2 text-rose-300">{c.avgLossUSD !== 0 ? `$${Math.abs(c.avgLossUSD)}` : '—'}</td>
+                  <td className="text-right py-1 px-2">{c.rocPerHour !== null ? `$${c.rocPerHour}` : '—'}</td>
+                  <td className={`text-right py-1 px-2 ${c.maxDrawdownPct > 5 ? 'text-rose-300' : ''}`}>{c.maxDrawdownPct}R</td>
+                  <td className="text-right py-1 px-2">{c.effectiveN}</td>
+                  <td className={`text-right py-1 px-2 ${
+                    tier === 'CONFIDENT' ? 'text-emerald-300' : tier === 'PROVISIONAL' ? 'text-amber-300' : 'text-slate-500'
+                  }`}>{tier}</td>
+                  <td className="text-right py-1 px-2">
+                    {isChampionRow ? (
+                      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-900/40 text-amber-300 border border-amber-800/40">CHAMPION</span>
+                    ) : (
                       <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
                         eligible ? 'bg-emerald-950/40 text-emerald-300 border border-emerald-800/50' : 'bg-slate-800/60 text-slate-400 border border-slate-700'
                       }`}>
                         {eligible ? 'ELIGIBLE' : 'RETAIN'}
                       </span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
 
       {/* Per-challenger detail with checklist */}
       <div className="space-y-2">
