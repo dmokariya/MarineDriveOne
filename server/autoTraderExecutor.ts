@@ -515,7 +515,7 @@ function executeServerShadowEntry(
     entryDepth: (signal.direction === 'BUY' ? q?.depth?.sell : q?.depth?.buy)?.slice(0, 5)
       .map((l: { price?: number; quantity?: number }) => ({ price: Number(l.price), quantity: Number(l.quantity) })),
     entryQuoteTimestampMs: prep.entryQuoteTimestampMs,
-    quoteSource: 'ALPACA_LIVE',
+    quoteSource: prep.quoteSource,
     signalId: signal.id,
     decisionId: `DEC_SRV_${entryNonce}_${signal.symbol}`,
     entryTimeContext: {
@@ -572,7 +572,7 @@ function recordClosedOutcome(position: ActivePosition, exitPrice: number, exitRe
     id: `srv-${position.id}`,
     tradingMode: 'SHADOW',
     isExecutionVerified: true,
-    quoteSource: 'ALPACA_LIVE',
+    quoteSource: position.quoteSource || 'SHADOW_SIMULATED',
     depthAvailable: true,
     executionQuality: 'VERIFIED_SHADOW',
     strategyVersion: position.strategyVersion || 'SHADOW_EXPLORATION_V1',

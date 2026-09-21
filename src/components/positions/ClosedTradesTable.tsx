@@ -1,5 +1,6 @@
 import React from 'react';
 import { QuantTradeRecord } from '../../utils/quantMemory';
+import { deriveClosedTradeBadges, TradeBadges } from './TradeBadges';
 import { CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react';
 
 interface ClosedTradesTableProps {
@@ -72,6 +73,7 @@ const ClosedTradesTableBase: React.FC<ClosedTradesTableProps> = ({
                 <tbody className="divide-y divide-gray-800/60 font-mono">
                   {todayTradesForBook.map((t, idx) => {
                     const isWin = t.realizedPnL >= 0;
+                    const badges = deriveClosedTradeBadges(t);
                     const isBrokerVerified = Boolean(
                       t.brokerOrderId &&
                       t.fillPrice &&
@@ -80,9 +82,17 @@ const ClosedTradesTableBase: React.FC<ClosedTradesTableProps> = ({
                       t.closedAtTime &&
                       t.tradingMode === 'LIVE'
                     );
-                    const status = isBrokerVerified ? 'Broker-confirmed' : (t.tradingMode === 'LIVE' ? 'Unverified' : 'Estimated');
+                    const status = isBrokerVerified
+                      ? 'Broker-confirmed'
+                      : badges.verifiedShadow
+                      ? 'Verified Shadow'
+                      : t.tradingMode === 'LIVE'
+                      ? 'Unverified'
+                      : 'Estimated';
                     const badgeStyle = isBrokerVerified
                       ? 'bg-emerald-950 text-emerald-300 border-emerald-500/50'
+                      : badges.verifiedShadow
+                      ? 'bg-cyan-950 text-cyan-300 border-cyan-500/50'
                       : status === 'Unverified'
                       ? 'bg-amber-950 text-amber-300 border-amber-500/50'
                       : 'bg-purple-950 text-purple-300 border-purple-500/50';
@@ -111,6 +121,7 @@ const ClosedTradesTableBase: React.FC<ClosedTradesTableProps> = ({
                               {t.origin || 'MANUAL'}
                             </span>
                           </div>
+                          <TradeBadges model={badges} className="mt-1" />
                         </td>
                         <td className="p-2 text-gray-300">{t.quantity}</td>
                         <td className="p-2 text-gray-300">${t.entryPrice.toFixed(2)}</td>

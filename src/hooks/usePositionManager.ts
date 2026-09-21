@@ -223,7 +223,7 @@ export function usePositionManager({
       origin,
       strategyVersion: signal.strategyVersion || 'ORB_BREAKOUT_V1',
       verificationStatus: 'VERIFIED_SHADOW',
-      quoteSource: 'ALPACA_LIVE',
+      quoteSource: prep.quoteSource,
       signalId: signal.id,
       decisionId
     };
@@ -306,7 +306,7 @@ export function usePositionManager({
       executableDepthAtEntry: prep.executableDepth,
       entryDepth: (signal.direction === 'BUY' ? q?.depth?.sell : q?.depth?.buy)?.slice(0,5).map(l=>({price:Number(l.price),quantity:Number(l.quantity)})),
       entryQuoteTimestampMs: prep.entryQuoteTimestampMs,
-      quoteSource: 'ALPACA_LIVE',
+      quoteSource: prep.quoteSource,
       entryTimeContext: {
         predictionVersion: 'entry-model-2026-08-31',
         marketRegime: signal.marketRegime,
@@ -333,7 +333,7 @@ export function usePositionManager({
         atr: signal.atr,
         strategyVersion: signal.strategyVersion,
         predictionVersion: 'entry-model-2026-08-31',
-        quoteSource: 'ALPACA_LIVE'
+        quoteSource: prep.quoteSource
       })
     };
     Object.assign(newPos, {

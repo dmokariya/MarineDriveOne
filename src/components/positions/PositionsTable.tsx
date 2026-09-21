@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { ActivePosition } from '../../types';
 import { lookupLiveQuote, calculateDynamicShadowMetrics } from '../../utils/quoteLookup';
+import { deriveActivePositionBadges, TradeBadges } from './TradeBadges';
 import { TrendingUp, TrendingDown, ArrowRightLeft, XCircle, AlertCircle, Timer, Loader2 } from 'lucide-react';
 
 interface PositionsTableProps {
@@ -84,6 +85,7 @@ const PositionsTableBase: React.FC<PositionsTableProps> = ({
 
             const elapsedMins = metrics.holdingTimeMins;
             const maxAllowedMins = pos.maxAllowedMins || 12;
+            const badges = deriveActivePositionBadges(pos);
 
             return (
               <tr
@@ -111,15 +113,23 @@ const PositionsTableBase: React.FC<PositionsTableProps> = ({
                         pos.timestamp &&
                         pos.mode === 'LIVE'
                       );
-                      const status = isBrokerVerified ? 'Broker-confirmed' : (pos.mode === 'LIVE' ? 'Unverified' : 'Estimated');
+                      const status = isBrokerVerified
+                        ? 'Broker-confirmed'
+                        : badges.verifiedShadow
+                        ? 'Verified Shadow'
+                        : pos.mode === 'LIVE'
+                        ? 'Unverified'
+                        : 'Estimated';
                       const badgeStyle = isBrokerVerified
                         ? 'bg-emerald-950 text-emerald-300 border-emerald-500/50'
+                        : badges.verifiedShadow
+                        ? 'bg-cyan-950 text-cyan-300 border-cyan-500/50'
                         : status === 'Unverified'
                         ? 'bg-amber-950 text-amber-300 border-amber-500/50'
                         : 'bg-purple-950 text-purple-300 border-purple-500/50';
 
                       return (
-                        <span className={`text-[8px] px-1 py-0.2 rounded font-bold border ${badgeStyle}`} title={isBrokerVerified ? `Verified Order #${pos.brokerOrderId}` : 'Awaiting broker settlement reconciliation'}>
+                        <span className={`text-[8px] px-1 py-0.2 rounded font-bold border ${badgeStyle}`} title={isBrokerVerified ? `Verified Order #${pos.brokerOrderId}` : badges.verifiedShadow ? 'Entry quote, executable depth and lot size verified against live Alpaca feed' : 'Awaiting broker settlement reconciliation'}>
                           {status}
                         </span>
                       );
@@ -134,6 +144,7 @@ const PositionsTableBase: React.FC<PositionsTableProps> = ({
                         {pos.strategyVersion}
                       </span>
                     )}
+                    <TradeBadges model={badges} />
                     {pos.isBreakevenLocked && (
                       <span className="text-[8px] px-1.5 py-0.5 rounded font-black bg-emerald-950 text-emerald-300 border border-emerald-400/50 flex items-center gap-1 shadow-sm">
                         🛡️ BREAKEVEN LOCKED

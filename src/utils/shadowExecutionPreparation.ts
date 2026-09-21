@@ -29,6 +29,13 @@ export interface PreparedShadowEntry {
   executableDepth: number;
   slPrice: number;
   tgPrice: number;
+  /**
+   * Provenance of the execution quote, taken from the quote itself. Only a
+   * genuine `ALPACA_LIVE` quote may be recorded as such; anything else fails
+   * closed to `SHADOW_SIMULATED` so an unverified quote can never be relabelled
+   * as trusted evidence.
+   */
+  quoteSource: 'ALPACA_LIVE' | 'SHADOW_SIMULATED';
 }
 
 export function prepareShadowPositionEntry(
@@ -43,6 +50,7 @@ export function prepareShadowPositionEntry(
   const instrumentToken = quote?.instrumentToken;
   const resolvedLotSize = Number(quote?.lotSize);
   const requestedQuantity = Number(signal.zerodhaPayload?.quantity);
+  const quoteSource = quote?.source === 'ALPACA_LIVE' ? ('ALPACA_LIVE' as const) : ('SHADOW_SIMULATED' as const);
 
   const quantity = Number.isInteger(resolvedLotSize) && resolvedLotSize > 0
     ? (normalizeQuantityToLot(requestedQuantity, resolvedLotSize) || resolvedLotSize)
@@ -73,7 +81,8 @@ export function prepareShadowPositionEntry(
       entryQuoteTimestampMs,
       executableDepth: eligibility.executableDepth,
       slPrice: 0,
-      tgPrice: 0
+      tgPrice: 0,
+      quoteSource
     };
   }
 
@@ -95,7 +104,8 @@ export function prepareShadowPositionEntry(
     entryQuoteTimestampMs,
     executableDepth: eligibility.executableDepth,
     slPrice,
-    tgPrice
+    tgPrice,
+    quoteSource
   };
 }
 
