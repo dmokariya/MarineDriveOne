@@ -4,6 +4,12 @@
 // never touches broker secrets. Reuses the canonical authenticatedFetch.
 
 import { authenticatedFetch } from './apiClient';
+import { createInFlightGate } from './inFlightGate';
+
+// GG-RELIABILITY-01 P4: a single-use order-placement attempt (keyed by its
+// deterministic client_order_id / attemptKey) must never be dispatched twice
+// concurrently. Concurrent callers with the same key share one HTTP call.
+const orderDispatchGate = createInFlightGate<string>();
 
 export type AlpacaOrderSide = 'buy' | 'sell';
 export type AlpacaOrderType = 'market' | 'limit' | 'stop' | 'stop_limit';
@@ -115,19 +121,25 @@ export interface AlpacaOrderApiResult {
 
 /** Place a Paper order via the server (server-env keys, terminal auth). */
 export async function placeAlpacaOrder(req: AlpacaOrderRequest): Promise<AlpacaOrderApiResult> {
-  const result = await authenticatedFetch<{ ok: boolean; order?: Record<string, unknown>; error?: string }>(
-    '/api/alpaca/order',
-    {
-      method: 'POST',
-      body: JSON.stringify({ ...req, tradingMode: 'LIVE' }),
-      timeoutMs: 15000,
+  const dispatch = async (): Promise<AlpacaOrderApiResult> => {
+    const result = await authenticatedFetch<{ ok: boolean; order?: Record<string, unknown>; error?: string }>(
+      '/api/alpaca/order',
+      {
+        method: 'POST',
+        body: JSON.stringify({ ...req, tradingMode: 'LIVE' }),
+        timeoutMs: 15000,
+      }
+    );
+    if (!result.ok || !result.data?.ok) {
+      return { ok: false, error: result.error || result.data?.error || 'Alpaca order rejected' };
     }
-  );
-  if (!result.ok || !result.data?.ok) {
-    return { ok: false, error: result.error || result.data?.error || 'Alpaca order rejected' };
-  }
-  const order = result.data.order ?? {};
-  return { ok: true, orderId: String(order.id ?? ''), order };
+    const order = result.data.order ?? {};
+    return { ok: true, orderId: String(order.id ?? ''), order };
+  };
+
+  const key = req.client_order_id || req.attemptKey;
+  // Only dedupe when a stable single-use key exists; unkeyed calls are unchanged.
+  return key ? orderDispatchGate.run(key, dispatch) : dispatch();
 }
 
 /** Fetch recent Alpaca orders (bounded). */

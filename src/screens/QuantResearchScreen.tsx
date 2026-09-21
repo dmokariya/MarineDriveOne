@@ -1,4 +1,4 @@
-import React, { Suspense } from 'react';
+import React, { Suspense, useState } from 'react';
 import { LazyLoadingFallback } from '../components/LazyLoadingFallback.js';
 import { ActivePosition, LiveTradeSignal } from '../types.js';
 import { TerminalActiveTab } from '../components/WorkspaceNavBar.js';
@@ -6,6 +6,12 @@ import { TerminalActiveTab } from '../components/WorkspaceNavBar.js';
 // Lazy load the heavy research lab views
 const OptionChainView = React.lazy(() =>
   import('../components/OptionChainView.js').then((m) => ({ default: m.OptionChainView }))
+);
+const CandleChart = React.lazy(() =>
+  import('../components/CandleChart.js').then((m) => ({ default: m.CandleChart }))
+);
+const EvidenceResearchLab = React.lazy(() =>
+  import('../components/research/EvidenceResearchLab.js').then((m) => ({ default: m.EvidenceResearchLab }))
 );
 const SetupRegimeDiscoveryMatrix = React.lazy(() =>
   import('../components/SetupRegimeDiscoveryMatrix.js').then((m) => ({ default: m.SetupRegimeDiscoveryMatrix }))
@@ -85,6 +91,33 @@ export const QuantResearchScreen: React.FC<QuantResearchScreenProps> = ({
   addToast,
   handleExecuteSignalShadow,
 }) => {
+  const [chartSymbol, setChartSymbol] = useState('SPY');
+
+  if (activeTab === 'TECHNICAL_CHART') {
+    return (
+      <div className="space-y-5 animate-in fade-in duration-200">
+        <Suspense fallback={<LazyLoadingFallback label="Loading Live Technical Candle Chart..." />}>
+          <CandleChart selectedSymbol={chartSymbol} onSelectSymbol={setChartSymbol} />
+        </Suspense>
+      </div>
+    );
+  }
+
+  if (activeTab === 'EVIDENCE_LAB') {
+    return (
+      <div className="space-y-5 animate-in fade-in duration-200">
+        <Suspense fallback={<LazyLoadingFallback label="Loading Evidence & Exit Research Lab..." />}>
+          <EvidenceResearchLab
+            quotes={quotes}
+            positions={positions as any}
+            tradingMode={tradingMode}
+            addToast={addToast}
+          />
+        </Suspense>
+      </div>
+    );
+  }
+
   if (activeTab === 'OPTION_CHAIN') {
     if (!showOptionChainMatrix) return HIDDEN_BY_SETTINGS('Option Chain Matrix');
     return (

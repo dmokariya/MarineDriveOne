@@ -167,6 +167,16 @@ function contractsCacheKey(spotIndices?: Record<string, number>): string {
 }
 
 /**
+ * The weekly expiry one week after `expiry`. Used to preserve expiry-class breadth
+ * during the week whose Friday is also the monthly anchor (weekly == monthly), when
+ * the weekly+monthly ladders would otherwise collapse to a single expiry.
+ */
+function nextWeeklyAfter(expiry: ExpiryDetails): ExpiryDetails {
+  const ref = new Date(Date.parse(`${expiry.expiryDateStr}T16:00:00Z`) + 86400000);
+  return getNearestWeeklyExpiry('SPY', ref);
+}
+
+/**
  * Builds the complete dynamic contract universe using actual live spots and current weekly/monthly expiries.
  */
 export function getDynamicTradeableContracts(spotIndices?: Record<string, number>): TradeableContract[] {
@@ -186,6 +196,17 @@ export function getDynamicTradeableContracts(spotIndices?: Record<string, number
   const spyMonthlyOptions = generateDynamicOptionLadder('SPY', spySpot, spyMonthlyExpiry);
   const qqqWeeklyOptions = generateDynamicOptionLadder('QQQ', qqqSpot, qqqWeeklyExpiry);
   const qqqMonthlyOptions = generateDynamicOptionLadder('QQQ', qqqSpot, qqqMonthlyExpiry);
+
+  // Expiry-week collision: when the nearest weekly IS the monthly anchor, the
+  // weekly+monthly ladders dedupe to one expiry and Shadow loses an expiry class.
+  // Add the NEXT weekly so SPY/QQQ always span >= 2 distinct expiries (still well
+  // within the 250-symbol quote cap — see test/quoteCoverage.ts).
+  const spyBreadthOptions = spyWeeklyExpiry.expiryDateStr === spyMonthlyExpiry.expiryDateStr
+    ? generateDynamicOptionLadder('SPY', spySpot, nextWeeklyAfter(spyWeeklyExpiry))
+    : [];
+  const qqqBreadthOptions = qqqWeeklyExpiry.expiryDateStr === qqqMonthlyExpiry.expiryDateStr
+    ? generateDynamicOptionLadder('QQQ', qqqSpot, nextWeeklyAfter(qqqWeeklyExpiry))
+    : [];
   const diaOptions = generateDynamicOptionLadder('DIA', diaSpot);
   const iwmOptions = generateDynamicOptionLadder('IWM', iwmSpot);
   const xlkOptions = generateDynamicOptionLadder('XLK', xlkSpot);
@@ -221,8 +242,10 @@ export function getDynamicTradeableContracts(spotIndices?: Record<string, number
   for (const c of [
     ...spyWeeklyOptions,
     ...spyMonthlyOptions,
+    ...spyBreadthOptions,
     ...qqqWeeklyOptions,
     ...qqqMonthlyOptions,
+    ...qqqBreadthOptions,
     ...diaOptions,
     ...iwmOptions,
     ...xlkOptions,

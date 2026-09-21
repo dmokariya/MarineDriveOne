@@ -31,6 +31,8 @@ export type TerminalActiveTab =
   | 'POSITIONS_ORDERS'
   | 'PNL_STATEMENT'
   | 'OPTION_CHAIN'
+  | 'TECHNICAL_CHART'
+  | 'EVIDENCE_LAB'
   | 'REGIME_DISCOVERY'
   | 'MICROSTRUCTURE'
   | 'OPPORTUNITY_REPLAY'
@@ -128,6 +130,8 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
 
   const isResearchActive = [
     'OPTION_CHAIN',
+    'TECHNICAL_CHART',
+    'EVIDENCE_LAB',
     'REGIME_DISCOVERY',
     'MICROSTRUCTURE',
     'OPPORTUNITY_REPLAY',
@@ -142,6 +146,10 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
     switch (activeTab) {
       case 'OPTION_CHAIN':
         return '⛓️ OPTION CHAIN';
+      case 'TECHNICAL_CHART':
+        return '📉 TECHNICAL CHART';
+      case 'EVIDENCE_LAB':
+        return '🧾 EVIDENCE LAB';
       case 'REGIME_DISCOVERY':
         return '🧭 REGIME DISCOVERY';
       case 'MICROSTRUCTURE':
@@ -255,6 +263,42 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
                   <div>
                     <div className="font-extrabold text-white">Option Chain Matrix</div>
                     <div className="text-[10px] text-gray-400">Live Greeks &Delta;, &Theta;, PCR & Max Pain</div>
+                  </div>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setActiveTab('TECHNICAL_CHART');
+                    setIsResearchMenuOpen(false);
+                  }}
+                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold flex items-center space-x-2.5 transition-colors ${
+                    activeTab === 'TECHNICAL_CHART'
+                      ? 'bg-sky-900/80 text-white border border-sky-400/50'
+                      : 'text-gray-300 hover:bg-gray-800 hover:text-sky-300'
+                  }`}
+                >
+                  <BarChart2 className="w-4 h-4 text-sky-400 shrink-0" />
+                  <div>
+                    <div className="font-extrabold text-white">Technical Candle Chart</div>
+                    <div className="text-[10px] text-gray-400">Live Alpaca Bars · EMA / VWAP / RSI</div>
+                  </div>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setActiveTab('EVIDENCE_LAB');
+                    setIsResearchMenuOpen(false);
+                  }}
+                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold flex items-center space-x-2.5 transition-colors ${
+                    activeTab === 'EVIDENCE_LAB'
+                      ? 'bg-cyan-900/80 text-white border border-cyan-400/50'
+                      : 'text-gray-300 hover:bg-gray-800 hover:text-cyan-300'
+                  }`}
+                >
+                  <Database className="w-4 h-4 text-cyan-400 shrink-0" />
+                  <div>
+                    <div className="font-extrabold text-white">Evidence &amp; Exit Research</div>
+                    <div className="text-[10px] text-gray-400">Diagnostics · Session Export · Provenance</div>
                   </div>
                 </button>
 

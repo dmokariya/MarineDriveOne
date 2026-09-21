@@ -17,6 +17,7 @@ import { buildExceptionalOutcomeProvenance, type EventRegimeState, type Opportun
 import { buildOutcomeProvenanceStamps } from './outcomeProvenance';
 import { isShadowBookPosition } from './positionBook';
 import type { ExitRetentionWatermark } from './exitRetentionStudy';
+import { getOrCreateEvidenceConfigFreeze } from './evidenceConfigFreeze';
 
 export interface QuantTradeRecord {
   id: string;
@@ -110,6 +111,9 @@ export interface QuantTradeRecord {
   };
   profitThresholdWatermarks?: ExitRetentionWatermark[];
   timeToMFESeconds?: number | null;
+  // GG-EVID-02: frozen evidence-configuration generation active when this record
+  // was closed (observational only; never read by trading/risk/learning logic).
+  evidenceConfigVersion?: string;
 }
 
 export interface KeyMarketLevelsReport {
@@ -462,6 +466,8 @@ export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: stri
         ? +Math.max(0, pos.mfePct - realizedPnLPct).toFixed(2)
         : null
     },
+    // GG-EVID-02: stamp the frozen evidence-config generation (observational only).
+    evidenceConfigVersion: getOrCreateEvidenceConfigFreeze(nowMs).configVersion,
     ...exceptionalProvenance
   };
 

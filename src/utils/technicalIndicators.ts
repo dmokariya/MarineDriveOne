@@ -275,6 +275,67 @@ function emaSeries(values: number[], period: number): number[] {
   return out;
 }
 
+/**
+ * EMA series aligned to the input length (NaN before the warm-up period).
+ * Shares the exact `emaSeries` math used by `calculateEMA` so chart overlays and
+ * scalar indicator reads can never diverge.
+ */
+export function calculateEMASeries(candles: CandleData[], period: number): number[] {
+  if (!candles || candles.length === 0) return [];
+  return emaSeries(candles.map((c) => c.close), period).map((v) => (Number.isFinite(v) ? +v.toFixed(2) : NaN));
+}
+
+/**
+ * Wilder RSI series aligned to the input length (NaN before the warm-up period).
+ * Mirrors `calculateRSI` smoothing exactly; used only for chart rendering.
+ */
+export function calculateRSISeries(candles: CandleData[], period: number = 14): number[] {
+  const out = new Array<number>(candles ? candles.length : 0).fill(NaN);
+  if (!candles || candles.length <= period) return out;
+
+  let avgGain = 0;
+  let avgLoss = 0;
+  for (let i = 1; i <= period; i++) {
+    const diff = candles[i].close - candles[i - 1].close;
+    if (diff >= 0) avgGain += diff;
+    else avgLoss += Math.abs(diff);
+  }
+  avgGain /= period;
+  avgLoss /= period;
+
+  const rsiAt = (g: number, l: number) => (l === 0 ? 100 : +(100 - 100 / (1 + g / l)).toFixed(1));
+  out[period] = rsiAt(avgGain, avgLoss);
+
+  for (let i = period + 1; i < candles.length; i++) {
+    const diff = candles[i].close - candles[i - 1].close;
+    const gain = diff > 0 ? diff : 0;
+    const loss = diff < 0 ? Math.abs(diff) : 0;
+    avgGain = (avgGain * (period - 1) + gain) / period;
+    avgLoss = (avgLoss * (period - 1) + loss) / period;
+    out[i] = rsiAt(avgGain, avgLoss);
+  }
+  return out;
+}
+
+/**
+ * Running (session) VWAP series aligned to the input length. Uses the same
+ * typical-price/volume weighting as `calculateTrueVWAP`.
+ */
+export function calculateVWAPSeries(candles: CandleData[]): number[] {
+  const out: number[] = [];
+  if (!candles) return out;
+  let cumulativeTPV = 0;
+  let cumulativeVol = 0;
+  for (const c of candles) {
+    const tp = (c.high + c.low + c.close) / 3;
+    const vol = Math.max(1, c.volume || 100);
+    cumulativeTPV += tp * vol;
+    cumulativeVol += vol;
+    out.push(cumulativeVol === 0 ? NaN : +(cumulativeTPV / cumulativeVol).toFixed(2));
+  }
+  return out;
+}
+
 /** Simple Moving Average of closes. */
 export function calculateSMA(candles: CandleData[], period: number): number | undefined {
   if (!candles || candles.length < period) return undefined;

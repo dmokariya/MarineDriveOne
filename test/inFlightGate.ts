@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { createInFlightGate } from '../src/utils/inFlightGate.js';
 
 // GG-RELIABILITY-01 P4: single-flight dedupe for a shared key.
@@ -70,6 +71,22 @@ import { createInFlightGate } from '../src/utils/inFlightGate.js';
   await assert.rejects(() => p);
   assert.equal(gate.isActive(), false);
   assert.equal(gate.activeKey(), null);
+}
+
+// 6. Production wiring: the client order dispatch is gated by its single-use key.
+{
+  const src = fs.readFileSync('src/utils/alpacaOrderApi.ts', 'utf8');
+  assert.ok(src.includes("from './inFlightGate'"), 'alpacaOrderApi must import the in-flight gate');
+  assert.ok(src.includes('createInFlightGate'), 'alpacaOrderApi must create a dispatch gate');
+  assert.ok(src.includes('orderDispatchGate.run'), 'placeAlpacaOrder must run through the gate');
+  assert.ok(
+    src.includes('req.client_order_id || req.attemptKey'),
+    'the gate key must be the deterministic client_order_id / attemptKey'
+  );
+  assert.ok(
+    src.includes('key ? orderDispatchGate.run(key, dispatch) : dispatch()'),
+    'unkeyed orders must NOT be deduped (only stable single-use keys)'
+  );
 }
 
 console.log('inFlightGate: all assertions passed');

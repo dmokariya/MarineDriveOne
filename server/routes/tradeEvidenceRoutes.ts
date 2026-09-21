@@ -8,8 +8,11 @@ import {
   recordOutcomeToDb
 } from '../tradeEvidenceStore.js';
 import { saveEodLearningDigest } from '../eodLearningDigest.js';
+import { saveEodEvidenceReport, buildEodEvidenceInput } from '../eodEvidenceReport.js';
+import { getMarineDriveDataDir } from '../dataDir.js';
 import { recordMarineDriveMetric, withTelemetrySpan } from '../telemetry.js';
 import { hasRecentTrustedQuoteObservation } from '../quoteObservationRegistry.js';
+import { etDateKey } from '../../src/utils/etClock.js';
 
 function getReqUserId(req: any): string {
   const headerUser = req.headers['x-user-id'] || req.headers['x-client-uid'];
@@ -151,19 +154,33 @@ export function registerTradeEvidenceRoutes(app: Express, requireTerminalAuth: R
   });
 
   app.post('/api/trade-evidence/eod-snapshot', requireTerminalAuth, async (req, res) => {
-    await withTelemetrySpan('marinedrive.eod.processing', { stage: 'eod_processing' }, () => {
+    await withTelemetrySpan('marinedrive.eod.processing', { stage: 'eod_processing' }, async () => {
     try {
       const result = generateEodArchiveSnapshot(req.body?.customDate);
       if (!result.success) return res.status(500).json({ success: false, message: result.error || 'Failed to generate EOD snapshot.' });
       
       // Also synthesize and save consolidated EOD Learning Digest into docs/EOD_LEARNING_DIGEST.md
       const digestResult = saveEodLearningDigest(req.body?.customDate);
-      
+
+      // Canonical consolidated EOD evidence report (JSON + Markdown), reporting-only.
+      // Replace-on-date keyed by (sessionDate, userId); never throws into the caller.
+      const sessionDate = (typeof req.body?.customDate === 'string' && req.body.customDate.trim())
+        || etDateKey();
+      const evidence = await saveEodEvidenceReport(
+        buildEodEvidenceInput({ sessionDate, userId: getReqUserId(req) }),
+        getMarineDriveDataDir()
+      );
+
       res.json({
         success: true,
         message: `EOD Snapshot and Learning Digest archived successfully: ${result.totalTrades} trades, $${result.netPnlINR} Net PnL.`,
         data: result,
-        digest: digestResult.report
+        digest: digestResult.report,
+        evidence: {
+          status: evidence.status,
+          filePath: evidence.filePath,
+          failures: evidence.failures
+        }
       });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err.message });

@@ -69,7 +69,9 @@ test('Contract Evaluator: classifies stock options as STOCK_FNO and applies opti
 
 test('Multi-Expiry Ribbon: filters near-week vs monthly vs all option strikes accurately', () => {
   const spot = 580;
-  const now = Date.now();
+  // Deterministic reference instant BEFORE the mocked near-week expiry (2026-09-18)
+  // so the ribbon's "expired contract" filter never time-bombs this test.
+  const now = Date.parse('2026-09-10T18:00:00Z');
   const mockQuotes = {
     'SPY 580 CE': {
       tradingsymbol: 'SPY 580 CE',

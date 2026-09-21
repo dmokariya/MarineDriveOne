@@ -3,6 +3,7 @@ import { Zap, ShieldCheck, AlertTriangle, X, CheckCircle2, XCircle, RefreshCw, L
 import { ZerodhaApiCredentials } from '../types';
 import { getTerminalAuthHeaders } from '../utils/authSession';
 import { STRATEGY_REGISTRY } from '../utils/strategyRegistry';
+import { getAutoTraderLaunchPreset, saveAutoTraderLaunchPreset } from '../utils/autoTraderLaunchPreset';
 
 const STRATEGY_FILTER_OPTIONS = [
   { id: 'ALL', label: '⚡ All Qualified (Up to 20)' },
@@ -541,6 +542,20 @@ export const AutoTraderConfirmModal: React.FC<AutoTraderConfirmModalProps> = ({
 
           <div className="flex items-center space-x-2">
             <button
+              type="button"
+              onClick={() => {
+                const preset = getAutoTraderLaunchPreset();
+                setSelectedExecutionMode(preset.mode);
+                setMaxTrades(preset.maxConcurrent);
+                setSelectedStrategy(preset.strategy);
+                setTargetSessionTrades(preset.targetSessionTrades);
+              }}
+              title="Apply the last saved AutoTrader launch preset"
+              className="px-4 py-2 bg-gray-900 hover:bg-gray-800 text-cyan-300 font-bold rounded text-xs transition-colors border border-cyan-900/50"
+            >
+              ↺ Last Preset
+            </button>
+            <button
               onClick={onClose}
               className="px-4 py-2 bg-gray-800 hover:bg-gray-700 text-gray-300 font-bold rounded text-xs transition-colors"
             >
@@ -548,6 +563,13 @@ export const AutoTraderConfirmModal: React.FC<AutoTraderConfirmModalProps> = ({
             </button>
             <button
               onClick={() => {
+                saveAutoTraderLaunchPreset({
+                  mode: selectedExecutionMode,
+                  maxConcurrent: maxTrades,
+                  strategy: selectedStrategy,
+                  targetSessionTrades,
+                  expressStartEnabled: true
+                });
                 onConfirm(selectedExecutionMode, maxTrades, selectedStrategy, targetSessionTrades);
                 onClose();
               }}
