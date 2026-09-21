@@ -35,6 +35,8 @@ data/trade_journal.json
 data/free_tier_quota_errors.json
 data/verification_evidence.json
 data/verification_store.json
+data/autotrader_state.json
+data/terminal_revocation.json
 
 # Retain only seed fixtures
 !data/seed_*.json
