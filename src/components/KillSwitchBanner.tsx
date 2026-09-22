@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { getOperatorAuthHeaders } from '../utils/authSession';
+import { getCurrentFirebaseUser, signInWithGoogle } from '../services/firebase';
 
 interface KillSwitchBannerProps {
   active: boolean;
@@ -30,6 +31,9 @@ export const KillSwitchBanner: React.FC<KillSwitchBannerProps> = ({ active, reas
     setBusy(true);
     setError(null);
     try {
+      if (!getCurrentFirebaseUser()) {
+        await signInWithGoogle();
+      }
       const headers = { 'Content-Type': 'application/json', ...(await getOperatorAuthHeaders()) };
       const res = await fetch('/api/server/kill-switch', {
         method: 'POST',
@@ -43,7 +47,13 @@ export const KillSwitchBanner: React.FC<KillSwitchBannerProps> = ({ active, reas
       setReasonInput('');
       await onRefresh();
     } catch (err: any) {
-      setError(err?.message || `Kill switch ${action.toLowerCase()} failed`);
+      if (err?.code === 'auth/popup-closed-by-user') {
+        setError('Google sign-in was cancelled — sign in to arm/disarm the kill switch.');
+      } else if (err?.code === 'auth/popup-blocked') {
+        setError('Google sign-in popup was blocked — allow popups for this site, then try again.');
+      } else {
+        setError(err?.message || `Kill switch ${action.toLowerCase()} failed`);
+      }
     } finally {
       setBusy(false);
     }
