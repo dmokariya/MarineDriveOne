@@ -68,9 +68,24 @@ export function createTerminalAuth(
         }
       }
     } catch {
-      // Corrupt/missing revocation state: start a fresh generation.
+      // Corrupt/missing revocation state: fall through to the stable default.
     }
-    return crypto.randomBytes(16).toString('hex');
+    // Stateless platforms (Cloud Run ephemeral filesystem, scale-to-zero, multiple
+    // instances) lose `terminal_revocation.json` on every cold start. A fresh RANDOM
+    // generation here would invalidate every previously minted session the instant an
+    // instance restarts or a request lands on a different instance — producing
+    // spurious 401s across the app with no visible crash. Deriving a stable generation
+    // from the session secret keeps minted sessions valid across restarts/scale-out;
+    // logout-all still rotates the in-memory generation and persists it where a
+    // durable data dir is mounted.
+    return deriveStableGeneration();
+  }
+
+  function deriveStableGeneration(): string {
+    if (!masterHash) return crypto.randomBytes(16).toString('hex');
+    return crypto.createHmac('sha256', masterHash)
+      .update('marinedrive_session_generation_v1')
+      .digest('hex');
   }
 
   function logoutAll(): { ok: boolean; revokedAt: number; persisted: boolean } {
