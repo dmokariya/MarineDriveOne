@@ -44,7 +44,7 @@ import { initializeTelemetry, shutdownTelemetry } from "./server/telemetry.js";
 async function startServer() {
   initializeTelemetry();
   const app = express();
-  const PORT = Number(process.env.PORT) || 3000;
+  const PORT = Number(process.env.PORT) || 3002;
 
   // Cloud Run / Reverse Proxy trust configuration
   app.set("trust proxy", 1);

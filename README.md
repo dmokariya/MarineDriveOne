@@ -81,7 +81,7 @@ Shadow mode explores every configured instrument, direction, strategy, expiry cl
 1. **Prerequisites**: Node.js ≥ 22 (see `engines` in `package.json`); npm or bun.
 2. **Install**: `npm install` (CI uses `npm ci` against the tracked lockfile).
 3. **Configure**: copy `.env.example` to `.env` and set Alpaca paper keys, Google-only auth allowlist, and Firebase project (runtime items for the operator).
-4. **Run dev server**: `npm run dev` → `http://localhost:3000`.
+4. **Run dev server**: `npm run dev` → `http://localhost:3002`.
 5. **Build**: `npm run build` → static client in `dist/` + `dist/server.cjs`.
 6. **Production**: `npm start`.
 
@@ -96,5 +96,5 @@ ALPACA_API_KEY="your-alpaca-paper-key"
 ALPACA_API_SECRET="your-alpaca-paper-secret"
 ALPACA_ENV=PAPER
 GEMINI_API_KEY="your-gemini-api-key"
-APP_URL="http://localhost:3000"
+APP_URL="http://localhost:3002"
 ```

@@ -15,7 +15,7 @@ only automatic/pure checks that the code can prove without a broker are marked P
 1. **No credentials** — `ALPACA_API_KEY`, `ALPACA_API_SECRET`, `ALPACA_ENV`, `ALPACA_DATA_FEED`,
    `TERMINAL_MASTER_HASH`, `TERMINAL_PASSWORD`, `MARINEDRIVE_OPERATOR_ALLOWLIST`,
    `FIREBASE_PROJECT_ID` are all unset. No `.env` file exists.
-2. **Stale running server** — a server on `:3000` responds `{"status":"ok","mode":"full-stack"}`
+2. **Stale running server** — a server on `:3002` responds `{"status":"ok","mode":"full-stack"}`
    to `/api/health`, but `/api/auth/status` and `/api/alpaca/config` return
    `404 {"success":false,"message":"API route not found on this deployment."}` — the running
    process predates the current routes and must be **rebuilt + restarted** before any live check.
@@ -51,7 +51,7 @@ only automatic/pure checks that the code can prove without a broker are marked P
    - `ALPACA_API_KEY`, `ALPACA_API_SECRET` (Paper), `ALPACA_ENV=PAPER`, `ALPACA_DATA_FEED=IEX`
    - `TERMINAL_MASTER_HASH` (or `TERMINAL_PASSWORD`) + `MARINEDRIVE_OPERATOR_ALLOWLIST=<your google email>`
    - `FIREBASE_PROJECT_ID` (match the Firebase project for Google ID-token audience)
-2. `npm run build` then restart the server from the fresh `dist/server.cjs` (kills the stale `:3000` process).
+2. `npm run build` then restart the server from the fresh `dist/server.cjs` (kills the stale `:3002` process).
 3. During US market hours, sign in with the allowlisted Google account and re-run this checklist against
    the live endpoints — then move each row in `docs/READINESS_CHECKLIST.md` from BLOCKED to RUNTIME_VERIFIED
    only when its named evidence actually passes.

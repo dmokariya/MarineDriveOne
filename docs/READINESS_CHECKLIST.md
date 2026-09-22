@@ -18,7 +18,7 @@ Each capability has its own independent state. Status is one of: `PENDING` | `CO
 | Alpaca Paper orders | BLOCKED | GG-MD-ORD-001 | No Alpaca creds + operator action; controlled Paper round-trip, reconciled, flat exit |
 | Reconciliation | BLOCKED | GG-MD-ORD-001 | No live order; no orphan/phantom/qty/fill mismatch across restart |
 | Learning eligibility | CODE_FIXED_UNVERIFIED | GG-MD-DATA-002 | Trusted-counter purity verified (GGMD-05 auto-verified); fresh US generation + Firestore continuity need live session |
-| Deployment | BLOCKED | GG-MD-RUN-001 | No `.env`; running `:3000` server is stale (predates `/api/auth/status`) — must rebuild + restart |
+| Deployment | BLOCKED | GG-MD-RUN-001 | No `.env`; running `:3002` server is stale (predates `/api/auth/status`) — must rebuild + restart |
 | Live trading (real orders) | CODE_FIXED_UNVERIFIED | GG-MD-GATE-001 | The artificial policy block was removed (2026-09-18): live placement is enabled but **arm-gated** by the deliberate `ARM LIVE → CONFIRM LIVE` flow. The arm is in-memory + expiring (default 5 min) and is never persisted, so a restart always lands SHADOW-safe. `/api/alpaca/order` and `/api/alpaca/cancel` require an active arm and return `LIVE_NOT_ARMED` otherwise; every genuine gate (operator auth, account gate, server risk admission, quote trust, reconciliation, kill switch) is unchanged. Needs deployed proof: arm, place one controlled live order, confirm expiry auto-disarms. |
 
 ## Runtime evidence record (required per check)

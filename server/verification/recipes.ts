@@ -450,7 +450,7 @@ const recipes: VerificationRecipe[] = [
         description: 'GET /api/health returns 200 with api:true and gitShortSha.',
         run: async (ctx) => {
           try {
-            const res = await fetch(`${ctx.env.BASE_URL || 'http://localhost:3000'}/api/health`);
+            const res = await fetch(`${ctx.env.BASE_URL || 'http://localhost:3002'}/api/health`);
             if (!res.ok) return fail(`Health endpoint returned HTTP ${res.status}.`);
             const data = await res.json();
             const ok = data.api === true && typeof data.gitShortSha === 'string' && data.gitShortSha.length > 0;
