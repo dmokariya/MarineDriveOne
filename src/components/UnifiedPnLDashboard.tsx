@@ -1,7 +1,8 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { ActivePosition, TradeOrder } from '../types';
 import { QuantTradeRecord, getQuantTradeJournal, isTodayTrade } from '../utils/quantMemory';
 import { isShadowBookPosition } from '../utils/positionBook';
+import { fetchServerOutcomeJournal, mergeJournalWithServerOutcomes } from '../utils/serverEvidenceJournal';
 import { 
   TrendingUp, 
   TrendingDown, 
@@ -38,10 +39,27 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
   const [outcomeFilter, setOutcomeFilter] = useState<'ALL' | 'PROFIT' | 'LOSS' | 'BREAKEVEN'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Fetch full verified trade journal
+  // Server-side Shadow outcomes live in the SQLite evidence store, not the browser
+  // localStorage journal, so fetch them and merge into the Shadow book (the server
+  // executor owns Shadow exploration while reachable). Display-only: never written
+  // back to localStorage or the learning journal.
+  const [serverOutcomes, setServerOutcomes] = useState<QuantTradeRecord[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      const rows = await fetchServerOutcomeJournal();
+      if (!cancelled) setServerOutcomes(rows);
+    };
+    void load();
+    const timer = setInterval(() => { void load(); }, 30_000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, []);
+
+  // Fetch full verified trade journal, merged with server evidence outcomes.
   const tradeJournal: QuantTradeRecord[] = useMemo(() => {
-    return getQuantTradeJournal();
-  }, [positions, orderHistory]);
+    return mergeJournalWithServerOutcomes(getQuantTradeJournal(), serverOutcomes);
+  }, [positions, orderHistory, serverOutcomes]);
 
   // Strict separation of Real Kite trades vs Shadow Sandbox trades
   const realKiteTrades = useMemo(() => {

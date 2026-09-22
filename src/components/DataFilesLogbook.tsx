@@ -40,6 +40,8 @@ import { LearningHealthFunnelCard } from './LearningHealthFunnelCard';
 import type { ReconciliationReport } from '../utils/brokerReconciliation';
 import { getCurrentFirebaseUser, signInWithGoogle, signOutFirebaseUser, parseFirebaseAuthError } from '../services/firebase';
 import { verifyFirestoreDurabilityOnce, verifyFirestoreContinuity, getPersistenceHealth } from '../services/firestoreDurableStore';
+import { fetchServerOutcomeJournal, mergeJournalWithServerOutcomes } from '../utils/serverEvidenceJournal';
+import type { QuantTradeRecord } from '../utils/quantMemory';
 import type { User } from 'firebase/auth';
 
 interface DataFilesLogbookProps {
@@ -78,6 +80,7 @@ export const DataFilesLogbook: React.FC<DataFilesLogbookProps> = ({
   const [rejectedTrades, setRejectedTrades] = useState<any[]>([]);
   const [priceErrors, setPriceErrors] = useState<any[]>([]);
   const [quotaErrors, setQuotaErrors] = useState<any[]>([]);
+  const [serverShadowOutcomes, setServerShadowOutcomes] = useState<QuantTradeRecord[]>([]);
   const [filterQuery, setFilterQuery] = useState('');
   const [markdownReport, setMarkdownReport] = useState<string>('');
   const [isCopied, setIsCopied] = useState(false);
@@ -136,6 +139,12 @@ export const DataFilesLogbook: React.FC<DataFilesLogbookProps> = ({
         const d = await quotaRes.json();
         setQuotaErrors(d.quotaErrors || []);
       }
+
+      // 5.6 Fetch server evidence outcomes (closed Shadow trades) to merge into
+      // the Shadow P&L ledger — the server executor does not write the data-files
+      // JSON that this logbook otherwise reads.
+      const serverOutcomes = await fetchServerOutcomeJournal();
+      setServerShadowOutcomes(serverOutcomes);
 
       // 6. Fetch Analysis Report
       const mdRes = await fetch('/api/data-files/export-markdown', { headers }).catch(() => null);
@@ -351,7 +360,10 @@ export const DataFilesLogbook: React.FC<DataFilesLogbookProps> = ({
 
   // Helper stats for Live vs Shadow
   const liveJournalEntries = journalData?.entries?.filter((e: any) => e.tradingMode === 'LIVE') || [];
-  const shadowJournalEntries = journalData?.entries?.filter((e: any) => e.tradingMode === 'SHADOW') || [];
+  const shadowJournalEntries = mergeJournalWithServerOutcomes(
+    journalData?.entries?.filter((e: any) => e.tradingMode === 'SHADOW') || [],
+    serverShadowOutcomes.filter((t) => t.tradingMode === 'SHADOW')
+  );
 
   const liveTotalPnL = liveJournalEntries.reduce((acc: number, t: any) => acc + (t.realizedPnL || 0), 0);
   const liveWins = liveJournalEntries.filter((t: any) => t.result === 'WIN').length;

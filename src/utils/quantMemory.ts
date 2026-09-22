@@ -607,8 +607,8 @@ export function hydrateTradeJournalFromDurableSource(durableJournal: QuantTradeR
 }
 
 // Quant Self-Learning Engine: Analyzes journal and outputs learned rules, score adjustments & multi-strategy reports
-export function analyzeQuantJournal(): QuantLearningSummary {
-  const journal = getQuantTradeJournal();
+export function analyzeQuantJournal(journalOverride?: QuantTradeRecord[]): QuantLearningSummary {
+  const journal = journalOverride ?? getQuantTradeJournal();
 
   if (journal.length === 0) {
     return {

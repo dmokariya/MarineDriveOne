@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { getQuantTradeJournal, analyzeQuantJournal, clearQuantTradeJournal, QuantTradeRecord, QuantLearningSummary, StrategyVersionReport } from '../utils/quantMemory';
+import { fetchServerOutcomeJournal, mergeJournalWithServerOutcomes } from '../utils/serverEvidenceJournal';
 import { Brain, Clock, X, Trash2, Award, FileText, Layers, BarChart2, ShieldCheck, DownloadCloud, CheckCircle2 } from 'lucide-react';
 import { LearningAuditPanel } from './LearningAuditPanel.js';
 import { TradeTraceabilityAuditModal } from './TradeTraceabilityAuditModal.js';
@@ -18,9 +19,10 @@ export const QuantLearningJournalModal: React.FC<QuantLearningJournalModalProps>
   const [isGeneratingDigest, setIsGeneratingDigest] = useState(false);
   const [digestSuccessMsg, setDigestSuccessMsg] = useState<string | null>(null);
 
-  const refreshData = () => {
-    const j = getQuantTradeJournal();
-    const s = analyzeQuantJournal();
+  const refreshData = async () => {
+    const server = await fetchServerOutcomeJournal();
+    const j = mergeJournalWithServerOutcomes(getQuantTradeJournal(), server);
+    const s = analyzeQuantJournal(j);
     setJournal(j);
     setSummary(s);
   };

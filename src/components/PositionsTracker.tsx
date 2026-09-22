@@ -3,6 +3,7 @@ import { ActivePosition, TradeOrder } from '../types';
 import { SquareOffNotificationBanner } from './SquareOffNotificationBanner';
 import { lookupLiveQuote, calculateRealtimePnL, evaluateCombinedStranglePortfolio } from '../utils/quoteLookup';
 import { getQuantTradeJournal, isTodayTrade, QuantTradeRecord } from '../utils/quantMemory';
+import { fetchServerOutcomeJournal, mergeJournalWithServerOutcomes } from '../utils/serverEvidenceJournal';
 import { Briefcase, TrendingUp, TrendingDown, XCircle, RefreshCw, Clock, Zap, Shield } from 'lucide-react';
 import { PositionsTable } from './positions/PositionsTable';
 import { ClosedTradesTable } from './positions/ClosedTradesTable';
@@ -45,12 +46,18 @@ export const PositionsTracker: React.FC<PositionsTrackerProps> = ({
   const [journalRecords, setJournalRecords] = useState<QuantTradeRecord[]>(() => getQuantTradeJournal());
   const [selectedPosition, setSelectedPosition] = useState<ActivePosition | null>(null);
 
-  // Re-sync the durable trade journal periodically. This used to run every 1.5s and
-  // also tick an unused "now" state; 10s is plenty for the audit/journal logbook
-  // and avoids re-parsing localStorage ~6x/sec (PERF-004).
+  // Re-sync the durable trade journal periodically, merging server evidence
+  // outcomes (the server executor's closed Shadow trades) into the browser journal.
   useEffect(() => {
-    const timer = setInterval(() => setJournalRecords(getQuantTradeJournal()), 10_000);
-    return () => clearInterval(timer);
+    let cancelled = false;
+    const sync = async () => {
+      const server = await fetchServerOutcomeJournal();
+      if (cancelled) return;
+      setJournalRecords(mergeJournalWithServerOutcomes(getQuantTradeJournal(), server));
+    };
+    void sync();
+    const timer = setInterval(() => { void sync(); }, 10_000);
+    return () => { cancelled = true; clearInterval(timer); };
   }, []);
 
   // Filter open positions based on book filter
