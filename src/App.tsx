@@ -491,7 +491,7 @@ export default function App() {
 
   // Server-authoritative AutoTrader continuity: persists START/STOP intent and
   // receives cycle heartbeats so a stale tab cannot claim RUNNING on its own.
-  const { status: serverAutoTrader, serverExecutor, providerProtection, selectionLedger, killSwitchActive, killSwitchReason, syncDesiredState, sendHeartbeat } = useAutoTraderServerState();
+  const { status: serverAutoTrader, serverExecutor, providerProtection, selectionLedger, killSwitchActive, killSwitchReason, refresh: refreshKillSwitch, syncDesiredState, sendHeartbeat } = useAutoTraderServerState();
   // Single-executor guarantee: when the server execution endpoint is reachable and
   // the effective mode is SHADOW, the server owns AUTO entry dispatch and the
   // browser only observes. If the server is unreachable, the browser falls back to
@@ -1021,7 +1021,7 @@ export default function App() {
       />
 
       {/* Emergency kill latch: blocks ALL new automatic entries until reset */}
-      <KillSwitchBanner active={killSwitchActive} reason={killSwitchReason} />
+      <KillSwitchBanner active={killSwitchActive} reason={killSwitchReason} onRefresh={refreshKillSwitch} />
 
       {/* Real-Money Live Trading Caution Banner */}
       <LiveTradingCautionBanner
