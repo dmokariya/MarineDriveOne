@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Activity, Bell, Cpu, Loader2, PlugZap, RefreshCw, ShieldCheck, X } from 'lucide-react';
-import { getTerminalAuthHeaders, isSessionAuthenticated } from '../utils/authSession';
+import { getTerminalAuthHeaders, getTerminalIdentityStatus } from '../utils/authSession';
 
 type OpsLevel = 'OK' | 'WARN' | 'FAIL' | 'UNKNOWN';
 
@@ -241,11 +241,33 @@ export const OperationsCenterModal: React.FC<OperationsCenterModalProps> = ({
 
           {tab === 'CONNECTIONS' && (
             <>
-              <div className="px-3 py-2 rounded border border-slate-700 bg-slate-900/60">
-                <div className="text-[10px] uppercase tracking-wider text-slate-400">Google / terminal session</div>
-                <div className="font-black text-slate-200">
-                  {isSessionAuthenticated() ? 'SIGNED IN (terminal session present)' : 'NOT SIGNED IN'}
-                </div>
+              <div className="px-3 py-2 rounded border border-slate-700 bg-slate-900/60 space-y-1.5">
+                <div className="text-[10px] uppercase tracking-wider text-slate-400">Terminal &amp; Google identity</div>
+                {(() => {
+                  const identity = getTerminalIdentityStatus();
+                  return (
+                    <>
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-slate-400">Terminal session</span>
+                        <span className={`font-black ${identity.terminalSessionActive ? 'text-emerald-300' : 'text-rose-400'}`}>
+                          {identity.terminalSessionActive ? 'OK' : 'MISSING'}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-slate-400">Google identity</span>
+                        <span className={`font-black ${identity.googleIdentityActive ? 'text-emerald-300' : 'text-amber-400'}`}>
+                          {identity.googleIdentityActive ? 'ACTIVE' : 'INACTIVE'}
+                        </span>
+                      </div>
+                      {identity.googleEmail && (
+                        <div className="text-[10px] text-slate-500 truncate" title={identity.googleEmail}>{identity.googleEmail}</div>
+                      )}
+                      {!identity.googleIdentityActive && (
+                        <div className="text-[10px] text-amber-400/80">Operator-gated actions (credential save, kill switch) will 401 until you sign in with Google.</div>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
 
               <div className="px-3 py-2 rounded border border-slate-700 bg-slate-900/60 space-y-2">

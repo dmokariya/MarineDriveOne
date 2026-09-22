@@ -99,6 +99,29 @@ export function isSessionAuthenticated(): boolean {
 }
 
 /**
+ * The two-layer identity breakdown used by the "signed in" indicators. A valid
+ * terminal session (12h, localStorage) can outlive the Google/Firebase identity,
+ * so operator-gated actions need BOTH — surfacing the gap in the UI prevents the
+ * confusing "signed in but operator actions 401" state.
+ */
+export interface TerminalIdentityStatus {
+  terminalSessionActive: boolean;
+  googleIdentityActive: boolean;
+  googleEmail: string | null;
+}
+
+export function getTerminalIdentityStatus(): TerminalIdentityStatus {
+  if (typeof window === 'undefined') {
+    return { terminalSessionActive: true, googleIdentityActive: false, googleEmail: null };
+  }
+  const terminalSessionActive = isSessionAuthenticated();
+  const user = getCurrentFirebaseUser();
+  const googleIdentityActive = !!user && !user.isAnonymous;
+  const googleEmail = googleIdentityActive && user?.email ? user.email : null;
+  return { terminalSessionActive, googleIdentityActive, googleEmail };
+}
+
+/**
  * Retrieves the current client user identity (Google Auth email/UID or local fallback)
  */
 export function getClientUserId(): string {

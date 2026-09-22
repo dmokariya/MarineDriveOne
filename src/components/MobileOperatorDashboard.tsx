@@ -16,7 +16,7 @@ import {
   XCircle,
   Zap,
 } from 'lucide-react';
-import { getTerminalAuthHeaders, isSessionAuthenticated } from '../utils/authSession';
+import { getTerminalAuthHeaders, getTerminalIdentityStatus } from '../utils/authSession';
 import { runEmergencyStopFlow } from '../utils/emergencyStop';
 import { emitKillSwitchActivated } from '../utils/alertEmit.js';
 
@@ -334,13 +334,24 @@ export const MobileOperatorDashboard: React.FC = () => {
           </div>
         </div>
         <div className="flex items-center gap-1">
-          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-            isSessionAuthenticated()
-              ? 'bg-emerald-950/40 text-emerald-300/90 border border-emerald-800/50'
-              : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
-          }`}>
-            {isSessionAuthenticated() ? 'SIGNED IN' : 'NOT SIGNED IN'}
-          </span>
+          {(() => {
+            const identity = getTerminalIdentityStatus();
+            const tone = !identity.terminalSessionActive
+              ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
+              : !identity.googleIdentityActive
+              ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+              : 'bg-emerald-950/40 text-emerald-300/90 border border-emerald-800/50';
+            const label = !identity.terminalSessionActive
+              ? 'NOT SIGNED IN'
+              : !identity.googleIdentityActive
+              ? 'GOOGLE INACTIVE'
+              : 'SIGNED IN';
+            return (
+              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${tone}`} title={identity.googleEmail || ''}>
+                {label}
+              </span>
+            );
+          })()}
         </div>
       </div>
 
