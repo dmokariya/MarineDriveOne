@@ -12,6 +12,7 @@ import type { EmpiricalTradeOutcome } from './probabilityCalibrator';
 import { isTrustedLearningOutcome } from './shadowEvidence.js';
 import { computeEffectiveSampleSize } from './effectiveSampleSize.js';
 import { etDateKey } from './etClock.js';
+import { evaluateLearningEligibility } from './learningEligibility.js';
 import type { ChallengerPromotionEvidence } from './championEvaluation.js';
 
 const MIN_TRUSTED_FOR_METRICS = 30;
@@ -43,6 +44,8 @@ export interface RegimePerf {
   hasEnoughData: boolean;
 }
 
+export type EvidenceTier = 'CONFIDENT' | 'PROVISIONAL' | 'INSUFFICIENT DATA';
+
 export interface StrategyPerf {
   strategyVersion: string;
   sampleSizeN: number;
@@ -54,9 +57,13 @@ export interface StrategyPerf {
   rocPerHour: number | null;
   winRatePct: number;
   netPnlUSD: number;
+  avgWinUSD: number;
+  avgLossUSD: number;
   uniqueSessions: number;
   calendarSpanDays: number;
+  maxSingleDayContributionPct: number;
   hasOutOfSampleConfirmation: boolean;
+  evidenceTier: EvidenceTier;
   challengerEvidence: ChallengerPromotionEvidence;
 }
 
@@ -265,12 +272,13 @@ function computeStrategyPerformance(
     losses: number;
     pnl: number;
     days: Set<string>;
+    daysByDate: Map<string, number>;
   }>();
 
   for (const o of trusted) {
     const key = o.strategyVersion || 'UNKNOWN';
     if (!byStrategy.has(key)) {
-      byStrategy.set(key, { outcomes: [], rSum: 0, wins: 0, losses: 0, pnl: 0, days: new Set() });
+      byStrategy.set(key, { outcomes: [], rSum: 0, wins: 0, losses: 0, pnl: 0, days: new Set(), daysByDate: new Map() });
     }
     const entry = byStrategy.get(key)!;
     entry.outcomes.push(o);
@@ -279,7 +287,11 @@ function computeStrategyPerformance(
     if (o.result === 'WIN') entry.wins++;
     else if (o.result === 'LOSS') entry.losses++;
     entry.pnl += Number(o.netPnlUSD) || 0;
-    if (o.timestampMs) entry.days.add(etDateKey(o.timestampMs));
+    if (o.timestampMs) {
+      const day = etDateKey(o.timestampMs);
+      entry.days.add(day);
+      entry.daysByDate.set(day, (entry.daysByDate.get(day) || 0) + 1);
+    }
   }
 
   const result: StrategyPerf[] = [];
@@ -320,13 +332,40 @@ function computeStrategyPerformance(
 
     const oosConfirmed = data.outcomes.some(o => Boolean((o as any).outOfSampleConfirmed));
 
+    const winning = data.outcomes.filter(o => (Number(o.rMultiple) || 0) > 0);
+    const losing = data.outcomes.filter(o => (Number(o.rMultiple) || 0) < 0);
+    const avgWinUSD = winning.length > 0
+      ? +(winning.reduce((s, o) => s + (Number(o.netPnlUSD) || 0), 0) / winning.length).toFixed(2)
+      : 0;
+    const avgLossUSD = losing.length > 0
+      ? +(losing.reduce((s, o) => s + (Number(o.netPnlUSD) || 0), 0) / losing.length).toFixed(2)
+      : 0;
+
+    const perDay = Array.from(data.daysByDate.values());
+    const maxSingleDayContributionPct = n > 0 && perDay.length > 0
+      ? +((Math.max(...perDay) / n) * 100).toFixed(1)
+      : 0;
+
+    const eligibility = evaluateLearningEligibility({
+      sampleSize: n,
+      uniqueTradingDays: data.days.size,
+      calendarSpanDays: calendarSpan,
+      maxSingleDayContributionPct,
+      hasOutOfSampleConfirmation: oosConfirmed
+    });
+    const evidenceTier: EvidenceTier = eligibility.mayInfluenceAutoTrader
+      ? 'CONFIDENT'
+      : eligibility.status === 'PROVISIONAL_SHADOW_ONLY'
+        ? 'PROVISIONAL'
+        : 'INSUFFICIENT DATA';
+
     const ev: ChallengerPromotionEvidence = {
       modelId: strategy,
       name: strategy,
       sampleSizeN: n,
       uniqueTradingDays: data.days.size,
       calendarSpanDays: calendarSpan,
-      maxSingleDayContributionPct: 0,
+      maxSingleDayContributionPct,
       netExpectancyR: +avgR.toFixed(3),
       netProfitUSD: +data.pnl.toFixed(2),
       hasOutOfSampleConfirmation: oosConfirmed,
@@ -344,9 +383,13 @@ function computeStrategyPerformance(
       rocPerHour: roc !== null && isFinite(roc) ? +roc.toFixed(2) : null,
       winRatePct: +((data.wins / n) * 100).toFixed(1),
       netPnlUSD: +data.pnl.toFixed(2),
+      avgWinUSD,
+      avgLossUSD,
       uniqueSessions: data.days.size,
       calendarSpanDays: calendarSpan,
+      maxSingleDayContributionPct,
       hasOutOfSampleConfirmation: oosConfirmed,
+      evidenceTier,
       challengerEvidence: ev
     });
   }

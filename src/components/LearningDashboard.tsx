@@ -10,7 +10,7 @@ import { getTerminalAuthHeaders } from '../utils/authSession';
 import { evaluateChallengerPromotion } from '../utils/championEvaluation';
 import { classifyMarineDriveEvidence } from '../utils/shadowEvidence';
 import { subscribeToLearningOutcomes } from '../utils/learningEventBus';
-import { computeDashboardData, type DashboardData, type RegimePerf, type StrategyPerf, type ConditionBucket } from '../utils/learningDashboardComputation';
+import { computeDashboardData, type DashboardData, type ConditionBucket } from '../utils/learningDashboardComputation';
 import { buildForwardEvidenceReport, type ForwardEvidenceReport } from '../utils/forwardEvidence';
 
 const REFRESH_INTERVAL_MS = 60_000;
@@ -157,16 +157,57 @@ export const LearningDashboard: React.FC = () => {
             {entryExitDiagnosis.length===0?<p className="text-[10px] text-slate-500">Collecting path evidence.</p>:<div className="space-y-1">{entryExitDiagnosis.map(x=><div key={x.strategyVersion} className="grid grid-cols-6 gap-2 border-t border-slate-800 py-1 text-[10px]"><span className="col-span-2">{x.strategyVersion}</span><span>N={x.n}</span><span>MFE {x.mfe.toFixed(1)} / MAE {x.mae.toFixed(1)}</span><span>ENTRY {x.entry}</span><span>EXIT {x.exit}</span></div>)}</div>}
           </div>
 
-          {/* ── Strategy Performance (Champion vs Challenger) ── */}
+          {/* ── Strategy Performance ── */}
           <div className="p-3 bg-slate-900/80 border border-slate-800 rounded-lg space-y-2">
-            <SectionHeader icon={<Trophy size={12} className="text-amber-400" />} title="Strategy Performance" subtitle="Champion vs Challenger" />
+            <SectionHeader icon={<Trophy size={12} className="text-amber-400" />} title="Strategy Performance" subtitle="trusted outcomes per strategy" />
             {strategyPerformance.length === 0 ? (
               <p className="text-[11px] text-slate-500">No strategies with trusted evidence yet.</p>
             ) : (
-              <div className="space-y-1.5">
-                {strategyPerformance.map((s, idx) => (
-                  <StrategyRow key={s.strategyVersion} strategy={s} isChampion={idx === 0} />
-                ))}
+              <div className="overflow-x-auto">
+                <table className="w-full text-[10px] font-mono">
+                  <thead>
+                    <tr className="text-slate-500 border-b border-slate-800">
+                      <th className="text-left py-1 px-2">Strategy</th>
+                      <th className="text-right py-1 px-2">Trades</th>
+                      <th className="text-right py-1 px-2">Win%</th>
+                      <th className="text-right py-1 px-2">Net P&amp;L</th>
+                      <th className="text-right py-1 px-2">Expectancy</th>
+                      <th className="text-right py-1 px-2">Profit factor</th>
+                      <th className="text-right py-1 px-2">Avg win</th>
+                      <th className="text-right py-1 px-2">Avg loss</th>
+                      <th className="text-right py-1 px-2">Max DD</th>
+                      <th className="text-right py-1 px-2">Eff N</th>
+                      <th className="text-right py-1 px-2">Evidence</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {strategyPerformance.map((s, idx) => {
+                      const isChampion = idx === 0;
+                      return (
+                        <tr key={s.strategyVersion} className={`border-b border-slate-800/50 ${isChampion ? 'bg-amber-950/10' : ''}`}>
+                          <td className="py-1 px-2 text-slate-300 flex items-center space-x-1">
+                            {isChampion ? <Trophy size={10} className="text-amber-400" /> : <Swords size={10} className="text-purple-400" />}
+                            <span>{s.strategyVersion}</span>
+                          </td>
+                          <td className="text-right py-1 px-2">{s.sampleSizeN}</td>
+                          <td className="text-right py-1 px-2">{s.winRatePct}%</td>
+                          <td className={`text-right py-1 px-2 ${s.netPnlUSD >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>${s.netPnlUSD}</td>
+                          <td className={`text-right py-1 px-2 ${s.netExpectancyR >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>{s.netExpectancyR}R</td>
+                          <td className={`text-right py-1 px-2 ${s.profitFactor !== null && s.profitFactor >= 1 ? 'text-emerald-300' : 'text-rose-300'}`}>
+                            {s.profitFactor !== null ? s.profitFactor : '—'}
+                          </td>
+                          <td className="text-right py-1 px-2 text-emerald-300">{s.avgWinUSD !== 0 ? `$${s.avgWinUSD}` : '—'}</td>
+                          <td className="text-right py-1 px-2 text-rose-300">{s.avgLossUSD !== 0 ? `$${Math.abs(s.avgLossUSD)}` : '—'}</td>
+                          <td className={`text-right py-1 px-2 ${s.maxDrawdownPct > 5 ? 'text-rose-300' : ''}`}>{s.maxDrawdownPct}R</td>
+                          <td className="text-right py-1 px-2">{s.effectiveN}</td>
+                          <td className={`text-right py-1 px-2 ${
+                            s.evidenceTier === 'CONFIDENT' ? 'text-emerald-300' : s.evidenceTier === 'PROVISIONAL' ? 'text-amber-300' : 'text-slate-500'
+                          }`}>{s.evidenceTier}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             )}
           </div>
@@ -336,49 +377,6 @@ function regimeLabel(r: string): string {
     UNKNOWN: 'Unknown'
   };
   return labels[r] || r;
-}
-
-function StrategyRow({ strategy, isChampion }: { strategy: StrategyPerf; isChampion: boolean }) {
-  return (
-    <div className={`p-2 rounded-lg border space-y-1 ${isChampion ? 'bg-amber-950/20 border-amber-800/40' : 'bg-slate-800/40 border-slate-800'}`}>
-      <div className="flex items-center justify-between flex-wrap gap-1">
-        <div className="flex items-center space-x-2">
-          {isChampion ? <Trophy size={12} className="text-amber-400" /> : <Swords size={12} className="text-purple-400" />}
-          <span className="text-[11px] font-black text-slate-200">{strategy.strategyVersion}</span>
-          {isChampion && (
-            <span className="px-1.5 py-0.5 rounded bg-amber-900/40 text-amber-300 text-[8px] font-bold border border-amber-800/40">
-              CHAMPION
-            </span>
-          )}
-        </div>
-      </div>
-      <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] font-mono text-slate-400">
-        <span>N={strategy.sampleSizeN}</span>
-        <span>eff={strategy.effectiveN}</span>
-        <span className={strategy.netExpectancyR >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
-          R{strategy.netExpectancyR}
-        </span>
-        {strategy.profitFactor !== null && (
-          <span className={strategy.profitFactor >= 1 ? 'text-emerald-300' : 'text-rose-300'}>
-            PF={strategy.profitFactor}
-          </span>
-        )}
-        <span>Win {strategy.winRatePct}%</span>
-        <span className={strategy.netPnlUSD >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
-          ${strategy.netPnlUSD}
-        </span>
-        {strategy.rocPerHour !== null && <span>ROC/hr=${strategy.rocPerHour}</span>}
-        {strategy.maxDrawdownPct > 0 && (
-          <span className={strategy.maxDrawdownPct > 5 ? 'text-rose-300' : 'text-slate-400'}>
-            DD={strategy.maxDrawdownPct}R
-          </span>
-        )}
-        <span className={strategy.hasOutOfSampleConfirmation ? 'text-emerald-300' : 'text-amber-300'}>
-          OOS:{strategy.hasOutOfSampleConfirmation ? '✓' : '✗'}
-        </span>
-      </div>
-    </div>
-  );
 }
 
 function ConditionColumn({ title, icon, conditions, variant }: {
