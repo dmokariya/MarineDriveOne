@@ -47,7 +47,7 @@ export function describeOperatorAuthError(status: number, data: unknown): string
   const body = (data || {}) as { error?: unknown; message?: unknown };
   const detail = typeof body.error === 'string' ? body.error : (typeof body.message === 'string' ? body.message : '');
   if (status === 401 && /google id token/i.test(detail)) {
-    return 'Operator identity required. Your Google sign-in is missing or expired — sign in with Google again, then retry.';
+    return 'Operator (Google) identity is not active. Your terminal session is valid, but the Google sign-in required for this action is missing or expired. Click "Sign in with Google" (top-right) and retry.';
   }
   if (status === 403) {
     return 'This operator is not authorized. Check MARINEDRIVE_OPERATOR_ALLOWLIST on the server.';

@@ -185,12 +185,25 @@ export async function getOperatorAuthHeaders(): Promise<Record<string, string>> 
     // the server will reject.
     await auth.authStateReady();
     const user = auth.currentUser ?? getCurrentFirebaseUser();
-    if (user && !user.isAnonymous) {
+    if (!user) {
+      console.warn('[auth] getOperatorAuthHeaders: no Firebase user present — operator-gated calls will 401 (sign in with Google).');
+      return headers;
+    }
+    if (user.isAnonymous) {
+      console.warn('[auth] getOperatorAuthHeaders: Firebase user is anonymous — operator-gated calls will 401 (sign in with Google).');
+      return headers;
+    }
+    try {
       const idToken = await user.getIdToken();
       if (idToken) headers['x-google-id-token'] = idToken;
+    } catch (refreshErr: any) {
+      // A stale/expired refresh token can fail a lazy getIdToken; force one refresh.
+      console.warn('[auth] getOperatorAuthHeaders: getIdToken failed, forcing refresh:', refreshErr?.message || refreshErr);
+      const idToken = await user.getIdToken(true);
+      if (idToken) headers['x-google-id-token'] = idToken;
     }
-  } catch {
-    /* fall through: the operator layer will reject with a clear reason */
+  } catch (err: any) {
+    console.warn('[auth] getOperatorAuthHeaders: operator token unavailable:', err?.message || err);
   }
   return headers;
 }
