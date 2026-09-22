@@ -217,8 +217,93 @@ export function sanitizeForFirestore(value: unknown): unknown {
   return value;
 }
 
+const CLIENT_QUOTA_STORAGE_KEY = 'marinedrive_client_quota_exhausted_until';
+const CLIENT_QUOTA_COOLDOWN_MS = 60 * 60_000; // 1 hour cooldown when daily limit hit
+
+function getPersistedQuotaUntil(): number {
+  if (typeof localStorage === 'undefined') return 0;
+  try {
+    const val = localStorage.getItem(CLIENT_QUOTA_STORAGE_KEY);
+    return val ? parseInt(val, 10) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function setPersistedQuotaUntil(untilMs: number) {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(CLIENT_QUOTA_STORAGE_KEY, String(untilMs));
+  } catch {}
+}
+
+let clientQuotaExhaustedUntilMs = getPersistedQuotaUntil();
+
+export function isClientQuotaTripped(nowMs = Date.now()): boolean {
+  const until = Math.max(clientQuotaExhaustedUntilMs, getPersistedQuotaUntil());
+  return nowMs < until;
+}
+
+export function tripClientQuotaCircuitBreaker(cooldownMs = CLIENT_QUOTA_COOLDOWN_MS) {
+  const until = Date.now() + cooldownMs;
+  clientQuotaExhaustedUntilMs = until;
+  setPersistedQuotaUntil(until);
+  if (typeof window !== 'undefined') {
+    import('./firebase').then(({ db }) => {
+      import('firebase/firestore').then(({ disableNetwork }) => {
+        disableNetwork(db).catch(() => {});
+      });
+    }).catch(() => {});
+  }
+}
+
+if (typeof window !== 'undefined' && isClientQuotaTripped()) {
+  import('./firebase').then(({ db }) => {
+    import('firebase/firestore').then(({ disableNetwork }) => {
+      disableNetwork(db).catch(() => {});
+    });
+  }).catch(() => {});
+}
+
+export function isQuotaError(err: any): boolean {
+  const code = String(err?.code || '');
+  const msg = String(err?.message || '');
+  return (
+    code === 'resource-exhausted' ||
+    code.includes('resource-exhausted') ||
+    msg.toLowerCase().includes('resource-exhausted') ||
+    msg.toLowerCase().includes('quota limit exceeded') ||
+    msg.toLowerCase().includes('quota exceeded') ||
+    msg.toLowerCase().includes('free daily write units')
+  );
+}
+
 async function enqueueAndFlushDoc(collectionName: string, docId: string, data: any): Promise<void> {
   let ownerUid = getCurrentFirebaseUser()?.uid || null;
+
+  if (isClientQuotaTripped()) {
+    lastSyncError = 'Firestore write quota exceeded; queued in browser outbox until quota resets.';
+    const existingIndex = writeOutbox.findIndex(
+      item => item.id === docId && item.collectionName === collectionName && item.ownerUid === ownerUid
+    );
+    if (existingIndex >= 0) {
+      writeOutbox[existingIndex] = { ...writeOutbox[existingIndex], data };
+    } else {
+      writeOutbox.push({
+        ownerUid,
+        id: docId,
+        collectionName,
+        data,
+        retryCount: 0,
+        addedAt: Date.now()
+      });
+    }
+    trimOutbox();
+    persistOutbox();
+    scheduleOutboxFlush(Math.max(60_000, clientQuotaExhaustedUntilMs - Date.now()));
+    return;
+  }
+
   try {
     const user = await ensureFirebaseAuth();
     ownerUid = ownerUid || user.uid;
@@ -231,6 +316,11 @@ async function enqueueAndFlushDoc(collectionName: string, docId: string, data: a
     console.warn(`[Durable Store] Direct write failed for ${collectionName}/${docId}. Enqueuing for retry. Error:`, errMsg);
     lastSyncError = errMsg;
     
+    if (isQuotaError(err)) {
+      tripClientQuotaCircuitBreaker(CLIENT_QUOTA_COOLDOWN_MS);
+      console.warn('[Durable Store] Firestore write quota exhausted. Pausing direct sync for 1h; records safely buffered locally in outbox.');
+    }
+
     logQuotaErrorToServer(
       'FIRESTORE_WRITE',
       `Write to ${collectionName}/${docId}`,
@@ -261,7 +351,11 @@ async function enqueueAndFlushDoc(collectionName: string, docId: string, data: a
     }
     trimOutbox();
     persistOutbox();
-    scheduleOutboxFlush();
+    if (isQuotaError(err)) {
+      scheduleOutboxFlush(CLIENT_QUOTA_COOLDOWN_MS);
+    } else {
+      scheduleOutboxFlush();
+    }
   }
 }
 
@@ -270,10 +364,18 @@ async function enqueueAndFlushDoc(collectionName: string, docId: string, data: a
  */
 async function flushOutboxQueue(): Promise<void> {
   if (isFlushingOutbox || writeOutbox.length === 0) return;
+  if (isClientQuotaTripped()) {
+    scheduleOutboxFlush(Math.max(60_000, clientQuotaExhaustedUntilMs - Date.now()));
+    return;
+  }
   isFlushingOutbox = true;
 
   try {
     while (writeOutbox.length > 0) {
+      if (isClientQuotaTripped()) {
+        scheduleOutboxFlush(Math.max(60_000, clientQuotaExhaustedUntilMs - Date.now()));
+        break;
+      }
       const user = await ensureFirebaseAuth();
       const item = writeOutbox.find(candidate => isOutboxOwnedBy(candidate, user.uid));
       if (!item) {
@@ -292,7 +394,13 @@ async function flushOutboxQueue(): Promise<void> {
         const errMsg = err?.message || 'Retry failed';
         lastSyncError = errMsg;
         persistOutbox();
-        scheduleOutboxFlush(Math.min(5 * 60_000, 3_000 * (2 ** Math.min(item.retryCount, 7))));
+        if (isQuotaError(err)) {
+          tripClientQuotaCircuitBreaker(CLIENT_QUOTA_COOLDOWN_MS);
+          console.warn('[Durable Store Outbox] Firestore quota exhausted; backing off retry for 1h.');
+          scheduleOutboxFlush(CLIENT_QUOTA_COOLDOWN_MS);
+        } else {
+          scheduleOutboxFlush(Math.min(5 * 60_000, 3_000 * (2 ** Math.min(item.retryCount, 7))));
+        }
         break;
       }
     }
@@ -302,7 +410,7 @@ async function flushOutboxQueue(): Promise<void> {
 }
 
 function scheduleOutboxFlush(delayMs = 3000) {
-  if (retryTimer) return;
+  if (retryTimer || isClientQuotaTripped()) return;
   retryTimer = setTimeout(() => {
     retryTimer = null;
     flushOutboxQueue().catch(err => console.warn('[Durable Store Outbox] Flush warning:', err));
@@ -312,11 +420,15 @@ function scheduleOutboxFlush(delayMs = 3000) {
 if (typeof window !== 'undefined') {
   onAuthStateChanged(auth, user => {
     if (!user) return;
-    scheduleOutboxFlush(0);
-    if (!user.isAnonymous) void verifyFirestoreContinuity();
+    if (!isClientQuotaTripped()) {
+      scheduleOutboxFlush(0);
+      if (!user.isAnonymous) void verifyFirestoreContinuity();
+    }
   });
-  window.addEventListener('online', () => scheduleOutboxFlush(0));
-  if (writeOutbox.length > 0) scheduleOutboxFlush();
+  window.addEventListener('online', () => {
+    if (!isClientQuotaTripped()) scheduleOutboxFlush(0);
+  });
+  if (writeOutbox.length > 0 && !isClientQuotaTripped()) scheduleOutboxFlush();
 }
 
 async function hydrateCollection<T>(collectionName: string, pageSize = 500): Promise<T[]> {
@@ -342,6 +454,7 @@ async function hydrateCollection<T>(collectionName: string, pageSize = 500): Pro
 }
 
 export async function verifyFirestoreDurabilityOnce(): Promise<boolean> {
+  if (isClientQuotaTripped()) return false;
   try {
     const user = await ensureFirebaseAuth();
     const selfTestKey = `marinedrive_firestore_self_test_v1_${user.uid}`;
@@ -358,6 +471,9 @@ export async function verifyFirestoreDurabilityOnce(): Promise<boolean> {
     return true;
   } catch (error: any) {
     lastSyncError = error?.message || String(error);
+    if (isQuotaError(error)) {
+      tripClientQuotaCircuitBreaker(CLIENT_QUOTA_COOLDOWN_MS);
+    }
     console.warn('[Durable Store] Firestore deployment self-test did not pass:', lastSyncError);
     return false;
   }
@@ -374,6 +490,9 @@ export interface FirestoreContinuityResult {
  * session can prove that Firestore retained state across restarts.
  */
 export async function verifyFirestoreContinuity(): Promise<FirestoreContinuityResult> {
+  if (isClientQuotaTripped()) {
+    return { status: 'FAILED', error: 'Firestore write quota exhausted' };
+  }
   try {
     const user = await ensureFirebaseAuth();
     const sessionKey = 'marinedrive_firestore_continuity_session_id';
@@ -406,6 +525,9 @@ export async function verifyFirestoreContinuity(): Promise<FirestoreContinuityRe
   } catch (error: any) {
     const message = error?.message || String(error);
     lastSyncError = message;
+    if (isQuotaError(error)) {
+      tripClientQuotaCircuitBreaker(CLIENT_QUOTA_COOLDOWN_MS);
+    }
     return { status: 'FAILED', error: message };
   }
 }
@@ -478,6 +600,7 @@ export async function saveEmpiricalOutcomeToFirestore(outcome: EmpiricalTradeOut
  * Updates pre-aggregated summary so lifetime metrics never get lost on query truncation
  */
 async function updateCumulativeSummary(outcome: EmpiricalTradeOutcome): Promise<void> {
+  if (isClientQuotaTripped()) return;
   try {
     const user = await ensureFirebaseAuth();
     const summaryRef = doc(db, 'users', user.uid, COLL_CUMULATIVE_SUMMARY, 'lifetime');
@@ -495,7 +618,10 @@ async function updateCumulativeSummary(outcome: EmpiricalTradeOutcome): Promise<
       tx.set(markerRef, { outcomeId: outcome.id, processedAtMs: Date.now() });
     });
   } catch (e: any) {
-    console.warn('[Durable Store] Could not update lifetime summary document:', e.message);
+    if (isQuotaError(e)) {
+      tripClientQuotaCircuitBreaker(CLIENT_QUOTA_COOLDOWN_MS);
+    }
+    console.warn('[Durable Store] Could not update lifetime summary document:', e?.message || e);
   }
 }
 

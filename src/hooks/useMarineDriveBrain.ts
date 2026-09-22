@@ -30,7 +30,7 @@ export function useMarineDriveBrain(active = true): {
   useEffect(() => {
     if (!active) return;
     void refresh();
-    const id = setInterval(() => { void refresh(); }, 15_000);
+    const id = setInterval(() => { void refresh(); }, 60_000);
     return () => clearInterval(id);
   }, [active, refresh]);
 

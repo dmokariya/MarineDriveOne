@@ -1,5 +1,28 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
+
+// Intercept Firestore free-tier quota exhaustion noise from reporting as fatal app errors
+if (typeof window !== 'undefined') {
+  const origConsoleError = console.error;
+  console.error = (...args: any[]) => {
+    const msg = args.map(a => (a instanceof Error ? a.message : String(a))).join(' ');
+    if (
+      msg.includes('Quota limit exceeded') ||
+      msg.includes('resource-exhausted') ||
+      msg.includes('Using maximum backoff delay') ||
+      msg.includes('Free daily write units')
+    ) {
+      try {
+        const until = Date.now() + 60 * 60_000;
+        localStorage.setItem('marinedrive_client_quota_exhausted_until', String(until));
+      } catch {}
+      console.warn('[Firestore Quota Guard] Handled resource-exhausted notice:', msg);
+      return;
+    }
+    origConsoleError.apply(console, args);
+  };
+}
+
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { installGlobalStorageQuotaShield } from './utils/safeStorage.ts';

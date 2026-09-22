@@ -32,9 +32,9 @@ export async function loadSelectionLedger(): Promise<SelectionDecisionRecord[]> 
   return cache;
 }
 
-export async function saveSelectionLedger(records: SelectionDecisionRecord[]): Promise<boolean> {
+export async function saveSelectionLedger(records: SelectionDecisionRecord[], forceFirestore = false): Promise<boolean> {
   cache = records;
-  return saveDurableJson(REF, records);
+  return saveDurableJson(REF, records, { forceFirestore, minIntervalMs: 10 * 60_000 });
 }
 
 export function getCachedSelectionLedger(): SelectionDecisionRecord[] | null {
@@ -67,7 +67,9 @@ export async function recordSelectionCycle(
 
   const bounded = boundSelectionRecords(next);
   cache = bounded;
-  if ((decisions?.length ?? 0) > 0 || completed > 0) await saveSelectionLedger(bounded);
+  if ((decisions?.length ?? 0) > 0 || completed > 0) {
+    await saveSelectionLedger(bounded, completed > 0);
+  }
   return { observing: bounded.filter((r) => r.status === 'OBSERVING').length, completed };
 }
 

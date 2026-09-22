@@ -1,5 +1,11 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getFirestore, Firestore } from 'firebase/firestore';
+import { getFirestore, Firestore, setLogLevel, disableNetwork } from 'firebase/firestore';
+import { setLogLevel as setFirebaseLogLevel } from '@firebase/logger';
+
+try {
+  setLogLevel('silent');
+  setFirebaseLogLevel('silent');
+} catch {}
 import {
   getAuth,
   onAuthStateChanged,
@@ -50,6 +56,16 @@ const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 export const db: Firestore = firebaseConfig.firestoreDatabaseId && firebaseConfig.firestoreDatabaseId !== '(default)'
   ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
   : getFirestore(app);
+
+// If client quota was tripped, disable network immediately upon DB creation to stop persistent WebChannel retries
+if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+  try {
+    const until = parseInt(localStorage.getItem('marinedrive_client_quota_exhausted_until') || '0', 10);
+    if (Date.now() < until) {
+      disableNetwork(db).catch(() => {});
+    }
+  } catch {}
+}
 
 // Initialize Firebase Auth
 export const auth: Auth = getAuth(app);

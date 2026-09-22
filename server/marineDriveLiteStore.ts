@@ -65,9 +65,9 @@ export async function loadLiteBook(): Promise<LiteBookDoc> {
   return cache;
 }
 
-export async function saveLiteBook(doc: LiteBookDoc): Promise<boolean> {
+export async function saveLiteBook(doc: LiteBookDoc, forceFirestore = false): Promise<boolean> {
   cache = doc;
-  return saveDurableJson(REF, doc);
+  return saveDurableJson(REF, doc, { forceFirestore, minIntervalMs: 5 * 60_000 });
 }
 
 export function getCachedLiteBook(): LiteBookDoc | null {
@@ -119,13 +119,14 @@ export async function runLiteBookCycle(
     buckets[key] += 1;
   }
 
+  const hasStructuralChange = result.opened.length > 0 || result.closed.length > 0;
   await saveLiteBook({
     state: result.state,
     closed: [...doc.closed, ...result.closed].slice(-LITE_MAX_CLOSED),
     rejections: result.rejections,
     buckets,
     updatedAtMs: nowMs
-  });
+  }, hasStructuralChange);
   return {
     opened: result.opened.length,
     closed: result.closed.length,

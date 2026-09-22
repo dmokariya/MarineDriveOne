@@ -1,5 +1,6 @@
 import { collection, doc, getDocs, limit, orderBy, query, setDoc } from 'firebase/firestore';
 import { db, ensureFirebaseAuth } from './firebase';
+import { isClientQuotaTripped, isQuotaError, tripClientQuotaCircuitBreaker } from './firestoreDurableStore';
 
 export interface RegressionErrorSummary {
   id: string;
@@ -40,21 +41,45 @@ async function errorCollection() {
 }
 
 export async function saveRegressionErrorSummary(input: RegressionErrorSummary): Promise<void> {
-  const safe = toSafeRegressionSummary(input);
-  const errors = await errorCollection();
-  await setDoc(doc(errors, safe.id), safe, { merge: true });
+  if (isClientQuotaTripped()) return;
+  try {
+    const safe = toSafeRegressionSummary(input);
+    const errors = await errorCollection();
+    await setDoc(doc(errors, safe.id), safe, { merge: true });
+  } catch (err: any) {
+    if (isQuotaError(err)) {
+      tripClientQuotaCircuitBreaker();
+    }
+  }
 }
 
 export async function loadDurableRegressionErrors(): Promise<RegressionErrorSummary[]> {
-  const errors = await errorCollection();
-  const snapshot = await getDocs(query(errors, orderBy('occurredAt', 'desc'), limit(MAX_RECORDS)));
-  return snapshot.docs.map((item) => item.data() as RegressionErrorSummary);
+  if (isClientQuotaTripped()) return [];
+  try {
+    const errors = await errorCollection();
+    const snapshot = await getDocs(query(errors, orderBy('occurredAt', 'desc'), limit(MAX_RECORDS)));
+    return snapshot.docs.map((item) => item.data() as RegressionErrorSummary);
+  } catch (err: any) {
+    if (isQuotaError(err)) {
+      tripClientQuotaCircuitBreaker();
+    }
+    return [];
+  }
 }
 
 export async function mirrorMissingRegressionSummaries(inputs: RegressionErrorSummary[]): Promise<RegressionErrorSummary[]> {
-  const durable = await loadDurableRegressionErrors();
-  const existingIds = new Set(durable.map((error) => error.id));
-  const missing = inputs.slice(0, MAX_RECORDS).filter((error) => error.id && !existingIds.has(error.id));
-  for (const error of missing) await saveRegressionErrorSummary(error);
-  return missing.length > 0 ? loadDurableRegressionErrors() : durable;
+  if (isClientQuotaTripped() || inputs.length === 0) return [];
+  try {
+    const durable = await loadDurableRegressionErrors();
+    if (isClientQuotaTripped()) return durable;
+    const existingIds = new Set(durable.map((error) => error.id));
+    const missing = inputs.slice(0, MAX_RECORDS).filter((error) => error.id && !existingIds.has(error.id));
+    for (const error of missing) {
+      if (isClientQuotaTripped()) break;
+      await saveRegressionErrorSummary(error);
+    }
+    return missing.length > 0 && !isClientQuotaTripped() ? await loadDurableRegressionErrors() : durable;
+  } catch {
+    return [];
+  }
 }

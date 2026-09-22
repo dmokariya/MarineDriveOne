@@ -44,6 +44,29 @@ export function isFirestoreUnavailableOrDenied(err: unknown): boolean {
   );
 }
 
+export function isFirestoreQuotaExhausted(err: unknown): boolean {
+  const code = (err as { code?: unknown })?.code;
+  const msg = String((err as { message?: unknown })?.message || '');
+  return (
+    code === 8 || code === '8' || code === 'resource-exhausted' ||
+    msg.toLowerCase().includes('resource-exhausted') ||
+    msg.toLowerCase().includes('quota limit exceeded') ||
+    msg.toLowerCase().includes('quota exceeded') ||
+    msg.toLowerCase().includes('free daily write units')
+  );
+}
+
+let quotaCircuitBreakerUntilMs = 0;
+const QUOTA_COOLDOWN_MS = 60 * 60_000;
+
+export function isQuotaCircuitBreakerActive(nowMs = Date.now()): boolean {
+  return nowMs < quotaCircuitBreakerUntilMs;
+}
+
+export function resetQuotaCircuitBreakerForTests(): void {
+  quotaCircuitBreakerUntilMs = 0;
+}
+
 export function shouldUseFirestoreDurableStore(env: NodeJS.ProcessEnv = process.env): boolean {
   const pref = String(env.MARINEDRIVE_DURABLE_STORE || '').trim().toLowerCase();
   if (pref === 'file') return false;
@@ -88,7 +111,7 @@ function filePathFor(fileName: string): string {
   return path.join(getMarineDriveDataDir(), fileName);
 }
 
-function readFileJson<T>(fileName: string): T | null {
+export function readFileJson<T>(fileName: string): T | null {
   try {
     return JSON.parse(fs.readFileSync(filePathFor(fileName), 'utf8')) as T;
   } catch {
@@ -96,7 +119,7 @@ function readFileJson<T>(fileName: string): T | null {
   }
 }
 
-function writeFileJson(fileName: string, value: unknown): boolean {
+export function writeFileJson(fileName: string, value: unknown): boolean {
   try {
     const target = filePathFor(fileName);
     const tmp = `${target}.tmp`;
@@ -109,20 +132,35 @@ function writeFileJson(fileName: string, value: unknown): boolean {
   }
 }
 
+const lastFirestoreDocWriteMs = new Map<string, number>();
+
+function resolveDefaultWriteIntervalMs(docId: string): number {
+  if (docId === 'lite_book') return 5 * 60_000;
+  if (docId === 'selection_ledger') return 10 * 60_000;
+  if (docId === 'brain_state') return 10 * 60_000;
+  return 0;
+}
+
 /**
  * Load a durable document. Firestore is authoritative when selected: a missing
- * document returns null. A read error degrades to the file mirror.
+ * document returns null. When the Firestore quota circuit breaker is tripped or
+ * an exhausted error occurs, degraded read safely uses the local mirror.
  */
 export async function loadDurableJson<T>(ref: DurableDocRef): Promise<T | null> {
   const db = getAdminFirestore();
-  if (!db) return readFileJson<T>(ref.fileName);
+  if (!db || isQuotaCircuitBreakerActive()) return readFileJson<T>(ref.fileName);
   try {
     const snap = await db.collection(ref.collection).doc(ref.docId).get();
     if (!snap.exists) return null;
     const data = snap.data();
     return (data?.payload ?? null) as T | null;
-  } catch {
-    // Firestore is the configured authority: a read error must NOT fall back to
+  } catch (err: unknown) {
+    if (isFirestoreQuotaExhausted(err)) {
+      quotaCircuitBreakerUntilMs = Date.now() + QUOTA_COOLDOWN_MS;
+      console.warn(`[DurableServerState] Firestore read quota exhausted on ${ref.collection}/${ref.docId}. Circuit breaker active for 1h; falling back to local file mirror.`);
+      return readFileJson<T>(ref.fileName);
+    }
+    // Firestore is the configured authority: a non-quota read error must NOT fall back to
     // a possibly-stale local mirror (that could resurrect an old credential).
     // Fail closed — "unreachable" is not the same as "absent".
     return null;
@@ -130,17 +168,37 @@ export async function loadDurableJson<T>(ref: DurableDocRef): Promise<T | null> 
 }
 
 /** Save a durable document. Returns false (never throws) on failure. */
-export async function saveDurableJson(ref: DurableDocRef, value: unknown): Promise<boolean> {
+export async function saveDurableJson(
+  ref: DurableDocRef,
+  value: unknown,
+  opts?: { forceFirestore?: boolean; minIntervalMs?: number }
+): Promise<boolean> {
   const db = getAdminFirestore();
-  if (!db) return writeFileJson(ref.fileName, value);
+  if (!db || isQuotaCircuitBreakerActive()) return writeFileJson(ref.fileName, value);
+
+  const docKey = `${ref.collection}/${ref.docId}`;
+  const now = Date.now();
+  const minInterval = opts?.minIntervalMs ?? resolveDefaultWriteIntervalMs(ref.docId);
+  const lastWrite = lastFirestoreDocWriteMs.get(docKey) ?? 0;
+
+  if (!opts?.forceFirestore && minInterval > 0 && now - lastWrite < minInterval) {
+    // Throttled: persist to local file mirror without burning Firestore quota
+    return writeFileJson(ref.fileName, value);
+  }
+
   try {
     await db.collection(ref.collection).doc(ref.docId).set(
-      { payload: value, updatedAtMs: Date.now() },
+      { payload: value, updatedAtMs: now },
       { merge: false }
     );
+    lastFirestoreDocWriteMs.set(docKey, now);
     writeFileJson(ref.fileName, value);
     return true;
-  } catch {
+  } catch (err: unknown) {
+    if (isFirestoreQuotaExhausted(err)) {
+      quotaCircuitBreakerUntilMs = Date.now() + QUOTA_COOLDOWN_MS;
+      console.warn(`[DurableServerState] Firestore write quota exhausted on ${ref.collection}/${ref.docId}. Circuit breaker active for 1h; falling back to local file mirror.`);
+    }
     return writeFileJson(ref.fileName, value);
   }
 }

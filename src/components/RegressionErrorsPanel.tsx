@@ -26,10 +26,9 @@ export const RegressionErrorsPanel: React.FC<{ filterQuery?: string }> = ({ filt
       if (!response.ok) throw new Error(`Regression ledger HTTP ${response.status}`);
       const body = await response.json();
       const records = (body.errors || []) as RegressionErrorRecord[];
-      const durable = await mirrorMissingRegressionSummaries(records);
-      const detailedById = new Map(records.map((record) => [record.id, record]));
-      setErrors(durable.map((record) => ({ ...record, ...detailedById.get(record.id) })));
-      setStatus(`${records.length} container records checked; ${durable.length} durable summaries loaded`);
+      setErrors(records);
+      setStatus(`${records.length} container records loaded`);
+      mirrorMissingRegressionSummaries(records).catch(() => {});
     } catch (error: any) {
       try {
         const durable = await loadDurableRegressionErrors();

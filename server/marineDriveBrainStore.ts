@@ -32,7 +32,7 @@ const REF: DurableDocRef = {
 };
 
 const MAX_EVENTS = 500;
-const SNAPSHOT_STALE_MS = 60_000;
+const SNAPSHOT_STALE_MS = 5 * 60_000;
 const EVIDENCE_SCAN_LIMIT = 1000;
 
 export interface BrainPersistedState {
@@ -110,9 +110,9 @@ export async function loadBrainState(): Promise<BrainPersistedState> {
   return cache;
 }
 
-export async function saveBrainState(state: BrainPersistedState): Promise<boolean> {
+export async function saveBrainState(state: BrainPersistedState, forceFirestore = false): Promise<boolean> {
   cache = state;
-  return saveDurableJson(REF, state);
+  return saveDurableJson(REF, state, { forceFirestore, minIntervalMs: 10 * 60_000 });
 }
 
 export function getCachedBrainStatuses(): Record<string, BrainLifecycleState> {
