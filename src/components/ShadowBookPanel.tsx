@@ -5,7 +5,7 @@
 // order. Clearly labelled so it is never confused with the Alpaca account book.
 import React, { useEffect, useState } from 'react';
 import { getTerminalAuthHeaders } from '../utils/authSession.js';
-import type { ServerExecutorStatus } from '../hooks/useAutoTraderServerState.js';
+import type { ServerExecutorStatus, ServerSelectionLedger } from '../hooks/useAutoTraderServerState.js';
 
 interface ClosedShadowRow {
   id: string;
@@ -28,7 +28,10 @@ function pnlTone(n: number): string {
   return n > 0 ? 'text-emerald-400' : n < 0 ? 'text-rose-400' : 'text-slate-300';
 }
 
-export const ShadowBookPanel: React.FC<{ serverExecutor?: ServerExecutorStatus | null }> = ({ serverExecutor }) => {
+export const ShadowBookPanel: React.FC<{
+  serverExecutor?: ServerExecutorStatus | null;
+  selectionLedger?: ServerSelectionLedger | null;
+}> = ({ serverExecutor, selectionLedger }) => {
   const [closed, setClosed] = useState<ClosedShadowRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -157,6 +160,47 @@ export const ShadowBookPanel: React.FC<{ serverExecutor?: ServerExecutorStatus |
                       {r.executionQuality === 'VERIFIED_SHADOW' && r.quoteSource === 'ALPACA_LIVE'
                         ? <span className="text-emerald-400">VERIFIED</span>
                         : <span className="text-amber-400">{r.executionQuality || 'UNVERIFIED'}</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {serverExecutor?.lastSummary && (
+        <div className="text-[11px] text-slate-300 tabular-nums border-t border-slate-800 pt-2">
+          Last cycle funnel: scanned {serverExecutor.lastSummary.candidatesScanned ?? '—'} → eligible {serverExecutor.lastSummary.candidatesEligible ?? '—'} → entered {serverExecutor.lastSummary.entriesExecuted ?? '—'} · exits {serverExecutor.lastSummary.exitsTriggered ?? '—'} · trusted quotes {serverExecutor.lastSummary.quotesTrusted ?? '—'}/{serverExecutor.lastSummary.quotesRequested ?? '—'}
+        </div>
+      )}
+
+      <div>
+        <div className="text-[10px] uppercase text-slate-400 font-bold mb-1">
+          Server decisions — what existed and what didn&apos;t
+          {selectionLedger ? ` (${selectionLedger.counts.accepted} accepted / ${selectionLedger.counts.rejected} rejected)` : ''}
+        </div>
+        {!selectionLedger || selectionLedger.decisions.length === 0 ? (
+          <div className="text-[11px] text-slate-500">No server selection decisions recorded yet.</div>
+        ) : (
+          <div className="overflow-x-auto max-h-72">
+            <table className="w-full text-[11px]">
+              <thead>
+                <tr className="text-slate-500 uppercase text-left">
+                  {['Time', 'Symbol', 'Strategy', 'Dir', 'Decision', 'Reason', 'Counterfactual'].map((h) => <th key={h} className="px-2 py-1">{h}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {selectionLedger.decisions.map((d, i) => (
+                  <tr key={`${d.symbol}-${d.atMs}-${i}`} className="border-t border-slate-800">
+                    <td className="px-2 py-1 tabular-nums text-slate-400">{new Date(d.atMs).toISOString().slice(11, 19)}</td>
+                    <td className="px-2 py-1 text-slate-100">{d.symbol}</td>
+                    <td className="px-2 py-1 text-slate-400">{d.strategyVersion}</td>
+                    <td className="px-2 py-1 text-slate-300">{d.direction}</td>
+                    <td className={`px-2 py-1 font-bold ${d.outcome === 'ACCEPTED' ? 'text-emerald-400' : 'text-slate-400'}`}>{d.outcome}</td>
+                    <td className="px-2 py-1 text-slate-400">{d.reasonCode}</td>
+                    <td className="px-2 py-1 text-slate-400">
+                      {d.label ? `${d.label}${d.paperNetPnlUSD === null ? '' : ` (${fmtUsd(d.paperNetPnlUSD)})`}` : d.status}
                     </td>
                   </tr>
                 ))}

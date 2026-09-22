@@ -19,6 +19,7 @@ import { notify } from '../alertPipeline.js';
 import { assembleAlpacaConnectionState } from '../alpacaConnectionState.js';
 import { getProtectionRecords } from '../alpacaProviderProtection.js';
 import { getKillLatchState } from '../entryAdmissionGate.js';
+import { getSelectionLedgerSnapshot } from '../marineDriveSelectionStore.js';
 
 export function registerAutoTraderRoutes(app: Express, requireTerminalAuth: RequestHandler): void {
   app.get('/api/autotrader/status', requireTerminalAuth, async (_req, res) => {
@@ -34,6 +35,8 @@ export function registerAutoTraderRoutes(app: Express, requireTerminalAuth: Requ
     }
     const providerProtection = await getProtectionRecords().catch(() => []);
     const killLatch = getKillLatchState();
+    // Server-side decision trail (what the server considered / accepted / rejected).
+    const selectionLedger = await getSelectionLedgerSnapshot(100).catch(() => null);
     res.json({
       success: true,
       status: getAutoTraderStatus(),
@@ -42,7 +45,8 @@ export function registerAutoTraderRoutes(app: Express, requireTerminalAuth: Requ
       connectionError,
       providerProtection,
       killSwitchActive: killLatch.latched,
-      killSwitchReason: killLatch.latched ? killLatch.reason : null
+      killSwitchReason: killLatch.latched ? killLatch.reason : null,
+      selectionLedger
     });
   });
 

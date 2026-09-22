@@ -6,7 +6,7 @@ import { ToastNotification } from '../components/ToastContainer.js';
 import { AutomationHealthPanel } from '../components/AutomationHealthPanel.js';
 import { ShadowBookPanel } from '../components/ShadowBookPanel.js';
 import { RuntimeVerificationPanel } from '../components/RuntimeVerificationPanel.js';
-import type { AutoTraderServerStatus, ServerExecutorStatus, ProviderProtectionStatus } from '../hooks/useAutoTraderServerState.js';
+import type { AutoTraderServerStatus, ServerExecutorStatus, ProviderProtectionStatus, ServerSelectionLedger } from '../hooks/useAutoTraderServerState.js';
 
 interface PositionsDeskScreenProps {
   positions: ActivePosition[];
@@ -24,6 +24,7 @@ interface PositionsDeskScreenProps {
   serverAutoTrader?: AutoTraderServerStatus | null;
   serverExecutor?: ServerExecutorStatus | null;
   providerProtection?: ProviderProtectionStatus[];
+  selectionLedger?: ServerSelectionLedger | null;
   tradingMode: 'SHADOW' | 'LIVE';
 }
 
@@ -43,6 +44,7 @@ export const PositionsDeskScreen: React.FC<PositionsDeskScreenProps> = ({
   serverAutoTrader,
   serverExecutor,
   providerProtection = [],
+  selectionLedger = null,
   tradingMode,
 }) => {
   return (
@@ -68,7 +70,7 @@ export const PositionsDeskScreen: React.FC<PositionsDeskScreenProps> = ({
         {providerProtection.length > 0 && <div className="mt-3 grid gap-2 md:grid-cols-2">{providerProtection.filter(p=>p.state!=='FLAT').map(p=><div key={p.symbol} className="rounded border border-slate-800 bg-slate-900 p-2 text-xs"><div className="flex justify-between"><strong>{p.symbol}</strong><span className={p.state==='PROTECTED'?'text-emerald-300':p.state==='UNKNOWN'?'text-rose-300':'text-amber-300'}>{p.state}</span></div><div className="text-slate-400">Qty {p.qty} · SL {p.stop ?? '—'} · Target {p.target ?? '—'}{p.providerOrderId ? ` · Alpaca ${p.providerOrderId.slice(0,8)}…` : ''}</div>{p.detail && <div className="text-slate-500 mt-1">{p.detail}</div>}</div>)}</div>}
         <div className="mt-3 text-[11px] text-slate-400">Lifecycle: scan → qualify → rank → order → broker fill → position → protection/management → exit → evidence. Broker and server truth override browser cache when they disagree.</div>
       </section>
-      <ShadowBookPanel serverExecutor={serverExecutor} />
+      <ShadowBookPanel serverExecutor={serverExecutor} selectionLedger={selectionLedger} />
       <AutomationHealthPanel positions={positions} />
       <RuntimeVerificationPanel />
       {/* Trading Performance & Realized P&L Summary */}

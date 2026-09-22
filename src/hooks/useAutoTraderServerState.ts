@@ -63,6 +63,34 @@ export interface ServerExecutorStatus {
     mode?: string;
     origin?: string;
   }>;
+  /** Last cycle funnel: scanned → eligible → entered (server-side truth). */
+  lastSummary?: {
+    quotesRequested?: number;
+    quotesTrusted?: number;
+    candidatesScanned?: number;
+    candidatesEligible?: number;
+    entriesExecuted?: number;
+    exitsTriggered?: number;
+    errors?: string[];
+  } | null;
+}
+
+export interface ServerSelectionDecision {
+  atMs: number;
+  symbol: string;
+  strategyVersion: string;
+  direction: string;
+  outcome: 'ACCEPTED' | 'REJECTED';
+  reasonCode: string;
+  status: string;
+  label: string | null;
+  paperNetPnlUSD: number | null;
+}
+
+/** Server-side decision trail: what the server considered, accepted and rejected. */
+export interface ServerSelectionLedger {
+  counts: { total: number; accepted: number; rejected: number; observing: number; completed: number };
+  decisions: ServerSelectionDecision[];
 }
 
 const POLL_MS = 10_000;
@@ -73,7 +101,7 @@ const HEARTBEAT_MIN_INTERVAL_MS = 5_000;
 // different snapshots of the same server status.
 const STATUS_TTL_MS = 5_000;
 export interface ProviderProtectionStatus { symbol:string; state:'PROTECTED'|'UNPROTECTED'|'UNKNOWN'|'SERVER_MANAGED_OPTION'|'FLAT'; providerOrderId:string|null; qty:number; stop:number|null; target:number|null; updatedAtMs:number; detail?:string }
-interface SharedStatus { status: AutoTraderServerStatus | null; serverExecutor: ServerExecutorStatus | null; providerProtection: ProviderProtectionStatus[]; killSwitchActive: boolean; killSwitchReason: string | null }
+interface SharedStatus { status: AutoTraderServerStatus | null; serverExecutor: ServerExecutorStatus | null; providerProtection: ProviderProtectionStatus[]; selectionLedger: ServerSelectionLedger | null; killSwitchActive: boolean; killSwitchReason: string | null }
 let statusInFlight: Promise<SharedStatus | null> | null = null;
 let statusCache: { atMs: number; value: SharedStatus } | null = null;
 
@@ -91,6 +119,7 @@ async function fetchAutoTraderStatusShared(): Promise<SharedStatus | null> {
         status: (data.status as AutoTraderServerStatus) ?? null,
         serverExecutor: (data.serverExecutor as ServerExecutorStatus) ?? null,
         providerProtection: Array.isArray(data.providerProtection) ? data.providerProtection : [],
+        selectionLedger: (data.selectionLedger as ServerSelectionLedger) ?? null,
         killSwitchActive: data.killSwitchActive === true,
         killSwitchReason: typeof data.killSwitchReason === 'string' ? data.killSwitchReason : null
       };
@@ -109,6 +138,7 @@ export function useAutoTraderServerState() {
   const [status, setStatus] = useState<AutoTraderServerStatus | null>(null);
   const [serverExecutor, setServerExecutor] = useState<ServerExecutorStatus | null>(null);
   const [providerProtection, setProviderProtection] = useState<ProviderProtectionStatus[]>([]);
+  const [selectionLedger, setSelectionLedger] = useState<ServerSelectionLedger | null>(null);
   const [killSwitchActive, setKillSwitchActive] = useState(false);
   const [killSwitchReason, setKillSwitchReason] = useState<string | null>(null);
   const lastHeartbeatSentMsRef = useRef(0);
@@ -125,6 +155,7 @@ export function useAutoTraderServerState() {
       if (shared.status) setStatus(shared.status);
       if (shared.serverExecutor) setServerExecutor(shared.serverExecutor);
       setProviderProtection(shared.providerProtection);
+      setSelectionLedger(shared.selectionLedger);
       // Fail-closed for entries: never clear a latched kill switch because of a
       // poll failure; only a successful poll reflecting an explicit reset clears it.
       setKillSwitchActive(shared.killSwitchActive);
@@ -135,6 +166,7 @@ export function useAutoTraderServerState() {
         setStatus(null);
         setServerExecutor(null);
         setProviderProtection([]);
+        setSelectionLedger(null);
       }
     }
   }, []);
@@ -186,5 +218,5 @@ export function useAutoTraderServerState() {
     }).catch(() => {});
   }, []);
 
-  return { status, serverExecutor, providerProtection, killSwitchActive, killSwitchReason, refresh, syncDesiredState, sendHeartbeat };
+  return { status, serverExecutor, providerProtection, selectionLedger, killSwitchActive, killSwitchReason, refresh, syncDesiredState, sendHeartbeat };
 }

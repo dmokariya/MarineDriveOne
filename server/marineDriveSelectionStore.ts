@@ -75,3 +75,45 @@ export async function getSelectionFilterDecisions(): Promise<BrainFilterDecision
   const records = cache ?? await loadSelectionLedger();
   return selectionRecordsToBrainFilterDecisions(records);
 }
+
+export interface SelectionLedgerSnapshot {
+  counts: { total: number; accepted: number; rejected: number; observing: number; completed: number };
+  decisions: Array<{
+    atMs: number;
+    symbol: string;
+    strategyVersion: string;
+    direction: string;
+    outcome: 'ACCEPTED' | 'REJECTED';
+    reasonCode: string;
+    status: string;
+    label: string | null;
+    paperNetPnlUSD: number | null;
+  }>;
+}
+
+/** Read-only decision trail for the operator UI: what the server considered and did. */
+export async function getSelectionLedgerSnapshot(limit = 100): Promise<SelectionLedgerSnapshot> {
+  const records = cache ?? await loadSelectionLedger();
+  const counts = { total: records.length, accepted: 0, rejected: 0, observing: 0, completed: 0 };
+  for (const r of records) {
+    if (r.outcome === 'ACCEPTED') counts.accepted += 1;
+    else counts.rejected += 1;
+    if (r.status === 'OBSERVING') counts.observing += 1;
+    else counts.completed += 1;
+  }
+  const decisions = [...records]
+    .sort((a, b) => b.decidedAtMs - a.decidedAtMs)
+    .slice(0, Math.max(1, Math.min(200, Math.floor(limit))))
+    .map((r) => ({
+      atMs: r.decidedAtMs,
+      symbol: r.symbol,
+      strategyVersion: r.strategyVersion,
+      direction: r.direction,
+      outcome: r.outcome,
+      reasonCode: r.reasonCode,
+      status: r.status,
+      label: r.counterfactual?.label ?? null,
+      paperNetPnlUSD: r.counterfactual?.paperNetPnlUSD ?? null
+    }));
+  return { counts, decisions };
+}
