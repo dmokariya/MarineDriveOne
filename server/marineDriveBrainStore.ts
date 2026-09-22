@@ -21,6 +21,7 @@ import {
 import { computeBrainDiagnostics } from '../src/utils/marineDriveBrainDiagnostics.js';
 import { computeLiteComparison } from '../src/utils/marineDriveLiteComparison.js';
 import { policyMetricsFromClosed, type PolicyClosedOutcome } from '../src/utils/marineDriveLitePolicy.js';
+import type { LiteOutcomeRecord } from '../src/utils/marineDriveLiteBook.js';
 import { getCachedLiteBook, loadLiteBook } from './marineDriveLiteStore.js';
 
 const REF: DurableDocRef = {
@@ -221,13 +222,19 @@ export async function buildBrainSnapshot(nowMs: number = Date.now()): Promise<Br
   };
   for (const row of evaluated.evaluations) counts[row.state] += 1;
   const liteDoc = getCachedLiteBook() ?? await loadLiteBook();
-  const liteClosed: PolicyClosedOutcome[] = liteDoc.closed.map((c) => ({
+  const toPolicyClosed = (c: LiteOutcomeRecord): PolicyClosedOutcome => ({
     strategyVersion: c.strategyVersion,
     symbol: c.symbol,
     direction: c.direction === 'SELL' ? 'SHORT' : 'LONG',
     grossPnlUSD: c.grossPnlUSD,
     netPnlUSD: c.netPnlUSD,
     closedAtMs: c.closedAtMs
+  });
+  const liteClosed = liteDoc.closed.map(toPolicyClosed);
+  const liteComparison = computeLiteComparison(records);
+  const liteByStrategy = [...new Set(liteDoc.closed.map((c) => c.strategyVersion))].sort().map((v) => ({
+    strategyVersion: v,
+    metrics: policyMetricsFromClosed(liteDoc.closed.filter((c) => c.strategyVersion === v).map(toPolicyClosed))
   }));
   return {
     version: MD_BRAIN_VERSION,
@@ -249,13 +256,39 @@ export async function buildBrainSnapshot(nowMs: number = Date.now()): Promise<Br
     liveAutonomous: false,
     forbidden: evaluated.forbidden,
     diagnostics: computeBrainDiagnostics(records),
-    liteComparison: computeLiteComparison(records),
+    liteComparison,
     liteBook: {
       enabled: process.env.MARINEDRIVE_LITE_BOOK === '1',
       openCount: liteDoc.state.positions.length,
       closedCount: liteDoc.closed.length,
       lastCycleAtMs: liteDoc.updatedAtMs,
-      metrics: policyMetricsFromClosed(liteClosed)
+      metrics: policyMetricsFromClosed(liteClosed),
+      fullMetrics: liteComparison.full,
+      byStrategy: liteByStrategy,
+      positions: liteDoc.state.positions.slice(0, 50).map((p) => ({
+        id: p.id,
+        symbol: p.symbol,
+        strategyVersion: p.strategyVersion,
+        direction: p.direction,
+        entryPrice: Number(p.entryPrice) || 0,
+        currentPrice: Number(p.currentPrice) || 0,
+        quantity: Number(p.quantity) || 0,
+        openedAtMs: Number(p.openedAtMs) || 0
+      })),
+      closed: liteDoc.closed.slice(-50).reverse().map((c) => ({
+        id: c.id,
+        symbol: c.symbol,
+        strategyVersion: c.strategyVersion,
+        direction: c.direction,
+        netPnlUSD: c.netPnlUSD,
+        grossPnlUSD: c.grossPnlUSD,
+        costsUSD: c.costsUSD,
+        result: c.result,
+        closedAtMs: c.closedAtMs,
+        exitReason: c.exitReason
+      })),
+      rejections: liteDoc.rejections,
+      buckets: liteDoc.buckets
     }
   };
 }

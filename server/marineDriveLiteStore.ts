@@ -2,17 +2,28 @@
 // MD-LITE-01: durable state + bounded evidence for the isolated LITE_V1 book.
 //
 // Completely separate from FULL: its own durable doc, never written to the SQLite
-// learning store, so LITE evidence can never enter FULL learning. Removing Lite
-// means deleting this file and its small call sites.
+// learning store, so LITE evidence can never enter FULL learning.
+//
+// REMOVAL: delete this file, src/utils/marineDriveLiteBook.ts,
+// src/utils/marineDriveLitePolicy.ts, src/utils/marineDriveLiteComparison.ts, the
+// LITE block in server/autoTraderExecutor.ts, and the LITE sections of
+// BrainScreen/marineDriveBrainStore — FULL is untouched.
 
 import { loadDurableJson, saveDurableJson, type DurableDocRef } from './durableServerState.js';
 import {
   LITE_MAX_CLOSED,
+  LITE_MAX_POSITIONS,
   emptyLiteBookState,
   stepLiteBook,
   type LiteBookState,
   type LiteOutcomeRecord
 } from '../src/utils/marineDriveLiteBook.js';
+import {
+  candidateThesisKey,
+  classifyPolicyOverlap,
+  emptyCompareBuckets,
+  type PolicyCompareBuckets
+} from '../src/utils/marineDriveLitePolicy.js';
 import type { LiveTradeSignal } from '../src/types.js';
 
 const REF: DurableDocRef = {
@@ -24,13 +35,15 @@ const REF: DurableDocRef = {
 export interface LiteBookDoc {
   state: LiteBookState;
   closed: LiteOutcomeRecord[];
+  rejections: Array<{ symbol: string; reason: string }>;
+  buckets: PolicyCompareBuckets;
   updatedAtMs: number;
 }
 
 let cache: LiteBookDoc | null = null;
 
 export function emptyLiteBookDoc(): LiteBookDoc {
-  return { state: emptyLiteBookState(), closed: [], updatedAtMs: 0 };
+  return { state: emptyLiteBookState(), closed: [], rejections: [], buckets: emptyCompareBuckets(), updatedAtMs: 0 };
 }
 
 export async function loadLiteBook(): Promise<LiteBookDoc> {
@@ -45,6 +58,8 @@ export async function loadLiteBook(): Promise<LiteBookDoc> {
     closed: (Array.isArray(parsed.closed) ? parsed.closed : [])
       .filter((c): c is LiteOutcomeRecord => Boolean(c) && typeof (c as LiteOutcomeRecord).id === 'string')
       .slice(-LITE_MAX_CLOSED),
+    rejections: (Array.isArray(parsed.rejections) ? parsed.rejections : []).slice(0, 20),
+    buckets: { ...emptyCompareBuckets(), ...(parsed.buckets || {}) },
     updatedAtMs: Number(parsed.updatedAtMs) || 0
   };
   return cache;
@@ -59,6 +74,13 @@ export function getCachedLiteBook(): LiteBookDoc | null {
   return cache;
 }
 
+/** Operator-tunable, bounded to [1, LITE_MAX_POSITIONS]. Default = LITE_MAX_POSITIONS. */
+export function liteMaxPositionsFromEnv(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = Number(env.MARINEDRIVE_LITE_MAX_POSITIONS);
+  if (!Number.isFinite(raw) || raw <= 0) return LITE_MAX_POSITIONS;
+  return Math.max(1, Math.min(LITE_MAX_POSITIONS, Math.floor(raw)));
+}
+
 export interface LiteCycleSummary {
   opened: number;
   closed: number;
@@ -68,19 +90,40 @@ export interface LiteCycleSummary {
 }
 
 /**
- * Advance the isolated LITE book one cycle and persist it. Never throws into the
+ * Advance the isolated LITE book one cycle and persist it. `fullOpenedTheses` are
+ * the theses FULL opened this cycle (for overlap buckets). Never throws into the
  * caller's trading path — the caller wraps this in try/catch.
  */
 export async function runLiteBookCycle(
   candidates: readonly LiveTradeSignal[],
   quotes: Record<string, any>,
-  nowMs: number
+  nowMs: number,
+  fullOpenedTheses: readonly string[] = []
 ): Promise<LiteCycleSummary> {
   const doc = cache ?? await loadLiteBook();
-  const result = stepLiteBook({ atMs: nowMs, state: doc.state, candidates, quotes });
+  const result = stepLiteBook({
+    atMs: nowMs,
+    state: doc.state,
+    candidates,
+    quotes,
+    maxPositions: liteMaxPositionsFromEnv()
+  });
+
+  const fullOpened = new Set(fullOpenedTheses);
+  const liteOpened = new Set(
+    result.opened.map((p) => candidateThesisKey({ strategyVersion: p.strategyVersion, symbol: p.symbol, direction: p.direction }))
+  );
+  const buckets: PolicyCompareBuckets = { ...doc.buckets };
+  for (const c of candidates || []) {
+    const key = classifyPolicyOverlap(candidateThesisKey(c), fullOpened, liteOpened);
+    buckets[key] += 1;
+  }
+
   await saveLiteBook({
     state: result.state,
     closed: [...doc.closed, ...result.closed].slice(-LITE_MAX_CLOSED),
+    rejections: result.rejections,
+    buckets,
     updatedAtMs: nowMs
   });
   return {

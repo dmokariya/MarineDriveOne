@@ -11,6 +11,7 @@ if (!process.env.MARINEDRIVE_DATA_DIR) {
 
 import {
   emptyLiteBookDoc,
+  liteMaxPositionsFromEnv,
   loadLiteBook,
   runLiteBookCycle,
   saveLiteBook
@@ -29,6 +30,25 @@ test('a LITE cycle with no candidates is a no-op that persists cleanly', async (
   assert.equal(summary.closed, 0);
   assert.equal(summary.openCount, 0);
   assert.equal(summary.liteCandidates, 0);
+});
+
+test('overlap buckets accumulate from the shared candidate set', async () => {
+  await saveLiteBook(emptyLiteBookDoc());
+  const candidates = [
+    { strategyVersion: 'ORB_BREAKOUT_V1', symbol: 'AAA', direction: 'BUY' },
+    { strategyVersion: 'MACD_SIGNAL_CROSS_V1', symbol: 'BBB', direction: 'BUY' }
+  ] as any;
+  await runLiteBookCycle(candidates, {}, Date.now(), ['ORB_BREAKOUT_V1|AAA|BUY']);
+  const doc = await loadLiteBook();
+  assert.ok(doc.buckets.fullOnly >= 1, 'AAA opened by FULL only');
+  assert.ok(doc.buckets.bothRejected >= 1, 'BBB opened by neither');
+});
+
+test('LITE max positions is env-bounded to [1, cap]', () => {
+  assert.equal(liteMaxPositionsFromEnv({} as any), 5);
+  assert.equal(liteMaxPositionsFromEnv({ MARINEDRIVE_LITE_MAX_POSITIONS: '2' } as any), 2);
+  assert.equal(liteMaxPositionsFromEnv({ MARINEDRIVE_LITE_MAX_POSITIONS: '999' } as any), 5);
+  assert.equal(liteMaxPositionsFromEnv({ MARINEDRIVE_LITE_MAX_POSITIONS: '0' } as any), 5);
 });
 
 test('LITE state round-trips through its own durable doc', async () => {
@@ -59,6 +79,8 @@ test('LITE state round-trips through its own durable doc', async () => {
         entryQuoteTimestampMs: 1, exitQuoteTimestampMs: 2
       }
     }],
+    rejections: [],
+    buckets: { bothTraded: 0, fullOnly: 0, liteOnly: 0, bothRejected: 0 },
     updatedAtMs: 2
   });
   const loaded = await loadLiteBook();

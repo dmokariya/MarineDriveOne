@@ -514,5 +514,11 @@ export interface BrainSnapshot {
     closedCount: number;
     lastCycleAtMs: number;
     metrics: import('./marineDriveLitePolicy.js').PolicyMetrics;
+    fullMetrics: import('./marineDriveLitePolicy.js').PolicyMetrics;
+    byStrategy: Array<{ strategyVersion: string; metrics: import('./marineDriveLitePolicy.js').PolicyMetrics }>;
+    positions: Array<{ id: string; symbol: string; strategyVersion: string; direction: string; entryPrice: number; currentPrice: number; quantity: number; openedAtMs: number }>;
+    closed: Array<{ id: string; symbol: string; strategyVersion: string; direction: string; netPnlUSD: number; grossPnlUSD: number; costsUSD: number; result: string; closedAtMs: number; exitReason: string }>;
+    rejections: Array<{ symbol: string; reason: string }>;
+    buckets: import('./marineDriveLitePolicy.js').PolicyCompareBuckets;
   };
 }

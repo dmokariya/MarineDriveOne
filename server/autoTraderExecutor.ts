@@ -35,6 +35,7 @@ import { availableAutoSlots } from '../src/utils/autoTraderCapacity.js';
 import { rankAutoTraderCandidates } from '../src/utils/autoTraderShadowRotation.js';
 import { ensureBrainEvaluated } from './marineDriveBrainStore.js';
 import { runLiteBookCycle } from './marineDriveLiteStore.js';
+import { candidateThesisKey } from '../src/utils/marineDriveLitePolicy.js';
 import { getExecutedTodayByStrategy, recordStrategyExecution, underQuotaStrategyVersions } from '../src/utils/strategyCoverage.js';
 import { getStrategyMaxHoldingMins } from '../src/utils/strategyRegistry.js';
 import { prepareShadowPositionEntry, prepareShadowPositionExit } from '../src/utils/shadowExecutionPreparation.js';
@@ -898,6 +899,7 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
       const eligible = selectEligibleCandidates(signals, quotes, nowMs);
       candidatesEligible = eligible.length;
 
+      const fullOpenedTheses: string[] = [];
       const currentOpen = openList();
       const slots = availableAutoSlots(currentOpen, 'SHADOW', maxConcurrentPositions);
       if (slots > 0 && eligible.length > 0) {
@@ -919,6 +921,7 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
               entriesExecuted += 1;
               sessionTradesCount += 1;
               recordStrategyExecution(signal.strategyVersion);
+              fullOpenedTheses.push(candidateThesisKey(signal));
             }
           } catch (err: unknown) {
             errors.push(`Entry ${signal.symbol}: ${err instanceof Error ? err.message : String(err)}`);
@@ -934,7 +937,7 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
       // only runs while automatic entry admission is allowed.
       if (process.env.MARINEDRIVE_LITE_BOOK === '1') {
         try {
-          const lite = await runLiteBookCycle(signals, quotes, nowMs);
+          const lite = await runLiteBookCycle(signals, quotes, nowMs, fullOpenedTheses);
           if (lite.opened > 0 || lite.closed > 0) {
             console.log(`[LITE book] cycle ${cycleCount}: opened=${lite.opened} closed=${lite.closed} open=${lite.openCount} liteCandidates=${lite.liteCandidates}`);
           }

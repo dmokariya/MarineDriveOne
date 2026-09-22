@@ -42,6 +42,9 @@ test('Brain UI renders the retrospective LITE comparison', () => {
   assert.ok(screen.includes('liteComparison'));
   assert.ok(screen.includes('byLiteStrategy'));
   assert.ok(screen.includes('liteBook'));
+  assert.ok(screen.includes('LiteBookPanel'));
+  assert.ok(screen.includes('LITE_V1 live book'));
+  assert.ok(screen.includes('retrospective'));
 });
 
 test('Brain UI cannot enable LIVE or start trading', () => {
