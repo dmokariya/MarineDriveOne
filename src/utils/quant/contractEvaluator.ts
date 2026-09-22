@@ -191,16 +191,16 @@ export function evaluateContractQuantMetrics(
     // Model heuristic capped at 74 unless sample size verified
     winProbabilityPct = Math.min(74, Math.max(38, winProbabilityPct));
 
-    const expectedValueINR = Math.round(lotSize * ((winProbabilityPct / 100) * Math.abs(targetPrice - executableEntryPrice) - (1 - winProbabilityPct / 100) * Math.abs(executableEntryPrice - stopLossPrice)));
+    const expectedValueUSD = Math.round(lotSize * ((winProbabilityPct / 100) * Math.abs(targetPrice - executableEntryPrice) - (1 - winProbabilityPct / 100) * Math.abs(executableEntryPrice - stopLossPrice)));
     const txCost = calculateTransactionCosts(executableEntryPrice, targetPrice, lotSize, 'EQUITY_INTRADAY', 'NSE');
-    // Net edge must clear REALISTIC round-trip friction. `netExpectedValueINR`
+    // Net edge must clear REALISTIC round-trip friction. `netExpectedValueUSD`
     // stays statutory-only so SHADOW emission/ranking is byte-identical; the
     // friction-aware verdict is a SEPARATE LIVE-only admission flag.
     const spreadCostUSD = roundTripSpreadCostUSD(bestBid, bestAsk, lotSize);
     const totalFrictionUSD = +(txCost.totalCostUSD + spreadCostUSD).toFixed(4);
     const grossTargetMoveUSD = Math.abs(targetPrice - executableEntryPrice) * lotSize;
     const economicallyUnattractive = isEconomicallyUnattractive(grossTargetMoveUSD, totalFrictionUSD);
-    const netExpectedValueINR = Math.round(expectedValueINR - txCost.totalCostUSD);
+    const netExpectedValueUSD = Math.round(expectedValueUSD - txCost.totalCostUSD);
 
     const totalScore = Math.min(100, Math.max(10, Math.round(winProbabilityPct)));
     const strategyAttribution: StrategyAttribution = {
@@ -217,8 +217,8 @@ export function evaluateContractQuantMetrics(
     const execVerdict = isMissingCandleData ? 'REJECT_INSUFFICIENT_CANDLE_DATA' : execEstimate.verdict;
     const finalRejectionReason = isMissingCandleData ? '⚠️ No live quote or candle data available for calculation.' : executionRejectionReason;
 
-    const isMustTakeTrade = winProbabilityPct >= MUST_TAKE_WIN_PROB && netExpectedValueINR > 0 && !isExecutionRejected && !isMissingCandleData && isStrategyQualified;
-    const isBadTradeWarning = winProbabilityPct < WIN_PROB_FLOOR_EQUITY || netExpectedValueINR < 0 || isExecutionRejected || isMissingCandleData;
+    const isMustTakeTrade = winProbabilityPct >= MUST_TAKE_WIN_PROB && netExpectedValueUSD > 0 && !isExecutionRejected && !isMissingCandleData && isStrategyQualified;
+    const isBadTradeWarning = winProbabilityPct < WIN_PROB_FLOOR_EQUITY || netExpectedValueUSD < 0 || isExecutionRejected || isMissingCandleData;
     
     let badTradeReason: string | undefined = undefined;
     if (isBadTradeWarning) {
@@ -254,8 +254,8 @@ export function evaluateContractQuantMetrics(
       marketRegime: changePct >= 0 ? 'BULLISH_TREND' : 'BEARISH_TREND',
       goldenGateScore: totalScore,
       strategyAttribution,
-      netExpectedValueINR,
-      transactionCostINR: txCost.totalCostUSD,
+      netExpectedValueUSD,
+      transactionCostUSD: txCost.totalCostUSD,
       candleStatus: tech.candleStatus,
       strategyVersion: qualifiedStrategyVersion,
       isStrategyQualified,
@@ -299,13 +299,13 @@ export function evaluateContractQuantMetrics(
           bayesianWinRatePct: cal.bayesianPosterior.isSufficientEvidence ? cal.bayesianPosterior.posteriorMeanPct : totalScore,
           quantMemoryWinRatePct: cal.empiricalWinRatePct,
           combinedCalibratedWinRatePct: cal.hasValidatedSample ? cal.empiricalWinRatePct : totalScore,
-          expectedValueINR,
+          expectedValueUSD,
           isUncalibratedProjection: !cal.hasValidatedSample,
           deltaGreeksScore: `${isShort ? '-' : '+'}1.00 Delta (Equity Cash)`,
           sharpeRatioEstimate: +(winProbabilityPct / 35).toFixed(2),
           rationale: cal.hasValidatedSample
-            ? `Calibrated Empirical Win Rate: ${cal.empiricalWinRatePct}% (N=${cal.sampleSize}, 95% CI: [${cal.wilsonConfidenceInterval.lowerPct}%, ${cal.wilsonConfidenceInterval.upperPct}%]). Net EV: $${netExpectedValueINR}.`
-            : `Model Confluence Score: ${totalScore}/100 [Uncalibrated Projection: Empirical N=${cal.sampleSize} < 100]. Cash Delta 1.0 (Zero Theta Decay). Net EV: $${netExpectedValueINR}.`,
+            ? `Calibrated Empirical Win Rate: ${cal.empiricalWinRatePct}% (N=${cal.sampleSize}, 95% CI: [${cal.wilsonConfidenceInterval.lowerPct}%, ${cal.wilsonConfidenceInterval.upperPct}%]). Net EV: $${netExpectedValueUSD}.`
+            : `Model Confluence Score: ${totalScore}/100 [Uncalibrated Projection: Empirical N=${cal.sampleSize} < 100]. Cash Delta 1.0 (Zero Theta Decay). Net EV: $${netExpectedValueUSD}.`,
           timeStopRule: `Exit Rule: Intraday square-off at 15:55 ET. Trailing stop-loss based on 9 EMA.`,
           technicalIndicatorsBreakdown: {
             rsi: tech.rsi14,
@@ -318,7 +318,7 @@ export function evaluateContractQuantMetrics(
         };
       })(),
       laymanReason: isMustTakeTrade
-        ? `🔥 MUST TAKE SETUP: ${cleanSym} intraday momentum breakout with favorable risk-reward (+$${netExpectedValueINR} Net EV).`
+        ? `🔥 MUST TAKE SETUP: ${cleanSym} intraday momentum breakout with favorable risk-reward (+$${netExpectedValueUSD} Net EV).`
         : `Active ${cleanSym} intraday equity setup with ${direction} bias.`
     };
   }
@@ -556,14 +556,14 @@ export function evaluateContractQuantMetrics(
   const winProbRatio = winProbabilityPct / 100;
   const potentialReward = targetPrice - executableEntryPrice;
   const potentialRisk = executableEntryPrice - stopLossPrice;
-  const expectedValueINR = Math.round(lotSize * ((winProbRatio * potentialReward) - ((1 - winProbRatio) * potentialRisk)));
+  const expectedValueUSD = Math.round(lotSize * ((winProbRatio * potentialReward) - ((1 - winProbRatio) * potentialRisk)));
 
   const txCost = calculateTransactionCosts(executableEntryPrice, targetPrice, lotSize, 'OPTION', underlying === 'IWM' || underlying === 'XLF' ? 'BSE' : 'NSE');
   const spreadCostUSD = roundTripSpreadCostUSD(bestBid, bestAsk, lotSize);
   const totalFrictionUSD = +(txCost.totalCostUSD + spreadCostUSD).toFixed(4);
   const grossTargetMoveUSD = Math.abs(targetPrice - executableEntryPrice) * lotSize;
   const economicallyUnattractive = isEconomicallyUnattractive(grossTargetMoveUSD, totalFrictionUSD);
-  const netExpectedValueINR = Math.round(expectedValueINR - txCost.totalCostUSD);
+  const netExpectedValueUSD = Math.round(expectedValueUSD - txCost.totalCostUSD);
 
   let thetaStatus: 'SAFE_LOW_DECAY' | 'MODERATE' | 'HIGH_DECAY_RISK' | 'SEVERE_HIGH_DECAY' = 'MODERATE';
   if (thetaDecayPctPerDay > 18) thetaStatus = 'SEVERE_HIGH_DECAY';
@@ -596,10 +596,10 @@ export function evaluateContractQuantMetrics(
   const execVerdict = isMissingCandleData ? 'REJECT_INSUFFICIENT_CANDLE_DATA' : execEstimate.verdict;
   const finalRejectionReason = isMissingCandleData ? '⚠️ No live quote or candle data available for calculation.' : executionRejectionReason;
 
-  const isBadTradeWarning = winProbabilityPct < WIN_PROB_FLOOR_OPTION || thetaStatus === 'SEVERE_HIGH_DECAY' || (netExpectedValueINR < OPTION_EV_TOLERANCE && !isCounterTrend) || totalScore < OPTION_SCORE_FLOOR || isExecutionRejected;
+  const isBadTradeWarning = winProbabilityPct < WIN_PROB_FLOOR_OPTION || thetaStatus === 'SEVERE_HIGH_DECAY' || (netExpectedValueUSD < OPTION_EV_TOLERANCE && !isCounterTrend) || totalScore < OPTION_SCORE_FLOOR || isExecutionRejected;
   
   // High Conviction Alpha Edge Setup
-  const historicalExpectancyConfirmed = totalScore >= OPTION_SCORE_CONFIRM && netExpectedValueINR > 0 && absDelta >= 0.35 && !isExecutionRejected && !isBadTradeWarning;
+  const historicalExpectancyConfirmed = totalScore >= OPTION_SCORE_CONFIRM && netExpectedValueUSD > 0 && absDelta >= 0.35 && !isExecutionRejected && !isBadTradeWarning;
   const isMustTakeTrade = historicalExpectancyConfirmed;
 
   let badTradeReason: string | undefined = undefined;
@@ -612,8 +612,8 @@ export function evaluateContractQuantMetrics(
       badTradeReason = `⚠️ COUNTER-TREND SETUP (${winProbabilityPct}% Win Rate): Market regime is currently ${marketRegime}. Routed to MEAN_REVERSION_FADE.`;
     } else if (moneyness === 'FAR_OTM') {
       badTradeReason = `⚠️ FAR OTM THETA TRAP (${winProbabilityPct}% Win Rate): Strike ${strikePrice} has low Delta (+${absDelta.toFixed(2)}) with elevated time decay (-${thetaDecayPctPerDay}%/day).`;
-    } else if (netExpectedValueINR <= 0) {
-      badTradeReason = `⚠️ NEGATIVE EXPECTED VALUE (Net EV: -$${Math.abs(netExpectedValueINR)}): Taxes & time decay exceed directional payoff.`;
+    } else if (netExpectedValueUSD <= 0) {
+      badTradeReason = `⚠️ NEGATIVE EXPECTED VALUE (Net EV: -$${Math.abs(netExpectedValueUSD)}): Taxes & time decay exceed directional payoff.`;
     } else {
       badTradeReason = `⚠️ UNFAVORABLE SETUP: Confluence score ${totalScore}/100 did not clear quality threshold.`;
     }
@@ -621,14 +621,14 @@ export function evaluateContractQuantMetrics(
 
   let mustTakeReason: string | undefined = undefined;
   if (isMustTakeTrade) {
-    mustTakeReason = `🔥 PRIME EVIDENCE-VERIFIED EDGE (MarineDrive Score: ${totalScore}/100, Net EV: +$${netExpectedValueINR}/lot): Strike ${strikePrice} (${moneyness.replace('_', ' ')}) exhibits +${absDelta.toFixed(2)} Delta with minimal time decay (-${thetaDecayPctPerDay}%/day) and verified trend confirmation.`;
+    mustTakeReason = `🔥 PRIME EVIDENCE-VERIFIED EDGE (MarineDrive Score: ${totalScore}/100, Net EV: +$${netExpectedValueUSD}/lot): Strike ${strikePrice} (${moneyness.replace('_', ' ')}) exhibits +${absDelta.toFixed(2)} Delta with minimal time decay (-${thetaDecayPctPerDay}%/day) and verified trend confirmation.`;
   }
 
   let laymanReason = '';
   if (isBadTradeWarning) {
     laymanReason = `AVOID / SPECULATIVE SETUP: ${cleanSym} is ${moneyness.replace('_', ' ')} with low Delta (+${absDelta.toFixed(2)}) and unfavorable mathematical expectancy.`;
   } else if (isMustTakeTrade) {
-    laymanReason = `MUST TAKE SETUP (${totalScore}/100 Score, +$${netExpectedValueINR} Net EV): ${cleanSym} is ${moneyness.replace('_', ' ')} with high +${absDelta.toFixed(2)} Delta and verified directional edge.`;
+    laymanReason = `MUST TAKE SETUP (${totalScore}/100 Score, +$${netExpectedValueUSD} Net EV): ${cleanSym} is ${moneyness.replace('_', ' ')} with high +${absDelta.toFixed(2)} Delta and verified directional edge.`;
   } else {
     laymanReason = `Active ${cleanSym} option trade. Confluence score ${totalScore}/100, Delta +${absDelta.toFixed(2)}, daily time decay -$${Math.abs(dailyTheta).toFixed(1)}/day.`;
   }
@@ -662,8 +662,8 @@ export function evaluateContractQuantMetrics(
     marketRegime,
     goldenGateScore: totalScore,
     strategyAttribution,
-    netExpectedValueINR,
-    transactionCostINR: txCost.totalCostUSD,
+    netExpectedValueUSD,
+    transactionCostUSD: txCost.totalCostUSD,
     candleStatus: tech.candleStatus,
     strategyVersion: qualifiedStrategyVersion,
     isStrategyQualified,
@@ -707,13 +707,13 @@ export function evaluateContractQuantMetrics(
         bayesianWinRatePct: cal.bayesianPosterior.isSufficientEvidence ? cal.bayesianPosterior.posteriorMeanPct : totalScore,
         quantMemoryWinRatePct: cal.empiricalWinRatePct,
         combinedCalibratedWinRatePct: cal.hasValidatedSample ? cal.empiricalWinRatePct : totalScore,
-        expectedValueINR,
+        expectedValueUSD,
         isUncalibratedProjection: !cal.hasValidatedSample,
         deltaGreeksScore: `${delta > 0 ? '+' : ''}${delta.toFixed(2)} Delta (${moneyness.replace('_', ' ')})`,
         sharpeRatioEstimate: +(winProbabilityPct / 35).toFixed(2),
         rationale: cal.hasValidatedSample
-          ? `Calibrated Empirical Win Rate: ${cal.empiricalWinRatePct}% (N=${cal.sampleSize}, 95% CI: [${cal.wilsonConfidenceInterval.lowerPct}%, ${cal.wilsonConfidenceInterval.upperPct}%]). BS ITM: N(d2) ${(bs.inTheMoneyProbability * 100).toFixed(1)}%. Net EV: $${netExpectedValueINR}.`
-          : `Model Confluence Score: ${totalScore}/100 [Uncalibrated Projection: Empirical N=${cal.sampleSize} < 100]. Delta (+${absDelta.toFixed(2)}), Theta (-${thetaDecayPctPerDay}%/day). Net EV: $${netExpectedValueINR}.`,
+          ? `Calibrated Empirical Win Rate: ${cal.empiricalWinRatePct}% (N=${cal.sampleSize}, 95% CI: [${cal.wilsonConfidenceInterval.lowerPct}%, ${cal.wilsonConfidenceInterval.upperPct}%]). BS ITM: N(d2) ${(bs.inTheMoneyProbability * 100).toFixed(1)}%. Net EV: $${netExpectedValueUSD}.`
+          : `Model Confluence Score: ${totalScore}/100 [Uncalibrated Projection: Empirical N=${cal.sampleSize} < 100]. Delta (+${absDelta.toFixed(2)}), Theta (-${thetaDecayPctPerDay}%/day). Net EV: $${netExpectedValueUSD}.`,
         timeStopRule: `Exit Rule: Close if flat after 15 Mins to prevent Theta decay (-${thetaDecayPctPerDay}%/day).`,
         technicalIndicatorsBreakdown: {
           rsi: Math.round(tech.rsi14),

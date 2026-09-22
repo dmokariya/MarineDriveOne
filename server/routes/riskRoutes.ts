@@ -117,16 +117,16 @@ export function registerRiskRoutes(app: Express, requireTerminalAuth: RequestHan
 
   app.post('/api/zerodha/record-trade-result', requireTerminalAuth, (req, res) => {
     const userId = getReqUserId(req);
-    const { pnlINR = 0 } = req.body;
-    if (typeof pnlINR !== 'number' || !Number.isFinite(pnlINR)) {
-      res.status(400).json({ success: false, error: 'pnlINR must be a finite number' });
+    const { pnlUSD = 0 } = req.body;
+    if (typeof pnlUSD !== 'number' || !Number.isFinite(pnlUSD)) {
+      res.status(400).json({ success: false, error: 'pnlUSD must be a finite number' });
       return;
     }
-    const updated = recordTradeResult(pnlINR, userId);
+    const updated = recordTradeResult(pnlUSD, userId);
     res.json({
       success: true,
       userId: updated.userId || userId,
-      dailyRealizedPnlINR: updated.dailyRealizedPnlINR,
+      dailyRealizedPnlUSD: updated.dailyRealizedPnlUSD,
       consecutiveLossCount: updated.consecutiveLossCount,
       totalOrdersPlacedToday: updated.totalOrdersPlacedToday,
       updatedAt: updated.updatedAt
@@ -139,16 +139,16 @@ export function registerRiskRoutes(app: Express, requireTerminalAuth: RequestHan
   // must NOT feed this: they are simulated and would falsely trip the breaker.
   app.post('/api/server/record-trade-result', requireTerminalAuth, (req, res) => {
     const userId = getReqUserId(req);
-    const { pnlINR = 0 } = req.body;
-    if (typeof pnlINR !== 'number' || !Number.isFinite(pnlINR)) {
-      res.status(400).json({ success: false, error: 'pnlINR must be a finite number' });
+    const { pnlUSD = 0 } = req.body;
+    if (typeof pnlUSD !== 'number' || !Number.isFinite(pnlUSD)) {
+      res.status(400).json({ success: false, error: 'pnlUSD must be a finite number' });
       return;
     }
-    const updated = recordTradeResult(pnlINR, userId);
+    const updated = recordTradeResult(pnlUSD, userId);
     res.json({
       success: true,
       userId: updated.userId || userId,
-      dailyRealizedPnlINR: updated.dailyRealizedPnlINR,
+      dailyRealizedPnlUSD: updated.dailyRealizedPnlUSD,
       consecutiveLossCount: updated.consecutiveLossCount,
       totalOrdersPlacedToday: updated.totalOrdersPlacedToday,
       updatedAt: updated.updatedAt

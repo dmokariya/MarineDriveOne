@@ -55,7 +55,7 @@ export const MultiStrikeBasketModal: React.FC<MultiStrikeBasketModalProps> = ({
             currentLtp: +(spotPrice * 0.008).toFixed(2),
             delta: +0.50,
             theta: -42.5,
-            marginRequiredINR: 125000 * lotMultiplier,
+            marginRequiredUSD: 125000 * lotMultiplier,
             status: 'PENDING'
           },
           {
@@ -70,7 +70,7 @@ export const MultiStrikeBasketModal: React.FC<MultiStrikeBasketModalProps> = ({
             currentLtp: +(spotPrice * 0.008).toFixed(2),
             delta: -0.50,
             theta: -42.5,
-            marginRequiredINR: 125000 * lotMultiplier,
+            marginRequiredUSD: 125000 * lotMultiplier,
             status: 'PENDING'
           }
         ];
@@ -88,7 +88,7 @@ export const MultiStrikeBasketModal: React.FC<MultiStrikeBasketModalProps> = ({
             currentLtp: +(spotPrice * 0.004).toFixed(2),
             delta: +0.28,
             theta: -26.0,
-            marginRequiredINR: 110000 * lotMultiplier,
+            marginRequiredUSD: 110000 * lotMultiplier,
             status: 'PENDING'
           },
           {
@@ -103,7 +103,7 @@ export const MultiStrikeBasketModal: React.FC<MultiStrikeBasketModalProps> = ({
             currentLtp: +(spotPrice * 0.004).toFixed(2),
             delta: -0.28,
             theta: -26.0,
-            marginRequiredINR: 110000 * lotMultiplier,
+            marginRequiredUSD: 110000 * lotMultiplier,
             status: 'PENDING'
           }
         ];
@@ -121,7 +121,7 @@ export const MultiStrikeBasketModal: React.FC<MultiStrikeBasketModalProps> = ({
             currentLtp: 95.0,
             delta: +0.30,
             theta: -28.0,
-            marginRequiredINR: 45000 * lotMultiplier,
+            marginRequiredUSD: 45000 * lotMultiplier,
             status: 'PENDING'
           },
           {
@@ -136,7 +136,7 @@ export const MultiStrikeBasketModal: React.FC<MultiStrikeBasketModalProps> = ({
             currentLtp: 38.0,
             delta: +0.12,
             theta: +12.0,
-            marginRequiredINR: 0,
+            marginRequiredUSD: 0,
             status: 'PENDING'
           },
           {
@@ -151,7 +151,7 @@ export const MultiStrikeBasketModal: React.FC<MultiStrikeBasketModalProps> = ({
             currentLtp: 92.0,
             delta: -0.30,
             theta: -28.0,
-            marginRequiredINR: 45000 * lotMultiplier,
+            marginRequiredUSD: 45000 * lotMultiplier,
             status: 'PENDING'
           },
           {
@@ -166,7 +166,7 @@ export const MultiStrikeBasketModal: React.FC<MultiStrikeBasketModalProps> = ({
             currentLtp: 36.0,
             delta: -0.12,
             theta: +12.0,
-            marginRequiredINR: 0,
+            marginRequiredUSD: 0,
             status: 'PENDING'
           }
         ];
@@ -185,7 +185,7 @@ export const MultiStrikeBasketModal: React.FC<MultiStrikeBasketModalProps> = ({
             currentLtp: 165.0,
             delta: +0.52,
             theta: -35.0,
-            marginRequiredINR: 18000 * lotMultiplier,
+            marginRequiredUSD: 18000 * lotMultiplier,
             status: 'PENDING'
           },
           {
@@ -200,7 +200,7 @@ export const MultiStrikeBasketModal: React.FC<MultiStrikeBasketModalProps> = ({
             currentLtp: 75.0,
             delta: +0.28,
             theta: +25.0,
-            marginRequiredINR: 22000 * lotMultiplier,
+            marginRequiredUSD: 22000 * lotMultiplier,
             status: 'PENDING'
           }
         ];
@@ -219,7 +219,7 @@ export const MultiStrikeBasketModal: React.FC<MultiStrikeBasketModalProps> = ({
     return acc + (leg.theta * (leg.quantity / leg.lotSize));
   }, 0);
 
-  const totalMargin = legs.reduce((acc, leg) => acc + leg.marginRequiredINR, 0);
+  const totalMargin = legs.reduce((acc, leg) => acc + leg.marginRequiredUSD, 0);
   const isDeltaNeutral = Math.abs(totalDelta) < 0.15;
 
   const handleStrategyChange = (strat: typeof selectedStrategy) => {
@@ -238,8 +238,8 @@ export const MultiStrikeBasketModal: React.FC<MultiStrikeBasketModalProps> = ({
       underlying,
       legs,
       totalNetDelta: +totalDelta.toFixed(3),
-      totalThetaPerDayINR: +totalTheta.toFixed(1),
-      totalEstimatedMarginINR: totalMargin,
+      totalThetaPerDayUSD: +totalTheta.toFixed(1),
+      totalEstimatedMarginUSD: totalMargin,
       isDeltaNeutral,
       createdAt: new Date().toISOString(),
       status: 'EXECUTED'
@@ -409,7 +409,7 @@ export const MultiStrikeBasketModal: React.FC<MultiStrikeBasketModalProps> = ({
                       ${leg.theta.toFixed(1)}
                     </td>
                     <td className="py-2 px-3 text-right text-slate-300">
-                      ${leg.marginRequiredINR.toLocaleString('en-US')}
+                      ${leg.marginRequiredUSD.toLocaleString('en-US')}
                     </td>
                   </tr>
                 ))}

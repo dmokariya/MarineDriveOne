@@ -27,7 +27,7 @@ for (const column of ['underlying', 'instrument_type', 'option_type', 'position_
 const baseOutcome = {
   id: 'dimension-test', strategyVersion: 'OPTION_MOMENTUM_V1', symbol: 'SPY260827C00512000', category: 'INDEX_FNO',
   marketRegime: 'BULLISH_TREND', timeBucket: 'OPENING_ORB', entryPrice: 100, exitPrice: 110, quantity: 15,
-  grossPnlINR: 150, netPnlINR: 120, rMultiple: 1, costsINR: 30, result: 'WIN', timestampMs: Date.now(),
+  grossPnlUSD: 150, netPnlUSD: 120, rMultiple: 1, costsUSD: 30, result: 'WIN', timestampMs: Date.now(),
   underlying: 'SPY', instrumentType: 'OPTION', positionSide: 'LONG', expiryClass: 'WEEKLY'
 } as EmpiricalTradeOutcome;
 const dimensionPool = [

@@ -69,9 +69,9 @@ export function evaluateExecutionQuoteEligibility(params: {
   if (tradingMode !== 'SHADOW' && requireOpenInterest && oi <= 0) return reject('Verified option open interest is missing or zero.');
 
   // P1 Data Gate: spread check - mode aware
-  const spreadINR = +(bestAsk - bestBid).toFixed(2);
+  const spreadUSD = +(bestAsk - bestBid).toFixed(2);
   const signalPrice = Number(quote.lastPrice);
-  const spreadPct = signalPrice > 0 ? +((spreadINR / signalPrice) * 100).toFixed(2) : 0;
+  const spreadPct = signalPrice > 0 ? +((spreadUSD / signalPrice) * 100).toFixed(2) : 0;
   const maxSpreadPct = tradingMode === 'SHADOW' ? SHADOW_MAX_BID_ASK_SPREAD_PCT : ABSOLUTE_MAX_BID_ASK_SPREAD_PCT;
   if (spreadPct > maxSpreadPct) {
     return reject(`Spread ${spreadPct}% exceeds ${tradingMode} limit of ${maxSpreadPct}% (P1 data gate).`);

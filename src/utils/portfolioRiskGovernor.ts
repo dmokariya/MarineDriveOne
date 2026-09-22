@@ -26,8 +26,8 @@ export interface PortfolioRiskGovernorInput {
   mode: 'SHADOW' | 'LIVE';
   activePositions: ActivePosition[];
   candidate: PortfolioRiskCandidate;
-  accountEquityINR?: number;
-  dailyRealizedPnlINR?: number;
+  accountEquityUSD?: number;
+  dailyRealizedPnlUSD?: number;
   learningOverrideRequested?: boolean;
 }
 
@@ -36,7 +36,7 @@ export interface PortfolioRiskGovernorResult {
   approved: boolean;
   adjustedQuantity: number;
   portfolioHeatPctAfter: number;
-  candidateRiskINR: number;
+  candidateRiskUSD: number;
   reasonCodes: string[];
   explanation: string;
   concentration: {
@@ -91,7 +91,7 @@ function directionalSide(item: Pick<PortfolioRiskCandidate, 'direction' | 'optio
   return item.direction === 'BUY' ? 'BULLISH' : 'BEARISH';
 }
 
-function positionRiskINR(pos: ActivePosition): number {
+function positionRiskUSD(pos: ActivePosition): number {
   const qty = Math.max(0, Number(pos.quantity) || 0);
   const entry = Math.max(0, Number(pos.entryPrice) || 0);
   const stop = Number(pos.stopLossPrice || pos.initialStopLossPrice);
@@ -101,7 +101,7 @@ function positionRiskINR(pos: ActivePosition): number {
   return +(Math.abs(entry - stop) * qty).toFixed(2);
 }
 
-function candidateRiskINR(candidate: PortfolioRiskCandidate, quantity = candidate.quantity): number {
+function candidateRiskUSD(candidate: PortfolioRiskCandidate, quantity = candidate.quantity): number {
   const qty = Math.max(0, Number(quantity) || 0);
   const entry = Math.max(0, Number(candidate.entryPrice) || 0);
   const stop = Number(candidate.stopLossPrice);
@@ -122,7 +122,7 @@ function reduceToHeatLimit(candidate: PortfolioRiskCandidate, accountEquity: num
 
 export function evaluatePortfolioRiskGovernor(input: PortfolioRiskGovernorInput): PortfolioRiskGovernorResult {
   const open = input.activePositions.filter((p) => p.status === 'OPEN');
-  const accountEquity = Math.max(1, Number(input.accountEquityINR) || 100000);
+  const accountEquity = Math.max(1, Number(input.accountEquityUSD) || 100000);
   const candidateUnderlying = normalizeUnderlying(input.candidate.symbol, input.candidate.underlying);
   const candidateSide = directionalSide(input.candidate);
   const candidateMandate = input.candidate.strategyMandate || inferStrategyMandate(input.candidate.strategyVersion).mandate;
@@ -132,8 +132,8 @@ export function evaluatePortfolioRiskGovernor(input: PortfolioRiskGovernorInput)
   const maxSameUnderlying = isLive ? LIVE_MAX_SAME_UNDERLYING : SHADOW_MAX_SAME_UNDERLYING;
   const maxSameDirection = isLive ? LIVE_MAX_SAME_DIRECTION : SHADOW_MAX_SAME_DIRECTION;
 
-  const existingRisk = open.reduce((sum, p) => sum + positionRiskINR(p), 0);
-  const candidateRisk = candidateRiskINR(input.candidate);
+  const existingRisk = open.reduce((sum, p) => sum + positionRiskUSD(p), 0);
+  const candidateRisk = candidateRiskUSD(input.candidate);
   const riskAfter = existingRisk + candidateRisk;
   const heatAfterPct = +((riskAfter / accountEquity) * 100).toFixed(2);
   const reasonCodes: string[] = [];
@@ -164,7 +164,7 @@ export function evaluatePortfolioRiskGovernor(input: PortfolioRiskGovernorInput)
     }
   ];
   const portfolioGreeks = calculatePortfolioGreeks(greeksPositions);
-  const greeksExposureRatio = Number(accountEquity) > 0 ? portfolioGreeks.totalExposureINR / accountEquity : Infinity;
+  const greeksExposureRatio = Number(accountEquity) > 0 ? portfolioGreeks.totalExposureUSD / accountEquity : Infinity;
   const absNetDelta = Math.abs(portfolioGreeks.netDelta);
   const maxAbsNetDelta = isLive ? LIVE_MAX_ABS_NET_DELTA : SHADOW_MAX_ABS_NET_DELTA;
   if (absNetDelta > maxAbsNetDelta) reasonCodes.push('NET_GREEK_EXPOSURE_HIGH');
@@ -176,7 +176,7 @@ export function evaluatePortfolioRiskGovernor(input: PortfolioRiskGovernorInput)
   if (sameStrategyMandateCount >= maxSameDirection) reasonCodes.push('STRATEGY_MANDATE_CONCENTRATION');
   if ((input.candidate.eventState === 'EVENT_ACTIVE' || eventExposureCount > 0) && heatAfterPct > softHeatPct) reasonCodes.push('EVENT_CONCENTRATION_WITH_HEAT');
   if (input.candidate.liquidityVerified === false || Number(input.candidate.spreadPct) > 1.5) reasonCodes.push('LIQUIDITY_RISK');
-  if (Number(input.dailyRealizedPnlINR) < -(accountEquity * (LIVE_DAILY_LOSS_LIMIT_PCT / 100))) reasonCodes.push('DAILY_DRAWDOWN_ACTIVE');
+  if (Number(input.dailyRealizedPnlUSD) < -(accountEquity * (LIVE_DAILY_LOSS_LIMIT_PCT / 100))) reasonCodes.push('DAILY_DRAWDOWN_ACTIVE');
   if (input.learningOverrideRequested) reasonCodes.push('LEARNING_OVERRIDE_REJECTED');
 
   if (candidateRisk <= 0 || heatAfterPct > maxHeatPct || reasonCodes.includes('DAILY_DRAWDOWN_ACTIVE')) {
@@ -186,7 +186,7 @@ export function evaluatePortfolioRiskGovernor(input: PortfolioRiskGovernorInput)
       approved: false,
       adjustedQuantity: 0,
       portfolioHeatPctAfter: heatAfterPct,
-      candidateRiskINR: candidateRisk,
+      candidateRiskUSD: candidateRisk,
       reasonCodes: Array.from(new Set(reasonCodes)),
       explanation: `Portfolio Risk Governor blocked entry; heat after trade ${heatAfterPct}% and reasons: ${Array.from(new Set(reasonCodes)).join(', ')}.`,
       concentration: { sameUnderlyingCount, sameDirectionCount, sameStrategyMandateCount, eventExposureCount, leveragedOptionsCount },
@@ -202,8 +202,8 @@ export function evaluatePortfolioRiskGovernor(input: PortfolioRiskGovernorInput)
         decision: 'REDUCE',
         approved: true,
         adjustedQuantity,
-        portfolioHeatPctAfter: +(((existingRisk + candidateRiskINR(input.candidate, adjustedQuantity)) / accountEquity) * 100).toFixed(2),
-        candidateRiskINR: candidateRiskINR(input.candidate, adjustedQuantity),
+        portfolioHeatPctAfter: +(((existingRisk + candidateRiskUSD(input.candidate, adjustedQuantity)) / accountEquity) * 100).toFixed(2),
+        candidateRiskUSD: candidateRiskUSD(input.candidate, adjustedQuantity),
         reasonCodes: Array.from(new Set([...reasonCodes, 'RISK_REDUCED_TO_PORTFOLIO_LIMIT'])),
         explanation: `Portfolio Risk Governor reduced quantity from ${input.candidate.quantity} to ${adjustedQuantity}.`,
         concentration: { sameUnderlyingCount, sameDirectionCount, sameStrategyMandateCount, eventExposureCount, leveragedOptionsCount },
@@ -216,7 +216,7 @@ export function evaluatePortfolioRiskGovernor(input: PortfolioRiskGovernorInput)
       approved: !isLive,
       adjustedQuantity: isLive ? 0 : input.candidate.quantity,
       portfolioHeatPctAfter: heatAfterPct,
-      candidateRiskINR: candidateRisk,
+      candidateRiskUSD: candidateRisk,
       reasonCodes: Array.from(new Set(reasonCodes)),
       explanation: isLive
         ? `Portfolio Risk Governor blocked Live entry; ${reasonCodes.join(', ')}.`
@@ -232,7 +232,7 @@ export function evaluatePortfolioRiskGovernor(input: PortfolioRiskGovernorInput)
     approved: true,
     adjustedQuantity: input.candidate.quantity,
     portfolioHeatPctAfter: heatAfterPct,
-    candidateRiskINR: candidateRisk,
+    candidateRiskUSD: candidateRisk,
     reasonCodes: ['DIVERSIFIED_RISK_OK'],
     explanation: `Portfolio Risk Governor allowed entry; heat after trade ${heatAfterPct}%.`,
     concentration: { sameUnderlyingCount, sameDirectionCount, sameStrategyMandateCount, eventExposureCount, leveragedOptionsCount },

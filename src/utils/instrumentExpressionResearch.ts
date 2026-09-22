@@ -36,10 +36,10 @@ export type ExpressionEvidenceTier =
 export interface ExpressionMetrics {
   sampleSize: number;
   winRatePct: number;
-  netExpectancyINR: number;
+  netExpectancyUSD: number;
   avgR: number;
   profitFactor: number | null;
-  drawdownContributionINR: number;
+  drawdownContributionUSD: number;
   evidenceTier: ExpressionEvidenceTier;
   learningEligibility: LearningEligibility;
 }
@@ -58,7 +58,7 @@ export interface ExpressionComparisonRow {
   expression: InstrumentExpression;
   mandate: StrategyMandateMetadata;
   bestStrategyVersion?: string;
-  netExpectancyINR: number;
+  netExpectancyUSD: number;
   winRatePct: number;
   avgR: number;
   sampleSize: number;
@@ -114,13 +114,13 @@ function buildMetrics(outcomes: EmpiricalTradeOutcome[]): ExpressionMetrics {
   const n = outcomes.length;
   const wins = outcomes.filter(o => o.result === 'WIN').length;
   const winRatePct = n > 0 ? +((wins / n) * 100).toFixed(1) : 0;
-  const netExpectancyINR = n > 0 ? +(outcomes.reduce((s, o) => s + (o.netPnlINR || 0), 0) / n).toFixed(2) : 0;
+  const netExpectancyUSD = n > 0 ? +(outcomes.reduce((s, o) => s + (o.netPnlUSD || 0), 0) / n).toFixed(2) : 0;
   const avgR = n > 0 ? +(outcomes.reduce((s, o) => s + (o.rMultiple || 0), 0) / n).toFixed(2) : 0;
-  const grossProfit = outcomes.filter(o => (o.netPnlINR || 0) > 0).reduce((s, o) => s + (o.netPnlINR || 0), 0);
-  const grossLoss = Math.abs(outcomes.filter(o => (o.netPnlINR || 0) < 0).reduce((s, o) => s + (o.netPnlINR || 0), 0));
+  const grossProfit = outcomes.filter(o => (o.netPnlUSD || 0) > 0).reduce((s, o) => s + (o.netPnlUSD || 0), 0);
+  const grossLoss = Math.abs(outcomes.filter(o => (o.netPnlUSD || 0) < 0).reduce((s, o) => s + (o.netPnlUSD || 0), 0));
   const profitFactor = grossLoss > 0 ? +(grossProfit / grossLoss).toFixed(2) : grossProfit > 0 ? Infinity : null;
-  const drawdownContributionINR = +Math.abs(Math.min(0, outcomes.reduce((peak, o) => {
-    peak = Math.max(peak, peak + (o.netPnlINR || 0));
+  const drawdownContributionUSD = +Math.abs(Math.min(0, outcomes.reduce((peak, o) => {
+    peak = Math.max(peak, peak + (o.netPnlUSD || 0));
     return peak;
   }, 0))).toFixed(2);
 
@@ -141,10 +141,10 @@ function buildMetrics(outcomes: EmpiricalTradeOutcome[]): ExpressionMetrics {
   return {
     sampleSize: n,
     winRatePct,
-    netExpectancyINR,
+    netExpectancyUSD,
     avgR,
     profitFactor,
-    drawdownContributionINR,
+    drawdownContributionUSD,
     evidenceTier: expressionTier(n, learningEligibility.mayInfluenceAutoTrader),
     learningEligibility
   };
@@ -177,10 +177,10 @@ export function buildInstrumentExpressionResearch(
         metrics: {
           sampleSize: 0,
           winRatePct: 0,
-          netExpectancyINR: 0,
+          netExpectancyUSD: 0,
           avgR: 0,
           profitFactor: null,
-          drawdownContributionINR: 0,
+          drawdownContributionUSD: 0,
           evidenceTier: 'OBSERVATION_ONLY',
           learningEligibility: {
             mayInfluenceAutoTrader: false,
@@ -227,12 +227,12 @@ export function buildInstrumentExpressionResearch(
   }
   for (const [mk, sameExpression] of byMandateExpression) {
     const [mandate, expression] = mk.split('|');
-    const best = sameExpression.slice().sort((a, b) => b.metrics.netExpectancyINR - a.metrics.netExpectancyINR)[0];
+    const best = sameExpression.slice().sort((a, b) => b.metrics.netExpectancyUSD - a.metrics.netExpectancyUSD)[0];
     comparisons.push({
       expression: expression as InstrumentExpression,
       mandate: mandate as StrategyMandateMetadata,
       bestStrategyVersion: best.strategyVersion,
-      netExpectancyINR: best.metrics.netExpectancyINR,
+      netExpectancyUSD: best.metrics.netExpectancyUSD,
       winRatePct: best.metrics.winRatePct,
       avgR: best.metrics.avgR,
       sampleSize: best.metrics.sampleSize

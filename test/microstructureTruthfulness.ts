@@ -24,7 +24,7 @@ storage.clear();
 const pending = trackExecutionQuality('T1', 'SPY', 'BUY', 0.05, 0.02, 1.5, 580.25, Date.now());
 assert.equal(pending.actualSpreadPct, null, 'unobserved spread stays null');
 assert.equal(pending.actualSlippagePct, null);
-assert.equal(pending.actualTransactionCostINR, null);
+assert.equal(pending.actualTransactionCostUSD, null);
 assert.equal(pending.actualFillPrice, null);
 assert.equal(pending.fillQualityDeltaPct, null, 'no fake zero delta');
 assert.equal(pending.liquidityBucket, 'UNVERIFIED');
@@ -62,7 +62,7 @@ assert.ok(Number.isFinite(agg.avgFillQualityDeltaPct as number), 'never NaN');
 storage.set('marinedrive_execution_quality_store', JSON.stringify([{
   id: 'LEGACY', tradeId: 'L0', symbol: 'QQQ', direction: 'BUY',
   expectedSpreadPct: 0.05, actualSpreadPct: 0.05, expectedSlippagePct: 0.02,
-  actualSlippagePct: 0.02, expectedTransactionCostINR: 1, actualTransactionCostINR: 1,
+  actualSlippagePct: 0.02, expectedTransactionCostUSD: 1, actualTransactionCostUSD: 1,
   expectedFillPrice: 100, actualFillPrice: 100, fillQualityDeltaPct: 0,
   liquidityBucket: 'FAIR', regimeAtEntry: 'UNKNOWN', canonicalEligible: true
 }]));

@@ -3,15 +3,15 @@ import { ActivePosition, LiveTradeSignal } from '../types.js';
 export type NullableNumber = number | null;
 
 export interface CapitalProductivityMetrics {
-  capitalDeployedINR: NullableNumber;
-  capitalAtRiskINR: NullableNumber;
+  capitalDeployedUSD: NullableNumber;
+  capitalAtRiskUSD: NullableNumber;
   holdingTimeMinutes: NullableNumber;
-  netPnlINR: NullableNumber;
+  netPnlUSD: NullableNumber;
   returnOnCapitalPct: NullableNumber;
   returnOnCapitalPerHourPct: NullableNumber;
-  netExpectancyContributionINR: NullableNumber;
-  pnlPerMinuteINR: NullableNumber;
-  pnlPerRiskINR: NullableNumber;
+  netExpectancyContributionUSD: NullableNumber;
+  pnlPerMinuteUSD: NullableNumber;
+  pnlPerRiskUSD: NullableNumber;
   MFE_INR: NullableNumber;
   MFE_PCT: NullableNumber;
   MFE_R: NullableNumber;
@@ -21,22 +21,22 @@ export interface CapitalProductivityMetrics {
   timeToMFESeconds: NullableNumber;
   timeToMAESeconds: NullableNumber;
   timeToTargetSeconds: NullableNumber;
-  realizedSlippageINR: NullableNumber;
+  realizedSlippageUSD: NullableNumber;
   realizedSlippagePct: NullableNumber;
-  totalFrictionINR: NullableNumber;
+  totalFrictionUSD: NullableNumber;
   capitalOccupancyMinutes: NullableNumber;
   verificationStatus: 'VERIFIED' | 'UNVERIFIED';
   unverifiableReason?: string;
 }
 
 export interface CandidateCapitalMetrics {
-  expectedNetProfitINR: NullableNumber;
-  requiredCapitalINR: NullableNumber;
+  expectedNetProfitUSD: NullableNumber;
+  requiredCapitalUSD: NullableNumber;
   expectedHoldingMinutes: NullableNumber;
-  expectedRiskINR: NullableNumber;
+  expectedRiskUSD: NullableNumber;
   expectedReturnOnCapitalPct: NullableNumber;
   expectedReturnOnCapitalPerHourPct: NullableNumber;
-  expectedProfitPerRiskINR: NullableNumber;
+  expectedProfitPerRiskUSD: NullableNumber;
   verificationStatus: 'OBSERVABLE' | 'UNVERIFIED';
   unverifiableReason?: string;
 }
@@ -56,8 +56,8 @@ function nonZero(value: number | null): number | null {
 
 export function calculateCompletedTradeCapitalProductivity(
   pos: ActivePosition,
-  netPnlINR: number,
-  totalFrictionINR: number
+  netPnlUSD: number,
+  totalFrictionUSD: number
 ): CapitalProductivityMetrics {
   const entry = finite(pos.entryPrice);
   const qty = finite(pos.quantity);
@@ -65,7 +65,7 @@ export function calculateCompletedTradeCapitalProductivity(
   const nowMs = Date.now();
   const holdingMinutes = openedAtMs && nowMs >= openedAtMs ? (nowMs - openedAtMs) / 60000 : finite(pos.holdingTimeMins);
   const capital = entry !== null && qty !== null ? Math.abs(entry * qty) : null;
-  const risk = finite(pos.initialRiskINR) ??
+  const risk = finite(pos.initialRiskUSD) ??
     (entry !== null && qty !== null && finite(pos.stopLossPrice) !== null
       ? Math.abs(entry - Number(pos.stopLossPrice)) * qty
       : null);
@@ -73,18 +73,18 @@ export function calculateCompletedTradeCapitalProductivity(
   const maeInr = finite(pos.mae);
   const targetPrice = finite(pos.targetPrice);
   const slippageInr = finite(pos.slippageIncurred);
-  const hasRequiredActuals = capital !== null && holdingMinutes !== null && Number.isFinite(netPnlINR);
+  const hasRequiredActuals = capital !== null && holdingMinutes !== null && Number.isFinite(netPnlUSD);
 
   return {
-    capitalDeployedINR: round(capital),
-    capitalAtRiskINR: round(risk),
+    capitalDeployedUSD: round(capital),
+    capitalAtRiskUSD: round(risk),
     holdingTimeMinutes: round(holdingMinutes),
-    netPnlINR: round(netPnlINR),
-    returnOnCapitalPct: round(capital ? (netPnlINR / capital) * 100 : null),
-    returnOnCapitalPerHourPct: round(capital && holdingMinutes && holdingMinutes > 0 ? (netPnlINR / capital) * 100 * (60 / holdingMinutes) : null),
-    netExpectancyContributionINR: round(netPnlINR),
-    pnlPerMinuteINR: round(holdingMinutes && holdingMinutes > 0 ? netPnlINR / holdingMinutes : null),
-    pnlPerRiskINR: round(nonZero(risk) ? netPnlINR / Number(risk) : null),
+    netPnlUSD: round(netPnlUSD),
+    returnOnCapitalPct: round(capital ? (netPnlUSD / capital) * 100 : null),
+    returnOnCapitalPerHourPct: round(capital && holdingMinutes && holdingMinutes > 0 ? (netPnlUSD / capital) * 100 * (60 / holdingMinutes) : null),
+    netExpectancyContributionUSD: round(netPnlUSD),
+    pnlPerMinuteUSD: round(holdingMinutes && holdingMinutes > 0 ? netPnlUSD / holdingMinutes : null),
+    pnlPerRiskUSD: round(nonZero(risk) ? netPnlUSD / Number(risk) : null),
     MFE_INR: round(mfeInr),
     MFE_PCT: round(finite(pos.mfePct)),
     MFE_R: round(finite(pos.mfeR)),
@@ -98,9 +98,9 @@ export function calculateCompletedTradeCapitalProductivity(
         (pos.direction === 'SELL' && targetPrice < entry && mfeInr >= (entry - targetPrice) * qty))
       ? finite((pos as any).timeToTargetSeconds)
       : null,
-    realizedSlippageINR: round(slippageInr),
+    realizedSlippageUSD: round(slippageInr),
     realizedSlippagePct: round(capital && slippageInr !== null ? (slippageInr / capital) * 100 : null),
-    totalFrictionINR: round(totalFrictionINR),
+    totalFrictionUSD: round(totalFrictionUSD),
     capitalOccupancyMinutes: round(holdingMinutes),
     verificationStatus: hasRequiredActuals ? 'VERIFIED' : 'UNVERIFIED',
     unverifiableReason: hasRequiredActuals ? undefined : 'Missing actual entry price, quantity, P&L or timestamp data.'
@@ -108,22 +108,22 @@ export function calculateCompletedTradeCapitalProductivity(
 }
 
 export function calculateCandidateCapitalProductivity(signal: LiveTradeSignal): CandidateCapitalMetrics {
-  const expectedNet = finite(signal.netExpectedValueINR ?? signal.likelihoodCalculation?.expectedValueINR);
-  const requiredCapital = finite(signal.capitalRequiredINR ?? (signal.entryPrice * signal.zerodhaPayload?.quantity));
-  const expectedRisk = finite(signal.maxRiskINR ?? (Math.abs(signal.entryPrice - signal.stopLossPrice) * signal.zerodhaPayload?.quantity));
+  const expectedNet = finite(signal.netExpectedValueUSD ?? signal.likelihoodCalculation?.expectedValueUSD);
+  const requiredCapital = finite(signal.capitalRequiredUSD ?? (signal.entryPrice * signal.zerodhaPayload?.quantity));
+  const expectedRisk = finite(signal.maxRiskUSD ?? (Math.abs(signal.entryPrice - signal.stopLossPrice) * signal.zerodhaPayload?.quantity));
   const expectedHolding = parseHoldingMinutes(signal.expectedTimeHorizon);
   const observable = expectedNet !== null && requiredCapital !== null && requiredCapital > 0;
 
   return {
-    expectedNetProfitINR: round(expectedNet),
-    requiredCapitalINR: round(requiredCapital),
+    expectedNetProfitUSD: round(expectedNet),
+    requiredCapitalUSD: round(requiredCapital),
     expectedHoldingMinutes: round(expectedHolding),
-    expectedRiskINR: round(expectedRisk),
+    expectedRiskUSD: round(expectedRisk),
     expectedReturnOnCapitalPct: round(observable ? (Number(expectedNet) / Number(requiredCapital)) * 100 : null),
     expectedReturnOnCapitalPerHourPct: round(observable && expectedHolding && expectedHolding > 0
       ? (Number(expectedNet) / Number(requiredCapital)) * 100 * (60 / expectedHolding)
       : null),
-    expectedProfitPerRiskINR: round(expectedRisk && expectedRisk > 0 && expectedNet !== null ? expectedNet / expectedRisk : null),
+    expectedProfitPerRiskUSD: round(expectedRisk && expectedRisk > 0 && expectedNet !== null ? expectedNet / expectedRisk : null),
     verificationStatus: observable ? 'OBSERVABLE' : 'UNVERIFIED',
     unverifiableReason: observable ? undefined : 'Missing candidate expected profit or required capital.'
   };

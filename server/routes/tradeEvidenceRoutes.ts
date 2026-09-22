@@ -44,24 +44,24 @@ function getEvidenceOutcomes(req: any, res: any): void {
       const strategy = outcome.strategyVersion || 'UNKNOWN';
       const stats = strategyStats[strategy] ||= {
         totalTrades: 0, wins: 0, losses: 0, breakevens: 0,
-        winRatePct: 0, grossPnlINR: 0, netPnlINR: 0,
-        totalCostsINR: 0, avgRMultiple: 0
+        winRatePct: 0, grossPnlUSD: 0, netPnlUSD: 0,
+        totalCostsUSD: 0, avgRMultiple: 0
       };
       stats.totalTrades++;
       if (outcome.result === 'WIN') stats.wins++;
       else if (outcome.result === 'LOSS') stats.losses++;
       else stats.breakevens++;
-      stats.grossPnlINR += outcome.grossPnlINR || 0;
-      stats.netPnlINR += outcome.netPnlINR || 0;
-      stats.totalCostsINR += outcome.costsINR || 0;
+      stats.grossPnlUSD += outcome.grossPnlUSD || 0;
+      stats.netPnlUSD += outcome.netPnlUSD || 0;
+      stats.totalCostsUSD += outcome.costsUSD || 0;
       stats.avgRMultiple += outcome.rMultiple || 0;
     }
 
     for (const stats of Object.values(strategyStats)) {
       stats.winRatePct = stats.totalTrades > 0 ? +((stats.wins / stats.totalTrades) * 100).toFixed(1) : 0;
-      stats.grossPnlINR = +stats.grossPnlINR.toFixed(2);
-      stats.netPnlINR = +stats.netPnlINR.toFixed(2);
-      stats.totalCostsINR = +stats.totalCostsINR.toFixed(2);
+      stats.grossPnlUSD = +stats.grossPnlUSD.toFixed(2);
+      stats.netPnlUSD = +stats.netPnlUSD.toFixed(2);
+      stats.totalCostsUSD = +stats.totalCostsUSD.toFixed(2);
       stats.avgRMultiple = stats.totalTrades > 0 ? +(stats.avgRMultiple / stats.totalTrades).toFixed(2) : 0;
     }
     res.json({ success: true, count: outcomes.length, strategyStats, outcomes });
@@ -87,10 +87,10 @@ async function recordEvidenceOutcome(req: any, res: any): Promise<void> {
       typeof outcome.entryPrice !== 'number' || outcome.entryPrice <= 0 ||
       typeof outcome.exitPrice !== 'number' || outcome.exitPrice <= 0 ||
       typeof outcome.quantity !== 'number' || outcome.quantity <= 0 ||
-      typeof outcome.netPnlINR !== 'number') {
+      typeof outcome.netPnlUSD !== 'number') {
       res.status(400).json({
         success: false,
-        message: 'Valid trade outcome data required (symbol, result, entryPrice, exitPrice, quantity, netPnlINR).'
+        message: 'Valid trade outcome data required (symbol, result, entryPrice, exitPrice, quantity, netPnlUSD).'
       });
       return;
     }
@@ -173,7 +173,7 @@ export function registerTradeEvidenceRoutes(app: Express, requireTerminalAuth: R
 
       res.json({
         success: true,
-        message: `EOD Snapshot and Learning Digest archived successfully: ${result.totalTrades} trades, $${result.netPnlINR} Net PnL.`,
+        message: `EOD Snapshot and Learning Digest archived successfully: ${result.totalTrades} trades, $${result.netPnlUSD} Net PnL.`,
         data: result,
         digest: digestResult.report,
         evidence: {

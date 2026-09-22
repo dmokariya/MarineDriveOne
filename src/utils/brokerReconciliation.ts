@@ -46,7 +46,7 @@ export interface ReconciliationReport {
   localPositionsCount: number;
   brokerOpenOrdersCount: number;
   unconfirmedFillsCount: number;
-  brokerAvailableCashINR: number;
+  brokerAvailableCashUSD: number;
   summary: string;
 }
 
@@ -58,7 +58,7 @@ export function reconcileBrokerState(
   localPositions: { symbol: string; quantity: number; brokerOrderId?: string }[],
   brokerPositions: BrokerPosition[],
   brokerOrders: BrokerOrder[] = [],
-  availableCashINR: number = 100000,
+  availableCashUSD: number = 100000,
   localPendingOrderIds: string[] = []
 ): ReconciliationReport {
   const discrepancies: ReconciliationDiscrepancy[] = [];
@@ -176,7 +176,7 @@ export function reconcileBrokerState(
   const tradingAllowed = !hasCritical;
 
   const summary = isReconciliationClean
-    ? `✅ RECONCILIATION CLEAN: Local state perfectly matches Zerodha broker records (${brokerPositions.length} positions, ${openBrokerOrders.length} active orders, Available Cash: $${availableCashINR.toLocaleString('en-US')}).`
+    ? `✅ RECONCILIATION CLEAN: Local state perfectly matches Zerodha broker records (${brokerPositions.length} positions, ${openBrokerOrders.length} active orders, Available Cash: $${availableCashUSD.toLocaleString('en-US')}).`
     : hasCritical
       ? `⛔ RECONCILIATION FAILED: ${discrepancies.length} discrepancy item(s) detected (Positions/Fills desynced). Trading is HALTED for capital safety.`
       : `⚠️ RECONCILIATION WARNING: ${discrepancies.length} unlinked broker order(s) detected. Review active orders.`;
@@ -190,7 +190,7 @@ export function reconcileBrokerState(
     localPositionsCount: localPositions.length,
     brokerOpenOrdersCount: openBrokerOrders.length,
     unconfirmedFillsCount,
-    brokerAvailableCashINR: availableCashINR,
+    brokerAvailableCashUSD: availableCashUSD,
     summary
   };
 }
@@ -235,7 +235,7 @@ export function buildReconciliationReport(
     localPositionsCount: local.length,
     brokerOpenOrdersCount: brokerOrders.filter((o) => o.status === 'PENDING').length,
     unconfirmedFillsCount: 0,
-    brokerAvailableCashINR: 0,
+    brokerAvailableCashUSD: 0,
     summary: critical === 0
       ? 'Clean — local LIVE book matches broker truth.'
       : `${critical} critical discrepancy(ies): Live entries paused until reconciled.`

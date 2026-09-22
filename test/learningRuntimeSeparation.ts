@@ -122,7 +122,7 @@ function runEntryTick(replayThrows: boolean) {
   const candidates = ['a', 'b', 'c'].map((sym, i) => ({
     symbol: sym,
     goldenGateScore: 40 + i * 10,
-    netExpectedValueINR: 100 + i * 40,
+    netExpectedValueUSD: 100 + i * 40,
     winProbabilityPct: 55
   }));
   // Mirrors useAutoTraderEngine.ts: candidate policy runs, then the
@@ -133,7 +133,7 @@ function runEntryTick(replayThrows: boolean) {
       executionQuoteApproved: true,
       signalExecutionApproved: true,
       strategyMatched: true,
-      netExpectedValueINR: c.netExpectedValueINR,
+      netExpectedValueUSD: c.netExpectedValueUSD,
       goldenGateScore: c.goldenGateScore,
       winProbabilityPct: c.winProbabilityPct
     });
@@ -222,7 +222,7 @@ assert.equal(quoteOkAfter, quoteOkBefore, 'fresh-quote validation is independent
 assert.equal(isEntryVerifiedShadowPosition(pos, T0), entryVerifiedBefore, 'entry quote validation is independent of telemetry failure');
 assert.equal(getEvidenceBoundaryFailures().length, 1, 'telemetry failure recorded, quote gates unchanged');
 
-const recon = { lastReconciledMs: T0, isReconciliationClean: true, tradingAllowed: true, discrepancies: [], brokerPositionsCount: 0, localPositionsCount: 0, brokerOpenOrdersCount: 0, unconfirmedFillsCount: 0, brokerAvailableCashINR: 0, summary: '' };
+const recon = { lastReconciledMs: T0, isReconciliationClean: true, tradingAllowed: true, discrepancies: [], brokerPositionsCount: 0, localPositionsCount: 0, brokerOpenOrdersCount: 0, unconfirmedFillsCount: 0, brokerAvailableCashUSD: 0, summary: '' };
 assert.equal(reconciliationAllowsLive(recon, T0 + 1000), true, 'reconciliation clean');
 emitEvidenceSafely('OUTCOME_SYNC', () => { throw new Error('firestore outbox full'); });
 assert.equal(reconciliationAllowsLive(recon, T0 + 1000), true, 'reconciliation result unchanged after evidence failure');

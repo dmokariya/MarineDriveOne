@@ -91,14 +91,14 @@ export function calculateTransactionCosts(
   occFeeUSD: number;
   exchangeFeeUSD: number;
   totalCostUSD: number;
-  // Legacy INR fields for backwards compatibility
-  brokerageINR?: number;
-  sttINR?: number;
-  exchangeFeeINR?: number;
-  gstINR?: number;
-  sebiFeeINR?: number;
-  stampDutyINR?: number;
-  totalCostINR?: number;
+  // Legacy INR-equivalent fields (prefixed legacy*) for backwards compatibility
+  legacyBrokerageUSD?: number;
+  legacySttUSD?: number;
+  legacyExchangeFeeUSD?: number;
+  legacyGstUSD?: number;
+  legacySebiFeeUSD?: number;
+  legacyStampDutyUSD?: number;
+  legacyTotalCostUSD?: number;
 } {
   const buyTurnover = Math.max(0, entryPrice * quantity);
   const sellTurnover = Math.max(0, exitPrice * quantity);
@@ -108,7 +108,7 @@ export function calculateTransactionCosts(
   // ₹40 flat brokerage) was REMOVED — it was redundant for this app and produced
   // dishonest cost figures for US orders. The `exchange` parameter is retained
   // for call-site compatibility but is no longer used to select a fee regime.
-  // Legacy INR field names are kept only as USD-converted compatibility values.
+  // Legacy INR-equivalent fields (prefixed legacy*) kept for backwards compatibility with persisted data.
   const secRate = 0.0000278;   // SEC Section 31: 0.00278% of sell turnover
   // FINRA TAF: equity $0.000166/share; options $0.00244/contract. `quantity` is
   // canonical SHARES, so options convert to contracts (÷100) before the per-contract
@@ -132,13 +132,13 @@ export function calculateTransactionCosts(
     occFeeUSD,
     exchangeFeeUSD,
     totalCostUSD,
-    brokerageINR: 0,
-    sttINR: +((secFeeUSD + tafFeeUSD) / USD_PER_INR).toFixed(2),
-    exchangeFeeINR: +(occFeeUSD / USD_PER_INR).toFixed(2),
-    gstINR: 0,
-    sebiFeeINR: 0,
-    stampDutyINR: 0,
-    totalCostINR: +((secFeeUSD + tafFeeUSD + occFeeUSD) / USD_PER_INR).toFixed(2)
+    legacyBrokerageUSD: 0,
+    legacySttUSD: +((secFeeUSD + tafFeeUSD) / USD_PER_INR).toFixed(2),
+    legacyExchangeFeeUSD: +(occFeeUSD / USD_PER_INR).toFixed(2),
+    legacyGstUSD: 0,
+    legacySebiFeeUSD: 0,
+    legacyStampDutyUSD: 0,
+    legacyTotalCostUSD: +((secFeeUSD + tafFeeUSD + occFeeUSD) / USD_PER_INR).toFixed(2)
   };
 }
 
@@ -194,16 +194,16 @@ export function calculateRiskBasedQuantity(
   stopLossPrice: number,
   instrumentMasterLotSize: number,
   riskPct: number = 0.20, // Strict Validation Tier: 0.10% - 0.25% default
-  maxPremiumAtRiskINR?: number,
+  maxPremiumAtRiskUSD?: number,
   currentAccountDrawdownPct: number = 0,
   targetPrice?: number,
   winProbabilityPct: number = 62
 ): {
   quantity: number;
   lotCount: number;
-  riskBudgetINR: number;
-  riskPerLotINR: number;
-  totalPremiumINR: number;
+  riskBudgetUSD: number;
+  riskPerLotUSD: number;
+  totalPremiumUSD: number;
   cappedByMaxPremium: boolean;
   isDrawdownStepdownApplied: boolean;
   kellyFraction: number;
@@ -219,15 +219,15 @@ export function calculateRiskBasedQuantity(
   const isDrawdownStepdownApplied = currentAccountDrawdownPct >= 1.0;
   const effectiveRiskPct = isDrawdownStepdownApplied ? +(riskPct * 0.5).toFixed(4) : riskPct;
 
-  const riskBudgetINR = +(safeEquity * (effectiveRiskPct / 100)).toFixed(2);
+  const riskBudgetUSD = +(safeEquity * (effectiveRiskPct / 100)).toFixed(2);
   const priceDistance = Number.isFinite(stopLossPrice) && Number.isFinite(entryPrice)
     ? Math.max(0.20, Math.abs(entryPrice - stopLossPrice))
     : Math.max(0.20, Math.abs(entryPrice * 0.01));
   const validLotSize = Math.max(1, instrumentMasterLotSize || 1);
 
-  const riskPerLotINR = +(priceDistance * validLotSize).toFixed(2);
+  const riskPerLotUSD = +(priceDistance * validLotSize).toFixed(2);
   // Hard risk ceiling: the number of lots the risk budget can actually fund.
-  const baseLots = Math.floor(riskBudgetINR / Math.max(1, riskPerLotINR));
+  const baseLots = Math.floor(riskBudgetUSD / Math.max(1, riskPerLotUSD));
 
   // Apply Kelly sizing scaling factor to lot count
   const kellyMultiplier = kelly.halfKellyFraction > 0 ? Math.min(2.0, Math.max(0.5, kelly.halfKellyFraction * 4.0)) : 1.0;
@@ -237,13 +237,13 @@ export function calculateRiskBasedQuantity(
   let lotCount = Math.max(0, Math.min(baseLots, scaledLots));
 
   // Cap with Maximum Premium at Risk (e.g. 8% of equity or max $15,000)
-  const effectiveMaxPremium = maxPremiumAtRiskINR || Math.min(15000, safeEquity * 0.08);
-  let totalPremiumINR = lotCount * validLotSize * entryPrice;
+  const effectiveMaxPremium = maxPremiumAtRiskUSD || Math.min(15000, safeEquity * 0.08);
+  let totalPremiumUSD = lotCount * validLotSize * entryPrice;
   let cappedByMaxPremium = false;
 
-  while (lotCount > 1 && totalPremiumINR > effectiveMaxPremium) {
+  while (lotCount > 1 && totalPremiumUSD > effectiveMaxPremium) {
     lotCount -= 1;
-    totalPremiumINR = lotCount * validLotSize * entryPrice;
+    totalPremiumUSD = lotCount * validLotSize * entryPrice;
     cappedByMaxPremium = true;
   }
 
@@ -252,9 +252,9 @@ export function calculateRiskBasedQuantity(
   return {
     quantity,
     lotCount,
-    riskBudgetINR,
-    riskPerLotINR,
-    totalPremiumINR: +(totalPremiumINR).toFixed(2),
+    riskBudgetUSD,
+    riskPerLotUSD,
+    totalPremiumUSD: +(totalPremiumUSD).toFixed(2),
     cappedByMaxPremium,
     isDrawdownStepdownApplied,
     kellyFraction: kelly.halfKellyFraction,
@@ -269,7 +269,7 @@ export interface RiskGateValidationParams {
   liveLtp?: number;
   activePositions?: ActivePosition[];
   accountEquity?: number;
-  dailyRealizedPnlINR?: number;
+  dailyRealizedPnlUSD?: number;
   consecutiveLossCount?: number;
   isServerKillSwitchActive?: boolean;
   maxPortfolioDirectionalLimit?: number; // max 3 concurrent correlated positions
@@ -305,7 +305,7 @@ export function evaluatePreTradeRiskGate(params: RiskGateValidationParams): PreT
     liveLtp = signal.currentLtp || signal.entryPrice,
     activePositions = [],
     accountEquity = 100000,
-    dailyRealizedPnlINR = 0,
+    dailyRealizedPnlUSD = 0,
     consecutiveLossCount = 0,
     isServerKillSwitchActive = false,
     maxPortfolioDirectionalLimit = 3,
@@ -373,11 +373,11 @@ export function evaluatePreTradeRiskGate(params: RiskGateValidationParams): PreT
 
   // 5. Daily Loss Limit Gate (-0.8% of Account Equity) - Live only (Requirement 4: Removed for shadow)
   const maxDailyLossAllowed = -(accountEquity * (LIVE_DAILY_LOSS_LIMIT_PCT / 100));
-  if (isLive && dailyRealizedPnlINR <= maxDailyLossAllowed) {
+  if (isLive && dailyRealizedPnlUSD <= maxDailyLossAllowed) {
     return {
       approved: false,
       rejectionCode: 'DAILY_LOSS_LIMIT_BREACHED',
-      reason: `Daily loss limit reached ($${dailyRealizedPnlINR.toFixed(2)} / Limit: $${maxDailyLossAllowed.toFixed(2)} [${LIVE_DAILY_LOSS_LIMIT_PCT}% max daily risk]). Circuit breaker tripped.`,
+      reason: `Daily loss limit reached ($${dailyRealizedPnlUSD.toFixed(2)} / Limit: $${maxDailyLossAllowed.toFixed(2)} [${LIVE_DAILY_LOSS_LIMIT_PCT}% max daily risk]). Circuit breaker tripped.`,
       goldenGateScore: signal.goldenGateScore,
       attribution: signal.strategyAttribution,
       timestampMs: nowMs
@@ -572,7 +572,7 @@ export function evaluatePreTradeRiskGate(params: RiskGateValidationParams): PreT
     return {
       approved: false,
       rejectionCode: 'INSUFFICIENT_RISK_BUDGET',
-      reason: `Risk budget $${sizing.riskBudgetINR.toFixed(2)} cannot fund one ${lotSize}-unit lot ($${sizing.riskPerLotINR.toFixed(2)} risk/lot). NO TRADE.`,
+      reason: `Risk budget $${sizing.riskBudgetUSD.toFixed(2)} cannot fund one ${lotSize}-unit lot ($${sizing.riskPerLotUSD.toFixed(2)} risk/lot). NO TRADE.`,
       goldenGateScore: signal.goldenGateScore,
       attribution: signal.strategyAttribution,
       timestampMs: nowMs
@@ -583,7 +583,7 @@ export function evaluatePreTradeRiskGate(params: RiskGateValidationParams): PreT
     approved: true,
     validatedPrice: liveLtp,
     riskAdjustedQuantity: sizing.quantity,
-    riskBudgetINR: sizing.riskBudgetINR,
+    riskBudgetUSD: sizing.riskBudgetUSD,
     goldenGateScore: signal.goldenGateScore,
     attribution: signal.strategyAttribution,
     timestampMs: nowMs

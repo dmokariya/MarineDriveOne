@@ -84,7 +84,7 @@ function makeEquitySignal(): LiveTradeSignal {
     marketRegime: 'BULLISH_TREND',
     optionStyle: 'EQUITY',
     goldenGateScore: 55,
-    netExpectedValueINR: 40,
+    netExpectedValueUSD: 40,
     executionVerdict: 'EXECUTE_ORDER',
     isStrategyQualified: true,
     strategyVersion: 'SHADOW_EXPLORATION_V1',
@@ -144,7 +144,7 @@ assert.equal(
     executionQuoteApproved: true,
     signalExecutionApproved: true,
     strategyMatched: true,
-    netExpectedValueINR: 40
+    netExpectedValueUSD: 40
   }).qualified,
   true,
   'Shadow policy admits a quote-verified equity candidate'
@@ -222,10 +222,10 @@ const outcome: EmpiricalTradeOutcome = {
   entryPrice: 220.55,
   exitPrice: 223.95,
   quantity: 1,
-  grossPnlINR: 3.4,
-  netPnlINR: 3.2,
+  grossPnlUSD: 3.4,
+  netPnlUSD: 3.2,
   rMultiple: 1.4,
-  costsINR: 0.2,
+  costsUSD: 0.2,
   result: 'WIN',
   timestampMs: T0 + 2000,
   tradingMode: 'SHADOW',

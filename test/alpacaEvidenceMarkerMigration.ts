@@ -29,8 +29,8 @@ function outcome(over: Partial<EmpiricalTradeOutcome> = {}): EmpiricalTradeOutco
     id: 'out1', tradingMode: 'SHADOW', isExecutionVerified: 1 as const, quoteSource: 'ALPACA_LIVE',
     depthAvailable: 1 as const, executionQuality: 'VERIFIED_SHADOW', strategyVersion: 'VWAP_PULLBACK_V1',
     symbol: 'AAPL', category: 'EQUITY', marketRegime: 'BULLISH_TREND', timeBucket: 'REGULAR',
-    entryPrice: 150.1, exitPrice: 150.9, quantity: 10, grossPnlINR: 8, netPnlINR: 6, rMultiple: 0.5,
-    costsINR: 2, result: 'WIN', timestampMs: now, origin: 'AUTO', evidenceProof: {
+    entryPrice: 150.1, exitPrice: 150.9, quantity: 10, grossPnlUSD: 8, netPnlUSD: 6, rMultiple: 0.5,
+    costsUSD: 2, result: 'WIN', timestampMs: now, origin: 'AUTO', evidenceProof: {
       direction: 'BUY', openedAtMs: now - 5000, instrumentToken: 123, exitInstrumentToken: 123,
       lotSizeAtEntry: 1, bidPriceAtEntry: 149.9, askPriceAtEntry: 150.1, bidPriceAtExit: 150.9, askPriceAtExit: 151.1,
       executableDepthAtEntry: 100, executableDepthAtExit: 100,

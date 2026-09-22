@@ -29,7 +29,7 @@ assert.equal(computeProfitCaptureRatioPct(100, -10), -10, 'negative realized is 
 
 // 3. computeExitRetentionTradeMetrics — giveback = MFE - realized (floor 0).
 {
-  const m = computeExitRetentionTradeMetrics({ mfePct: 12, maePct: -3, realizedPct: 4, realizedINR: 40, mfeINR: 120, holdingTimeMins: 10, exitReason: 'TARGET_HIT' });
+  const m = computeExitRetentionTradeMetrics({ mfePct: 12, maePct: -3, realizedPct: 4, realizedUSD: 40, mfeUSD: 120, holdingTimeMins: 10, exitReason: 'TARGET_HIT' });
   assert.equal(m.givebackPct, 8);
   assert.equal(m.profitCaptureRatioPct, +(40 / 120 * 100).toFixed(2));
   assert.equal(m.exitReasonClass, 'TARGET');

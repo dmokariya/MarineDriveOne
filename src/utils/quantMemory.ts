@@ -98,7 +98,7 @@ export interface QuantTradeRecord {
   portfolioRiskGovernor?: {
     decision: 'ALLOW' | 'REDUCE' | 'BLOCK';
     portfolioHeatPctAfter: number;
-    candidateRiskINR: number;
+    candidateRiskUSD: number;
     reasonCodes: string[];
     learningOverrideAllowed: false;
   };
@@ -132,10 +132,10 @@ export interface StrategyVersionReport {
   winningTrades: number;
   losingTrades: number;
   winRatePct: number;
-  grossPnLINR: number;
-  netPnLINR: number;
-  totalCostsINR: number;
-  totalSlippageINR: number;
+  grossPnLUSD: number;
+  netPnLUSD: number;
+  totalCostsUSD: number;
+  totalSlippageUSD: number;
   avgReturnPct: number;
   profitFactor: number;
 }
@@ -322,11 +322,11 @@ export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: stri
   
   // Strict Net P&L Outcome Classification (WIN vs LOSS vs BREAKEVEN)
   // Trades within +/- $10 or 0.05% of capital are classified as BREAKEVEN
-  const breakevenToleranceINR = 10.0;
+  const breakevenToleranceUSD = 10.0;
   const outcomeResult: 'WIN' | 'LOSS' | 'BREAKEVEN' = 
-    Math.abs(netRealizedPnL) <= breakevenToleranceINR
+    Math.abs(netRealizedPnL) <= breakevenToleranceUSD
       ? 'BREAKEVEN'
-      : netRealizedPnL > breakevenToleranceINR
+      : netRealizedPnL > breakevenToleranceUSD
       ? 'WIN'
       : 'LOSS';
   const isWin = outcomeResult === 'WIN';
@@ -351,8 +351,8 @@ export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: stri
   const defaultSlPrice = pos.direction === 'BUY' ? pos.entryPrice * 0.95 : pos.entryPrice * 1.05;
   const entrySlPrice = pos.stopLossPrice || defaultSlPrice;
   const entryRiskPerUnit = Math.max(0.1, Math.abs(pos.entryPrice - entrySlPrice));
-  const entryRiskINR = entryRiskPerUnit * shares;
-  const rMultiple = entryRiskINR > 0 ? +(netRealizedPnL / entryRiskINR).toFixed(2) : +(realizedPnLPct / 10).toFixed(2);
+  const entryRiskUSD = entryRiskPerUnit * shares;
+  const rMultiple = entryRiskUSD > 0 ? +(netRealizedPnL / entryRiskUSD).toFixed(2) : +(realizedPnLPct / 10).toFixed(2);
   const exceptionalProvenance = buildExceptionalOutcomeProvenance({
     classification: {
       classification: (pos.opportunityClassification || pos.entryTimeContext?.opportunityClassification || 'NORMAL') as OpportunityClassification,
@@ -499,10 +499,10 @@ export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: stri
       entryPrice: newRecord.entryPrice,
       exitPrice: newRecord.exitPrice,
       quantity: newRecord.quantity,
-      grossPnlINR: grossPnL,
-      netPnlINR: netRealizedPnL,
+      grossPnlUSD: grossPnL,
+      netPnlUSD: netRealizedPnL,
       rMultiple,
-      costsINR: transactionCosts + slippageIncurred,
+      costsUSD: transactionCosts + slippageIncurred,
       result: outcomeResult,
       timestampMs: Date.now(),
       tradingMode: mode,
@@ -578,7 +578,7 @@ export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: stri
         fetch('/api/server/record-trade-result', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() },
-          body: JSON.stringify({ pnlINR: netRealizedPnL })
+          body: JSON.stringify({ pnlUSD: netRealizedPnL })
         }).catch(err => console.warn('Failed to record trade result to risk store:', err));
       }
     }
@@ -677,10 +677,10 @@ export function analyzeQuantJournal(): QuantLearningSummary {
         winningTrades: 0,
         losingTrades: 0,
         winRatePct: 0,
-        grossPnLINR: 0,
-        netPnLINR: 0,
-        totalCostsINR: 0,
-        totalSlippageINR: 0,
+        grossPnLUSD: 0,
+        netPnLUSD: 0,
+        totalCostsUSD: 0,
+        totalSlippageUSD: 0,
         avgReturnPct: 0,
         profitFactor: 1.0
       };
@@ -692,10 +692,10 @@ export function analyzeQuantJournal(): QuantLearningSummary {
     r.totalTrades += 1;
     if (t.result === 'WIN') r.winningTrades += 1;
     else if (t.result === 'LOSS') r.losingTrades += 1;
-    r.grossPnLINR += (t.grossPnL ?? t.realizedPnL);
-    r.netPnLINR += t.realizedPnL;
-    r.totalCostsINR += (t.transactionCosts ?? 40);
-    r.totalSlippageINR += (t.slippageIncurred ?? 0);
+    r.grossPnLUSD += (t.grossPnL ?? t.realizedPnL);
+    r.netPnLUSD += t.realizedPnL;
+    r.totalCostsUSD += (t.transactionCosts ?? 40);
+    r.totalSlippageUSD += (t.slippageIncurred ?? 0);
     sumReturnPctAcc[v] += (t.realizedPnLPct || 0);
     if (t.realizedPnL > 0) grossGainsAcc[v] += t.realizedPnL;
     else if (t.realizedPnL < 0) grossLossesAcc[v] += t.realizedPnL;
@@ -708,10 +708,10 @@ export function analyzeQuantJournal(): QuantLearningSummary {
     const grossLosses = Math.abs(grossLossesAcc[v] || 0);
 
     r.winRatePct = r.totalTrades > 0 ? +((r.winningTrades / r.totalTrades) * 100).toFixed(1) : 0;
-    r.grossPnLINR = +r.grossPnLINR.toFixed(2);
-    r.netPnLINR = +r.netPnLINR.toFixed(2);
-    r.totalCostsINR = +r.totalCostsINR.toFixed(2);
-    r.totalSlippageINR = +r.totalSlippageINR.toFixed(2);
+    r.grossPnLUSD = +r.grossPnLUSD.toFixed(2);
+    r.netPnLUSD = +r.netPnLUSD.toFixed(2);
+    r.totalCostsUSD = +r.totalCostsUSD.toFixed(2);
+    r.totalSlippageUSD = +r.totalSlippageUSD.toFixed(2);
     r.avgReturnPct = r.totalTrades > 0 ? +(sumReturnPct / r.totalTrades).toFixed(2) : 0;
     r.profitFactor = grossLosses > 0 ? +(grossGains / grossLosses).toFixed(2) : (grossGains > 0 ? 99.9 : 1.0);
   }

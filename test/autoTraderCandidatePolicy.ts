@@ -9,7 +9,7 @@ const weakCandidate = {
   strategyQualified: false,
   isBadTradeWarning: true,
   isCounterTrend: true,
-  netExpectedValueINR: -500,
+  netExpectedValueUSD: -500,
   delta: 0.05,
   goldenGateScore: 5,
   winProbabilityPct: 5
@@ -38,7 +38,7 @@ test('Live retains quality, EV, delta, and strategy qualification gates', () => 
     strategyQualified: true,
     isBadTradeWarning: false,
     isCounterTrend: false,
-    netExpectedValueINR: 500,
+    netExpectedValueUSD: 500,
     delta: 0.5,
     goldenGateScore: 60,
     winProbabilityPct: 55

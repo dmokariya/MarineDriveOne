@@ -122,7 +122,7 @@ test('Dynamic Trailing Stop: reaching +2.0R locks in 75% of peak gains', () => {
 
 test('Capital Risk Sizing: computes lot size bounded by account risk and lot constraints', () => {
   const sizing = calculateCapitalRiskSizing({
-    accountCapitalINR: 100000,
+    accountCapitalUSD: 100000,
     riskPercentage: 0.02, // ₹2,000 risk
     entryPrice: 100,
     stopLossPrice: 80, // ₹20 risk per unit
@@ -131,7 +131,7 @@ test('Capital Risk Sizing: computes lot size bounded by account risk and lot con
   });
   assert.equal(sizing.recommendedLots, 4); // 2000 / 500 = 4 lots
   assert.equal(sizing.recommendedQuantity, 100);
-  assert.equal(sizing.capitalAtRiskINR, 2000);
+  assert.equal(sizing.capitalAtRiskUSD, 2000);
   passed += 1;
 });
 
@@ -170,10 +170,10 @@ test('Learning Event Bus: publishes and receives outcome events in real time', (
     entryPrice: 120,
     exitPrice: 150,
     quantity: 65,
-    grossPnlINR: 1950,
-    netPnlINR: 1890,
+    grossPnlUSD: 1950,
+    netPnlUSD: 1890,
     rMultiple: 1.5,
-    costsINR: 60,
+    costsUSD: 60,
     result: 'WIN',
     timestampMs: Date.now()
   });

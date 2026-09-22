@@ -63,11 +63,11 @@ export function registerRegimeMatrixRoutes(app: Express, requireTerminalAuth: Re
         wins: number;
         losses: number;
         winRatePct: number;
-        totalPnlINR: number;
-        totalWinINR: number;
-        totalLossINR: number;
-        avgWinINR: number;
-        avgLossINR: number;
+        totalPnlUSD: number;
+        totalWinUSD: number;
+        totalLossUSD: number;
+        avgWinUSD: number;
+        avgLossUSD: number;
         profitFactor: number;
         expectancyR: number;
         isRecommendedInRegime: boolean;
@@ -101,11 +101,11 @@ export function registerRegimeMatrixRoutes(app: Express, requireTerminalAuth: Re
             wins: 0,
             losses: 0,
             winRatePct: 0,
-            totalPnlINR: 0,
-            totalWinINR: 0,
-            totalLossINR: 0,
-            avgWinINR: 0,
-            avgLossINR: 0,
+            totalPnlUSD: 0,
+            totalWinUSD: 0,
+            totalLossUSD: 0,
+            avgWinUSD: 0,
+            avgLossUSD: 0,
             profitFactor: 0,
             expectancyR: 0,
             isRecommendedInRegime: false,
@@ -130,11 +130,11 @@ export function registerRegimeMatrixRoutes(app: Express, requireTerminalAuth: Re
             wins: 0,
             losses: 0,
             winRatePct: 0,
-            totalPnlINR: 0,
-            totalWinINR: 0,
-            totalLossINR: 0,
-            avgWinINR: 0,
-            avgLossINR: 0,
+            totalPnlUSD: 0,
+            totalWinUSD: 0,
+            totalLossUSD: 0,
+            avgWinUSD: 0,
+            avgLossUSD: 0,
             profitFactor: 0,
             expectancyR: 0,
             isRecommendedInRegime: false,
@@ -145,15 +145,15 @@ export function registerRegimeMatrixRoutes(app: Express, requireTerminalAuth: Re
 
         const entry = matrixMap[key];
         entry.sampleTradesCount++;
-        const pnl = o.netPnlINR || 0;
-        entry.totalPnlINR += pnl;
+        const pnl = o.netPnlUSD || 0;
+        entry.totalPnlUSD += pnl;
 
         if (o.result === 'WIN' || pnl > 0) {
           entry.wins++;
-          entry.totalWinINR += pnl;
+          entry.totalWinUSD += pnl;
         } else if (o.result === 'LOSS' || pnl < 0) {
           entry.losses++;
-          entry.totalLossINR += Math.abs(pnl);
+          entry.totalLossUSD += Math.abs(pnl);
         }
       });
 
@@ -166,8 +166,8 @@ export function registerRegimeMatrixRoutes(app: Express, requireTerminalAuth: Re
             winRatePct: 0,
             profitFactor: 0,
             expectancyR: 0,
-            avgWinINR: 0,
-            avgLossINR: 0,
+            avgWinUSD: 0,
+            avgLossUSD: 0,
             status: 'INSUFFICIENT_DATA' as const,
             isRecommendedInRegime: false,
             recommendation: 'Insufficient empirical sample size (N=0)'
@@ -175,9 +175,9 @@ export function registerRegimeMatrixRoutes(app: Express, requireTerminalAuth: Re
         }
 
         const winRate = +((entry.wins / N) * 100).toFixed(1);
-        const avgWin = entry.wins > 0 ? +(entry.totalWinINR / entry.wins).toFixed(2) : 0;
-        const avgLoss = entry.losses > 0 ? +(entry.totalLossINR / entry.losses).toFixed(2) : 0;
-        const profitFactor = entry.totalLossINR > 0 ? +(entry.totalWinINR / entry.totalLossINR).toFixed(2) : (entry.totalWinINR > 0 ? 99.9 : 0);
+        const avgWin = entry.wins > 0 ? +(entry.totalWinUSD / entry.wins).toFixed(2) : 0;
+        const avgLoss = entry.losses > 0 ? +(entry.totalLossUSD / entry.losses).toFixed(2) : 0;
+        const profitFactor = entry.totalLossUSD > 0 ? +(entry.totalWinUSD / entry.totalLossUSD).toFixed(2) : (entry.totalWinUSD > 0 ? 99.9 : 0);
 
         // Mathematical expectancy in R multiples
         const pWin = entry.wins / N;
@@ -214,8 +214,8 @@ export function registerRegimeMatrixRoutes(app: Express, requireTerminalAuth: Re
         return {
           ...entry,
           winRatePct: winRate,
-          avgWinINR: avgWin,
-          avgLossINR: avgLoss,
+          avgWinUSD: avgWin,
+          avgLossUSD: avgLoss,
           profitFactor,
           expectancyR,
           status,

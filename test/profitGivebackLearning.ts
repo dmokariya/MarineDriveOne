@@ -62,7 +62,7 @@ test('giveback metadata survives authoritative evidence write/read without upgra
     id: 'giveback-roundtrip', userId: 'giveback-test', tradingMode: 'SHADOW', isExecutionVerified: false,
     strategyVersion: 'TEST', symbol: 'TEST', category: 'EQUITY_INTRADAY', marketRegime: 'CHOPPY_SIDEWAYS',
     timeBucket: 'MIDDAY_CONSOLIDATION', entryPrice: 100, exitPrice: 100, quantity: 1,
-    grossPnlINR: 0, netPnlINR: -0.3, costsINR: 0.3, rMultiple: 0, result: 'LOSS', timestampMs: Date.now()
+    grossPnlUSD: 0, netPnlUSD: -0.3, costsUSD: 0.3, rMultiple: 0, result: 'LOSS', timestampMs: Date.now()
   });
   assert.equal(saved.success, true);
   const restored = getOutcomesFromDb({ userId: 'giveback-test' })[0];

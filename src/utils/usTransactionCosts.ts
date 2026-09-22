@@ -99,22 +99,22 @@ export function calculateNetPnLUSD(
 /**
  * Converts legacy INR cost structure to USD (for backwards compatibility during migration)
  */
-export function convertINRCostsToUSD(inrCosts: {
-  brokerageINR: number;
-  sttINR: number;
-  exchangeFeeINR: number;
-  gstINR: number;
-  sebiFeeINR: number;
-  stampDutyINR: number;
-  totalCostINR: number;
+export function convertINRCostsToUSD(legacyCosts: {
+  brokerage: number;
+  stt: number;
+  exchangeFee: number;
+  gst: number;
+  sebiFee: number;
+  stampDuty: number;
+  totalCost: number;
 }): USTransactionCosts {
   const USD_PER_INR = 1 / 83; // Approximate rate, should come from FX feed
   return {
-    brokerageUSD: +(inrCosts.brokerageINR * USD_PER_INR).toFixed(4),
-    secFeeUSD: +(inrCosts.sttINR * USD_PER_INR).toFixed(4),
-    tafFeeUSD: +(inrCosts.exchangeFeeINR * USD_PER_INR).toFixed(4),
+    brokerageUSD: +(legacyCosts.brokerage * USD_PER_INR).toFixed(4),
+    secFeeUSD: +(legacyCosts.stt * USD_PER_INR).toFixed(4),
+    tafFeeUSD: +(legacyCosts.exchangeFee * USD_PER_INR).toFixed(4),
     occFeeUSD: 0,
     exchangeFeeUSD: 0,
-    totalCostUSD: +(inrCosts.totalCostINR * USD_PER_INR).toFixed(4)
+    totalCostUSD: +(legacyCosts.totalCost * USD_PER_INR).toFixed(4)
   };
 }

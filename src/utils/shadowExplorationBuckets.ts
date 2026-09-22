@@ -59,7 +59,7 @@ const CORE_MIN_NET_EV_INR = 0;
 const HIGH_CONFIDENCE = new Set(['HIGH', 'VERY_HIGH']);
 
 function signalNetEv(s: LiveTradeSignal): number {
-  return s.netExpectedValueINR ?? s.likelihoodCalculation?.expectedValueINR ?? 0;
+  return s.netExpectedValueUSD ?? s.likelihoodCalculation?.expectedValueUSD ?? 0;
 }
 
 function bucketForSignal(

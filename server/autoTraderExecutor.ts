@@ -422,7 +422,7 @@ function selectEligibleCandidates(
       isBadTradeWarning: sig.isBadTradeWarning,
       economicallyUnattractive: sig.economicallyUnattractive,
       isCounterTrend: sig.isCounterTrend,
-      netExpectedValueINR: sig.netExpectedValueINR ?? sig.likelihoodCalculation?.expectedValueINR ?? 0,
+      netExpectedValueUSD: sig.netExpectedValueUSD ?? sig.likelihoodCalculation?.expectedValueUSD ?? 0,
       delta: sig.greeks?.delta,
       goldenGateScore: sig.goldenGateScore,
       winProbabilityPct: sig.winProbabilityPct,
@@ -547,7 +547,7 @@ function executeServerShadowEntry(
       portfolioRiskGovernor: {
         decision: riskResult.decision,
         portfolioHeatPctAfter: riskResult.portfolioHeatPctAfter,
-        candidateRiskINR: riskResult.candidateRiskINR,
+        candidateRiskUSD: riskResult.candidateRiskUSD,
         reasonCodes: riskResult.reasonCodes,
         learningOverrideAllowed: false
       }
@@ -609,10 +609,10 @@ function recordClosedOutcome(position: ActivePosition, exitPrice: number, exitRe
     entryPrice,
     exitPrice,
     quantity,
-    grossPnlINR: grossPnl,
-    netPnlINR: netPnl,
+    grossPnlUSD: grossPnl,
+    netPnlUSD: netPnl,
     rMultiple,
-    costsINR: costs,
+    costsUSD: costs,
     result,
     timestampMs: nowMs,
     origin: 'AUTO',

@@ -27,11 +27,11 @@ export function recordMicrostructureExecution(params: {
   lotSize?: number;
 }): MicrostructureExecutionLog {
   const now = Date.now();
-  const bidAskSpreadINR = +(Math.abs(params.bestAsk - params.bestBid)).toFixed(2);
+  const bidAskSpreadUSD = +(Math.abs(params.bestAsk - params.bestBid)).toFixed(2);
   const midPrice = (params.bestAsk + params.bestBid) / 2 || params.signalPrice;
-  const bidAskSpreadPct = midPrice > 0 ? +((bidAskSpreadINR / midPrice) * 100).toFixed(2) : 0;
-  const slippageINR = +(params.actualFillPrice - params.requestedPrice).toFixed(2);
-  const slippagePct = params.requestedPrice > 0 ? +((slippageINR / params.requestedPrice) * 100).toFixed(2) : 0;
+  const bidAskSpreadPct = midPrice > 0 ? +((bidAskSpreadUSD / midPrice) * 100).toFixed(2) : 0;
+  const slippageUSD = +(params.actualFillPrice - params.requestedPrice).toFixed(2);
+  const slippagePct = params.requestedPrice > 0 ? +((slippageUSD / params.requestedPrice) * 100).toFixed(2) : 0;
 
   // Indian statutory costs breakdown
   const qty = params.lotSize || 50;
@@ -50,28 +50,28 @@ export function recordMicrostructureExecution(params: {
     signalPrice: params.signalPrice,
     bestBid: params.bestBid,
     bestAsk: params.bestAsk,
-    bidAskSpreadINR,
+    bidAskSpreadUSD,
     bidAskSpreadPct,
     marketDepthTop5Ratio: params.marketDepthTop5Ratio || 1.2,
     requestedPrice: params.requestedPrice,
     actualFillPrice: params.actualFillPrice,
-    slippageINR,
+    slippageUSD,
     slippagePct,
     executionLatencyMs: params.executionLatencyMs,
     partialFillsCount: params.partialFillsCount || 0,
     orderStatus: params.orderStatus,
     rejectionReason: params.rejectionReason,
-    brokerageINR: costBreakdown.brokerageINR,
-    sttINR: costBreakdown.sttINR,
-    exchangeChargesINR: costBreakdown.exchangeFeeINR,
-    gstINR: costBreakdown.gstINR,
-    sebiTurnoverINR: costBreakdown.sebiFeeINR,
-    stampDutyINR: costBreakdown.stampDutyINR,
-    totalStatutoryCostsINR: costBreakdown.totalCostUSD,
+    brokerageUSD: costBreakdown.brokerageUSD,
+    sttUSD: costBreakdown.legacySttUSD,
+    exchangeChargesUSD: costBreakdown.exchangeFeeUSD,
+    gstUSD: costBreakdown.legacyGstUSD,
+    sebiTurnoverUSD: costBreakdown.legacySebiFeeUSD,
+    stampDutyUSD: costBreakdown.legacyStampDutyUSD,
+    totalStatutoryCostsUSD: costBreakdown.legacyTotalCostUSD,
     timeBucket,
     marketRegime: params.marketRegime || 'BULL_TREND_STRONG',
     strategyVersion: resolveStrategyVersion(params.strategyVersion),
-    netAchievableExpectancyR: computeNetAchievableExpectancy(slippageINR, costBreakdown.totalCostUSD, qty)
+    netAchievableExpectancyR: computeNetAchievableExpectancy(slippageUSD, costBreakdown.legacyTotalCostUSD, qty)
   };
 
   try {
@@ -110,9 +110,9 @@ function getTimeBucket(date: Date): string {
   return '15:15-15:30_EOD_SQUAREOFF';
 }
 
-function computeNetAchievableExpectancy(slippageINR: number, costsINR: number, qty: number): number {
+function computeNetAchievableExpectancy(slippageUSD: number, costsUSD: number, qty: number): number {
   // Approximate standard 1R target of 30 pts vs average friction
-  const frictionPerPoint = (Math.abs(slippageINR) * qty + costsINR) / (qty * 30);
+  const frictionPerPoint = (Math.abs(slippageUSD) * qty + costsUSD) / (qty * 30);
   return +(1.0 - frictionPerPoint).toFixed(2);
 }
 
@@ -148,8 +148,8 @@ export function evaluateSmartContractSelection(params: {
   const isDeltaOptimal = delta >= 0.45 && delta <= 0.68;
 
   // Spread check
-  const spreadINR = Math.abs(params.bestAsk - params.bestBid);
-  const spreadPct = params.ltp > 0 ? (spreadINR / params.ltp) * 100 : 0;
+  const spreadUSD = Math.abs(params.bestAsk - params.bestBid);
+  const spreadPct = params.ltp > 0 ? (spreadUSD / params.ltp) * 100 : 0;
   const isSpreadAcceptable = spreadPct <= 1.2;
 
   // Theta Decay Risk check

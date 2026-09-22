@@ -46,11 +46,11 @@ export function evaluateServerRiskAdmission(input: ServerRiskAdmissionInput): Se
   }
 
   const dailyLossLimitAbs = (Number(state.dailyLossLimitPct) / 100) * Number(state.accountEquity);
-  if (state.dailyRealizedPnlINR <= -dailyLossLimitAbs) {
+  if (state.dailyRealizedPnlUSD <= -dailyLossLimitAbs) {
     return {
       allowed: false,
       code: 'DAILY_LOSS',
-      reason: `Daily loss limit breached: realized ${state.dailyRealizedPnlINR} <= -${dailyLossLimitAbs.toFixed(2)}.`,
+      reason: `Daily loss limit breached: realized ${state.dailyRealizedPnlUSD} <= -${dailyLossLimitAbs.toFixed(2)}.`,
       riskState: state
     };
   }

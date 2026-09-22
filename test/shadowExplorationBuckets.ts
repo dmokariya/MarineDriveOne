@@ -25,7 +25,7 @@ function signal(id: string, overrides: Partial<LiveTradeSignal> = {}): LiveTrade
     dataTimestampMs: Date.now(),
     spotPriceUsed: 100,
     underlyingSymbol: 'NIFTY',
-    likelihoodCalculation: { expectedValueINR: 0 } as never,
+    likelihoodCalculation: { expectedValueUSD: 0 } as never,
     zerodhaPayload: {} as never,
     strategyVersion: 'ORB_BREAKOUT_V1',
     ...overrides
@@ -35,9 +35,9 @@ function signal(id: string, overrides: Partial<LiveTradeSignal> = {}): LiveTrade
 
 test('every candidate is assigned to exactly one bucket (nothing narrowed)', () => {
   const signals = [
-    signal('a', { confidenceLevel: 'HIGH', goldenGateScore: 80, netExpectedValueINR: 150 }),
-    signal('b', { confidenceLevel: 'LOW', goldenGateScore: 30, netExpectedValueINR: -5 }),
-    signal('c', { confidenceLevel: 'MEDIUM', goldenGateScore: 50, netExpectedValueINR: 20, strategyVersion: 'CHALLENGER_X' })
+    signal('a', { confidenceLevel: 'HIGH', goldenGateScore: 80, netExpectedValueUSD: 150 }),
+    signal('b', { confidenceLevel: 'LOW', goldenGateScore: 30, netExpectedValueUSD: -5 }),
+    signal('c', { confidenceLevel: 'MEDIUM', goldenGateScore: 50, netExpectedValueUSD: 20, strategyVersion: 'CHALLENGER_X' })
   ];
   const report = buildShadowExplorationBuckets({ signals, challengerStrategyVersions: ['CHALLENGER_X'] });
   assert.equal(report.totalAssigned, 3, 'all inputs assigned');
@@ -49,8 +49,8 @@ test('every candidate is assigned to exactly one bucket (nothing narrowed)', () 
 
 test('high-confluence positive-EV signals land in CORE', () => {
   const signals = [
-    signal('a', { confidenceLevel: 'HIGH', goldenGateScore: 75, netExpectedValueINR: 200 }),
-    signal('b', { confidenceLevel: 'VERY_HIGH', goldenGateScore: 90, netExpectedValueINR: 300 })
+    signal('a', { confidenceLevel: 'HIGH', goldenGateScore: 75, netExpectedValueUSD: 200 }),
+    signal('b', { confidenceLevel: 'VERY_HIGH', goldenGateScore: 90, netExpectedValueUSD: 300 })
   ];
   const report = buildShadowExplorationBuckets({ signals });
   const core = report.allocations.find(a => a.bucket === 'CORE')!;
@@ -60,8 +60,8 @@ test('high-confluence positive-EV signals land in CORE', () => {
 
 test('broad or lower-conviction signals land in EXPLORATION without being dropped', () => {
   const signals = [
-    signal('a', { confidenceLevel: 'LOW', goldenGateScore: 30, netExpectedValueINR: -10 }),
-    signal('b', { confidenceLevel: 'MEDIUM', goldenGateScore: 50, netExpectedValueINR: 40 })
+    signal('a', { confidenceLevel: 'LOW', goldenGateScore: 30, netExpectedValueUSD: -10 }),
+    signal('b', { confidenceLevel: 'MEDIUM', goldenGateScore: 50, netExpectedValueUSD: 40 })
   ];
   const report = buildShadowExplorationBuckets({ signals });
   const exploration = report.allocations.find(a => a.bucket === 'EXPLORATION')!;
@@ -71,8 +71,8 @@ test('broad or lower-conviction signals land in EXPLORATION without being droppe
 
 test('designated challenger strategies land in CHALLENGER', () => {
   const signals = [
-    signal('c1', { strategyVersion: 'CHALLENGER_X', goldenGateScore: 95, confidenceLevel: 'VERY_HIGH', netExpectedValueINR: 500 }),
-    signal('c2', { strategyVersion: 'CHALLENGER_Y', goldenGateScore: 70, confidenceLevel: 'HIGH', netExpectedValueINR: 100 })
+    signal('c1', { strategyVersion: 'CHALLENGER_X', goldenGateScore: 95, confidenceLevel: 'VERY_HIGH', netExpectedValueUSD: 500 }),
+    signal('c2', { strategyVersion: 'CHALLENGER_Y', goldenGateScore: 70, confidenceLevel: 'HIGH', netExpectedValueUSD: 100 })
   ];
   const report = buildShadowExplorationBuckets({ signals, challengerStrategyVersions: ['CHALLENGER_X', 'CHALLENGER_Y'] });
   const challenger = report.allocations.find(a => a.bucket === 'CHALLENGER')!;
@@ -92,10 +92,10 @@ test('trusted outcomes bucket into CORE/EXPLORATION and untrusted are excluded',
       entryPrice: 100,
       exitPrice: win ? 110 : 95,
       quantity: 1,
-      grossPnlINR: 0,
-      netPnlINR: 0,
+      grossPnlUSD: 0,
+      netPnlUSD: 0,
       rMultiple: 0,
-      costsINR: 0,
+      costsUSD: 0,
       result: win ? 'WIN' as const : 'LOSS' as const,
       timestampMs: new Date('2026-08-01T10:00:00+05:30').getTime(),
       tradingMode: 'LIVE',

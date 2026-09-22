@@ -16,7 +16,7 @@ const baseShadow = {
 // Low-score, negative-EV, low-delta candidates still enter Shadow when quote/depth valid.
 const lowScoreNegativeEvLowDelta = evaluateAutoTraderCandidatePolicy({
   ...baseShadow,
-  netExpectedValueINR: -40,
+  netExpectedValueUSD: -40,
   goldenGateScore: 12,
   delta: 0.05,
   winProbabilityPct: 20,
@@ -30,7 +30,7 @@ assert.strictEqual(lowScoreNegativeEvLowDelta.qualified, true,
 const missingQuote = evaluateAutoTraderCandidatePolicy({
   ...baseShadow,
   executionQuoteApproved: false,
-  netExpectedValueINR: 999,
+  netExpectedValueUSD: 999,
   goldenGateScore: 100,
   delta: 0.9
 });
@@ -43,7 +43,7 @@ assert.ok((missingQuote.reason || '').toLowerCase().includes('quote'),
 const freshQuote = evaluateAutoTraderCandidatePolicy({
   ...baseShadow,
   executionQuoteApproved: true,
-  netExpectedValueINR: 0,
+  netExpectedValueUSD: 0,
   goldenGateScore: 0,
   delta: 0,
   winProbabilityPct: 0
@@ -55,7 +55,7 @@ assert.strictEqual(freshQuote.qualified, true,
 const filtered = evaluateAutoTraderCandidatePolicy({
   ...baseShadow,
   strategyMatched: false,
-  netExpectedValueINR: 100,
+  netExpectedValueUSD: 100,
   goldenGateScore: 50,
   delta: 0.5
 });
@@ -68,7 +68,7 @@ const live = evaluateAutoTraderCandidatePolicy({
   executionQuoteApproved: true,
   signalExecutionApproved: false,
   strategyMatched: true,
-  netExpectedValueINR: -5,
+  netExpectedValueUSD: -5,
   delta: 0.1,
   goldenGateScore: 10,
   winProbabilityPct: 20

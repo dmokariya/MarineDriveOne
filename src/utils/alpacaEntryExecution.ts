@@ -230,7 +230,7 @@ export async function executeAlpacaLiveEntry(
               latencyMs: placementLatencyMs,
               signalSource: 'ALPACA_LIVE',
               winProbabilityPct: signal.winProbabilityPct,
-              netExpectedValueINR: signal.netExpectedValueINR
+              netExpectedValueUSD: signal.netExpectedValueUSD
             })
           }).catch((err: any) => {
             console.warn('[PositionManager] log-order write failed:', err?.message || err);

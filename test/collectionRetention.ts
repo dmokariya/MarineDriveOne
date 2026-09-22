@@ -100,10 +100,10 @@ for (let i = 0; i < 550; i++) {
     entryPrice: 200,
     exitPrice: 220,
     quantity: 15,
-    grossPnlINR: 300,
-    netPnlINR: 260,
+    grossPnlUSD: 300,
+    netPnlUSD: 260,
     rMultiple: 1.5,
-    costsINR: 40,
+    costsUSD: 40,
     result: 'WIN',
     timestampMs: Date.now() + i
   };

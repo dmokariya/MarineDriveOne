@@ -94,9 +94,9 @@ export const ChampionChallengerPanel: React.FC = () => {
       const key = o.strategyVersion || 'UNKNOWN';
       const entry = byStrategy.get(key) ?? emptyAccumulator(key);
       const r = Number(o.rMultiple) || 0;
-      const net = Number(o.netPnlINR) || 0;
-      const costs = Number(o.costsINR ?? ((Number(o.grossPnlINR) || net) - net)) || 0;
-      const gross = Number(o.grossPnlINR ?? (net + costs)) || 0;
+      const net = Number(o.netPnlUSD) || 0;
+      const costs = Number(o.costsUSD ?? ((Number(o.grossPnlUSD) || net) - net)) || 0;
+      const gross = Number(o.grossPnlUSD ?? (net + costs)) || 0;
       entry.rSum += r;
       entry.pnl += net;
       entry.gross += gross;
@@ -265,7 +265,7 @@ export const ChampionChallengerPanel: React.FC = () => {
                 calendarSpanDays: c.calendarSpanDays,
                 maxSingleDayContributionPct: c.maxSingleDayContributionPct,
                 netExpectancyR: c.netExpectancyR,
-                netProfitINR: c.netProfitUSD,
+                netProfitUSD: c.netProfitUSD,
                 hasOutOfSampleConfirmation: c.hasOutOfSampleConfirmation,
                 championNetExpectancyR: champion.netExpectancyR
               };
@@ -333,7 +333,7 @@ export const ChampionChallengerPanel: React.FC = () => {
             calendarSpanDays: c.calendarSpanDays,
             maxSingleDayContributionPct: c.maxSingleDayContributionPct,
             netExpectancyR: c.netExpectancyR,
-            netProfitINR: c.netProfitUSD,
+            netProfitUSD: c.netProfitUSD,
             hasOutOfSampleConfirmation: c.hasOutOfSampleConfirmation,
             championNetExpectancyR: champion.netExpectancyR
           };

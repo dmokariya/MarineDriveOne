@@ -88,8 +88,8 @@ export function runQuantBacktest(
 
   let winningTrades = 0;
   let losingTrades = 0;
-  let grossProfitINR = 0;
-  let grossLossINR = 0;
+  let grossProfitUSD = 0;
+  let grossLossUSD = 0;
 
   for (let i = 21; i < candles.length; i++) {
     const candle = candles[i];
@@ -98,7 +98,7 @@ export function runQuantBacktest(
     if (currentPosition) {
       if (candle.high >= currentPosition.target) {
         const pnl = (currentPosition.target - currentPosition.entryPrice) * lotSize;
-        grossProfitINR += pnl;
+        grossProfitUSD += pnl;
         winningTrades++;
         trades.push({
           id: `bt-${trades.length + 1}`,
@@ -108,7 +108,7 @@ export function runQuantBacktest(
           exitTime: candle.time,
           entryPrice: currentPosition.entryPrice,
           exitPrice: currentPosition.target,
-          pnlINR: +pnl.toFixed(2),
+          pnlUSD: +pnl.toFixed(2),
           pnlPct: +(((currentPosition.target - currentPosition.entryPrice) / currentPosition.entryPrice) * 100).toFixed(2),
           result: 'WIN',
           reason: 'TARGET_HIT'
@@ -116,7 +116,7 @@ export function runQuantBacktest(
         currentPosition = null;
       } else if (candle.low <= currentPosition.stopLoss) {
         const pnl = (currentPosition.stopLoss - currentPosition.entryPrice) * lotSize;
-        grossLossINR += Math.abs(pnl);
+        grossLossUSD += Math.abs(pnl);
         losingTrades++;
         trades.push({
           id: `bt-${trades.length + 1}`,
@@ -126,7 +126,7 @@ export function runQuantBacktest(
           exitTime: candle.time,
           entryPrice: currentPosition.entryPrice,
           exitPrice: currentPosition.stopLoss,
-          pnlINR: +pnl.toFixed(2),
+          pnlUSD: +pnl.toFixed(2),
           pnlPct: +(((currentPosition.stopLoss - currentPosition.entryPrice) / currentPosition.entryPrice) * 100).toFixed(2),
           result: 'LOSS',
           reason: 'STOP_LOSS_HIT'
@@ -148,30 +148,30 @@ export function runQuantBacktest(
 
   const totalTrades = winningTrades + losingTrades;
   const winRatePct = totalTrades > 0 ? +((winningTrades / totalTrades) * 100).toFixed(1) : 0;
-  const netProfitINR = +(grossProfitINR - grossLossINR).toFixed(2);
-  const profitFactor = grossLossINR > 0 ? +(grossProfitINR / grossLossINR).toFixed(2) : +(grossProfitINR > 0 ? 9.99 : 0);
+  const netProfitUSD = +(grossProfitUSD - grossLossUSD).toFixed(2);
+  const profitFactor = grossLossUSD > 0 ? +(grossProfitUSD / grossLossUSD).toFixed(2) : +(grossProfitUSD > 0 ? 9.99 : 0);
   const capital = 100000;
-  const netReturnPct = +((netProfitINR / capital) * 100).toFixed(2);
+  const netReturnPct = +((netProfitUSD / capital) * 100).toFixed(2);
 
   // Dynamic Maximum Drawdown calculation over simulated equity curve
   let equity = capital;
   let peakEquity = capital;
-  let maxDrawdownINR = 0;
+  let maxDrawdownUSD = 0;
   const tradeReturns: number[] = [];
 
   for (const t of trades) {
-    equity += t.pnlINR;
+    equity += t.pnlUSD;
     if (equity > peakEquity) {
       peakEquity = equity;
     }
     const currentDrawdown = peakEquity - equity;
-    if (currentDrawdown > maxDrawdownINR) {
-      maxDrawdownINR = currentDrawdown;
+    if (currentDrawdown > maxDrawdownUSD) {
+      maxDrawdownUSD = currentDrawdown;
     }
-    tradeReturns.push(t.pnlINR / capital);
+    tradeReturns.push(t.pnlUSD / capital);
   }
 
-  const maxDrawdownPct = peakEquity > 0 ? +((maxDrawdownINR / peakEquity) * 100).toFixed(2) : 0;
+  const maxDrawdownPct = peakEquity > 0 ? +((maxDrawdownUSD / peakEquity) * 100).toFixed(2) : 0;
 
   // Dynamic Sharpe Ratio calculation: (mean return / standard deviation) * sqrt(annualized periods)
   let sharpeRatio = 0;
@@ -194,7 +194,7 @@ export function runQuantBacktest(
     winningTrades,
     losingTrades,
     winRatePct,
-    netProfitINR,
+    netProfitUSD,
     netReturnPct,
     profitFactor,
     maxDrawdownPct,

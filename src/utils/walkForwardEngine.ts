@@ -41,19 +41,19 @@ export function runWalkForwardValidation(
     periodCandles: CandleData[],
     label: string,
     slippagePct: number = 0.25
-  ): { metrics: BacktestPeriodMetrics; trades: BacktestTrade[]; totalCostINR: number; totalSlippageINR: number } => {
+  ): { metrics: BacktestPeriodMetrics; trades: BacktestTrade[]; totalCostUSD: number; totalSlippageUSD: number } => {
     const trades: BacktestTrade[] = [];
-    let grossProfitINR = 0;
-    let grossLossINR = 0;
+    let grossProfitUSD = 0;
+    let grossLossUSD = 0;
     let winningTrades = 0;
     let losingTrades = 0;
-    let totalCostINR = 0;
-    let totalSlippageINR = 0;
+    let totalCostUSD = 0;
+    let totalSlippageUSD = 0;
 
     let currentPos: { type: 'BUY'; entryPrice: number; entryTime: string; stopLoss: number; target: number; rDist: number } | null = null;
     let equityCurve = [100000];
     let maxEquity = 100000;
-    let maxDrawdownINR = 0;
+    let maxDrawdownUSD = 0;
 
     for (let i = 25; i < periodCandles.length; i++) {
       const slice = periodCandles.slice(0, i + 1);
@@ -67,14 +67,14 @@ export function runWalkForwardValidation(
           // Apply realistic slippage on exit
           const slippedExit = +(rawExit * (1 - slippagePct / 100)).toFixed(2);
           const slippageLoss = (rawExit - slippedExit) * asset.lotSize;
-          totalSlippageINR += slippageLoss;
+          totalSlippageUSD += slippageLoss;
 
           const grossPnl = (slippedExit - currentPos.entryPrice) * asset.lotSize;
           const costs = calculateTransactionCosts(currentPos.entryPrice, slippedExit, asset.lotSize, 'OPTION', 'OPRA');
-          totalCostINR += costs.totalCostUSD;
+          totalCostUSD += costs.totalCostUSD;
 
           const netPnl = grossPnl - costs.totalCostUSD;
-          grossProfitINR += Math.max(0, netPnl);
+          grossProfitUSD += Math.max(0, netPnl);
           winningTrades++;
 
           trades.push({
@@ -85,7 +85,7 @@ export function runWalkForwardValidation(
             exitTime: candle.time,
             entryPrice: currentPos.entryPrice,
             exitPrice: slippedExit,
-            pnlINR: +netPnl.toFixed(2),
+            pnlUSD: +netPnl.toFixed(2),
             pnlPct: +(((slippedExit - currentPos.entryPrice) / currentPos.entryPrice) * 100).toFixed(2),
             result: 'WIN',
             reason: 'TARGET_HIT'
@@ -95,7 +95,7 @@ export function runWalkForwardValidation(
           equityCurve.push(currentCap);
           if (currentCap > maxEquity) maxEquity = currentCap;
           const dd = maxEquity - currentCap;
-          if (dd > maxDrawdownINR) maxDrawdownINR = dd;
+          if (dd > maxDrawdownUSD) maxDrawdownUSD = dd;
 
           currentPos = null;
         } else if (candle.low <= currentPos.stopLoss) {
@@ -104,14 +104,14 @@ export function runWalkForwardValidation(
           // Adverse slippage on SL execution
           const slippedExit = +(rawExit * (1 - slippagePct / 100)).toFixed(2);
           const slippageLoss = (rawExit - slippedExit) * asset.lotSize;
-          totalSlippageINR += slippageLoss;
+          totalSlippageUSD += slippageLoss;
 
           const grossPnl = (slippedExit - currentPos.entryPrice) * asset.lotSize;
           const costs = calculateTransactionCosts(currentPos.entryPrice, slippedExit, asset.lotSize, 'OPTION', 'OPRA');
-          totalCostINR += costs.totalCostUSD;
+          totalCostUSD += costs.totalCostUSD;
 
           const netPnl = grossPnl - costs.totalCostUSD;
-          grossLossINR += Math.abs(netPnl);
+          grossLossUSD += Math.abs(netPnl);
           losingTrades++;
 
           trades.push({
@@ -122,7 +122,7 @@ export function runWalkForwardValidation(
             exitTime: candle.time,
             entryPrice: currentPos.entryPrice,
             exitPrice: slippedExit,
-            pnlINR: +netPnl.toFixed(2),
+            pnlUSD: +netPnl.toFixed(2),
             pnlPct: +(((slippedExit - currentPos.entryPrice) / currentPos.entryPrice) * 100).toFixed(2),
             result: 'LOSS',
             reason: 'STOP_LOSS_HIT'
@@ -131,7 +131,7 @@ export function runWalkForwardValidation(
           const currentCap = equityCurve[equityCurve.length - 1] + netPnl;
           equityCurve.push(currentCap);
           const dd = maxEquity - currentCap;
-          if (dd > maxDrawdownINR) maxDrawdownINR = dd;
+          if (dd > maxDrawdownUSD) maxDrawdownUSD = dd;
 
           currentPos = null;
         }
@@ -178,8 +178,8 @@ export function runWalkForwardValidation(
 
     const totalTrades = winningTrades + losingTrades;
     const winRatePct = totalTrades > 0 ? +((winningTrades / totalTrades) * 100).toFixed(1) : 0;
-    const netProfitINR = +(grossProfitINR - grossLossINR).toFixed(2);
-    const profitFactor = grossLossINR > 0 ? +(grossProfitINR / grossLossINR).toFixed(2) : +(grossProfitINR > 0 ? 9.99 : 0);
+    const netProfitUSD = +(grossProfitUSD - grossLossUSD).toFixed(2);
+    const profitFactor = grossLossUSD > 0 ? +(grossProfitUSD / grossLossUSD).toFixed(2) : +(grossProfitUSD > 0 ? 9.99 : 0);
 
     const winRateRatio = winRatePct / 100;
     const lossRateRatio = 1 - winRateRatio;
@@ -197,13 +197,13 @@ export function runWalkForwardValidation(
       ? +((winRateRatio * avgWinnerR) - (lossRateRatio * (avgLoserR || 1.0))).toFixed(2)
       : 0;
 
-    const maxDrawdownPct = +((maxDrawdownINR / 100000) * 100).toFixed(2);
-    const recoveryFactor = maxDrawdownINR > 0 ? +(netProfitINR / maxDrawdownINR).toFixed(2) : (netProfitINR > 0 ? 5.0 : 0.0);
+    const maxDrawdownPct = +((maxDrawdownUSD / 100000) * 100).toFixed(2);
+    const recoveryFactor = maxDrawdownUSD > 0 ? +(netProfitUSD / maxDrawdownUSD).toFixed(2) : (netProfitUSD > 0 ? 5.0 : 0.0);
 
     // Dynamic Sharpe Ratio calculation over trade return distribution
     let sharpeRatio = 0;
     if (trades.length > 1) {
-      const returns = trades.map(t => t.pnlINR / 100000);
+      const returns = trades.map(t => t.pnlUSD / 100000);
       const mean = returns.reduce((a, b) => a + b, 0) / returns.length;
       const variance = returns.reduce((acc, r) => acc + Math.pow(r - mean, 2), 0) / (returns.length - 1);
       const std = Math.sqrt(variance);
@@ -222,10 +222,10 @@ export function runWalkForwardValidation(
         winRatePct,
         profitFactor,
         expectancyInR,
-        grossProfitINR: +grossProfitINR.toFixed(2),
-        grossLossINR: +grossLossINR.toFixed(2),
-        netProfitINR,
-        netReturnPct: +((netProfitINR / 100000) * 100).toFixed(2),
+        grossProfitUSD: +grossProfitUSD.toFixed(2),
+        grossLossUSD: +grossLossUSD.toFixed(2),
+        netProfitUSD,
+        netReturnPct: +((netProfitUSD / 100000) * 100).toFixed(2),
         maxDrawdownPct,
         sharpeRatio,
         recoveryFactor,
@@ -233,8 +233,8 @@ export function runWalkForwardValidation(
         avgLoserR
       },
       trades,
-      totalCostINR: +totalCostINR.toFixed(2),
-      totalSlippageINR: +totalSlippageINR.toFixed(2)
+      totalCostUSD: +totalCostUSD.toFixed(2),
+      totalSlippageUSD: +totalSlippageUSD.toFixed(2)
     };
   };
 
@@ -242,8 +242,8 @@ export function runWalkForwardValidation(
   const outOfSample = evaluatePeriod(outOfSampleCandles, 'Out-of-Sample (20% Validation)', 0.30);
   const walkForward = evaluatePeriod(walkForwardCandles, 'Walk-Forward (20% Forward Simulation)', 0.35);
 
-  const totalCost = +(inSample.totalCostINR + outOfSample.totalCostINR + walkForward.totalCostINR).toFixed(2);
-  const totalSlippage = +(inSample.totalSlippageINR + outOfSample.totalSlippageINR + walkForward.totalSlippageINR).toFixed(2);
+  const totalCost = +(inSample.totalCostUSD + outOfSample.totalCostUSD + walkForward.totalCostUSD).toFixed(2);
+  const totalSlippage = +(inSample.totalSlippageUSD + outOfSample.totalSlippageUSD + walkForward.totalSlippageUSD).toFixed(2);
 
   // Measure degradation between In-Sample and Out-of-Sample
   const winRateDrop = inSample.metrics.winRatePct - outOfSample.metrics.winRatePct;
@@ -251,8 +251,8 @@ export function runWalkForwardValidation(
   const isOverfitWarning = outOfSampleDegradationPct > 15.0;
 
   // Walk-Forward Efficiency (WFE): Ratio of OOS annualized performance to In-Sample performance
-  const normalizedIsNet = Math.max(100, inSample.metrics.netProfitINR);
-  const normalizedOosNet = outOfSample.metrics.netProfitINR;
+  const normalizedIsNet = Math.max(100, inSample.metrics.netProfitUSD);
+  const normalizedOosNet = outOfSample.metrics.netProfitUSD;
   const walkForwardEfficiencyPct = +Math.max(0, Math.min(150, (normalizedOosNet / (normalizedIsNet * 0.333)) * 100)).toFixed(1);
 
   // Parameter stability score: 100 - (degradation * 3)
@@ -263,14 +263,14 @@ export function runWalkForwardValidation(
   // 2. OOS Expectancy E(R) >= +0.20R
   // 3. Walk-Forward Efficiency (WFE) >= 60.0%
   // 4. No Severe Overfit Warning
-  const isPromotionApproved = outOfSample.metrics.netProfitINR > 0 &&
+  const isPromotionApproved = outOfSample.metrics.netProfitUSD > 0 &&
                              outOfSample.metrics.expectancyInR >= 0.20 &&
                              walkForwardEfficiencyPct >= 60.0 &&
                              !isOverfitWarning;
 
   let promotionVerdict = '';
   if (isPromotionApproved) {
-    promotionVerdict = `✅ PROMOTION APPROVED: Verified positive Out-of-Sample edge (Net EV: $${outOfSample.metrics.netProfitINR}, E(R): +${outOfSample.metrics.expectancyInR}R, WFE: ${walkForwardEfficiencyPct}%) after $${totalCost} US regulatory fees and $${totalSlippage} slippage.`;
+    promotionVerdict = `✅ PROMOTION APPROVED: Verified positive Out-of-Sample edge (Net EV: $${outOfSample.metrics.netProfitUSD}, E(R): +${outOfSample.metrics.expectancyInR}R, WFE: ${walkForwardEfficiencyPct}%) after $${totalCost} US regulatory fees and $${totalSlippage} slippage.`;
   } else {
     promotionVerdict = `⛔ PROMOTION REJECTED: Strategy fails Out-of-Sample validation requirements. In-sample optimization cannot be promoted without confirmed OOS net edge (WFE: ${walkForwardEfficiencyPct}% < 60% threshold, or OOS Expectancy < +0.20R).`;
   }
@@ -308,8 +308,8 @@ export function runWalkForwardValidation(
     isOverfitWarning,
     isPromotionApproved,
     promotionVerdict,
-    totalTransactionCostINR: totalCost,
-    totalSlippageCostINR: totalSlippage,
+    totalTransactionCostUSD: totalCost,
+    totalSlippageCostUSD: totalSlippage,
     trades: allTrades
   };
 }

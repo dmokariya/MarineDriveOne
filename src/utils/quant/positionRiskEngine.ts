@@ -22,23 +22,23 @@ export interface TrailingStopResult {
 }
 
 export interface SizingParams {
-  accountCapitalINR: number;
+  accountCapitalUSD: number;
   riskPercentage: number; // e.g. 1.5% = 0.015
   entryPrice: number;
   stopLossPrice: number;
   lotSize: number;
   maxLotsAllowed?: number;
-  maxCapitalAllocationINR?: number;
+  maxCapitalAllocationUSD?: number;
 }
 
 export interface SizingResult {
   recommendedLots: number;
   recommendedQuantity: number;
-  capitalAtRiskINR: number;
-  totalPremiumRequiredINR: number;
+  capitalAtRiskUSD: number;
+  totalPremiumRequiredUSD: number;
   isCappedByLotLimit: boolean;
   isCappedByCapital: boolean;
-  riskPerShareINR: number;
+  riskPerShareUSD: number;
   explanation: string;
 }
 
@@ -147,21 +147,21 @@ export function calculateTrailingStopLoss(params: TrailingStopParams): TrailingS
  */
 export function calculateCapitalRiskSizing(params: SizingParams): SizingResult {
   const {
-    accountCapitalINR,
+    accountCapitalUSD,
     riskPercentage,
     entryPrice,
     stopLossPrice,
     lotSize,
     maxLotsAllowed = 10,
-    maxCapitalAllocationINR
+    maxCapitalAllocationUSD
   } = params;
 
-  const validCapital = Math.max(1000, accountCapitalINR);
-  const maxRiskINR = validCapital * Math.max(0.005, Math.min(0.05, riskPercentage));
+  const validCapital = Math.max(1000, accountCapitalUSD);
+  const maxRiskUSD = validCapital * Math.max(0.005, Math.min(0.05, riskPercentage));
   const riskPerShare = Math.max(0.5, Math.abs(entryPrice - stopLossPrice));
   const riskPerLot = riskPerShare * Math.max(1, lotSize);
 
-  let calculatedLots = Math.floor(maxRiskINR / riskPerLot);
+  let calculatedLots = Math.floor(maxRiskUSD / riskPerLot);
   if (calculatedLots < 1) calculatedLots = 1; // Minimum 1 lot
 
   let isCappedByLotLimit = false;
@@ -171,7 +171,7 @@ export function calculateCapitalRiskSizing(params: SizingParams): SizingResult {
   }
 
   let isCappedByCapital = false;
-  const maxAllowedCapital = maxCapitalAllocationINR || (validCapital * 0.40); // Max 40% of capital in one option trade
+  const maxAllowedCapital = maxCapitalAllocationUSD || (validCapital * 0.40); // Max 40% of capital in one option trade
   const premiumPerLot = entryPrice * lotSize;
   
   while (calculatedLots > 1 && (calculatedLots * premiumPerLot) > maxAllowedCapital) {
@@ -180,17 +180,17 @@ export function calculateCapitalRiskSizing(params: SizingParams): SizingResult {
   }
 
   const recommendedQuantity = calculatedLots * lotSize;
-  const capitalAtRiskINR = Math.round(calculatedLots * riskPerLot);
-  const totalPremiumRequiredINR = Math.round(recommendedQuantity * entryPrice);
+  const capitalAtRiskUSD = Math.round(calculatedLots * riskPerLot);
+  const totalPremiumRequiredUSD = Math.round(recommendedQuantity * entryPrice);
 
   return {
     recommendedLots: calculatedLots,
     recommendedQuantity,
-    capitalAtRiskINR,
-    totalPremiumRequiredINR,
+    capitalAtRiskUSD,
+    totalPremiumRequiredUSD,
     isCappedByLotLimit,
     isCappedByCapital,
-    riskPerShareINR: +riskPerShare.toFixed(2),
-    explanation: `${calculatedLots} Lot${calculatedLots > 1 ? 's' : ''} (${recommendedQuantity} qty) risks $${capitalAtRiskINR} (${((capitalAtRiskINR / validCapital) * 100).toFixed(1)}% of capital) for $${totalPremiumRequiredINR} margin.`
+    riskPerShareUSD: +riskPerShare.toFixed(2),
+    explanation: `${calculatedLots} Lot${calculatedLots > 1 ? 's' : ''} (${recommendedQuantity} qty) risks $${capitalAtRiskUSD} (${((capitalAtRiskUSD / validCapital) * 100).toFixed(1)}% of capital) for $${totalPremiumRequiredUSD} margin.`
   };
 }

@@ -37,10 +37,10 @@ export interface ChallengerPromotionEvidence {
   calendarSpanDays: number;
   maxSingleDayContributionPct: number;
   netExpectancyR: number;
-  netProfitINR: number;
+  netProfitUSD: number;
   hasOutOfSampleConfirmation: boolean;
   outOfSampleExpectancyR?: number;
-  outOfSampleNetProfitINR?: number;
+  outOfSampleNetProfitUSD?: number;
   walkForwardEfficiencyPct?: number;
   maxDrawdownPct?: number;
   championNetExpectancyR: number;

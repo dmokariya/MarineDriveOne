@@ -252,10 +252,10 @@ export function calculatePortfolioGreeks(
 ): PortfolioGreeks {
   let netDelta = 0;
   let netGamma = 0;
-  let netThetaINR = 0;
-  let netVegaINR = 0;
-  let totalExposureINR = 0;
-  let totalPremiumAtRiskINR = 0;
+  let netThetaUSD = 0;
+  let netVegaUSD = 0;
+  let totalExposureUSD = 0;
+  let totalPremiumAtRiskUSD = 0;
   const openCount = positions.filter(p => p.quantity !== 0).length;
 
   for (const pos of positions) {
@@ -275,13 +275,13 @@ export function calculatePortfolioGreeks(
 
     netDelta += delta * shares;
     netGamma += gamma * Math.abs(shares);
-    netThetaINR += theta * shares;
-    netVegaINR += vega * shares;
+    netThetaUSD += theta * shares;
+    netVegaUSD += vega * shares;
 
     const positionValue = Math.abs(shares * price);
-    totalExposureINR += positionValue;
+    totalExposureUSD += positionValue;
     if (isOption && qty > 0) {
-      totalPremiumAtRiskINR += positionValue;
+      totalPremiumAtRiskUSD += positionValue;
     }
   }
 
@@ -292,12 +292,12 @@ export function calculatePortfolioGreeks(
   return {
     netDelta: +(netDelta).toFixed(3),
     netGamma: +(netGamma).toFixed(4),
-    netThetaINR: +(netThetaINR).toFixed(2),
-    netVegaINR: +(netVegaINR).toFixed(2),
+    netThetaUSD: +(netThetaUSD).toFixed(2),
+    netVegaUSD: +(netVegaUSD).toFixed(2),
     directionalBias,
     openPositionsCount: openCount,
-    totalExposureINR: +(totalExposureINR).toFixed(2),
-    totalPremiumAtRiskINR: +(totalPremiumAtRiskINR).toFixed(2),
+    totalExposureUSD: +(totalExposureUSD).toFixed(2),
+    totalPremiumAtRiskUSD: +(totalPremiumAtRiskUSD).toFixed(2),
     updatedAt: new Date().toISOString()
   };
 }
@@ -307,20 +307,20 @@ export interface OptionSellingDetails {
   entryPremium: number;
   quantity: number;
   lotSize: number;
-  requiredMarginINR: number;
-  hedgedMarginINR: number;
-  estimatedMarginNakedINR: number;
-  estimatedMarginHedgedINR: number;
-  maxProfitINR: number;
-  maxProfitCreditINR: number;
+  requiredMarginUSD: number;
+  hedgedMarginUSD: number;
+  estimatedMarginNakedUSD: number;
+  estimatedMarginHedgedUSD: number;
+  maxProfitUSD: number;
+  maxProfitCreditUSD: number;
   maxProfitPct: number;
   stopLossPrice: number;
-  stopLossINR: number;
+  stopLossUSD: number;
   targetPrice: number;
   targetDecayPrice: number;
-  targetProfitINR: number;
-  dailyThetaGainINR: number;
-  thetaDecayGainPerDayINR: number;
+  targetProfitUSD: number;
+  dailyThetaGainUSD: number;
+  thetaDecayGainPerDayUSD: number;
   recommendedHoldingTime: string;
   marginUtilizationWarning: string;
 }
@@ -367,38 +367,38 @@ export function calculateOptionSellingParameters(
   else if (isIwm) nakedMarginPerLot = 2600; // ~$220*100*0.20 + $2k
 
   const lots = Math.max(1, Math.round(quantity / (lotSize || 100)));
-  const requiredMarginINR = Math.round(nakedMarginPerLot * lots);
-  const hedgedMarginINR = Math.round(requiredMarginINR * 0.30);
+  const requiredMarginUSD = Math.round(nakedMarginPerLot * lots);
+  const hedgedMarginUSD = Math.round(requiredMarginUSD * 0.30);
 
-  const premiumReceivedINR = +(entryPremium * quantity).toFixed(2);
+  const premiumReceivedUSD = +(entryPremium * quantity).toFixed(2);
   const stopLossPrice = +(entryPremium * 1.25).toFixed(2); // 25% stop on premium
-  const stopLossINR = +((stopLossPrice - entryPremium) * quantity).toFixed(2);
+  const stopLossUSD = +((stopLossPrice - entryPremium) * quantity).toFixed(2);
   
   const targetPrice = +(entryPremium * 0.20).toFixed(2); // Capture 80% premium decay
-  const targetProfitINR = +((entryPremium - targetPrice) * quantity).toFixed(2);
-  const dailyThetaGainINR = +(Math.abs(theta) * lots * US_OPTION_LOT_SIZE).toFixed(2);
+  const targetProfitUSD = +((entryPremium - targetPrice) * quantity).toFixed(2);
+  const dailyThetaGainUSD = +(Math.abs(theta) * lots * US_OPTION_LOT_SIZE).toFixed(2);
 
   return {
     symbol,
     entryPremium,
     quantity,
     lotSize,
-    requiredMarginINR,
-    hedgedMarginINR,
-    estimatedMarginNakedINR: requiredMarginINR,
-    estimatedMarginHedgedINR: hedgedMarginINR,
-    maxProfitINR: premiumReceivedINR,
-    maxProfitCreditINR: premiumReceivedINR,
+    requiredMarginUSD,
+    hedgedMarginUSD,
+    estimatedMarginNakedUSD: requiredMarginUSD,
+    estimatedMarginHedgedUSD: hedgedMarginUSD,
+    maxProfitUSD: premiumReceivedUSD,
+    maxProfitCreditUSD: premiumReceivedUSD,
     maxProfitPct: 80.0,
     stopLossPrice,
-    stopLossINR,
+    stopLossUSD,
     targetPrice,
     targetDecayPrice: targetPrice,
-    targetProfitINR,
-    dailyThetaGainINR,
-    thetaDecayGainPerDayINR: dailyThetaGainINR,
+    targetProfitUSD,
+    dailyThetaGainUSD,
+    thetaDecayGainPerDayUSD: dailyThetaGainUSD,
     recommendedHoldingTime: 'Intraday (Exit by 15:55 ET)',
-    marginUtilizationWarning: `Option selling requires approx $${(requiredMarginINR).toLocaleString()} Reg T margin ($${hedgedMarginINR.toLocaleString()} with hedge). Paper trading has no margin limit.`
+    marginUtilizationWarning: `Option selling requires approx $${(requiredMarginUSD).toLocaleString()} Reg T margin ($${hedgedMarginUSD.toLocaleString()} with hedge). Paper trading has no margin limit.`
   };
 }
 

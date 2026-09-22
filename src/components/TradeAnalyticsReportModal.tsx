@@ -42,15 +42,15 @@ export interface CategoryPerformanceStats {
   losses: number;
   breakevens: number;
   winRatePct: number;
-  totalGrossPnlINR: number;
-  totalNetPnlINR: number;
-  totalCapitalInvestedINR: number;
+  totalGrossPnlUSD: number;
+  totalNetPnlUSD: number;
+  totalCapitalInvestedUSD: number;
   avgReturnPct: number;
   overallRoiPct: number;
-  avgWinningTradeINR: number;
-  avgLosingTradeINR: number;
+  avgWinningTradeUSD: number;
+  avgLosingTradeUSD: number;
   profitFactor: number;
-  totalCostsINR: number;
+  totalCostsUSD: number;
   bestTrade: { symbol: string; netPnl: number; returnPct: number } | null;
   worstTrade: { symbol: string; netPnl: number; returnPct: number } | null;
 }
@@ -115,9 +115,9 @@ export const TradeAnalyticsReportModal: React.FC<TradeAnalyticsReportModalProps>
     // Ingest empirical outcomes
     empiricalOutcomes.forEach((out) => {
       const sym = out.symbol;
-      const netPnl = Number(out.netPnlINR || 0);
-      const grossPnl = Number(out.grossPnlINR || netPnl);
-      const costs = Number(out.costsINR || (grossPnl - netPnl));
+      const netPnl = Number(out.netPnlUSD || 0);
+      const grossPnl = Number(out.grossPnlUSD || netPnl);
+      const costs = Number(out.costsUSD || (grossPnl - netPnl));
       const entryPrice = Number(out.entryPrice || 0);
       const exitPrice = Number(out.exitPrice || 0);
       const qty = Number(out.quantity || 1);
@@ -203,13 +203,13 @@ export const TradeAnalyticsReportModal: React.FC<TradeAnalyticsReportModalProps>
   // Aggregate Category Breakdown Stats
   const categoryStats = useMemo(() => {
     const map: Record<ReportAssetCategory, CategoryPerformanceStats> = {
-      INDEX_OPTION_PE: { category: 'INDEX_OPTION_PE', label: CATEGORY_META.INDEX_OPTION_PE.label, badgeColor: CATEGORY_META.INDEX_OPTION_PE.badgeColor, totalTrades: 0, wins: 0, losses: 0, breakevens: 0, winRatePct: 0, totalGrossPnlINR: 0, totalNetPnlINR: 0, totalCapitalInvestedINR: 0, avgReturnPct: 0, overallRoiPct: 0, avgWinningTradeINR: 0, avgLosingTradeINR: 0, profitFactor: 0, totalCostsINR: 0, bestTrade: null, worstTrade: null },
-      INDEX_OPTION_CE: { category: 'INDEX_OPTION_CE', label: CATEGORY_META.INDEX_OPTION_CE.label, badgeColor: CATEGORY_META.INDEX_OPTION_CE.badgeColor, totalTrades: 0, wins: 0, losses: 0, breakevens: 0, winRatePct: 0, totalGrossPnlINR: 0, totalNetPnlINR: 0, totalCapitalInvestedINR: 0, avgReturnPct: 0, overallRoiPct: 0, avgWinningTradeINR: 0, avgLosingTradeINR: 0, profitFactor: 0, totalCostsINR: 0, bestTrade: null, worstTrade: null },
-      EQUITY_OPTION_PE: { category: 'EQUITY_OPTION_PE', label: CATEGORY_META.EQUITY_OPTION_PE.label, badgeColor: CATEGORY_META.EQUITY_OPTION_PE.badgeColor, totalTrades: 0, wins: 0, losses: 0, breakevens: 0, winRatePct: 0, totalGrossPnlINR: 0, totalNetPnlINR: 0, totalCapitalInvestedINR: 0, avgReturnPct: 0, overallRoiPct: 0, avgWinningTradeINR: 0, avgLosingTradeINR: 0, profitFactor: 0, totalCostsINR: 0, bestTrade: null, worstTrade: null },
-      EQUITY_OPTION_CE: { category: 'EQUITY_OPTION_CE', label: CATEGORY_META.EQUITY_OPTION_CE.label, badgeColor: CATEGORY_META.EQUITY_OPTION_CE.badgeColor, totalTrades: 0, wins: 0, losses: 0, breakevens: 0, winRatePct: 0, totalGrossPnlINR: 0, totalNetPnlINR: 0, totalCapitalInvestedINR: 0, avgReturnPct: 0, overallRoiPct: 0, avgWinningTradeINR: 0, avgLosingTradeINR: 0, profitFactor: 0, totalCostsINR: 0, bestTrade: null, worstTrade: null },
-      FUTURES: { category: 'FUTURES', label: CATEGORY_META.FUTURES.label, badgeColor: CATEGORY_META.FUTURES.badgeColor, totalTrades: 0, wins: 0, losses: 0, breakevens: 0, winRatePct: 0, totalGrossPnlINR: 0, totalNetPnlINR: 0, totalCapitalInvestedINR: 0, avgReturnPct: 0, overallRoiPct: 0, avgWinningTradeINR: 0, avgLosingTradeINR: 0, profitFactor: 0, totalCostsINR: 0, bestTrade: null, worstTrade: null },
-      CASH_EQUITY: { category: 'CASH_EQUITY', label: CATEGORY_META.CASH_EQUITY.label, badgeColor: CATEGORY_META.CASH_EQUITY.badgeColor, totalTrades: 0, wins: 0, losses: 0, breakevens: 0, winRatePct: 0, totalGrossPnlINR: 0, totalNetPnlINR: 0, totalCapitalInvestedINR: 0, avgReturnPct: 0, overallRoiPct: 0, avgWinningTradeINR: 0, avgLosingTradeINR: 0, profitFactor: 0, totalCostsINR: 0, bestTrade: null, worstTrade: null },
-      OTHER: { category: 'OTHER', label: CATEGORY_META.OTHER.label, badgeColor: CATEGORY_META.OTHER.badgeColor, totalTrades: 0, wins: 0, losses: 0, breakevens: 0, winRatePct: 0, totalGrossPnlINR: 0, totalNetPnlINR: 0, totalCapitalInvestedINR: 0, avgReturnPct: 0, overallRoiPct: 0, avgWinningTradeINR: 0, avgLosingTradeINR: 0, profitFactor: 0, totalCostsINR: 0, bestTrade: null, worstTrade: null }
+      INDEX_OPTION_PE: { category: 'INDEX_OPTION_PE', label: CATEGORY_META.INDEX_OPTION_PE.label, badgeColor: CATEGORY_META.INDEX_OPTION_PE.badgeColor, totalTrades: 0, wins: 0, losses: 0, breakevens: 0, winRatePct: 0, totalGrossPnlUSD: 0, totalNetPnlUSD: 0, totalCapitalInvestedUSD: 0, avgReturnPct: 0, overallRoiPct: 0, avgWinningTradeUSD: 0, avgLosingTradeUSD: 0, profitFactor: 0, totalCostsUSD: 0, bestTrade: null, worstTrade: null },
+      INDEX_OPTION_CE: { category: 'INDEX_OPTION_CE', label: CATEGORY_META.INDEX_OPTION_CE.label, badgeColor: CATEGORY_META.INDEX_OPTION_CE.badgeColor, totalTrades: 0, wins: 0, losses: 0, breakevens: 0, winRatePct: 0, totalGrossPnlUSD: 0, totalNetPnlUSD: 0, totalCapitalInvestedUSD: 0, avgReturnPct: 0, overallRoiPct: 0, avgWinningTradeUSD: 0, avgLosingTradeUSD: 0, profitFactor: 0, totalCostsUSD: 0, bestTrade: null, worstTrade: null },
+      EQUITY_OPTION_PE: { category: 'EQUITY_OPTION_PE', label: CATEGORY_META.EQUITY_OPTION_PE.label, badgeColor: CATEGORY_META.EQUITY_OPTION_PE.badgeColor, totalTrades: 0, wins: 0, losses: 0, breakevens: 0, winRatePct: 0, totalGrossPnlUSD: 0, totalNetPnlUSD: 0, totalCapitalInvestedUSD: 0, avgReturnPct: 0, overallRoiPct: 0, avgWinningTradeUSD: 0, avgLosingTradeUSD: 0, profitFactor: 0, totalCostsUSD: 0, bestTrade: null, worstTrade: null },
+      EQUITY_OPTION_CE: { category: 'EQUITY_OPTION_CE', label: CATEGORY_META.EQUITY_OPTION_CE.label, badgeColor: CATEGORY_META.EQUITY_OPTION_CE.badgeColor, totalTrades: 0, wins: 0, losses: 0, breakevens: 0, winRatePct: 0, totalGrossPnlUSD: 0, totalNetPnlUSD: 0, totalCapitalInvestedUSD: 0, avgReturnPct: 0, overallRoiPct: 0, avgWinningTradeUSD: 0, avgLosingTradeUSD: 0, profitFactor: 0, totalCostsUSD: 0, bestTrade: null, worstTrade: null },
+      FUTURES: { category: 'FUTURES', label: CATEGORY_META.FUTURES.label, badgeColor: CATEGORY_META.FUTURES.badgeColor, totalTrades: 0, wins: 0, losses: 0, breakevens: 0, winRatePct: 0, totalGrossPnlUSD: 0, totalNetPnlUSD: 0, totalCapitalInvestedUSD: 0, avgReturnPct: 0, overallRoiPct: 0, avgWinningTradeUSD: 0, avgLosingTradeUSD: 0, profitFactor: 0, totalCostsUSD: 0, bestTrade: null, worstTrade: null },
+      CASH_EQUITY: { category: 'CASH_EQUITY', label: CATEGORY_META.CASH_EQUITY.label, badgeColor: CATEGORY_META.CASH_EQUITY.badgeColor, totalTrades: 0, wins: 0, losses: 0, breakevens: 0, winRatePct: 0, totalGrossPnlUSD: 0, totalNetPnlUSD: 0, totalCapitalInvestedUSD: 0, avgReturnPct: 0, overallRoiPct: 0, avgWinningTradeUSD: 0, avgLosingTradeUSD: 0, profitFactor: 0, totalCostsUSD: 0, bestTrade: null, worstTrade: null },
+      OTHER: { category: 'OTHER', label: CATEGORY_META.OTHER.label, badgeColor: CATEGORY_META.OTHER.badgeColor, totalTrades: 0, wins: 0, losses: 0, breakevens: 0, winRatePct: 0, totalGrossPnlUSD: 0, totalNetPnlUSD: 0, totalCapitalInvestedUSD: 0, avgReturnPct: 0, overallRoiPct: 0, avgWinningTradeUSD: 0, avgLosingTradeUSD: 0, profitFactor: 0, totalCostsUSD: 0, bestTrade: null, worstTrade: null }
     };
 
     const returnsMap: Record<ReportAssetCategory, number[]> = {
@@ -239,10 +239,10 @@ export const TradeAnalyticsReportModal: React.FC<TradeAnalyticsReportModalProps>
         s.breakevens++;
       }
 
-      s.totalNetPnlINR += t.netPnl;
-      s.totalGrossPnlINR += t.grossPnl;
-      s.totalCostsINR += t.costs;
-      s.totalCapitalInvestedINR += t.capitalInvested;
+      s.totalNetPnlUSD += t.netPnl;
+      s.totalGrossPnlUSD += t.grossPnl;
+      s.totalCostsUSD += t.costs;
+      s.totalCapitalInvestedUSD += t.capitalInvested;
 
       if (t.returnPct !== 0) {
         returnsMap[t.category].push(t.returnPct);
@@ -262,13 +262,13 @@ export const TradeAnalyticsReportModal: React.FC<TradeAnalyticsReportModalProps>
       const s = map[cat];
       s.winRatePct = s.totalTrades > 0 ? (s.wins / s.totalTrades) * 100 : 0;
       s.avgReturnPct = returnsMap[cat].length > 0 ? (returnsMap[cat].reduce((a, b) => a + b, 0) / returnsMap[cat].length) : 0;
-      s.overallRoiPct = s.totalCapitalInvestedINR > 0 ? (s.totalNetPnlINR / s.totalCapitalInvestedINR) * 100 : 0;
-      s.avgWinningTradeINR = s.wins > 0 ? winsSumMap[cat] / s.wins : 0;
-      s.avgLosingTradeINR = s.losses > 0 ? lossSumMap[cat] / s.losses : 0;
+      s.overallRoiPct = s.totalCapitalInvestedUSD > 0 ? (s.totalNetPnlUSD / s.totalCapitalInvestedUSD) * 100 : 0;
+      s.avgWinningTradeUSD = s.wins > 0 ? winsSumMap[cat] / s.wins : 0;
+      s.avgLosingTradeUSD = s.losses > 0 ? lossSumMap[cat] / s.losses : 0;
       s.profitFactor = lossSumMap[cat] > 0 ? winsSumMap[cat] / lossSumMap[cat] : (winsSumMap[cat] > 0 ? 99.9 : 0);
     });
 
-    return Object.values(map).filter((s) => s.totalTrades > 0).sort((a, b) => b.totalNetPnlINR - a.totalNetPnlINR);
+    return Object.values(map).filter((s) => s.totalTrades > 0).sort((a, b) => b.totalNetPnlUSD - a.totalNetPnlUSD);
   }, [filteredTrades]);
 
   // Overall Global Summary
@@ -417,7 +417,7 @@ export const TradeAnalyticsReportModal: React.FC<TradeAnalyticsReportModalProps>
                     </span>
                   </div>
                   <p className="text-xs text-gray-300 mt-1">
-                    Generated <span className="text-emerald-400 font-black">+${Math.round(overallSummary.topWinner.totalNetPnlINR).toLocaleString()}</span> net profit across {overallSummary.topWinner.totalTrades} trades with a <span className="text-emerald-300 font-bold">{overallSummary.topWinner.winRatePct.toFixed(1)}% Win Rate</span> and avg return of <span className="text-emerald-300 font-bold">+{overallSummary.topWinner.avgReturnPct.toFixed(1)}%</span>.
+                    Generated <span className="text-emerald-400 font-black">+${Math.round(overallSummary.topWinner.totalNetPnlUSD).toLocaleString()}</span> net profit across {overallSummary.topWinner.totalTrades} trades with a <span className="text-emerald-300 font-bold">{overallSummary.topWinner.winRatePct.toFixed(1)}% Win Rate</span> and avg return of <span className="text-emerald-300 font-bold">+{overallSummary.topWinner.avgReturnPct.toFixed(1)}%</span>.
                   </p>
                 </div>
               </div>
@@ -524,7 +524,7 @@ export const TradeAnalyticsReportModal: React.FC<TradeAnalyticsReportModalProps>
                     <th className="py-2.5 px-4 font-bold">Instrument Class</th>
                     <th className="py-2.5 px-3 font-bold text-center">Trades</th>
                     <th className="py-2.5 px-3 font-bold text-center">Win Rate</th>
-                    <th className="py-2.5 px-3 font-bold text-right">Net PnL (INR)</th>
+                    <th className="py-2.5 px-3 font-bold text-right">Net PnL (USD)</th>
                     <th className="py-2.5 px-3 font-bold text-right">Avg Return %</th>
                     <th className="py-2.5 px-3 font-bold text-right">Profit Factor</th>
                     <th className="py-2.5 px-3 font-bold text-right">Friction (Taxes)</th>
@@ -540,7 +540,7 @@ export const TradeAnalyticsReportModal: React.FC<TradeAnalyticsReportModalProps>
                     </tr>
                   ) : (
                     categoryStats.map((cat) => {
-                      const isPositive = cat.totalNetPnlINR >= 0;
+                      const isPositive = cat.totalNetPnlUSD >= 0;
                       return (
                         <tr key={cat.category} className="hover:bg-gray-800/30 transition-colors">
                           <td className="py-3 px-4">
@@ -559,7 +559,7 @@ export const TradeAnalyticsReportModal: React.FC<TradeAnalyticsReportModalProps>
                           </td>
                           <td className="py-3 px-3 text-right">
                             <span className={`font-black text-sm ${isPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
-                              {isPositive ? '+' : ''}${Math.round(cat.totalNetPnlINR).toLocaleString()}
+                              {isPositive ? '+' : ''}${Math.round(cat.totalNetPnlUSD).toLocaleString()}
                             </span>
                           </td>
                           <td className="py-3 px-3 text-right">
@@ -571,7 +571,7 @@ export const TradeAnalyticsReportModal: React.FC<TradeAnalyticsReportModalProps>
                             {cat.profitFactor > 50 ? '∞' : cat.profitFactor.toFixed(2)}
                           </td>
                           <td className="py-3 px-3 text-right text-gray-400 font-mono">
-                            ${Math.round(cat.totalCostsINR)}
+                            ${Math.round(cat.totalCostsUSD)}
                           </td>
                           <td className="py-3 px-4 text-right">
                             {cat.bestTrade ? (
@@ -618,7 +618,7 @@ export const TradeAnalyticsReportModal: React.FC<TradeAnalyticsReportModalProps>
                     <th className="py-2 px-2.5 font-bold">Category</th>
                     <th className="py-2 px-2.5 font-bold text-center">Result</th>
                     <th className="py-2 px-2.5 font-bold text-right">Entry / Exit</th>
-                    <th className="py-2 px-2.5 font-bold text-right">Net PnL (INR)</th>
+                    <th className="py-2 px-2.5 font-bold text-right">Net PnL (USD)</th>
                     <th className="py-2 px-2.5 font-bold text-right">Return %</th>
                     <th className="py-2 px-3 font-bold text-right">Timestamp</th>
                   </tr>

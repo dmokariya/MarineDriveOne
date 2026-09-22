@@ -37,10 +37,10 @@ async function runDailyTradeReportExportTests() {
     entryPrice: 120.0,
     exitPrice: 150.0,
     quantity: 75,
-    grossPnlINR: 2250.0,
-    netPnlINR: 2210.0,
+    grossPnlUSD: 2250.0,
+    netPnlUSD: 2210.0,
     rMultiple: 1.8,
-    costsINR: 40.0,
+    costsUSD: 40.0,
     result: 'WIN',
     timestampMs: testDateMs,
     createdAt: new Date(testDateMs).toISOString()
@@ -62,10 +62,10 @@ async function runDailyTradeReportExportTests() {
     entryPrice: 200.0,
     exitPrice: 180.0,
     quantity: 30,
-    grossPnlINR: -600.0,
-    netPnlINR: -640.0,
+    grossPnlUSD: -600.0,
+    netPnlUSD: -640.0,
     rMultiple: -1.0,
-    costsINR: 40.0,
+    costsUSD: 40.0,
     result: 'LOSS',
     timestampMs: testDateMs,
     createdAt: new Date(testDateMs).toISOString()
@@ -87,10 +87,10 @@ async function runDailyTradeReportExportTests() {
     entryPrice: 100.0,
     exitPrice: 140.0,
     quantity: 75,
-    grossPnlINR: 3000.0,
-    netPnlINR: 2960.0,
+    grossPnlUSD: 3000.0,
+    netPnlUSD: 2960.0,
     rMultiple: 2.0,
-    costsINR: 40.0,
+    costsUSD: 40.0,
     result: 'WIN',
     timestampMs: differentDateMs,
     createdAt: new Date(differentDateMs).toISOString()
@@ -104,7 +104,7 @@ async function runDailyTradeReportExportTests() {
   const result = generateEodArchiveSnapshot(testDate);
   assert.strictEqual(result.success, true, 'Snapshot export should succeed');
   assert.strictEqual(result.totalTrades, 2, 'Snapshot should isolate exactly 2 trades executed on testDate');
-  assert.strictEqual(result.netPnlINR, 1570.0, 'Net PnL should equal 2210 - 640 = 1570');
+  assert.strictEqual(result.netPnlUSD, 1570.0, 'Net PnL should equal 2210 - 640 = 1570');
   assert.ok(result.filePath && fs.existsSync(result.filePath), 'Export file must be written to disk');
 
   console.log('[Test 3] Verify archive payload structure and JSON contents');
@@ -114,8 +114,8 @@ async function runDailyTradeReportExportTests() {
   assert.strictEqual(fileContent.wins, 1);
   assert.strictEqual(fileContent.losses, 1);
   assert.strictEqual(fileContent.winRatePct, 50.0);
-  assert.strictEqual(fileContent.totalNetPnlINR, 1570.0);
-  assert.strictEqual(fileContent.totalFrictionCostsINR, 80.0);
+  assert.strictEqual(fileContent.totalNetPnlUSD, 1570.0);
+  assert.strictEqual(fileContent.totalFrictionCostsUSD, 80.0);
   assert.strictEqual(fileContent.trades.length, 2);
   assert.strictEqual(fileContent.trades[0].id, 'REPORT-TEST-1');
   assert.strictEqual(fileContent.trades[1].id, 'REPORT-TEST-2');
@@ -124,7 +124,7 @@ async function runDailyTradeReportExportTests() {
   const repeatResult = generateEodArchiveSnapshot(testDate);
   assert.strictEqual(repeatResult.success, true);
   assert.strictEqual(repeatResult.totalTrades, 2);
-  assert.strictEqual(repeatResult.netPnlINR, 1570.0);
+  assert.strictEqual(repeatResult.netPnlUSD, 1570.0);
   assert.strictEqual(repeatResult.revision, 2, 'second run produces a revision');
   assert.notStrictEqual(repeatResult.filePath, result.filePath, 'revision path differs from the original');
   assert.ok(result.filePath && fs.existsSync(result.filePath), 'original snapshot is preserved on disk');

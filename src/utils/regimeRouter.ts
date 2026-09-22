@@ -377,7 +377,7 @@ function routeStrategyFromRegime(
  * and fractional Kelly multipliers to prevent ruin during high-volatility expansions.
  */
 export function calculateVolatilityScaledPosition(params: {
-  accountCapitalINR?: number;
+  accountCapitalUSD?: number;
   riskBudgetPct?: number; // e.g. 1.0% = $1,000 risk on $100,000
   entryPrice: number;
   stopLossPrice: number;
@@ -389,7 +389,7 @@ export function calculateVolatilityScaledPosition(params: {
   regimeRiskMultiplier?: number;
 }): VolatilityPositionSizing {
   const {
-    accountCapitalINR = 100000,
+    accountCapitalUSD = 100000,
     riskBudgetPct = 1.0,
     entryPrice,
     stopLossPrice,
@@ -401,7 +401,7 @@ export function calculateVolatilityScaledPosition(params: {
     regimeRiskMultiplier = 1.0
   } = params;
 
-  const baseRiskINR = +(accountCapitalINR * (riskBudgetPct / 100)).toFixed(2);
+  const baseRiskUSD = +(accountCapitalUSD * (riskBudgetPct / 100)).toFixed(2);
 
   // Baseline normalized ATR for standard Indian index/equity (approx 0.8% of spot)
   const baselineAtr = Math.max(1.0, entryPrice * 0.008);
@@ -409,28 +409,28 @@ export function calculateVolatilityScaledPosition(params: {
   // Bound volatility factor between 0.4x (extreme volatility) and 1.25x (low volatility)
   const volatilityScaleFactor = +Math.min(1.25, Math.max(0.4, rawVolatilityFactor * regimeRiskMultiplier)).toFixed(2);
 
-  const effectiveRiskINR = +(baseRiskINR * volatilityScaleFactor).toFixed(2);
+  const effectiveRiskUSD = +(baseRiskUSD * volatilityScaleFactor).toFixed(2);
 
-  const stopDistanceINR = +Math.max(0.20, Math.abs(entryPrice - stopLossPrice)).toFixed(2);
-  const stopDistancePct = +((stopDistanceINR / entryPrice) * 100).toFixed(2);
+  const stopDistanceUSD = +Math.max(0.20, Math.abs(entryPrice - stopLossPrice)).toFixed(2);
+  const stopDistancePct = +((stopDistanceUSD / entryPrice) * 100).toFixed(2);
 
   const validLotSize = Math.max(1, instrumentLotSize || 1);
-  const riskPerLotINR = +(stopDistanceINR * validLotSize).toFixed(2);
+  const riskPerLotUSD = +(stopDistanceUSD * validLotSize).toFixed(2);
 
-  let calculatedLots = Math.floor(effectiveRiskINR / Math.max(1, riskPerLotINR));
+  let calculatedLots = Math.floor(effectiveRiskUSD / Math.max(1, riskPerLotUSD));
   calculatedLots = Math.max(1, calculatedLots);
 
   // Cap with maximum premium allocation (max 15% of account capital)
-  const maxPremiumAllowed = accountCapitalINR * 0.15;
-  let totalCapitalRequiredINR = +(calculatedLots * validLotSize * entryPrice).toFixed(2);
+  const maxPremiumAllowed = accountCapitalUSD * 0.15;
+  let totalCapitalRequiredUSD = +(calculatedLots * validLotSize * entryPrice).toFixed(2);
 
-  while (calculatedLots > 1 && totalCapitalRequiredINR > maxPremiumAllowed) {
+  while (calculatedLots > 1 && totalCapitalRequiredUSD > maxPremiumAllowed) {
     calculatedLots -= 1;
-    totalCapitalRequiredINR = +(calculatedLots * validLotSize * entryPrice).toFixed(2);
+    totalCapitalRequiredUSD = +(calculatedLots * validLotSize * entryPrice).toFixed(2);
   }
 
   const calculatedQuantity = calculatedLots * validLotSize;
-  const maxDrawdownRiskINR = +(calculatedQuantity * stopDistanceINR).toFixed(2);
+  const maxDrawdownRiskUSD = +(calculatedQuantity * stopDistanceUSD).toFixed(2);
 
   // Kelly Fraction = W - (1-W)/R
   const b = avgWinR / Math.max(0.1, avgLossR);
@@ -439,28 +439,28 @@ export function calculateVolatilityScaledPosition(params: {
   const kellyFractionOptimal = +Math.max(0.05, Math.min(0.50, rawKelly * 0.5)).toFixed(2);
 
   const expectancyInR = (winRateRatio * avgWinR) - ((1 - winRateRatio) * avgLossR);
-  const netExpectancyINR = +(expectancyInR * maxDrawdownRiskINR).toFixed(2);
+  const netExpectancyUSD = +(expectancyInR * maxDrawdownRiskUSD).toFixed(2);
 
-  const sizingRationale = `Scaled at ${volatilityScaleFactor}x volatility factor: Risk budget $${effectiveRiskINR} (Max risk: $${maxDrawdownRiskINR} over ${calculatedLots} lots / ${calculatedQuantity} qty).`;
+  const sizingRationale = `Scaled at ${volatilityScaleFactor}x volatility factor: Risk budget $${effectiveRiskUSD} (Max risk: $${maxDrawdownRiskUSD} over ${calculatedLots} lots / ${calculatedQuantity} qty).`;
 
   return {
-    accountCapitalINR,
+    accountCapitalUSD,
     riskBudgetPct,
-    baseRiskBudgetINR: baseRiskINR,
+    baseRiskBudgetUSD: baseRiskUSD,
     volatilityScaleFactor,
-    effectiveRiskINR,
+    effectiveRiskUSD,
     entryPrice,
     stopLossPrice,
-    stopDistanceINR,
+    stopDistanceUSD,
     stopDistancePct,
     atr14,
     instrumentLotSize: validLotSize,
     calculatedLots,
     calculatedQuantity,
-    totalCapitalRequiredINR,
-    maxDrawdownRiskINR,
+    totalCapitalRequiredUSD,
+    maxDrawdownRiskUSD,
     kellyFractionOptimal,
-    netExpectancyINR,
+    netExpectancyUSD,
     sizingRationale
   };
 }
@@ -501,8 +501,8 @@ export function calculateDynamicExitPlan(
   const breakevenStopPrice = +(isBull ? entryPrice + costBufferPerUnit : entryPrice - costBufferPerUnit).toFixed(2);
 
   // Chandelier Trailing stop distance (2.0x ATR)
-  const chandelierTrailDistanceINR = +(atr14 * 2.0).toFixed(2);
-  const chandelierCurrentTrailPrice = +(isBull ? entryPrice - chandelierTrailDistanceINR : entryPrice + chandelierTrailDistanceINR).toFixed(2);
+  const chandelierTrailDistanceUSD = +(atr14 * 2.0).toFixed(2);
+  const chandelierCurrentTrailPrice = +(isBull ? entryPrice - chandelierTrailDistanceUSD : entryPrice + chandelierTrailDistanceUSD).toFixed(2);
 
   // Runner Target (3.5R)
   const runnerDist = +(riskDist * 3.5).toFixed(2);
@@ -522,7 +522,7 @@ export function calculateDynamicExitPlan(
     t1Quantity,
     t1ScaleOutPct: 50,
     breakevenStopPrice,
-    chandelierTrailDistanceINR,
+    chandelierTrailDistanceUSD,
     chandelierCurrentTrailPrice,
     runnerTargetPrice,
     runnerTargetR: 3.5,
@@ -778,9 +778,9 @@ export function rankUniverseOpportunities(
       historicalExpectancyR: 0,
       historicalWinRatePct: 0,
       sampleSizeN: 0,
-      grossEvINR: 0,
-      estimatedTransactionCostsINR: 0,
-      netEvINR: 0,
+      grossEvUSD: 0,
+      estimatedTransactionCostsUSD: 0,
+      netEvUSD: 0,
       isTopPercentileApproved: false,
       gatingVerdict: 'INSUFFICIENT_DATA',
       rejectionReason: 'Edge metrics not measured for this candidate (no fabricated ranking).'

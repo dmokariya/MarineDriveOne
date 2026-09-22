@@ -33,8 +33,8 @@ export interface SessionVerifiedOutcome {
   strategyVersion: string;
   marketRegime: string;
   result: 'WIN' | 'LOSS' | 'BREAKEVEN';
-  netPnlINR: number;
-  costsINR: number;
+  netPnlUSD: number;
+  costsUSD: number;
   timestampMs: number;
   tradingMode?: 'SHADOW' | 'LIVE';
   origin?: 'MANUAL' | 'AUTO';
@@ -64,8 +64,8 @@ export interface SessionExportSummary {
   losses: number;
   breakevens: number;
   winRatePct: number;
-  totalNetPnlINR: number;
-  totalCostsINR: number;
+  totalNetPnlUSD: number;
+  totalCostsUSD: number;
   /** Summary counts are computed only over verified-eligible outcomes. */
   verifiedOnly: true;
 }
@@ -88,13 +88,13 @@ const PREFERRED_COLUMNS: string[] = [
   'marketRegime',
   'tradingMode',
   'result',
-  'netPnlINR',
-  'costsINR',
+  'netPnlUSD',
+  'costsUSD',
   'entryPrice',
   'exitPrice',
   'quantity',
   'winProbabilityPct',
-  'netExpectedValueINR',
+  'netExpectedValueUSD',
   'timestampMs'
 ];
 
@@ -188,13 +188,13 @@ export function buildSessionExport(input: SessionExportInput): SessionExportRepo
   let wins = 0;
   let losses = 0;
   let breakevens = 0;
-  let totalNetPnlINR = 0;
-  let totalCostsINR = 0;
+  let totalNetPnlUSD = 0;
+  let totalCostsUSD = 0;
   for (const o of verifiedOutcomes) {
-    const net = typeof o.netPnlINR === 'number' ? o.netPnlINR : 0;
-    const cost = typeof o.costsINR === 'number' ? o.costsINR : 0;
-    totalNetPnlINR += net;
-    totalCostsINR += cost;
+    const net = typeof o.netPnlUSD === 'number' ? o.netPnlUSD : 0;
+    const cost = typeof o.costsUSD === 'number' ? o.costsUSD : 0;
+    totalNetPnlUSD += net;
+    totalCostsUSD += cost;
     if (o.result === 'WIN') wins++;
     else if (o.result === 'LOSS') losses++;
     else breakevens++;
@@ -215,8 +215,8 @@ export function buildSessionExport(input: SessionExportInput): SessionExportRepo
     losses,
     breakevens,
     winRatePct: (wins + losses) > 0 ? +((wins / (wins + losses)) * 100).toFixed(1) : 0,
-    totalNetPnlINR: +totalNetPnlINR.toFixed(2),
-    totalCostsINR: +totalCostsINR.toFixed(2),
+    totalNetPnlUSD: +totalNetPnlUSD.toFixed(2),
+    totalCostsUSD: +totalCostsUSD.toFixed(2),
     verifiedOnly: true
   };
 

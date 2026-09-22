@@ -29,8 +29,8 @@ interface OutcomeLike {
   strategyVersion?: string;
   marketRegime?: string;
   result?: 'WIN' | 'LOSS' | 'BREAKEVEN';
-  netPnlINR?: number;
-  costsINR?: number;
+  netPnlUSD?: number;
+  costsUSD?: number;
   timestampMs?: number;
   entryPrice?: number;
   exitPrice?: number;
@@ -156,8 +156,8 @@ export const EvidenceResearchLab: React.FC<EvidenceResearchLabProps> = ({
           strategyVersion: String(o.strategyVersion || 'UNKNOWN'),
           marketRegime: String(o.marketRegime || 'UNKNOWN'),
           result: (o.result || 'BREAKEVEN') as 'WIN' | 'LOSS' | 'BREAKEVEN',
-          netPnlINR: Number(o.netPnlINR) || 0,
-          costsINR: Number(o.costsINR) || 0,
+          netPnlUSD: Number(o.netPnlUSD) || 0,
+          costsUSD: Number(o.costsUSD) || 0,
           timestampMs: Number(o.timestampMs) || 0,
           tradingMode: o.tradingMode,
           origin: o.origin,
@@ -255,7 +255,7 @@ export const EvidenceResearchLab: React.FC<EvidenceResearchLabProps> = ({
       sessionDate: sessionExport.summary.sessionDate,
       verified: sessionExport.summary.verifiedOutcomeCount,
       winRatePct: sessionExport.summary.winRatePct,
-      netPnl: sessionExport.summary.totalNetPnlINR,
+      netPnl: sessionExport.summary.totalNetPnlUSD,
       capturedAtMs: Date.now()
     });
     setBenchmarkCount(benchmarkQueue.size());
@@ -335,7 +335,7 @@ export const EvidenceResearchLab: React.FC<EvidenceResearchLabProps> = ({
           <Stat label="Rows" value={sessionExport.summary.rowCount} />
           <Stat label="Verified" value={sessionExport.summary.verifiedOutcomeCount} />
           <Stat label="Win Rate" value={`${sessionExport.summary.winRatePct}%`} />
-          <Stat label="Net PnL" value={`$${sessionExport.summary.totalNetPnlINR.toFixed(2)}`} />
+          <Stat label="Net PnL" value={`$${sessionExport.summary.totalNetPnlUSD.toFixed(2)}`} />
         </div>
         <div className="flex items-center gap-2">
           <button onClick={() => handleExport('csv')} className="px-3 py-1.5 rounded border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200">

@@ -45,7 +45,7 @@ test('google-only login mints a terminal session; fabricated credentials stay re
     const before = getRiskState();
     for (const route of ['/api/server/kill-switch', '/api/server/risk-state', '/api/zerodha/record-trade-result']) {
       for (const headers of [{}, { Authorization: 'Bearer ' + 'x'.repeat(80) }, { 'x-terminal-token': '1234567890123.zz' }]) {
-        const response = await post(url, route, { active: true, apiKey: 'fakekey', accessToken: 'fake-token-long-enough', pnlINR: -50 }, headers);
+        const response = await post(url, route, { active: true, apiKey: 'fakekey', accessToken: 'fake-token-long-enough', pnlUSD: -50 }, headers);
         assert.equal(response.status, 401, route);
       }
     }
@@ -67,7 +67,7 @@ test('google-only login mints a terminal session; fabricated credentials stay re
     assert.equal((await post(url, '/api/server/risk-state', { token: login.token, accountEquity: 123456 })).status, 200);
     assert.equal('token' in getRiskState(), false);
     assert.equal((await post(url, '/api/server/risk-state', { token: login.token, accountEquity: -1 })).status, 400);
-    assert.equal((await post(url, '/api/zerodha/record-trade-result', { token: login.token, pnlINR: -20 })).status, 200);
+    assert.equal((await post(url, '/api/zerodha/record-trade-result', { token: login.token, pnlUSD: -20 })).status, 200);
   } finally { await new Promise<void>((resolve, reject) => server.close(e => e ? reject(e) : resolve())); }
 });
 

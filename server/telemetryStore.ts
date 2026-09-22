@@ -174,7 +174,7 @@ export function getSignalTelemetryRecords(filters?: {
     lossCount: number;
     avgMfePct: number;
     avgMaePct: number;
-    totalPnlINR: number;
+    totalPnlUSD: number;
   };
 } {
   let list = [...signalRecords];
@@ -200,7 +200,7 @@ export function getSignalTelemetryRecords(filters?: {
     if (r.status === 'SL_HIT') lossCount++;
     totalMfe += r.mfePct || 0;
     totalMae += r.maePct || 0;
-    totalPnl += r.finalPnlINR || 0;
+    totalPnl += r.finalPnlUSD || 0;
   }
 
   const total = signalRecords.length;
@@ -216,7 +216,7 @@ export function getSignalTelemetryRecords(filters?: {
       lossCount,
       avgMfePct: total > 0 ? +(totalMfe / total).toFixed(2) : 0,
       avgMaePct: total > 0 ? +(totalMae / total).toFixed(2) : 0,
-      totalPnlINR: +totalPnl.toFixed(2)
+      totalPnlUSD: +totalPnl.toFixed(2)
     }
   };
 }

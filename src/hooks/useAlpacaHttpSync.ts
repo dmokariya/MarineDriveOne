@@ -604,8 +604,8 @@ export function useAlpacaHttpSync({
               executionRejectionReason: evaluated.executionRejectionReason,
               goldenGateScore: evaluated.goldenGateScore ?? sig.goldenGateScore,
               strategyAttribution: evaluated.strategyAttribution || sig.strategyAttribution,
-              netExpectedValueINR: evaluated.netExpectedValueINR ?? sig.netExpectedValueINR,
-              transactionCostINR: evaluated.transactionCostINR ?? sig.transactionCostINR,
+              netExpectedValueUSD: evaluated.netExpectedValueUSD ?? sig.netExpectedValueUSD,
+              transactionCostUSD: evaluated.transactionCostUSD ?? sig.transactionCostUSD,
               zerodhaPayload: sig.zerodhaPayload ? {
                 ...sig.zerodhaPayload,
                 price: evaluated.executableEntryPrice || liveLtp

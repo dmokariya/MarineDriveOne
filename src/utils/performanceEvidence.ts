@@ -8,6 +8,6 @@ export function performanceEvidence(records: QuantTradeRecord[]) {
   for (const t of dated) { equity += t.realizedPnL; peak = Math.max(peak,equity); drawdown = Math.max(drawdown,peak-equity); }
   return { count: trades.length, payoff: wins.length && losses.length ? (gain/wins.length)/(loss/losses.length) : null,
     profitFactor: loss>0 ? gain/loss : null,
-    drawdownINR: dated.length && dated.length === trades.length ? drawdown : null,
+    drawdownUSD: dated.length && dated.length === trades.length ? drawdown : null,
     scope: 'Selected journal/book/time window; net realized P&L, closed-trade drawdown only. Not an independent audit or account-equity Sharpe.' };
 }

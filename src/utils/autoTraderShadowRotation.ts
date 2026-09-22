@@ -37,7 +37,7 @@ function candidateRank(
   shadowMode: boolean,
   research?: ShadowResearchContext
 ): [number, number, number, number, number] {
-  const baseEv = signal.netExpectedValueINR ?? signal.likelihoodCalculation?.expectedValueINR ?? 0;
+  const baseEv = signal.netExpectedValueUSD ?? signal.likelihoodCalculation?.expectedValueUSD ?? 0;
   const baseRR = signal.riskRewardRatio ?? 0;
   const baseGS = signal.goldenGateScore ?? 0;
 
@@ -63,7 +63,7 @@ function candidateRank(
 
     const sampleSize = histOutcomes.sampleSize;
     const empWinRate = histOutcomes.empiricalWinRatePct;
-    const netExpectancy = histOutcomes.netExpectancyINR;
+    const netExpectancy = histOutcomes.netExpectancyUSD;
 
     // Continuous, bounded, confidence-scaled evidence adjustment. A strategy with
     // a validated win rate above/below 50% gets a soft GS delta that grows with

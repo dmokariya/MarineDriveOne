@@ -19,10 +19,10 @@ function trade(id: string, overrides: Partial<EmpiricalTradeOutcome> & Record<st
     entryPrice: 100,
     exitPrice: 101,
     quantity: 65,
-    grossPnlINR: 10,
-    netPnlINR: 10,
+    grossPnlUSD: 10,
+    netPnlUSD: 10,
     rMultiple: 0.1,
-    costsINR: 0,
+    costsUSD: 0,
     result: 'WIN',
     timestampMs: new Date('2026-08-01T10:00:00+05:30').getTime(),
     tradingMode: 'LIVE',
@@ -42,16 +42,16 @@ test('profitable low-win-rate ASYMMETRIC evidence is not judged bad solely due t
     ...Array.from({ length: 2 }, (_, idx) => trade(`asym-win-${idx}`, {
       strategyVersion: 'BREAKOUT_MOMENTUM_V1',
       strategyMandate: 'ASYMMETRIC',
-      netPnlINR: 100,
-      grossPnlINR: 100,
+      netPnlUSD: 100,
+      grossPnlUSD: 100,
       rMultiple: 5,
       result: 'WIN'
     })),
     ...Array.from({ length: 8 }, (_, idx) => trade(`asym-loss-${idx}`, {
       strategyVersion: 'BREAKOUT_MOMENTUM_V1',
       strategyMandate: 'ASYMMETRIC',
-      netPnlINR: -10,
-      grossPnlINR: -10,
+      netPnlUSD: -10,
+      grossPnlUSD: -10,
       rMultiple: -0.5,
       result: 'LOSS'
     }))
@@ -59,7 +59,7 @@ test('profitable low-win-rate ASYMMETRIC evidence is not judged bad solely due t
 
   const strategy = buildCapitalAllocationResearchReport(trades).groups.find(group => group.key === 'STRATEGY|BREAKOUT_MOMENTUM_V1');
   assert.equal(strategy?.winRatePct, 20);
-  assert.equal(strategy?.netExpectancyINR, 12);
+  assert.equal(strategy?.netExpectancyUSD, 12);
   assert.equal(strategy?.mandateAnalysis.strategyMandate, 'ASYMMETRIC');
   assert.equal(strategy?.mandateAnalysis.verdict, 'POSITIVE_RESEARCH');
   assert.equal(strategy?.learningEligibility.mayInfluenceAutoTrader, false);
@@ -70,16 +70,16 @@ test('high-win-rate COMPOUNDER with negative expectancy is not judged good', () 
     ...Array.from({ length: 8 }, (_, idx) => trade(`comp-win-${idx}`, {
       strategyVersion: 'VWAP_REBOUND_V1',
       strategyMandate: 'COMPOUNDER',
-      netPnlINR: 5,
-      grossPnlINR: 5,
+      netPnlUSD: 5,
+      grossPnlUSD: 5,
       rMultiple: 0.1,
       result: 'WIN'
     })),
     ...Array.from({ length: 2 }, (_, idx) => trade(`comp-loss-${idx}`, {
       strategyVersion: 'VWAP_REBOUND_V1',
       strategyMandate: 'COMPOUNDER',
-      netPnlINR: -50,
-      grossPnlINR: -50,
+      netPnlUSD: -50,
+      grossPnlUSD: -50,
       rMultiple: -1,
       result: 'LOSS'
     }))
@@ -87,7 +87,7 @@ test('high-win-rate COMPOUNDER with negative expectancy is not judged good', () 
 
   const strategy = buildCapitalAllocationResearchReport(trades).groups.find(group => group.key === 'STRATEGY|VWAP_REBOUND_V1');
   assert.equal(strategy?.winRatePct, 80);
-  assert.equal(strategy?.netExpectancyINR, -6);
+  assert.equal(strategy?.netExpectancyUSD, -6);
   assert.equal(strategy?.mandateAnalysis.strategyMandate, 'COMPOUNDER');
   assert.equal(strategy?.mandateAnalysis.verdict, 'NEGATIVE_OR_WEAK_RESEARCH');
 });
@@ -96,8 +96,8 @@ test('RESEARCH mandate remains non-Live even when analytics look strong', () => 
   const trades = Array.from({ length: 10 }, (_, idx) => trade(`research-${idx}`, {
     strategyVersion: 'NEW_RESEARCH_IDEA_V1',
     strategyMandate: 'RESEARCH',
-    netPnlINR: 100,
-    grossPnlINR: 100,
+    netPnlUSD: 100,
+    grossPnlUSD: 100,
     rMultiple: 2,
     result: 'WIN'
   }));

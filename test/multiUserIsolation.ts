@@ -27,8 +27,8 @@ test('Multi-User Risk Store Isolation: independent kill-switches and daily P&L',
 
   assert.equal(stateA0.isServerKillSwitchActive, false);
   assert.equal(stateB0.isServerKillSwitchActive, false);
-  assert.equal(stateA0.dailyRealizedPnlINR, 0);
-  assert.equal(stateB0.dailyRealizedPnlINR, 0);
+  assert.equal(stateA0.dailyRealizedPnlUSD, 0);
+  assert.equal(stateB0.dailyRealizedPnlUSD, 0);
 
   // 2. User A toggles Kill Switch; User B must remain inactive
   setServerKillSwitch(true, 'User A Stop Loss Breach', userA);
@@ -48,10 +48,10 @@ test('Multi-User Risk Store Isolation: independent kill-switches and daily P&L',
   const stateA2 = getRiskState(userA);
   const stateB2 = getRiskState(userB);
 
-  assert.equal(stateA2.dailyRealizedPnlINR, -1200);
+  assert.equal(stateA2.dailyRealizedPnlUSD, -1200);
   assert.equal(stateA2.consecutiveLossCount, 1);
 
-  assert.equal(stateB2.dailyRealizedPnlINR, 2500);
+  assert.equal(stateB2.dailyRealizedPnlUSD, 2500);
   assert.equal(stateB2.consecutiveLossCount, 0);
 
   // 4. Updating risk params for User A does not overwrite User B
@@ -105,9 +105,9 @@ test('Multi-User Trade Evidence SQLite Isolation: partitioned trade queries', as
     entryPrice: 120,
     exitPrice: 150,
     quantity: 65,
-    grossPnlINR: 1950,
-    netPnlINR: 1900,
-    costsINR: 50,
+    grossPnlUSD: 1950,
+    netPnlUSD: 1900,
+    costsUSD: 50,
     rMultiple: 2.5,
     result: 'WIN' as const,
     timestampMs: Date.now()
@@ -126,9 +126,9 @@ test('Multi-User Trade Evidence SQLite Isolation: partitioned trade queries', as
     entryPrice: 210,
     exitPrice: 190,
     quantity: 15,
-    grossPnlINR: -300,
-    netPnlINR: -340,
-    costsINR: 40,
+    grossPnlUSD: -300,
+    netPnlUSD: -340,
+    costsUSD: 40,
     rMultiple: -1.0,
     result: 'LOSS' as const,
     timestampMs: Date.now()

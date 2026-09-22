@@ -20,7 +20,7 @@ export interface ExitRetentionWatermark {
   reachedAtMs: number;
   elapsedSeconds?: number | null;
   priceAtTouch?: number | null;
-  unrealizedPnlINR?: number | null;
+  unrealizedPnlUSD?: number | null;
   mfePctAtTouch?: number | null;
   mfeINRAtTouch?: number | null;
 }
@@ -83,7 +83,7 @@ export function applyPositionExitTracking(
           reachedAtMs: nowMs,
           elapsedSeconds: elapsedSec,
           priceAtTouch: finite(metrics.currentPrice),
-          unrealizedPnlINR: finite(metrics.unrealizedPnL),
+          unrealizedPnlUSD: finite(metrics.unrealizedPnL),
           mfePctAtTouch: mfePct,
           mfeINRAtTouch: finite(metrics.mfe)
         });
@@ -110,17 +110,17 @@ export function applyPositionExitTracking(
 
 function resolveTimeToTargetSeconds(
   prev: { direction: 'BUY' | 'SELL'; entryPrice: number; quantity: number; targetPrice?: number },
-  mfeINR: number | null,
+  mfeUSD: number | null,
   elapsedSec: number | null
 ): number | null {
-  if (mfeINR === null || elapsedSec === null) return null;
+  if (mfeUSD === null || elapsedSec === null) return null;
   const target = finite(prev.targetPrice);
   const entry = finite(prev.entryPrice);
   if (target === null || entry === null || target === entry || !finite(prev.quantity)) return null;
-  const distanceINR = prev.direction === 'BUY'
+  const distanceUSD = prev.direction === 'BUY'
     ? (target > entry ? (target - entry) * prev.quantity : 0)
     : (target < entry ? (entry - target) * prev.quantity : 0);
-  return distanceINR > 0 && mfeINR >= distanceINR ? elapsedSec : null;
+  return distanceUSD > 0 && mfeUSD >= distanceUSD ? elapsedSec : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -139,12 +139,12 @@ export function classifyExitReasonClass(reason?: string | null): ExitReasonClass
 
 export interface ExitRetentionTradeMetrics {
   mfePct: number | null;
-  mfeINR: number | null;
+  mfeUSD: number | null;
   maePct: number | null;
-  maeINR: number | null;
+  maeUSD: number | null;
   realizedPct: number | null;
-  realizedINR: number | null;
-  peakUnrealizedINR: number | null;
+  realizedUSD: number | null;
+  peakUnrealizedUSD: number | null;
   givebackPct: number | null;
   profitCaptureRatioPct: number | null;
   holdingTimeMins: number | null;
@@ -154,35 +154,35 @@ export interface ExitRetentionTradeMetrics {
   exitReasonClass: ExitReasonClass;
 }
 
-export function computeProfitCaptureRatioPct(mfeINR: number | null, realizedINR: number | null): number | null {
-  if (mfeINR === null || mfeINR <= 0 || realizedINR === null) return null;
-  return round((realizedINR / mfeINR) * 100);
+export function computeProfitCaptureRatioPct(mfeUSD: number | null, realizedUSD: number | null): number | null {
+  if (mfeUSD === null || mfeUSD <= 0 || realizedUSD === null) return null;
+  return round((realizedUSD / mfeUSD) * 100);
 }
 
 export function computeExitRetentionTradeMetrics(input: {
   mfePct?: number | null;
-  mfeINR?: number | null;
+  mfeUSD?: number | null;
   maePct?: number | null;
-  maeINR?: number | null;
+  maeUSD?: number | null;
   realizedPct?: number | null;
-  realizedINR?: number | null;
+  realizedUSD?: number | null;
   holdingTimeMins?: number | null;
   timeToMFESeconds?: number | null;
   exitReason?: string | null;
 }): ExitRetentionTradeMetrics {
   const mfePct = finite(input.mfePct);
-  const mfeINR = finite(input.mfeINR);
+  const mfeUSD = finite(input.mfeUSD);
   const maePct = finite(input.maePct);
-  const maeINR = finite(input.maeINR);
+  const maeUSD = finite(input.maeUSD);
   const realizedPct = finite(input.realizedPct);
-  const realizedINR = finite(input.realizedINR);
+  const realizedUSD = finite(input.realizedUSD);
   const holdingMins = finite(input.holdingTimeMins);
   const timeToMfe = finite(input.timeToMFESeconds);
   return {
-    mfePct, mfeINR, maePct, maeINR, realizedPct, realizedINR,
-    peakUnrealizedINR: mfeINR,
+    mfePct, mfeUSD, maePct, maeUSD, realizedPct, realizedUSD,
+    peakUnrealizedUSD: mfeUSD,
     givebackPct: mfePct !== null && realizedPct !== null ? round(Math.max(0, mfePct - realizedPct)) : null,
-    profitCaptureRatioPct: computeProfitCaptureRatioPct(mfeINR, realizedINR),
+    profitCaptureRatioPct: computeProfitCaptureRatioPct(mfeUSD, realizedUSD),
     holdingTimeMins: holdingMins,
     timeToMFESeconds: timeToMfe,
     timeMfeToExitSeconds: holdingMins !== null && timeToMfe !== null ? Math.max(0, Math.round(holdingMins * 60 - timeToMfe)) : null,

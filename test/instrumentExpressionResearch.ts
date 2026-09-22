@@ -19,10 +19,10 @@ function outcome(id: string, overrides: Partial<EmpiricalTradeOutcome> & Record<
     entryPrice: 100,
     exitPrice: 108,
     quantity: 65,
-    grossPnlINR: 520,
-    netPnlINR: 470,
+    grossPnlUSD: 520,
+    netPnlUSD: 470,
     rMultiple: 0.72,
-    costsINR: 50,
+    costsUSD: 50,
     result: 'WIN',
     timestampMs: new Date('2026-08-01T10:00:00+05:30').getTime(),
     tradingMode: 'LIVE',
@@ -44,8 +44,8 @@ function outcomeFor(expression: string, id: number, pnl: number): EmpiricalTrade
   const marketRegime: 'BULLISH_TREND' | 'CHOPPY_SIDEWAYS' = id % 2 === 0 ? 'BULLISH_TREND' : 'CHOPPY_SIDEWAYS';
   const base = {
     id: `${expression}-${id}`,
-    netPnlINR: pnl,
-    grossPnlINR: pnl,
+    netPnlUSD: pnl,
+    grossPnlUSD: pnl,
     result: pnl > 0 ? 'WIN' as const : pnl < 0 ? 'LOSS' as const : 'BREAKEVEN' as const,
     rMultiple: pnl > 0 ? 0.7 : -0.9,
     timestampMs: new Date(`2026-08-${String((id % 15) + 1).padStart(2, '0')}T10:00:00+05:30`).getTime(),
@@ -87,7 +87,7 @@ test('instrument-expression research groups trusted evidence by expression', () 
   const weekly = report.groups.find(g => g.expression === 'OPTION_WEEKLY');
   assert.ok(weekly, 'weekly expression group exists');
   assert.ok(weekly.metrics.sampleSize >= 30, 'weekly sample counted');
-  assert.ok(weekly.metrics.netExpectancyINR > weekly.metrics.sampleSize, 'weekly positive net expectancy reflects positive pnls');
+  assert.ok(weekly.metrics.netExpectancyUSD > weekly.metrics.sampleSize, 'weekly positive net expectancy reflects positive pnls');
 });
 
 test('instrument-expression research is research-only and never auto-switches', () => {

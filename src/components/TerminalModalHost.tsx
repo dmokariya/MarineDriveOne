@@ -214,7 +214,7 @@ export function TerminalModalHost({
               addToast('SUCCESS', `${mode} Auto-Trader Activated`, `Auto-Trader is active in ${mode} mode (${quotaDesc}, max ${targetTrades} simultaneous positions).`);
               addLog('SYSTEM', `🤖 ${mode} AUTO-TRADER ACTIVATED: Mode: ${mode}, Session Quota: ${sessionQuota ? `${sessionQuota} trades` : 'Unlimited'}, Max ${targetTrades} concurrent positions, Strategy Gate: ${stratFilter || 'ALL'}.`);
             }}
-            capitalINR={autoTradingCapital}
+            capitalUSD={autoTradingCapital}
             zerodhaCreds={zerodhaCreds}
             localLivePositionsCount={positions.filter((p) => p.status === 'OPEN' && p.mode === 'LIVE').length}
             quotesCount={Object.keys(quotes).length}
@@ -381,7 +381,7 @@ export function TerminalModalHost({
                   bayesianWinRatePct: candidate.candidateScore || 65,
                   quantMemoryWinRatePct: candidate.candidateScore || 65,
                   combinedCalibratedWinRatePct: candidate.candidateScore || 65,
-                  expectedValueINR: 250,
+                  expectedValueUSD: 250,
                   deltaGreeksScore: '+0.50 Delta',
                   sharpeRatioEstimate: 1.8,
                   rationale: `Auditing rejected trade candidate: ${candidate.reason}`

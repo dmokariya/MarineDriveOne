@@ -28,7 +28,7 @@ interface AutoTraderConfirmModalProps {
   isOpen: boolean;
   onClose: () => void;
   onConfirm: (mode: 'LIVE' | 'SHADOW', maxTrades?: number, strategyFilter?: string, targetSessionTrades?: number | null) => void;
-  capitalINR: number;
+  capitalUSD: number;
   zerodhaCreds?: ZerodhaApiCredentials;
   quotesCount?: number;
   initialMaxTrades?: number;
@@ -42,7 +42,7 @@ export const AutoTraderConfirmModal: React.FC<AutoTraderConfirmModalProps> = ({
   isOpen,
   onClose,
   onConfirm,
-  capitalINR,
+  capitalUSD,
   zerodhaCreds,
   quotesCount = 0,
   initialMaxTrades = 5,

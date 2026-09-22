@@ -18,9 +18,9 @@ export interface ChurnOutcomeRow {
   direction?: 'BUY' | 'SELL';
   strategyVersion?: string;
   result: ChurnResult;
-  grossPnlINR: number;
-  costsINR?: number;
-  netPnlINR: number;
+  grossPnlUSD: number;
+  costsUSD?: number;
+  netPnlUSD: number;
   exitReason?: string;
   timestampMs?: number;
   tradingMode?: 'SHADOW' | 'LIVE';
@@ -28,7 +28,7 @@ export interface ChurnOutcomeRow {
   quoteSource?: string;
   brokerExitId?: string | null;
   /** Optional expected edge captured at admission, if available. */
-  expectedEdgeINR?: number;
+  expectedEdgeUSD?: number;
 }
 
 export interface ChurnDecisionRow {
@@ -55,9 +55,9 @@ export function classifyLifecycleIntegrity(row: ChurnOutcomeRow, seenIds?: Reado
   if (!row.id || typeof row.id !== 'string') reasons.push('MISSING_ID');
   if (row.id && seenIds?.has(row.id)) reasons.push('DUPLICATE_ID');
   if (row.tradingMode === 'LIVE' && !row.brokerExitId) reasons.push('LIVE_MISSING_BROKER_EXIT_ID');
-  if (!Number.isFinite(row.netPnlINR)) reasons.push('NON_FINITE_NET_PNL');
-  if (!Number.isFinite(row.grossPnlINR)) reasons.push('NON_FINITE_GROSS_PNL');
-  if (row.exitReason && Number(row.grossPnlINR) === 0 && Number(row.netPnlINR) === 0) {
+  if (!Number.isFinite(row.netPnlUSD)) reasons.push('NON_FINITE_NET_PNL');
+  if (!Number.isFinite(row.grossPnlUSD)) reasons.push('NON_FINITE_GROSS_PNL');
+  if (row.exitReason && Number(row.grossPnlUSD) === 0 && Number(row.netPnlUSD) === 0) {
     reasons.push('EXIT_REASON_WITHOUT_MOVEMENT');
   }
   return { suspicious: reasons.length > 0, reasons };
@@ -126,16 +126,16 @@ export function buildChurnDiagnostic(input: {
     }
     if (row.id) seenIds.add(row.id);
 
-    const gross = Number(row.grossPnlINR) || 0;
-    const cost = Number(row.costsINR) || 0;
-    const net = Number(row.netPnlINR) || 0;
+    const gross = Number(row.grossPnlUSD) || 0;
+    const cost = Number(row.costsUSD) || 0;
+    const net = Number(row.netPnlUSD) || 0;
     grossPnl += gross;
     costs += cost;
     netPnl += net;
     if (gross > 0 && net <= 0) tinyGrossNetLosers += 1;
     if (STOP_RE.test(String(row.exitReason || '')) && !/TIME_STOP/i.test(String(row.exitReason || ''))) stopOuts += 1;
     if (/TIME_STOP/i.test(String(row.exitReason || ''))) timeStops += 1;
-    if (Number.isFinite(row.expectedEdgeINR as number)) { edgeSum += Number(row.expectedEdgeINR); edgeCount += 1; }
+    if (Number.isFinite(row.expectedEdgeUSD as number)) { edgeSum += Number(row.expectedEdgeUSD); edgeCount += 1; }
   }
 
   const verdictCounts: Record<string, number> = {};

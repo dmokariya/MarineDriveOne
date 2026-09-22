@@ -165,13 +165,13 @@ async function runAllTests() {
   // 6. CANDIDATE RANKING BY NET EXPECTED VALUE & NORMALIZATION
   // ---------------------------------------------------------------------------------
   console.log('\n--- 6. Candidate Ranking by Net Expected Value ---');
-  const candidateA = { symbol: 'NIFTY CE', goldenGateScore: 90, netExpectedValueINR: 250, rewardToRiskRatio: 2.0 };
-  const candidateB = { symbol: 'BANKNIFTY CE', goldenGateScore: 60, netExpectedValueINR: 850, rewardToRiskRatio: 2.5 };
-  const candidateC = { symbol: 'FINNIFTY CE', goldenGateScore: 95, netExpectedValueINR: 400, rewardToRiskRatio: 1.8 };
+  const candidateA = { symbol: 'NIFTY CE', goldenGateScore: 90, netExpectedValueUSD: 250, rewardToRiskRatio: 2.0 };
+  const candidateB = { symbol: 'BANKNIFTY CE', goldenGateScore: 60, netExpectedValueUSD: 850, rewardToRiskRatio: 2.5 };
+  const candidateC = { symbol: 'FINNIFTY CE', goldenGateScore: 95, netExpectedValueUSD: 400, rewardToRiskRatio: 1.8 };
 
   const sortedCandidates = [candidateA, candidateB, candidateC].sort((a, b) => {
-    const evA = a.netExpectedValueINR ?? 0;
-    const evB = b.netExpectedValueINR ?? 0;
+    const evA = a.netExpectedValueUSD ?? 0;
+    const evB = b.netExpectedValueUSD ?? 0;
     if (evB !== evA) return evB - evA;
     const rrA = a.rewardToRiskRatio ?? 0;
     const rrB = b.rewardToRiskRatio ?? 0;
@@ -203,10 +203,10 @@ async function runAllTests() {
     entryPrice: 120,
     exitPrice: 150,
     quantity: 65,
-    grossPnlINR: 1950,
-    netPnlINR: 1850,
+    grossPnlUSD: 1950,
+    netPnlUSD: 1850,
     rMultiple: 2.1,
-    costsINR: 100,
+    costsUSD: 100,
     result: 'WIN' as const,
     timestampMs: Date.now(),
     tradingMode: 'LIVE' as const,
@@ -222,10 +222,10 @@ async function runAllTests() {
     entryPrice: 120,
     exitPrice: 105,
     quantity: 65,
-    grossPnlINR: -975,
-    netPnlINR: -1075,
+    grossPnlUSD: -975,
+    netPnlUSD: -1075,
     rMultiple: -1.0,
-    costsINR: 100,
+    costsUSD: 100,
     result: 'LOSS' as const,
     timestampMs: Date.now(),
     tradingMode: 'LIVE' as const,
@@ -312,10 +312,10 @@ async function runAllTests() {
     entryPrice: 120,
     exitPrice: 150,
     quantity: 65,
-    grossPnlINR: 1950,
-    netPnlINR: 1850,
+    grossPnlUSD: 1950,
+    netPnlUSD: 1850,
     rMultiple: 2.0,
-    costsINR: 100,
+    costsUSD: 100,
     result: 'WIN' as const,
     timestampMs: Date.now(),
     tradingMode: 'SHADOW' as const,
@@ -409,10 +409,10 @@ async function runAllTests() {
     entryPrice: 120,
     exitPrice: 140,
     quantity: 65,
-    grossPnlINR: 1300,
-    netPnlINR: 1200,
+    grossPnlUSD: 1300,
+    netPnlUSD: 1200,
     rMultiple: 1.5,
-    costsINR: 100,
+    costsUSD: 100,
     result: 'WIN' as const,
     timestampMs: Date.now(),
     tradingMode: 'SHADOW' as const,

@@ -392,10 +392,10 @@ export function calculatePortfolioGreeks(
 ): PortfolioGreeks {
   let netDelta = 0;
   let netGamma = 0;
-  let netThetaINR = 0;
-  let netVegaINR = 0;
-  let totalExposureINR = 0;
-  let totalPremiumAtRiskINR = 0;
+  let netThetaUSD = 0;
+  let netVegaUSD = 0;
+  let totalExposureUSD = 0;
+  let totalPremiumAtRiskUSD = 0;
   const openCount = positions.filter(p => p.quantity !== 0).length;
 
   for (const pos of positions) {
@@ -415,13 +415,13 @@ export function calculatePortfolioGreeks(
 
     netDelta += delta * shares;
     netGamma += gamma * Math.abs(shares);
-    netThetaINR += theta * shares;
-    netVegaINR += vega * shares;
+    netThetaUSD += theta * shares;
+    netVegaUSD += vega * shares;
 
     const positionValue = Math.abs(shares * price);
-    totalExposureINR += positionValue;
+    totalExposureUSD += positionValue;
     if (isOption && qty > 0) {
-      totalPremiumAtRiskINR += positionValue;
+      totalPremiumAtRiskUSD += positionValue;
     }
   }
 
@@ -432,12 +432,12 @@ export function calculatePortfolioGreeks(
   return {
     netDelta: +(netDelta).toFixed(3),
     netGamma: +(netGamma).toFixed(4),
-    netThetaINR: +(netThetaINR).toFixed(2),
-    netVegaINR: +(netVegaINR).toFixed(2),
+    netThetaUSD: +(netThetaUSD).toFixed(2),
+    netVegaUSD: +(netVegaUSD).toFixed(2),
     directionalBias,
     openPositionsCount: openCount,
-    totalExposureINR: +(totalExposureINR).toFixed(2),
-    totalPremiumAtRiskINR: +(totalPremiumAtRiskINR).toFixed(2),
+    totalExposureUSD: +(totalExposureUSD).toFixed(2),
+    totalPremiumAtRiskUSD: +(totalPremiumAtRiskUSD).toFixed(2),
     updatedAt: new Date().toISOString()
   };
 }

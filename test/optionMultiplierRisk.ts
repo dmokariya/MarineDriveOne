@@ -61,11 +61,11 @@ function testCandidateRiskIsShareEquivalent() {
   // |5.8 - 5.2| = 0.6 per share; 300 shares = 300 * 0.6 = 180 risk.
   const res = evaluatePortfolioRiskGovernor({
     mode: 'SHADOW',
-    accountEquityINR: 100000,
+    accountEquityUSD: 100000,
     activePositions: [],
     candidate: candidate({ quantity: 300 })
   });
-  assert.equal(res.candidateRiskINR, 180, `option candidate risk is share-quantity, got ${res.candidateRiskINR}`);
+  assert.equal(res.candidateRiskUSD, 180, `option candidate risk is share-quantity, got ${res.candidateRiskUSD}`);
   assert.equal(res.portfolioHeatPctAfter, 0.18, 'heat reflects share-quantity risk');
 }
 
@@ -73,7 +73,7 @@ function testOpenPositionRiskIsShareEquivalent() {
   // Existing position 200 shares at 0.6 spread -> 120. Candidate elsewhere is tiny.
   const res = evaluatePortfolioRiskGovernor({
     mode: 'SHADOW',
-    accountEquityINR: 100000,
+    accountEquityUSD: 100000,
     activePositions: [position({ quantity: 200 })],
     candidate: candidate({ underlying: 'QQQ', symbol: 'QQQ260306P00530000', optionStyle: 'PUT', quantity: 100, entryPrice: 3.0, stopLossPrice: 2.9 })
   });
@@ -85,11 +85,11 @@ function testEquityRiskIsNotScaled() {
   // 100 shares at |580-570| = 10 -> risk 1000 (1.0%), NOT 100000 (100%).
   const res = evaluatePortfolioRiskGovernor({
     mode: 'SHADOW',
-    accountEquityINR: 100000,
+    accountEquityUSD: 100000,
     activePositions: [],
     candidate: { symbol: 'SPY', underlying: 'SPY', direction: 'BUY', optionStyle: 'EQUITY', entryPrice: 580, stopLossPrice: 570, quantity: 100, lotSize: 1, strategyVersion: 'ORB_BREAKOUT_V1' }
   });
-  assert.equal(res.candidateRiskINR, 1000, `equity risk must NOT be multiplied, got ${res.candidateRiskINR}`);
+  assert.equal(res.candidateRiskUSD, 1000, `equity risk must NOT be multiplied, got ${res.candidateRiskUSD}`);
 }
 
 function testReduceReturnsWholeContractsInShares() {
@@ -97,14 +97,14 @@ function testReduceReturnsWholeContractsInShares() {
   // Reduce to fit soft limit 5000 -> floor(5000 / 0.6) = 8333 -> snap to 100 = 8300.
   const res = evaluatePortfolioRiskGovernor({
     mode: 'SHADOW',
-    accountEquityINR: 100000,
+    accountEquityUSD: 100000,
     activePositions: [],
     candidate: candidate({ quantity: 10000 })
   });
   assert.equal(res.decision, 'REDUCE');
   assert.equal(res.approved, true);
   assert.equal(res.adjustedQuantity, 8300, `reduced quantity must be whole contracts in shares, got ${res.adjustedQuantity}`);
-  assert.equal(res.candidateRiskINR, 4980, 'reduced risk = 0.6 * 8300');
+  assert.equal(res.candidateRiskUSD, 4980, 'reduced risk = 0.6 * 8300');
 }
 
 function testGreeksAreShareEquivalent() {
@@ -114,11 +114,11 @@ function testGreeksAreShareEquivalent() {
   ]);
   // 0.5*100 - 0.5*100 = 0 net delta; total exposure = 100 * price(default 100) = 10000 each.
   assert.equal(g.netDelta, 0, `net delta must be share-equivalent, got ${g.netDelta}`);
-  assert.ok(g.totalExposureINR >= 10000, `option exposure must be shares x price, got ${g.totalExposureINR}`);
+  assert.ok(g.totalExposureUSD >= 10000, `option exposure must be shares x price, got ${g.totalExposureUSD}`);
 
   const withEquity = calculatePortfolioGreeks([{ tradingsymbol: 'SPY', quantity: 100, currentPrice: 580 }]);
   assert.equal(withEquity.netDelta, 100, '100 shares of stock = delta 100');
-  assert.equal(withEquity.totalExposureINR, 58000, 'equity exposure stays qty*price');
+  assert.equal(withEquity.totalExposureUSD, 58000, 'equity exposure stays qty*price');
 }
 
 testOCCDetectionHelpers();

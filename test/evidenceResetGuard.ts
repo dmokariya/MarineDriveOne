@@ -25,10 +25,10 @@ function makeOutcome(id: string): DbEmpiricalOutcome {
     entryPrice: 100,
     exitPrice: 105,
     quantity: 10,
-    grossPnlINR: 50,
-    netPnlINR: 50,
+    grossPnlUSD: 50,
+    netPnlUSD: 50,
     rMultiple: 1,
-    costsINR: 0,
+    costsUSD: 0,
     result: 'WIN',
     timestampMs: Date.now(),
     createdAt: new Date().toISOString()

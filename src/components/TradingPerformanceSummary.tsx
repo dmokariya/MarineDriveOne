@@ -61,24 +61,24 @@ export const TradingPerformanceSummary: React.FC<TradingPerformanceSummaryProps>
   const realKiteRealizedPnL = (timeframe === 'TODAY' ? realTodayTrades : liveTrades).reduce((acc, t) => acc + (t.realizedPnL || 0), 0);
   const shadowRealizedPnL = (timeframe === 'TODAY' ? shadowTodayTrades : shadowTrades).reduce((acc, t) => acc + (t.realizedPnL || 0), 0);
 
-  const totalWinINR = winningTrades.reduce((acc, t) => acc + (t.realizedPnL || 0), 0);
-  const totalLossINR = Math.abs(losingTrades.reduce((acc, t) => acc + (t.realizedPnL || 0), 0));
+  const totalWinUSD = winningTrades.reduce((acc, t) => acc + (t.realizedPnL || 0), 0);
+  const totalLossUSD = Math.abs(losingTrades.reduce((acc, t) => acc + (t.realizedPnL || 0), 0));
 
   const winRatePct = totalClosedTrades > 0
     ? +((winningTrades.length / totalClosedTrades) * 100).toFixed(1)
     : 0.0;
 
-  const avgWinINR = winningTrades.length > 0
-    ? +(totalWinINR / winningTrades.length).toFixed(2)
+  const avgWinUSD = winningTrades.length > 0
+    ? +(totalWinUSD / winningTrades.length).toFixed(2)
     : 0;
 
-  const avgLossINR = losingTrades.length > 0
-    ? +(totalLossINR / losingTrades.length).toFixed(2)
+  const avgLossUSD = losingTrades.length > 0
+    ? +(totalLossUSD / losingTrades.length).toFixed(2)
     : 0;
 
-  const profitFactor = totalLossINR > 0
-    ? +(totalWinINR / totalLossINR).toFixed(2)
-    : (totalWinINR > 0 ? 99.9 : 0.0);
+  const profitFactor = totalLossUSD > 0
+    ? +(totalWinUSD / totalLossUSD).toFixed(2)
+    : (totalWinUSD > 0 ? 99.9 : 0.0);
 
   const handleExportLogs = () => {
     try {
@@ -316,15 +316,15 @@ export const TradingPerformanceSummary: React.FC<TradingPerformanceSummaryProps>
       <div className="bg-[#0A0B0E] border border-[#1F2937] p-2.5 rounded flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px]">
         <div className="flex items-center space-x-4">
           <span className="text-gray-300">
-            Avg Winning Trade: <strong className="text-emerald-400">+${avgWinINR.toLocaleString('en-US')}</strong>
+            Avg Winning Trade: <strong className="text-emerald-400">+${avgWinUSD.toLocaleString('en-US')}</strong>
           </span>
           <span className="text-gray-300">
-            Avg Losing Trade: <strong className="text-rose-400">-${avgLossINR.toLocaleString('en-US')}</strong>
+            Avg Losing Trade: <strong className="text-rose-400">-${avgLossUSD.toLocaleString('en-US')}</strong>
           </span>
         </div>
 
         <div className="text-gray-400 text-[10px]">
-          Sharpe: <strong className="text-amber-300">N/A — no periodic account returns</strong> • Closed-P&L drawdown: <strong className="text-emerald-400">{evidence.drawdownINR === null ? 'N/A' : `$${evidence.drawdownINR.toFixed(2)}`}</strong>
+          Sharpe: <strong className="text-amber-300">N/A — no periodic account returns</strong> • Closed-P&L drawdown: <strong className="text-emerald-400">{evidence.drawdownUSD === null ? 'N/A' : `$${evidence.drawdownUSD.toFixed(2)}`}</strong>
           <span className="block text-gray-400">N={evidence.count}. {evidence.scope}</span>
         </div>
       </div>

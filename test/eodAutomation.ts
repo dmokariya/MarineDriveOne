@@ -63,6 +63,6 @@ assert.equal(mockStorage.get(EOD_COMPLETION_KEY), '2026-08-28');
 const snapshotResult = generateEodArchiveSnapshot('2026-08-28');
 assert.ok(snapshotResult.success, 'EOD archive snapshot generator must return success');
 assert.ok(typeof snapshotResult.totalTrades === 'number');
-assert.ok(typeof snapshotResult.netPnlINR === 'number');
+assert.ok(typeof snapshotResult.netPnlUSD === 'number');
 
 console.log('EOD automation: 9 tests passed, 0 failed, 0 skipped.');

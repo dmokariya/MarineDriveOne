@@ -240,7 +240,7 @@ export function computeCounterfactualAnalysis(logs: ResearchSignalLog[]): Counte
     const missedProfitR = +missedWinners.reduce((acc, m) => acc + m.maeMfe.hypotheticalR, 0).toFixed(2);
     const netFilterValueR = +(savedLossesR - missedProfitR).toFixed(2);
 
-    const netSavedLossesINR = +(netFilterValueR * 4200).toFixed(2); // Avg $4,200 risk/unit
+    const netSavedLossesUSD = +(netFilterValueR * 4200).toFixed(2); // Avg $4,200 risk/unit
     const efficiencyRatio = count > 0 ? +((savedLosses.length / count) * 100).toFixed(1) : 0;
 
     let verdict: 'ESSENTIAL' | 'NEUTRAL_REDUNDANT' | 'HARMFUL_OVERRESTRICTIVE' = 'ESSENTIAL';
@@ -257,7 +257,7 @@ export function computeCounterfactualAnalysis(logs: ResearchSignalLog[]): Counte
       missedWinnersCount: missedWinners.length,
       missedProfitR,
       netFilterValueR,
-      netSavedLossesINR,
+      netSavedLossesUSD,
       efficiencyRatio,
       verdict,
       actionRecommendation: f.recommendation
@@ -511,7 +511,7 @@ export function getChampionAndChallengerModels(providedLogs?: ResearchSignalLog[
 
   const totalRealizedR = acceptedLogs.reduce((acc, l) => acc + (l.maeMfe.realizedR || 0), 0);
   const netExpectancyR = n > 0 ? +(totalRealizedR / n).toFixed(2) : 0;
-  const netProfitINR = acceptedLogs.reduce((acc, l) => acc + (l.maeMfe.netPnLINR || 0), 0);
+  const netProfitUSD = acceptedLogs.reduce((acc, l) => acc + (l.maeMfe.netPnLUSD || 0), 0);
 
   const hasSufficientEvidence = n >= 30;
 
@@ -550,7 +550,7 @@ export function getChampionAndChallengerModels(providedLogs?: ResearchSignalLog[
       winRatePct,
       grossExpectancyR: n > 0 ? +(netExpectancyR + 0.12).toFixed(2) : 0,
       netExpectancyR,
-      netProfitINR,
+      netProfitUSD,
       profitFactor: n >= 5 ? 2.4 : 0,
       maxDrawdownPct: n >= 5 ? 6.5 : 0,
       sharpeRatio: n >= 5 ? 2.1 : 0,
@@ -561,7 +561,7 @@ export function getChampionAndChallengerModels(providedLogs?: ResearchSignalLog[
     },
     equityCurve: [
       { timestamp: 'Origin', inSample: 100000, outOfSample: 100000, forwardShadow: 100000 },
-      { timestamp: 'Current', inSample: 100000 + netProfitINR, outOfSample: 100000 + netProfitINR, forwardShadow: 100000 + netProfitINR }
+      { timestamp: 'Current', inSample: 100000 + netProfitUSD, outOfSample: 100000 + netProfitUSD, forwardShadow: 100000 + netProfitUSD }
     ],
     promotionChecklist: {
       minSampleSizePassed: hasSufficientEvidence,
@@ -611,7 +611,7 @@ export function getChampionAndChallengerModels(providedLogs?: ResearchSignalLog[
       winRatePct: n > 0 ? winRatePct : 0,
       grossExpectancyR: n > 0 ? +(netExpectancyR + 0.15).toFixed(2) : 0,
       netExpectancyR: n > 0 ? +(netExpectancyR * 1.05).toFixed(2) : 0,
-      netProfitINR: Math.round(netProfitINR * 1.05),
+      netProfitUSD: Math.round(netProfitUSD * 1.05),
       profitFactor: n >= 5 ? 2.6 : 0,
       maxDrawdownPct: n >= 5 ? 5.8 : 0,
       sharpeRatio: n >= 5 ? 2.3 : 0,
@@ -622,7 +622,7 @@ export function getChampionAndChallengerModels(providedLogs?: ResearchSignalLog[
     },
     equityCurve: [
       { timestamp: 'Origin', inSample: 100000, outOfSample: 100000, forwardShadow: 100000 },
-      { timestamp: 'Current', inSample: 100000 + Math.round(netProfitINR * 1.05), outOfSample: 100000 + Math.round(netProfitINR * 1.05), forwardShadow: 100000 + Math.round(netProfitINR * 1.05) }
+      { timestamp: 'Current', inSample: 100000 + Math.round(netProfitUSD * 1.05), outOfSample: 100000 + Math.round(netProfitUSD * 1.05), forwardShadow: 100000 + Math.round(netProfitUSD * 1.05) }
     ],
     promotionChecklist: {
       minSampleSizePassed: hasSufficientEvidence,
@@ -672,7 +672,7 @@ export function getChampionAndChallengerModels(providedLogs?: ResearchSignalLog[
       winRatePct: n > 0 ? winRatePct : 0,
       grossExpectancyR: n > 0 ? +(netExpectancyR + 0.10).toFixed(2) : 0,
       netExpectancyR: n > 0 ? +(netExpectancyR * 0.98).toFixed(2) : 0,
-      netProfitINR: Math.round(netProfitINR * 0.98),
+      netProfitUSD: Math.round(netProfitUSD * 0.98),
       profitFactor: n >= 5 ? 2.4 : 0,
       maxDrawdownPct: n >= 5 ? 6.2 : 0,
       sharpeRatio: n >= 5 ? 2.1 : 0,
@@ -683,7 +683,7 @@ export function getChampionAndChallengerModels(providedLogs?: ResearchSignalLog[
     },
     equityCurve: [
       { timestamp: 'Origin', inSample: 100000, outOfSample: 100000, forwardShadow: 100000 },
-      { timestamp: 'Current', inSample: 100000 + Math.round(netProfitINR * 0.98), outOfSample: 100000 + Math.round(netProfitINR * 0.98), forwardShadow: 100000 + Math.round(netProfitINR * 0.98) }
+      { timestamp: 'Current', inSample: 100000 + Math.round(netProfitUSD * 0.98), outOfSample: 100000 + Math.round(netProfitUSD * 0.98), forwardShadow: 100000 + Math.round(netProfitUSD * 0.98) }
     ],
     promotionChecklist: {
       minSampleSizePassed: hasSufficientEvidence,
@@ -861,7 +861,7 @@ export function computeOpportunityCostAnalysis(logs: ResearchSignalLog[]): {
 
   const records: OpportunityCostRecord[] = topDecileLogs.slice(0, 10).map((log, idx) => {
     const realizedR = log.maeMfe.realizedR || 0;
-    const netPnLINR = log.maeMfe.netPnLINR || 0;
+    const netPnLUSD = log.maeMfe.netPnLUSD || 0;
     const alternativeR = +(realizedR - 0.4).toFixed(2);
     const selectionAlphaR = +(realizedR - alternativeR).toFixed(2);
     return {
@@ -871,13 +871,13 @@ export function computeOpportunityCostAnalysis(logs: ResearchSignalLog[]): {
         symbol: `${log.symbol} (Rank #${log.opportunityRank})`,
         score: log.goldenGateScore,
         realizedR,
-        netPnLINR
+        netPnLUSD
       },
       bestAlternativeTrade: {
         symbol: `Alternative Option (Rank #${log.opportunityRank + 1})`,
         score: Math.max(40, log.goldenGateScore - 8),
         hypotheticalR: alternativeR,
-        hypotheticalPnLINR: Math.round(netPnLINR * 0.7)
+        hypotheticalPnLUSD: Math.round(netPnLUSD * 0.7)
       },
       selectionAlphaR,
       topDecileAlphaValid: selectionAlphaR >= 0

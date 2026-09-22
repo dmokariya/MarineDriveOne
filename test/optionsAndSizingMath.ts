@@ -87,7 +87,7 @@ async function runOptionsAndSizingTests() {
     15000,  // maxPremium
     0.5     // drawdown < 1.0%
   );
-  assert(sizing.riskBudgetINR === 200, '0.20% validation tier allocates exactly $200 risk on $100,000 capital');
+  assert(sizing.riskBudgetUSD === 200, '0.20% validation tier allocates exactly $200 risk on $100,000 capital');
   assert(sizing.lotCount >= 0, 'Allocated lots calculated mathematically');
 
   const stepdownSizing = calculateRiskBasedQuantity(
@@ -100,7 +100,7 @@ async function runOptionsAndSizingTests() {
     1.2 // Drawdown >= 1.0%
   );
   assert(stepdownSizing.isDrawdownStepdownApplied === true, 'Drawdown >= 1.0% activates risk stepdown (50% cut)');
-  assert(stepdownSizing.riskBudgetINR === 100, 'Stepdown cuts per-trade risk in half to $100');
+  assert(stepdownSizing.riskBudgetUSD === 100, 'Stepdown cuts per-trade risk in half to $100');
 
   // 6. Smart Strike Selection & Microstructure Engine — US SPY (numeric values scaled to keep delta 0.50)
   const optimalContractVerdict = evaluateSmartContractSelection({
@@ -144,9 +144,9 @@ async function runOptionsAndSizingTests() {
   // 7. US statutory cost engine (SEC/FINRA/TAF/OCC — no India fees)
   const costCalc = calculateTransactionCosts(120, 150, 65, 'OPTION', 'NSE');
   assert(costCalc.brokerageUSD === 0, 'Alpaca $0 commission (no flat ₹40)');
-  assert(costCalc.gstINR === 0, 'no India GST');
-  assert(costCalc.sebiFeeINR === 0, 'no India SEBI fee');
-  assert(costCalc.stampDutyINR === 0, 'no India stamp duty');
+  assert(costCalc.legacyGstUSD === 0, 'no India GST');
+  assert(costCalc.legacySebiFeeUSD === 0, 'no India SEBI fee');
+  assert(costCalc.legacyStampDutyUSD === 0, 'no India stamp duty');
   assert(costCalc.secFeeUSD > 0, 'SEC Section 31 fee is positive on sell turnover');
   assert(costCalc.tafFeeUSD > 0, 'FINRA TAF is positive');
   assert(costCalc.occFeeUSD === 0.2, 'OCC clearing fee $0.20 per contract');
@@ -169,7 +169,7 @@ async function runOptionsAndSizingTests() {
     orderStatus: 'COMPLETE',
     lotSize: 65
   });
-  assert(microLog.slippageINR === 0.1, 'Microstructure engine calculates 0.1 INR slippage');
+  assert(microLog.slippageUSD === 0.1, 'Microstructure engine calculates 0.1 USD slippage');
   assert(microLog.executionLatencyMs === 14, 'Latency correctly recorded');
   assert(typeof microLog.netAchievableExpectancyR === 'number', 'Calculates net achievable R-expectancy after friction');
 

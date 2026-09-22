@@ -43,10 +43,10 @@ recordOutcomeToDb({
   entryPrice: 120,
   exitPrice: 155,
   quantity: 50,
-  grossPnlINR: 1750,
-  netPnlINR: 1680,
+  grossPnlUSD: 1750,
+  netPnlUSD: 1680,
   rMultiple: 2.1,
-  costsINR: 70,
+  costsUSD: 70,
   result: 'WIN',
   timestampMs: Date.now()
 });
@@ -61,10 +61,10 @@ recordOutcomeToDb({
   entryPrice: 240,
   exitPrice: 215,
   quantity: 30,
-  grossPnlINR: -750,
-  netPnlINR: -820,
+  grossPnlUSD: -750,
+  netPnlUSD: -820,
   rMultiple: -1.0,
-  costsINR: 70,
+  costsUSD: 70,
   result: 'LOSS',
   timestampMs: Date.now()
 });

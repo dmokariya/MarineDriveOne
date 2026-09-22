@@ -21,7 +21,7 @@ const baseCandidate: AutoTraderCandidatePolicyInput = {
   isMustTakeTrade: false,
   isBadTradeWarning: false,
   isCounterTrend: false,
-  netExpectedValueINR: 500,
+  netExpectedValueUSD: 500,
   economicallyUnattractive: false,
   delta: 0.52,
   goldenGateScore: 78,

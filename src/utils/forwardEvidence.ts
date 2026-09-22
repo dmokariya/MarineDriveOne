@@ -102,7 +102,7 @@ export function computeTrendAlignment(trusted: readonly EmpiricalTradeOutcome[])
     const n = outcomes.length;
     const wins = outcomes.filter((o) => o.result === 'WIN').length;
     const rSum = outcomes.reduce((s, o) => s + (Number(o.rMultiple) || 0), 0);
-    const pnl = outcomes.reduce((s, o) => s + (Number(o.netPnlINR) || 0), 0);
+    const pnl = outcomes.reduce((s, o) => s + (Number(o.netPnlUSD) || 0), 0);
     rows.push({
       alignment: key,
       n,

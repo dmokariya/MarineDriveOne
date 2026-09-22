@@ -87,10 +87,10 @@ const outcome: EmpiricalTradeOutcome = {
   entryPrice: 100,
   exitPrice: 101,
   quantity: 75,
-  grossPnlINR: 75,
-  netPnlINR: 75,
+  grossPnlUSD: 75,
+  netPnlUSD: 75,
   rMultiple: 1,
-  costsINR: 0,
+  costsUSD: 0,
   result: 'WIN',
   timestampMs: Date.now()
 };

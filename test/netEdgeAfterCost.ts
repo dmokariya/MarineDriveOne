@@ -45,7 +45,7 @@ test('LIVE rejects economically unattractive; SHADOW stays broad', () => {
     isMustTakeTrade: false,
     isBadTradeWarning: false,
     isCounterTrend: false,
-    netExpectedValueINR: 25,
+    netExpectedValueUSD: 25,
     delta: 0.5,
     goldenGateScore: 70,
     winProbabilityPct: 60

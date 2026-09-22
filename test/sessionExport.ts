@@ -17,8 +17,8 @@ function outcome(id: string, overrides: Partial<SessionVerifiedOutcome> = {}): S
     strategyVersion: 'ORB_BREAKOUT_V1',
     marketRegime: 'BULLISH_TREND',
     result: 'WIN',
-    netPnlINR: 250,
-    costsINR: 40,
+    netPnlUSD: 250,
+    costsUSD: 40,
     timestampMs: 1725800000000,
     tradingMode: 'SHADOW',
     origin: 'AUTO',
@@ -87,10 +87,10 @@ test('buildSessionExport returns the honest research contract', () => {
 
 test('buildSessionExport computes an honest summary over verified outcomes only', () => {
   const wins = [
-    outcome('w1', { result: 'WIN', netPnlINR: 250, costsINR: 40 }),
-    outcome('w2', { result: 'WIN', netPnlINR: 150, costsINR: 30 })
+    outcome('w1', { result: 'WIN', netPnlUSD: 250, costsUSD: 40 }),
+    outcome('w2', { result: 'WIN', netPnlUSD: 150, costsUSD: 30 })
   ];
-  const loss = outcome('l1', { result: 'LOSS', netPnlINR: -120, costsINR: 25 });
+  const loss = outcome('l1', { result: 'LOSS', netPnlUSD: -120, costsUSD: 25 });
   const report = buildSessionExport({
     dateKey: '2026-09-01',
     rows: [sig('s1'), trade('t1'), ...wins.map((o) => ({ kind: 'VERIFIED_OUTCOME', ...o }) as SessionExportRow), { kind: 'VERIFIED_OUTCOME', ...loss } as SessionExportRow],
@@ -106,15 +106,15 @@ test('buildSessionExport computes an honest summary over verified outcomes only'
   assert.equal(report.summary.verifiedOutcomeCount, 3);
   // winRate = wins/(wins+losses) = 66.7%
   assert.equal(report.summary.winRatePct, 66.7);
-  assert.equal(report.summary.totalNetPnlINR, 280);
-  assert.equal(report.summary.totalCostsINR, 95);
+  assert.equal(report.summary.totalNetPnlUSD, 280);
+  assert.equal(report.summary.totalCostsUSD, 95);
 });
 
 test('buildSessionExport counts BREAKEVEN separately and never inflates win rate', () => {
   const report = buildSessionExport({
     dateKey: '2026-09-01',
-    rows: [{ kind: 'VERIFIED_OUTCOME', ...outcome('b1', { result: 'BREAKEVEN', netPnlINR: 0 }) } as SessionExportRow],
-    verifiedOutcomes: [outcome('b1', { result: 'BREAKEVEN', netPnlINR: 0 })]
+    rows: [{ kind: 'VERIFIED_OUTCOME', ...outcome('b1', { result: 'BREAKEVEN', netPnlUSD: 0 }) } as SessionExportRow],
+    verifiedOutcomes: [outcome('b1', { result: 'BREAKEVEN', netPnlUSD: 0 })]
   });
   assert.equal(report.summary.wins, 0);
   assert.equal(report.summary.losses, 0);
@@ -126,7 +126,7 @@ test('buildSessionExport produces a valid CSV and a parseable JSON payload', () 
   const report = buildSessionExport({
     dateKey: '2026-09-01',
     rows: [sig('s1'), trade('t1', { entryPrice: '1,200' })],
-    verifiedOutcomes: [outcome('o1', { result: 'LOSS', netPnlINR: -50, costsINR: 20 })]
+    verifiedOutcomes: [outcome('o1', { result: 'LOSS', netPnlUSD: -50, costsUSD: 20 })]
   });
   assert.ok(report.csv.includes('kind'));
   assert.ok(report.csv.includes('"1,200"')); // delimiter inside a string is quoted
@@ -151,7 +151,7 @@ test('buildSessionExport never relabels unverified rows as verified PnL', () => 
   // A row tagged SIGNAL or EXECUTED_TRADE is NOT a verified outcome and must not
   // contribute to the win/loss summary even if it carries PnL-looking fields.
   const rows: SessionExportRow[] = [
-    trade('t1', { symbol: 'NIFTY 24800 PE', netPnlINR: 9999, result: 'WIN' })
+    trade('t1', { symbol: 'NIFTY 24800 PE', netPnlUSD: 9999, result: 'WIN' })
   ];
   const report = buildSessionExport({
     dateKey: '2026-09-01',
@@ -160,5 +160,5 @@ test('buildSessionExport never relabels unverified rows as verified PnL', () => 
   });
   assert.equal(report.summary.wins, 0);
   assert.equal(report.summary.verifiedOutcomeCount, 0);
-  assert.equal(report.summary.totalNetPnlINR, 0);
+  assert.equal(report.summary.totalNetPnlUSD, 0);
 });

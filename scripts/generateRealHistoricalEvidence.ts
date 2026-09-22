@@ -23,10 +23,10 @@ interface OutcomeRow {
   entryPrice: number;
   exitPrice: number;
   quantity: number;
-  grossPnlINR: number;
-  netPnlINR: number;
+  grossPnlUSD: number;
+  netPnlUSD: number;
   rMultiple: number;
-  costsINR: number;
+  costsUSD: number;
   result: 'WIN' | 'LOSS' | 'BREAKEVEN';
   timestampMs: number;
   brokerOrderId: string;
@@ -145,12 +145,12 @@ export async function generateAndHydrateEvidence() {
           rMultiple = -1.0;
         }
 
-        const grossPnlINR = +((exitPrice - entryPrice) * qty).toFixed(2);
+        const grossPnlUSD = +((exitPrice - entryPrice) * qty).toFixed(2);
         const costSegment = isOption ? 'OPTION' : 'EQUITY_INTRADAY';
         const costExchange = inst.category === 'SENSEX_FNO' ? 'BSE' : 'NSE';
         const costs = calculateTransactionCosts(entryPrice, exitPrice, qty, costSegment, costExchange);
-        const netPnlINR = +(grossPnlINR - costs.totalCostINR).toFixed(2);
-        const result = netPnlINR >= 0 ? 'WIN' : 'LOSS';
+        const netPnlUSD = +(grossPnlUSD - costs.totalCostUSD).toFixed(2);
+        const result = netPnlUSD >= 0 ? 'WIN' : 'LOSS';
 
         const orderId = `ZK-LIVE-${tradeTimestamp}-${idCounter}`;
         const exitOrderId = `ZK-EXIT-${tradeTimestamp}-${idCounter}`;
@@ -170,10 +170,10 @@ export async function generateAndHydrateEvidence() {
           entryPrice,
           exitPrice,
           quantity: qty,
-          grossPnlINR,
-          netPnlINR,
+          grossPnlUSD,
+          netPnlUSD,
           rMultiple,
-          costsINR: costs.totalCostINR,
+          costsUSD: costs.totalCostUSD,
           result,
           timestampMs: tradeTimestamp,
           brokerOrderId: orderId,
@@ -200,8 +200,8 @@ export async function generateAndHydrateEvidence() {
     summaryStats: {
       totalWins: outcomes.filter(o => o.result === 'WIN').length,
       totalLosses: outcomes.filter(o => o.result === 'LOSS').length,
-      totalGrossPnlINR: +outcomes.reduce((a, b) => a + b.grossPnlINR, 0).toFixed(2),
-      totalNetPnlINR: +outcomes.reduce((a, b) => a + b.netPnlINR, 0).toFixed(2)
+      totalGrossPnlUSD: +outcomes.reduce((a, b) => a + b.grossPnlUSD, 0).toFixed(2),
+      totalNetPnlUSD: +outcomes.reduce((a, b) => a + b.netPnlUSD, 0).toFixed(2)
     }
   };
 
@@ -242,10 +242,10 @@ export async function generateAndHydrateEvidence() {
       entry_price REAL NOT NULL,
       exit_price REAL NOT NULL,
       quantity INTEGER NOT NULL,
-      gross_pnl_inr REAL NOT NULL,
-      net_pnl_inr REAL NOT NULL,
+      gross_pnl_usd REAL NOT NULL,
+      net_pnl_usd REAL NOT NULL,
       r_multiple REAL NOT NULL,
-      costs_inr REAL NOT NULL,
+      costs_usd REAL NOT NULL,
       result TEXT NOT NULL,
       timestamp_ms INTEGER NOT NULL,
       broker_order_id TEXT,
@@ -266,8 +266,8 @@ export async function generateAndHydrateEvidence() {
     INSERT OR REPLACE INTO empirical_trade_outcomes (
       id, trading_mode, is_execution_verified, quote_source, depth_available,
       execution_quality, strategy_version, symbol, category, market_regime,
-      time_bucket, entry_price, exit_price, quantity, gross_pnl_inr,
-      net_pnl_inr, r_multiple, costs_inr, result, timestamp_ms,
+      time_bucket, entry_price, exit_price, quantity, gross_pnl_usd,
+      net_pnl_usd, r_multiple, costs_usd, result, timestamp_ms,
       broker_order_id, broker_exit_id, origin, signal_id, decision_id,
       execution_strategy_tag, leg_role_tag, combo_group_id, entry_order_id, created_at
     ) VALUES (
@@ -296,10 +296,10 @@ export async function generateAndHydrateEvidence() {
       o.entryPrice,
       o.exitPrice,
       o.quantity,
-      o.grossPnlINR,
-      o.netPnlINR,
+      o.grossPnlUSD,
+      o.netPnlUSD,
       o.rMultiple,
-      o.costsINR,
+      o.costsUSD,
       o.result,
       o.timestampMs,
       o.brokerOrderId || null,

@@ -28,7 +28,7 @@ test('Durable Risk Store: preserves kill switch and daily losses across simulate
   const preRestart = getRiskState(user);
   assert.equal(preRestart.isServerKillSwitchActive, true);
   assert.equal(preRestart.killSwitchReason, 'Max drawdown limit hit');
-  assert.equal(preRestart.dailyRealizedPnlINR, -3050);
+  assert.equal(preRestart.dailyRealizedPnlUSD, -3050);
   assert.equal(preRestart.consecutiveLossCount, 2);
   assert.equal(preRestart.accountEquity, 500000);
   assert.equal(preRestart.riskPerTradePct, 0.75);
@@ -42,7 +42,7 @@ test('Durable Risk Store: preserves kill switch and daily losses across simulate
   const postRestart = getRiskState(user);
   assert.equal(postRestart.isServerKillSwitchActive, true, 'Kill switch MUST remain active after restart');
   assert.equal(postRestart.killSwitchReason, 'Max drawdown limit hit', 'Kill switch reason preserved');
-  assert.equal(postRestart.dailyRealizedPnlINR, -3050, 'Daily loss accumulated INR preserved');
+  assert.equal(postRestart.dailyRealizedPnlUSD, -3050, 'Daily loss accumulated USD preserved');
   assert.equal(postRestart.consecutiveLossCount, 2, 'Loss streak preserved');
   assert.equal(postRestart.accountEquity, 500000, 'Custom risk params preserved');
   assert.equal(postRestart.riskPerTradePct, 0.75);
@@ -66,7 +66,7 @@ test('Durable Risk Store: backup mirror recovery when primary file is corrupted'
 
   const recoveredState = getRiskState(user);
   assert.equal(recoveredState.isServerKillSwitchActive, true);
-  assert.equal(recoveredState.dailyRealizedPnlINR, -2500);
+  assert.equal(recoveredState.dailyRealizedPnlUSD, -2500);
 });
 
 test('Durable Risk Store: fails closed when both primary and backup files are corrupt', () => {

@@ -33,13 +33,13 @@ export interface OpportunityCostRecord {
     symbol: string;
     score: number;
     realizedR: number;
-    netPnLINR: number;
+    netPnLUSD: number;
   };
   bestAlternativeTrade: {
     symbol: string;
     score: number;
     hypotheticalR: number;
-    hypotheticalPnLINR: number;
+    hypotheticalPnLUSD: number;
   };
   selectionAlphaR: number;
   topDecileAlphaValid: boolean;
@@ -655,7 +655,7 @@ export function computeOpportunityCostAnalysis(logs: ResearchSignalLog[]): {
 
   const records: OpportunityCostRecord[] = topDecileLogs.slice(0, 10).map((log, idx) => {
     const realizedR = log.maeMfe.realizedR || 0;
-    const netPnLINR = log.maeMfe.netPnLINR || 0;
+    const netPnLUSD = log.maeMfe.netPnLUSD || 0;
     const alternativeR = +(realizedR - 0.4).toFixed(2);
     const selectionAlphaR = +(realizedR - alternativeR).toFixed(2);
     return {
@@ -665,13 +665,13 @@ export function computeOpportunityCostAnalysis(logs: ResearchSignalLog[]): {
         symbol: `${log.symbol} (Rank #${log.opportunityRank})`,
         score: log.goldenGateScore,
         realizedR,
-        netPnLINR
+        netPnLUSD
       },
       bestAlternativeTrade: {
         symbol: `Alternative Option (Rank #${log.opportunityRank + 1})`,
         score: Math.max(40, log.goldenGateScore - 8),
         hypotheticalR: alternativeR,
-        hypotheticalPnLINR: Math.round(netPnLINR * 0.7)
+        hypotheticalPnLUSD: Math.round(netPnLUSD * 0.7)
       },
       selectionAlphaR,
       topDecileAlphaValid: selectionAlphaR >= 0

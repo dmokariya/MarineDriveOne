@@ -44,7 +44,7 @@ function candidate(overrides: Record<string, unknown> = {}) {
 function testCorrelatedPositionsTightenRisk() {
   const result = evaluatePortfolioRiskGovernor({
     mode: 'LIVE',
-    accountEquityINR: 100000,
+    accountEquityUSD: 100000,
     activePositions: [
       position({ symbol: 'SPY250306C00580000', tradingsymbol: 'SPY250306C00580000' }),
       position({ symbol: 'SPY250306C00590000', tradingsymbol: 'SPY250306C00590000' })
@@ -58,7 +58,7 @@ function testCorrelatedPositionsTightenRisk() {
 function testExcessivePortfolioHeatBlocks() {
   const result = evaluatePortfolioRiskGovernor({
     mode: 'LIVE',
-    accountEquityINR: 100000,
+    accountEquityUSD: 100000,
     activePositions: [
       position({ symbol: 'SPY250306C00580000', tradingsymbol: 'SPY250306C00580000', quantity: 100, entryPrice: 30, stopLossPrice: 25 })
     ],
@@ -71,7 +71,7 @@ function testExcessivePortfolioHeatBlocks() {
 function testDiversifiedExposureStillWorks() {
   const result = evaluatePortfolioRiskGovernor({
     mode: 'LIVE',
-    accountEquityINR: 200000,
+    accountEquityUSD: 200000,
     activePositions: [
       position({ symbol: 'SPY', tradingsymbol: 'SPY', exchange: 'NASDAQ', quantity: 100, entryPrice: 580, stopLossPrice: 570, strategyVersion: 'VWAP_PULLBACK_V1' })
     ],
@@ -84,8 +84,8 @@ function testDiversifiedExposureStillWorks() {
 function testExistingDailyDrawdownSafeguardStillBlocks() {
   const result = evaluatePortfolioRiskGovernor({
     mode: 'LIVE',
-    accountEquityINR: 100000,
-    dailyRealizedPnlINR: -900,
+    accountEquityUSD: 100000,
+    dailyRealizedPnlUSD: -900,
     activePositions: [],
     candidate: candidate()
   });
@@ -96,7 +96,7 @@ function testExistingDailyDrawdownSafeguardStillBlocks() {
 function testLearningCannotOverrideGovernor() {
   const result = evaluatePortfolioRiskGovernor({
     mode: 'LIVE',
-    accountEquityINR: 100000,
+    accountEquityUSD: 100000,
     learningOverrideRequested: true,
     activePositions: [
       position({ symbol: 'SPY250306C00580000', tradingsymbol: 'SPY250306C00580000' }),
@@ -112,7 +112,7 @@ function testLearningCannotOverrideGovernor() {
 function testGreekDirectionalExposureIsMeasured() {
   const result = evaluatePortfolioRiskGovernor({
     mode: 'LIVE',
-    accountEquityINR: 100000,
+    accountEquityUSD: 100000,
     activePositions: [
       position({ symbol: 'SPY250306C00580000', tradingsymbol: 'SPY250306C00580000' }),
       position({ symbol: 'SPY250306C00600000', tradingsymbol: 'SPY250306C00600000' }),
@@ -137,7 +137,7 @@ function testGreekDirectionalExposureIsMeasured() {
 function testDiverseGreeksPortfolioStaysApproved() {
   const result = evaluatePortfolioRiskGovernor({
     mode: 'LIVE',
-    accountEquityINR: 200000,
+    accountEquityUSD: 200000,
     activePositions: [
       position({ symbol: 'SPY', tradingsymbol: 'SPY', exchange: 'NASDAQ', quantity: 100, entryPrice: 580, stopLossPrice: 570, strategyVersion: 'VWAP_PULLBACK_V1' })
     ],

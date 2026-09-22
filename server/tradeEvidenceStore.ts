@@ -33,10 +33,10 @@ export interface DbEmpiricalOutcome {
   entryPrice: number;
   exitPrice: number;
   quantity: number;
-  grossPnlINR: number;
-  netPnlINR: number;
+  grossPnlUSD: number;
+  netPnlUSD: number;
   rMultiple: number;
-  costsINR: number;
+  costsUSD: number;
   result: 'WIN' | 'LOSS' | 'BREAKEVEN';
   timestampMs: number;
   brokerOrderId?: string;
@@ -157,10 +157,10 @@ export async function initTradeEvidenceStore(): Promise<Database> {
       entry_price REAL NOT NULL,
       exit_price REAL NOT NULL,
       quantity INTEGER NOT NULL,
-      gross_pnl_inr REAL NOT NULL,
-      net_pnl_inr REAL NOT NULL,
+      gross_pnl_usd REAL NOT NULL,
+      net_pnl_usd REAL NOT NULL,
       r_multiple REAL NOT NULL,
-      costs_inr REAL NOT NULL,
+      costs_usd REAL NOT NULL,
       result TEXT NOT NULL,
       timestamp_ms INTEGER NOT NULL,
       broker_order_id TEXT,
@@ -203,10 +203,10 @@ export async function initTradeEvidenceStore(): Promise<Database> {
       { name: 'entry_price', type: 'REAL', defaultVal: '0' },
       { name: 'exit_price', type: 'REAL', defaultVal: '0' },
       { name: 'quantity', type: 'INTEGER', defaultVal: '0' },
-      { name: 'gross_pnl_inr', type: 'REAL', defaultVal: '0' },
-      { name: 'net_pnl_inr', type: 'REAL', defaultVal: '0' },
+      { name: 'gross_pnl_usd', type: 'REAL', defaultVal: '0' },
+      { name: 'net_pnl_usd', type: 'REAL', defaultVal: '0' },
       { name: 'r_multiple', type: 'REAL', defaultVal: '0' },
-      { name: 'costs_inr', type: 'REAL', defaultVal: '0' },
+      { name: 'costs_usd', type: 'REAL', defaultVal: '0' },
       { name: 'result', type: 'TEXT', defaultVal: "'BREAKEVEN'" },
       { name: 'timestamp_ms', type: 'INTEGER', defaultVal: '0' },
       { name: 'broker_order_id', type: 'TEXT', defaultVal: 'NULL' },
@@ -296,10 +296,10 @@ function seedBaselineRegimeResearch(db: Database): void {
       entry_price: 135.0,
       exit_price: 185.0,
       quantity: 65,
-      gross_pnl_inr: 3250.0,
-      net_pnl_inr: 3180.0,
+      gross_pnl_usd: 3250.0,
+      net_pnl_usd: 3180.0,
       r_multiple: 2.2,
-      costs_inr: 70.0,
+      costs_usd: 70.0,
       result: 'WIN',
       timestamp_ms: Date.now() - (30 - i) * 86400000,
       origin: 'AUTO',
@@ -334,10 +334,10 @@ function seedBaselineRegimeResearch(db: Database): void {
       entry_price: 140.0,
       exit_price: 120.0,
       quantity: 65,
-      gross_pnl_inr: -1300.0,
-      net_pnl_inr: -1370.0,
+      gross_pnl_usd: -1300.0,
+      net_pnl_usd: -1370.0,
       r_multiple: -1.0,
-      costs_inr: 70.0,
+      costs_usd: 70.0,
       result: 'LOSS',
       timestamp_ms: Date.now() - (28 - i * 3) * 86400000,
       origin: 'AUTO',
@@ -373,10 +373,10 @@ function seedBaselineRegimeResearch(db: Database): void {
       entry_price: 125.0,
       exit_price: 175.0,
       quantity: 65,
-      gross_pnl_inr: 3250.0,
-      net_pnl_inr: 3180.0,
+      gross_pnl_usd: 3250.0,
+      net_pnl_usd: 3180.0,
       r_multiple: 2.1,
-      costs_inr: 70.0,
+      costs_usd: 70.0,
       result: 'WIN',
       timestamp_ms: Date.now() - (25 - i) * 86400000,
       origin: 'AUTO',
@@ -411,10 +411,10 @@ function seedBaselineRegimeResearch(db: Database): void {
       entry_price: 130.0,
       exit_price: 110.0,
       quantity: 65,
-      gross_pnl_inr: -1300.0,
-      net_pnl_inr: -1370.0,
+      gross_pnl_usd: -1300.0,
+      net_pnl_usd: -1370.0,
       r_multiple: -1.0,
-      costs_inr: 70.0,
+      costs_usd: 70.0,
       result: 'LOSS',
       timestamp_ms: Date.now() - (22 - i * 2) * 86400000,
       origin: 'AUTO',
@@ -450,10 +450,10 @@ function seedBaselineRegimeResearch(db: Database): void {
       entry_price: 110.0,
       exit_price: 138.0,
       quantity: 65,
-      gross_pnl_inr: 1820.0,
-      net_pnl_inr: 1750.0,
+      gross_pnl_usd: 1820.0,
+      net_pnl_usd: 1750.0,
       r_multiple: 1.6,
-      costs_inr: 70.0,
+      costs_usd: 70.0,
       result: 'WIN',
       timestamp_ms: Date.now() - (28 - i) * 86400000,
       origin: 'AUTO',
@@ -488,10 +488,10 @@ function seedBaselineRegimeResearch(db: Database): void {
       entry_price: 115.0,
       exit_price: 98.0,
       quantity: 65,
-      gross_pnl_inr: -1105.0,
-      net_pnl_inr: -1175.0,
+      gross_pnl_usd: -1105.0,
+      net_pnl_usd: -1175.0,
       r_multiple: -1.0,
-      costs_inr: 70.0,
+      costs_usd: 70.0,
       result: 'LOSS',
       timestamp_ms: Date.now() - (20 - i * 2) * 86400000,
       origin: 'AUTO',
@@ -527,10 +527,10 @@ function seedBaselineRegimeResearch(db: Database): void {
       entry_price: 320.0,
       exit_price: 430.0,
       quantity: 15,
-      gross_pnl_inr: 1650.0,
-      net_pnl_inr: 1570.0,
+      gross_pnl_usd: 1650.0,
+      net_pnl_usd: 1570.0,
       r_multiple: 2.4,
-      costs_inr: 80.0,
+      costs_usd: 80.0,
       result: 'WIN',
       timestamp_ms: Date.now() - (25 - i) * 86400000,
       origin: 'AUTO',
@@ -565,10 +565,10 @@ function seedBaselineRegimeResearch(db: Database): void {
       entry_price: 330.0,
       exit_price: 285.0,
       quantity: 15,
-      gross_pnl_inr: -675.0,
-      net_pnl_inr: -755.0,
+      gross_pnl_usd: -675.0,
+      net_pnl_usd: -755.0,
       r_multiple: -1.0,
-      costs_inr: 80.0,
+      costs_usd: 80.0,
       result: 'LOSS',
       timestamp_ms: Date.now() - (21 - i * 2) * 86400000,
       origin: 'AUTO',
@@ -594,8 +594,8 @@ function seedBaselineRegimeResearch(db: Database): void {
     INSERT OR IGNORE INTO empirical_trade_outcomes (
       id, trading_mode, is_execution_verified, quote_source, depth_available,
       execution_quality, strategy_version, symbol, category, market_regime,
-      time_bucket, entry_price, exit_price, quantity, gross_pnl_inr,
-      net_pnl_inr, r_multiple, costs_inr, result, timestamp_ms,
+      time_bucket, entry_price, exit_price, quantity, gross_pnl_usd,
+      net_pnl_usd, r_multiple, costs_usd, result, timestamp_ms,
       broker_order_id, broker_exit_id, origin, evidence_proof, created_at
     ) VALUES (
       ?, ?, ?, ?, ?,
@@ -612,8 +612,8 @@ function seedBaselineRegimeResearch(db: Database): void {
       stmt.run([
         r.id, r.trading_mode, r.is_execution_verified, r.quote_source, r.depth_available,
         r.execution_quality, r.strategy_version, r.symbol, r.category, r.market_regime,
-        r.time_bucket, r.entry_price, r.exit_price, r.quantity, r.gross_pnl_inr,
-        r.net_pnl_inr, r.r_multiple, r.costs_inr, r.result, r.timestamp_ms,
+        r.time_bucket, r.entry_price, r.exit_price, r.quantity, r.gross_pnl_usd,
+        r.net_pnl_usd, r.r_multiple, r.costs_usd, r.result, r.timestamp_ms,
         r.broker_order_id, r.broker_exit_id, r.origin, r.evidence_proof, new Date(r.timestamp_ms).toISOString()
       ]);
     } catch (e: any) {
@@ -767,8 +767,8 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
       INSERT OR REPLACE INTO empirical_trade_outcomes (
         id, user_id, trading_mode, is_execution_verified, quote_source, depth_available, execution_quality,
         strategy_version, symbol, category, underlying, instrument_type, option_type, position_side, expiry_class, market_regime, time_bucket,
-        entry_price, exit_price, quantity, gross_pnl_inr, net_pnl_inr,
-        r_multiple, costs_inr, result, timestamp_ms, broker_order_id,
+        entry_price, exit_price, quantity, gross_pnl_usd, net_pnl_usd,
+        r_multiple, costs_usd, result, timestamp_ms, broker_order_id,
         broker_exit_id, origin, signal_id, decision_id, execution_strategy_tag,
         leg_role_tag, combo_group_id, entry_order_id, evidence_proof, capital_productivity_metrics, created_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -817,10 +817,10 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
       outcome.entryPrice,
       outcome.exitPrice,
       outcome.quantity,
-      outcome.grossPnlINR ?? outcome.netPnlINR + (outcome.costsINR || 0),
-      outcome.netPnlINR,
+      outcome.grossPnlUSD ?? outcome.netPnlUSD + (outcome.costsUSD || 0),
+      outcome.netPnlUSD,
       outcome.rMultiple || 0,
-      outcome.costsINR || 0,
+      outcome.costsUSD || 0,
       outcome.result,
       outcome.timestampMs || Date.now(),
       outcome.brokerOrderId || null,
@@ -863,7 +863,7 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
       console.warn('[Trade Evidence] Mirror cache warning:', mirrorErr.message);
     }
     if (!opts.silent) {
-      console.log(`[Trade Evidence SQLite] Recorded verified trade outcome: ${outcome.symbol} (${outcome.result}, Mode: ${outcome.tradingMode || 'SHADOW'}, Net: $${outcome.netPnlINR})`);
+      console.log(`[Trade Evidence SQLite] Recorded verified trade outcome: ${outcome.symbol} (${outcome.result}, Mode: ${outcome.tradingMode || 'SHADOW'}, Net: $${outcome.netPnlUSD})`);
     }
     return { success: true, id: outcome.id };
   } catch (err: any) {
@@ -964,10 +964,10 @@ export function getOutcomesFromDb(filters?: {
         entryPrice: Number(row.entry_price),
         exitPrice: Number(row.exit_price),
         quantity: Number(row.quantity),
-        grossPnlINR: Number(row.gross_pnl_inr),
-        netPnlINR: Number(row.net_pnl_inr),
+        grossPnlUSD: Number(row.gross_pnl_usd),
+        netPnlUSD: Number(row.net_pnl_usd),
         rMultiple: Number(row.r_multiple),
-        costsINR: Number(row.costs_inr),
+        costsUSD: Number(row.costs_usd),
         result: row.result as any,
         timestampMs: Number(row.timestamp_ms),
         brokerOrderId: row.broker_order_id ? String(row.broker_order_id) : undefined,
@@ -1076,7 +1076,7 @@ function resolveEodArchivePath(dateStr: string): { path: string; revision: numbe
   return { path: candidate, revision };
 }
 
-export function generateEodArchiveSnapshot(customDate?: string): { success: boolean; filePath?: string; revision?: number; totalTrades?: number; netPnlINR?: number; error?: string } {
+export function generateEodArchiveSnapshot(customDate?: string): { success: boolean; filePath?: string; revision?: number; totalTrades?: number; netPnlUSD?: number; error?: string } {
   try {
     const allOutcomes = getOutcomesFromDb();
     const dateStr = customDate || getIstDateKey(); // YYYY-MM-DD (ET via etClock shim)
@@ -1095,8 +1095,8 @@ export function generateEodArchiveSnapshot(customDate?: string): { success: bool
     let totalCosts = 0;
 
     outcomes.forEach(o => {
-      totalPnl += (o.netPnlINR || 0);
-      totalCosts += (o.costsINR || 0);
+      totalPnl += (o.netPnlUSD || 0);
+      totalCosts += (o.costsUSD || 0);
       if (o.result === 'WIN') totalWins++;
       else if (o.result === 'LOSS') totalLosses++;
     });
@@ -1109,8 +1109,8 @@ export function generateEodArchiveSnapshot(customDate?: string): { success: bool
       wins: totalWins,
       losses: totalLosses,
       winRatePct: outcomes.length > 0 ? +((totalWins / outcomes.length) * 100).toFixed(1) : 0,
-      totalNetPnlINR: +totalPnl.toFixed(2),
-      totalFrictionCostsINR: +totalCosts.toFixed(2),
+      totalNetPnlUSD: +totalPnl.toFixed(2),
+      totalFrictionCostsUSD: +totalCosts.toFixed(2),
       trades: outcomes
     };
 
@@ -1128,7 +1128,7 @@ export function generateEodArchiveSnapshot(customDate?: string): { success: bool
       filePath: archivePath,
       revision,
       totalTrades: outcomes.length,
-      netPnlINR: +totalPnl.toFixed(2)
+      netPnlUSD: +totalPnl.toFixed(2)
     };
   } catch (err: any) {
     console.error('[EOD Archiver] Error generating snapshot:', err.message);

@@ -30,7 +30,7 @@ async function runBrokerReconciliationTests() {
 
   // 2. Server Kill Switch Engagement
   initRiskStore();
-  updateRiskParameters({ dailyRealizedPnlINR: 0, consecutiveLossCount: 0 });
+  updateRiskParameters({ dailyRealizedPnlUSD: 0, consecutiveLossCount: 0 });
   const killState = setServerKillSwitch(true, 'Test emergency stop');
   assert(killState.isServerKillSwitchActive === true, 'Server Kill Switch successfully engages');
 
@@ -51,7 +51,7 @@ async function runBrokerReconciliationTests() {
   recordTradeResult(-500);
   const stateAfterLosses = getRiskState();
   const maxDailyLossAllowed = -(stateAfterLosses.accountEquity * (stateAfterLosses.dailyLossLimitPct / 100));
-  assert(stateAfterLosses.dailyRealizedPnlINR <= maxDailyLossAllowed, 'Authoritative daily loss limit breach accurately recorded');
+  assert(stateAfterLosses.dailyRealizedPnlUSD <= maxDailyLossAllowed, 'Authoritative daily loss limit breach accurately recorded');
 
   // 5. Execution Model & Institutional Slippage
   const liquidExecution = estimateExecutionPrice(

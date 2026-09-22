@@ -37,10 +37,10 @@ function signal(symbol: string, ev: number, capital: number, risk: number): Live
     spotPriceUsed: 24800,
     underlyingSymbol: symbol.startsWith('BANK') ? 'BANKNIFTY' : 'NIFTY',
     expectedTimeHorizon: '10 - 20 Mins',
-    netExpectedValueINR: ev,
-    capitalRequiredINR: capital,
-    maxRiskINR: risk,
-    likelihoodCalculation: { expectedValueINR: ev } as any,
+    netExpectedValueUSD: ev,
+    capitalRequiredUSD: capital,
+    maxRiskUSD: risk,
+    likelihoodCalculation: { expectedValueUSD: ev } as any,
     zerodhaPayload: { tradingsymbol: symbol, exchange: 'NFO', transaction_type: 'BUY', quantity: 65, order_type: 'LIMIT', product: 'MIS', price: 100 }
   };
 }
@@ -72,10 +72,10 @@ test('capital productivity uses actual trade values and leaves unavailable measu
   } as ActivePosition;
 
   const metrics = calculateCompletedTradeCapitalProductivity(pos, 600, 50);
-  assert.equal(metrics.capitalDeployedINR, 6500);
-  assert.equal(metrics.capitalAtRiskINR, 650);
+  assert.equal(metrics.capitalDeployedUSD, 6500);
+  assert.equal(metrics.capitalAtRiskUSD, 650);
   assert.equal(metrics.returnOnCapitalPct, 9.23);
-  assert.equal(metrics.pnlPerRiskINR, 0.92);
+  assert.equal(metrics.pnlPerRiskUSD, 0.92);
   assert.equal(metrics.MFE_INR, 900);
   assert.equal(metrics.MAE_INR, -260);
   assert.equal(metrics.timeToMFESeconds, null);
@@ -85,7 +85,7 @@ test('capital productivity uses actual trade values and leaves unavailable measu
 test('sub-1-lot candidate capital metrics remain unverifiable and do not fabricate capital returns', () => {
   const metrics = calculateCandidateCapitalProductivity(signal('NIFTY26SEP24800CE', 100, 0, 0));
   assert.equal(metrics.expectedReturnOnCapitalPct, null);
-  assert.equal(metrics.expectedProfitPerRiskINR, null);
+  assert.equal(metrics.expectedProfitPerRiskUSD, null);
   assert.equal(metrics.verificationStatus, 'UNVERIFIED');
 });
 
@@ -117,10 +117,10 @@ test('capital allocation research respects trusted evidence tiers and N<20 obser
     entryPrice: 100,
     exitPrice: 110,
     quantity: 65,
-    grossPnlINR: 650,
-    netPnlINR: 600,
+    grossPnlUSD: 650,
+    netPnlUSD: 600,
     rMultiple: 0.92,
-    costsINR: 50,
+    costsUSD: 50,
     result: 'WIN',
     timestampMs: Date.now(),
     tradingMode: 'LIVE',
@@ -132,15 +132,15 @@ test('capital allocation research respects trusted evidence tiers and N<20 obser
     brokerExitId: 'B2',
     origin: 'AUTO',
     capitalProductivityMetrics: {
-      capitalDeployedINR: 6500,
-      capitalAtRiskINR: 650,
+      capitalDeployedUSD: 6500,
+      capitalAtRiskUSD: 650,
       holdingTimeMinutes: 30,
-      netPnlINR: 600,
+      netPnlUSD: 600,
       returnOnCapitalPct: 9.23,
       returnOnCapitalPerHourPct: 18.46,
-      netExpectancyContributionINR: 600,
-      pnlPerMinuteINR: 20,
-      pnlPerRiskINR: 0.92,
+      netExpectancyContributionUSD: 600,
+      pnlPerMinuteUSD: 20,
+      pnlPerRiskUSD: 0.92,
       MFE_INR: 900,
       MFE_PCT: 13.85,
       MFE_R: 1.38,
@@ -150,9 +150,9 @@ test('capital allocation research respects trusted evidence tiers and N<20 obser
       timeToMFESeconds: null,
       timeToMAESeconds: null,
       timeToTargetSeconds: null,
-      realizedSlippageINR: 0,
+      realizedSlippageUSD: 0,
       realizedSlippagePct: 0,
-      totalFrictionINR: 50,
+      totalFrictionUSD: 50,
       capitalOccupancyMinutes: 30,
       verificationStatus: 'VERIFIED'
     }
@@ -181,10 +181,10 @@ test('100 verified trades from one day remain observation-only and cannot influe
     entryPrice: 100,
     exitPrice: 110,
     quantity: 65,
-    grossPnlINR: 650,
-    netPnlINR: 600,
+    grossPnlUSD: 650,
+    netPnlUSD: 600,
     rMultiple: 0.92,
-    costsINR: 50,
+    costsUSD: 50,
     result: 'WIN',
     timestampMs: sameDayMs + idx * 1000,
     tradingMode: 'LIVE',
@@ -225,10 +225,10 @@ test('well-spread verified and out-of-sample evidence becomes eligible research 
       entryPrice: 100,
       exitPrice: idx % 3 === 0 ? 96 : 112,
       quantity: 65,
-      grossPnlINR: idx % 3 === 0 ? -260 : 780,
-      netPnlINR: idx % 3 === 0 ? -300 : 730,
+      grossPnlUSD: idx % 3 === 0 ? -260 : 780,
+      netPnlUSD: idx % 3 === 0 ? -300 : 730,
       rMultiple: idx % 3 === 0 ? -0.46 : 1.12,
-      costsINR: 50,
+      costsUSD: 50,
       result: idx % 3 === 0 ? 'LOSS' : 'WIN',
       timestampMs: startMs + dayOffset * 86400000 + Math.floor(idx / 15) * 60000,
       tradingMode: 'LIVE',

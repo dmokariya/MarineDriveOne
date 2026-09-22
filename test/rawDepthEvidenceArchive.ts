@@ -42,10 +42,10 @@ function signal(overrides: Partial<LiveTradeSignal> = {}): LiveTradeSignal {
     marketRegime: 'HIGH_VOLATILITY',
     identificationMarker: '[INDEX OPTION: NIFTY 24800 CE | ATM 1 | Delta: +0.55]',
     expectedTimeHorizon: '10 - 20 Mins',
-    netExpectedValueINR: 300,
-    capitalRequiredINR: 6500,
-    maxRiskINR: 650,
-    likelihoodCalculation: { expectedValueINR: 300 } as any,
+    netExpectedValueUSD: 300,
+    capitalRequiredUSD: 6500,
+    maxRiskUSD: 650,
+    likelihoodCalculation: { expectedValueUSD: 300 } as any,
     zerodhaPayload: { tradingsymbol: 'NIFTY26SEP24800CE', exchange: 'NFO', transaction_type: 'BUY', quantity: 65, order_type: 'LIMIT', product: 'MIS', price: 100 },
     ...overrides
   };

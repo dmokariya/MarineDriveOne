@@ -1,8 +1,8 @@
 // src/utils/learningDashboardComputation.ts
 // Read-only Learning Dashboard computation for MarineDrive (US/Alpaca port of
 // GoldenGate's learning dashboard). Market-neutral adaptation:
-//   - Currency: canonical `netPnlINR` outcome field is read and exposed as USD
-//     (`netPnlUSD`) — MarineDrive is US-only; the INR suffix is a legacy field name.
+//   - Currency: canonical `netPnlUSD` outcome field is read and exposed as USD
+//     (`netPnlUSD`) — MarineDrive is US-only; the USD suffix is a legacy field name.
 //   - Clock: ET (etDateKey) replaces IST.
 //   - All thresholds/coefficients come from MarineDrive's existing championEvaluation /
 //     probabilityCalibrator / learningEligibility — none are copied from GoldenGate.
@@ -169,7 +169,7 @@ function computeSummary(
     rSeries.push(r);
     if (r > 0) grossWins += r;
     else if (r < 0) grossLosses += Math.abs(r);
-    netPnl += Number(o.netPnlINR) || 0;
+    netPnl += Number(o.netPnlUSD) || 0;
 
     const proof = o.evidenceProof;
     if (proof) {
@@ -230,7 +230,7 @@ function computeRegimePerformance(trusted: EmpiricalTradeOutcome[]): RegimePerf[
     entry.rSum += r;
     if (o.result === 'WIN') entry.wins++;
     else if (o.result === 'LOSS') entry.losses++;
-    entry.pnl += Number(o.netPnlINR) || 0;
+    entry.pnl += Number(o.netPnlUSD) || 0;
   }
 
   const result: RegimePerf[] = [];
@@ -278,7 +278,7 @@ function computeStrategyPerformance(
     entry.rSum += r;
     if (o.result === 'WIN') entry.wins++;
     else if (o.result === 'LOSS') entry.losses++;
-    entry.pnl += Number(o.netPnlINR) || 0;
+    entry.pnl += Number(o.netPnlUSD) || 0;
     if (o.timestampMs) entry.days.add(etDateKey(o.timestampMs));
   }
 
@@ -328,7 +328,7 @@ function computeStrategyPerformance(
       calendarSpanDays: calendarSpan,
       maxSingleDayContributionPct: 0,
       netExpectancyR: +avgR.toFixed(3),
-      netProfitINR: +data.pnl.toFixed(2),
+      netProfitUSD: +data.pnl.toFixed(2),
       hasOutOfSampleConfirmation: oosConfirmed,
       championNetExpectancyR: 0
     };
@@ -382,7 +382,7 @@ function computeConditionBuckets(trusted: EmpiricalTradeOutcome[]): {
       const rSum = outcomes.reduce((s, o) => s + (Number(o.rMultiple) || 0), 0);
       const avgR = safeDiv(rSum, n);
       const wins = outcomes.filter(o => o.result === 'WIN').length;
-      const pnl = outcomes.reduce((s, o) => s + (Number(o.netPnlINR) || 0), 0);
+      const pnl = outcomes.reduce((s, o) => s + (Number(o.netPnlUSD) || 0), 0);
       allBuckets.push({
         dimension: dim.key,
         label,

@@ -487,7 +487,7 @@ async function updateCumulativeSummary(outcome: EmpiricalTradeOutcome): Promise<
       const snap = await tx.get(summaryRef); const prev: any = snap.exists() ? snap.data() : {};
       tx.set(summaryRef, {
         totalTrades: (prev.totalTrades || 0) + 1,
-        totalNetPnL: +((prev.totalNetPnL || 0) + outcome.netPnlINR).toFixed(2),
+        totalNetPnL: +((prev.totalNetPnL || 0) + outcome.netPnlUSD).toFixed(2),
         winningTrades: (prev.winningTrades || 0) + (outcome.result === 'WIN' ? 1 : 0),
         losingTrades: (prev.losingTrades || 0) + (outcome.result === 'LOSS' ? 1 : 0),
         updatedAt: new Date().toISOString()

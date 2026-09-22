@@ -8,7 +8,7 @@ import { buildChurnDiagnostic, classifyLifecycleIntegrity } from '../src/utils/c
 function row(over: Record<string, unknown> = {}) {
   return {
     id: 'r1', symbol: 'AAPL', underlying: 'AAPL', direction: 'BUY' as const,
-    result: 'WIN' as const, grossPnlINR: 10, costsINR: 2, netPnlINR: 8,
+    result: 'WIN' as const, grossPnlUSD: 10, costsUSD: 2, netPnlUSD: 8,
     exitReason: 'TARGET_HIT', tradingMode: 'SHADOW' as const,
     ...over
   };
@@ -17,9 +17,9 @@ function row(over: Record<string, unknown> = {}) {
 test('churn diagnostic counts entries, re-entries and concentration', () => {
   const report = buildChurnDiagnostic({
     outcomes: [
-      row({ id: 'a', symbol: 'AAPL', grossPnlINR: 10, netPnlINR: 8 }),
-      row({ id: 'b', symbol: 'AAPL', grossPnlINR: 1, netPnlINR: -1, exitReason: 'STOP_LOSS_HIT' }),
-      row({ id: 'c', symbol: 'MSFT', underlying: 'MSFT', grossPnlINR: 5, netPnlINR: 4, exitReason: 'TIME_STOP_EXPIRED' })
+      row({ id: 'a', symbol: 'AAPL', grossPnlUSD: 10, netPnlUSD: 8 }),
+      row({ id: 'b', symbol: 'AAPL', grossPnlUSD: 1, netPnlUSD: -1, exitReason: 'STOP_LOSS_HIT' }),
+      row({ id: 'c', symbol: 'MSFT', underlying: 'MSFT', grossPnlUSD: 5, netPnlUSD: 4, exitReason: 'TIME_STOP_EXPIRED' })
     ]
   });
   assert.equal(report.entries, 3);
@@ -53,15 +53,15 @@ test('lifecycle integrity flags duplicates, missing LIVE exit id, non-finite pnl
   const seen = new Set<string>(['dup']);
   assert.deepEqual(classifyLifecycleIntegrity(row({ id: 'dup' }), seen).reasons.includes('DUPLICATE_ID'), true);
   assert.equal(classifyLifecycleIntegrity(row({ tradingMode: 'LIVE', brokerExitId: null })).suspicious, true);
-  assert.equal(classifyLifecycleIntegrity(row({ netPnlINR: NaN })).suspicious, true);
-  assert.equal(classifyLifecycleIntegrity(row({ id: 'clean', netPnlINR: 3 })).suspicious, false);
+  assert.equal(classifyLifecycleIntegrity(row({ netPnlUSD: NaN })).suspicious, true);
+  assert.equal(classifyLifecycleIntegrity(row({ id: 'clean', netPnlUSD: 3 })).suspicious, false);
 });
 
 test('suspicious outcomes are tagged, not dropped', () => {
   const report = buildChurnDiagnostic({
     outcomes: [
-      row({ id: 'x', tradingMode: 'LIVE', brokerExitId: null, netPnlINR: 5 }),
-      row({ id: 'y', netPnlINR: 5 })
+      row({ id: 'x', tradingMode: 'LIVE', brokerExitId: null, netPnlUSD: 5 }),
+      row({ id: 'y', netPnlUSD: 5 })
     ]
   });
   assert.equal(report.entries, 2, 'rows are retained');

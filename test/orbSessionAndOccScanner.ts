@@ -193,7 +193,7 @@ test('portfolioRiskGovernor recognizes US ETF and equity underlyings', () => {
   const decision = evaluatePortfolioRiskGovernor({
     candidate,
     activePositions: existingPositions,
-    accountEquityINR: 100000,
+    accountEquityUSD: 100000,
     mode: 'LIVE'
   });
   assert.equal(decision.approved, false, '3rd SPY position in LIVE mode must exceed max same underlying limit');

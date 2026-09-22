@@ -15,10 +15,10 @@ const base = (over: Partial<EmpiricalTradeOutcome> = {}): EmpiricalTradeOutcome 
   entryPrice: 580.05,
   exitPrice: 581.9,
   quantity: 1,
-  grossPnlINR: 200,
-  netPnlINR: 180,
+  grossPnlUSD: 200,
+  netPnlUSD: 180,
   rMultiple: 1.8,
-  costsINR: 20,
+  costsUSD: 20,
   result: 'WIN',
   timestampMs: 1750000000000,
   tradingMode: 'SHADOW',
@@ -71,7 +71,7 @@ assert.equal(withJunk.summary.verifiedTrustedN, 0, 'junk outcome must not be tru
 assert.equal(withJunk.summary.heldOutN, 1, 'junk outcome held out');
 
 // 3. Trusted outcomes produce USD fields and a computed summary.
-const d = computeDashboardData([trusted({ id: 't1' }), trusted({ id: 't2', rMultiple: -1.0, netPnlINR: -100, grossPnlINR: -100, result: 'LOSS' })]);
+const d = computeDashboardData([trusted({ id: 't1' }), trusted({ id: 't2', rMultiple: -1.0, netPnlUSD: -100, grossPnlUSD: -100, result: 'LOSS' })]);
 assert.equal(d.summary.verifiedTrustedN, 2);
 assert.equal(d.summary.heldOutN, 0);
 assert.ok('netPnlUSD' in d.summary, 'USD field present');

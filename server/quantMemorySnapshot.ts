@@ -67,8 +67,8 @@ export async function createQuantMemorySnapshot(): Promise<{ success: boolean; m
       summaryStats: {
         totalWins: dbOutcomes.filter(o => o.result === 'WIN').length,
         totalLosses: dbOutcomes.filter(o => o.result === 'LOSS').length,
-        totalGrossPnlUSD: dbOutcomes.reduce((acc, o) => acc + (o.grossPnlINR || 0), 0),
-        totalNetPnlUSD: dbOutcomes.reduce((acc, o) => acc + (o.netPnlINR || 0), 0)
+        totalGrossPnlUSD: dbOutcomes.reduce((acc, o) => acc + (o.grossPnlUSD || 0), 0),
+        totalNetPnlUSD: dbOutcomes.reduce((acc, o) => acc + (o.netPnlUSD || 0), 0)
       }
     };
 
@@ -204,11 +204,11 @@ export async function hydrateFromSeedIfEmpty(): Promise<{ hydrated: boolean; cou
           entryPrice: outcome.entryPrice,
           exitPrice: outcome.exitPrice,
           quantity: outcome.quantity,
-          grossPnlINR: typeof outcome.grossPnlINR === 'number' ? outcome.grossPnlINR : (outcome.exitPrice - outcome.entryPrice) * outcome.quantity,
-          netPnlINR: typeof outcome.netPnlINR === 'number' ? outcome.netPnlINR : (outcome.exitPrice - outcome.entryPrice) * outcome.quantity - (outcome.costsINR || 0),
+          grossPnlUSD: typeof outcome.grossPnlUSD === 'number' ? outcome.grossPnlUSD : (outcome.exitPrice - outcome.entryPrice) * outcome.quantity,
+          netPnlUSD: typeof outcome.netPnlUSD === 'number' ? outcome.netPnlUSD : (outcome.exitPrice - outcome.entryPrice) * outcome.quantity - (outcome.costsUSD || 0),
           rMultiple: typeof outcome.rMultiple === 'number' ? outcome.rMultiple : 0,
-          costsINR: typeof outcome.costsINR === 'number' ? outcome.costsINR : 0,
-          result: outcome.result || (outcome.netPnlINR >= 0 ? 'WIN' : 'LOSS'),
+          costsUSD: typeof outcome.costsUSD === 'number' ? outcome.costsUSD : 0,
+          result: outcome.result || (outcome.netPnlUSD >= 0 ? 'WIN' : 'LOSS'),
           timestampMs: outcome.timestampMs || Date.now(),
           brokerOrderId: outcome.brokerOrderId,
           brokerExitId: outcome.brokerExitId,

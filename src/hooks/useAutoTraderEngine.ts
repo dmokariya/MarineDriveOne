@@ -279,7 +279,7 @@ export function useAutoTraderEngine({
           const exitInfo = recentlyExitedSymbols[sig.symbol];
           const isRecentlyExited = exitInfo ? (Date.now() - (exitInfo.exitedAtMs || 0)) < 15 * 60 * 1000 : false;
 
-          const netExpectedValueINR = sig.netExpectedValueINR ?? sig.likelihoodCalculation?.expectedValueINR ?? 0;
+          const netExpectedValueUSD = sig.netExpectedValueUSD ?? sig.likelihoodCalculation?.expectedValueUSD ?? 0;
           const candidateQuote = lookupLiveQuote(sig.symbol, sig.zerodhaPayload?.tradingsymbol, quotes);
           const candidateLotSize = Number((candidateQuote as any)?.lotSize);
           const requestedQuantity = Number(sig.zerodhaPayload?.quantity);
@@ -313,7 +313,7 @@ export function useAutoTraderEngine({
             isBadTradeWarning: sig.isBadTradeWarning,
             economicallyUnattractive: sig.economicallyUnattractive,
             isCounterTrend: sig.isCounterTrend,
-            netExpectedValueINR,
+            netExpectedValueUSD,
             delta: sig.greeks?.delta,
             goldenGateScore: sig.goldenGateScore,
             winProbabilityPct: sig.winProbabilityPct
@@ -488,7 +488,7 @@ export function useAutoTraderEngine({
               });
               return true;
             });
-            addLog('SIGNAL', `🤖 AUTO-TRADER (ROTATION ENTRY): Executing ${topSig.symbol} (Score: ${topSig.goldenGateScore}/100, Strategy: ${topSig.strategyVersion}, EV: $${topSig.netExpectedValueINR || topSig.likelihoodCalculation?.expectedValueINR || 0}) [Active: ${currentOpen.length + 1}/${maxPositionsAllowed}]`, topSig.symbol);
+            addLog('SIGNAL', `🤖 AUTO-TRADER (ROTATION ENTRY): Executing ${topSig.symbol} (Score: ${topSig.goldenGateScore}/100, Strategy: ${topSig.strategyVersion}, EV: $${topSig.netExpectedValueUSD || topSig.likelihoodCalculation?.expectedValueUSD || 0}) [Active: ${currentOpen.length + 1}/${maxPositionsAllowed}]`, topSig.symbol);
             addToast('INFO', 'Auto-Trader Rotation Entry', `Auto-Trader triggered qualified setup: ${topSig.symbol} (Score: ${topSig.goldenGateScore}/100, ${topSig.strategyVersion}).`);
             const execution = tradingMode === 'SHADOW'
               ? handleExecuteSignalShadow(topSig, 'AUTO')

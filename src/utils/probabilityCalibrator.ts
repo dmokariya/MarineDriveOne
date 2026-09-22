@@ -41,10 +41,10 @@ export interface EmpiricalTradeOutcome {
   entryPrice: number;
   exitPrice: number;
   quantity: number;
-  grossPnlINR: number;
-  netPnlINR: number;
+  grossPnlUSD: number;
+  netPnlUSD: number;
   rMultiple: number; // Realized R (e.g. +2.0R, -1.0R)
-  costsINR: number;
+  costsUSD: number;
   result: 'WIN' | 'LOSS' | 'BREAKEVEN';
   timestampMs: number;
   tradingMode?: 'SHADOW' | 'LIVE';
@@ -100,7 +100,7 @@ export interface EmpiricalTradeOutcome {
   portfolioRiskGovernor?: {
     decision: 'ALLOW' | 'REDUCE' | 'BLOCK';
     portfolioHeatPctAfter: number;
-    candidateRiskINR: number;
+    candidateRiskUSD: number;
     reasonCodes: string[];
     learningOverrideAllowed: false;
   };
@@ -134,13 +134,13 @@ export interface CalibrationStats {
     medianDrawdownPct: number;
     maxDrawdown95thPct: number;
     probabilityOfRuinPct: number; // Probability of drawdown > 10%
-    expectedValuePerTradeINR: number;
+    expectedValuePerTradeUSD: number;
     isSufficientEvidence: boolean;
   };
-  netExpectancyINR: number;
-  avgWinINR: number;
-  avgLossINR: number;
-  avgCostINR: number;
+  netExpectancyUSD: number;
+  avgWinUSD: number;
+  avgLossUSD: number;
+  avgCostUSD: number;
   evidenceLabel: string;
 }
 
@@ -378,12 +378,12 @@ export function runMonteCarloBootstrap(
       medianDrawdownPct: 0,
       maxDrawdown95thPct: 0,
       probabilityOfRuinPct: 0,
-      expectedValuePerTradeINR: 0,
+      expectedValuePerTradeUSD: 0,
       isSufficientEvidence: false
     };
   }
 
-  const pnlList = outcomes.map((o) => o.netPnlINR);
+  const pnlList = outcomes.map((o) => o.netPnlUSD);
   const winCountList = outcomes.map((o) => (o.result === 'WIN' ? 1 : 0));
 
   const simDrawdowns: number[] = [];
@@ -428,7 +428,7 @@ export function runMonteCarloBootstrap(
     medianDrawdownPct,
     maxDrawdown95thPct,
     probabilityOfRuinPct,
-    expectedValuePerTradeINR: +avgNetPnl.toFixed(2),
+    expectedValuePerTradeUSD: +avgNetPnl.toFixed(2),
     isSufficientEvidence: true
   };
 }
@@ -487,26 +487,26 @@ export function calibrateStrategyProbability(
   const losingTrades = filtered.filter((o) => o.result === 'LOSS');
   const breakevenTrades = filtered.filter((o) => o.result === 'BREAKEVEN');
 
-  const avgGrossWinINR = winningTrades.length > 0
-    ? +(winningTrades.reduce((acc, t) => acc + (t.grossPnlINR ?? t.netPnlINR + t.costsINR), 0) / winningTrades.length).toFixed(2)
+  const avgGrossWinUSD = winningTrades.length > 0
+    ? +(winningTrades.reduce((acc, t) => acc + (t.grossPnlUSD ?? t.netPnlUSD + t.costsUSD), 0) / winningTrades.length).toFixed(2)
     : 0;
-  const avgGrossLossINR = losingTrades.length > 0
-    ? +(Math.abs(losingTrades.reduce((acc, t) => acc + (t.grossPnlINR ?? t.netPnlINR + t.costsINR), 0)) / losingTrades.length).toFixed(2)
+  const avgGrossLossUSD = losingTrades.length > 0
+    ? +(Math.abs(losingTrades.reduce((acc, t) => acc + (t.grossPnlUSD ?? t.netPnlUSD + t.costsUSD), 0)) / losingTrades.length).toFixed(2)
     : 0;
-  const avgWinINR = winningTrades.length > 0
-    ? +(winningTrades.reduce((acc, t) => acc + t.netPnlINR, 0) / winningTrades.length).toFixed(2)
+  const avgWinUSD = winningTrades.length > 0
+    ? +(winningTrades.reduce((acc, t) => acc + t.netPnlUSD, 0) / winningTrades.length).toFixed(2)
     : 0;
-  const avgLossINR = losingTrades.length > 0
-    ? +(Math.abs(losingTrades.reduce((acc, t) => acc + t.netPnlINR, 0)) / losingTrades.length).toFixed(2)
+  const avgLossUSD = losingTrades.length > 0
+    ? +(Math.abs(losingTrades.reduce((acc, t) => acc + t.netPnlUSD, 0)) / losingTrades.length).toFixed(2)
     : 0;
-  const avgCostINR = sampleSize > 0
-    ? +(filtered.reduce((acc, t) => acc + t.costsINR, 0) / sampleSize).toFixed(2)
+  const avgCostUSD = sampleSize > 0
+    ? +(filtered.reduce((acc, t) => acc + t.costsUSD, 0) / sampleSize).toFixed(2)
     : 0;
 
   // Real Expected Value calculation: Direct mathematical average of realized net P&L
   // (gross wins/losses minus costs once, treating breakevens separately).
-  const netExpectancyINR = sampleSize >= 30
-    ? +(filtered.reduce((acc, t) => acc + t.netPnlINR, 0) / sampleSize).toFixed(2)
+  const netExpectancyUSD = sampleSize >= 30
+    ? +(filtered.reduce((acc, t) => acc + t.netPnlUSD, 0) / sampleSize).toFixed(2)
     : 0;
 
   const baseEvidenceLabel = hasValidatedSample
@@ -535,10 +535,10 @@ export function calibrateStrategyProbability(
       ...bayesian
     },
     monteCarloBootstrap: monteCarlo,
-    netExpectancyINR,
-    avgWinINR,
-    avgLossINR,
-    avgCostINR,
+    netExpectancyUSD,
+    avgWinUSD,
+    avgLossUSD,
+    avgCostUSD,
     evidenceLabel
   };
 }
@@ -555,7 +555,7 @@ export interface DynamicResearchMetrics {
   sharpeRatioDisplay: string;
   sortinoRatio: number | null;
   sortinoRatioDisplay: string;
-  totalNetPnlINR: number;
+  totalNetPnlUSD: number;
   evidenceLabel: string;
 }
 
@@ -583,18 +583,18 @@ export function calculateDynamicResearchMetrics(customOutcomes?: EmpiricalTradeO
       sharpeRatioDisplay: 'INSUFFICIENT EVIDENCE (N < 30)',
       sortinoRatio: null,
       sortinoRatioDisplay: 'INSUFFICIENT EVIDENCE (N < 30)',
-      totalNetPnlINR: outcomes.reduce((acc, t) => acc + t.netPnlINR, 0),
+      totalNetPnlUSD: outcomes.reduce((acc, t) => acc + t.netPnlUSD, 0),
       evidenceLabel: `INSUFFICIENT EVIDENCE: Only ${sampleSize} verified trade(s) recorded. Minimum 30 trades required for statistical validity.`
     };
   }
 
   const grossGains = outcomes
-    .filter(t => t.netPnlINR > 0)
-    .reduce((acc, t) => acc + t.netPnlINR, 0);
+    .filter(t => t.netPnlUSD > 0)
+    .reduce((acc, t) => acc + t.netPnlUSD, 0);
   const grossLosses = Math.abs(
     outcomes
-      .filter(t => t.netPnlINR < 0)
-      .reduce((acc, t) => acc + t.netPnlINR, 0)
+      .filter(t => t.netPnlUSD < 0)
+      .reduce((acc, t) => acc + t.netPnlUSD, 0)
   );
 
   const profitFactor = grossLosses > 0 ? +(grossGains / grossLosses).toFixed(2) : (grossGains > 0 ? 99.9 : 0);
@@ -602,22 +602,22 @@ export function calculateDynamicResearchMetrics(customOutcomes?: EmpiricalTradeO
   // Maximum Drawdown from actual cumulative equity curve
   let peak = 0;
   let runningEquity = 0;
-  let maxDdINR = 0;
+  let maxDdUSD = 0;
   let maxDdPct = 0;
   const initialCapital = 100000;
   let currentCap = initialCapital;
   let peakCap = initialCapital;
 
   for (const t of outcomes) {
-    runningEquity += t.netPnlINR;
-    currentCap += t.netPnlINR;
+    runningEquity += t.netPnlUSD;
+    currentCap += t.netPnlUSD;
     if (currentCap > peakCap) peakCap = currentCap;
     const dd = ((peakCap - currentCap) / peakCap) * 100;
     if (dd > maxDdPct) maxDdPct = dd;
   }
 
   // Sharpe Ratio from trade returns
-  const returns = outcomes.map(t => t.netPnlINR / initialCapital);
+  const returns = outcomes.map(t => t.netPnlUSD / initialCapital);
   const meanReturn = returns.reduce((a, b) => a + b, 0) / returns.length;
   const variance = returns.reduce((a, b) => a + Math.pow(b - meanReturn, 2), 0) / returns.length;
   const stdDev = Math.sqrt(variance);
@@ -631,7 +631,7 @@ export function calculateDynamicResearchMetrics(customOutcomes?: EmpiricalTradeO
   const downsideStdDev = Math.sqrt(downsideVariance);
   const sortinoRatio = downsideStdDev > 0 ? +((meanReturn / downsideStdDev) * Math.sqrt(252)).toFixed(2) : 0;
 
-  const totalNetPnlINR = +outcomes.reduce((acc, t) => acc + t.netPnlINR, 0).toFixed(2);
+  const totalNetPnlUSD = +outcomes.reduce((acc, t) => acc + t.netPnlUSD, 0).toFixed(2);
   const status = sampleSize >= 100 ? 'VALIDATED' : 'PRELIMINARY';
 
   return {
@@ -646,7 +646,7 @@ export function calculateDynamicResearchMetrics(customOutcomes?: EmpiricalTradeO
     sharpeRatioDisplay: `${sharpeRatio.toFixed(2)}`,
     sortinoRatio,
     sortinoRatioDisplay: `${sortinoRatio.toFixed(2)}`,
-    totalNetPnlINR,
+    totalNetPnlUSD,
     evidenceLabel: sampleSize >= 100
       ? `VALIDATED EMPIRICAL EVIDENCE (N=${sampleSize} Trades)`
       : `PRELIMINARY EVIDENCE (N=${sampleSize} Trades, Out-of-Sample Validation In Progress)`

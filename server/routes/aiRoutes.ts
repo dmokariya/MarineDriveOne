@@ -21,7 +21,7 @@ Symbol: ${signal.symbol} (${signal.category})
 Direction: ${signal.direction}
 Entry Price: $${signal.entryPrice}, Target: $${signal.targetPrice}, Stop Loss: $${signal.stopLossPrice}
 Win Probability: ${signal.winProbabilityPct}%
-Expected Value: $${signal.likelihoodCalculation?.expectedValueINR ?? 'N/A'}
+Expected Value: $${signal.likelihoodCalculation?.expectedValueUSD ?? 'N/A'}
 Delta: ${signal.greeks?.delta ?? 'N/A'}, Relative Theta Decay: ${signal.greeks?.thetaDecayPctPerDay ?? 0}%/day
 Indicator Confluence: ${(signal.indicatorConfluence || []).join(', ')}
 Bad Trade Warning: ${signal.isBadTradeWarning ? 'YES (' + signal.badTradeReason + ')' : 'NO'}

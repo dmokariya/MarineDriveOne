@@ -8,7 +8,7 @@ export function reconciliationAllowsLive(report: ReconciliationReport | null, no
 export function failedReconciliation(): ReconciliationReport {
   return { lastReconciledMs: 0, isReconciliationClean: false, tradingAllowed: false,
     discrepancies: [], brokerPositionsCount: 0, localPositionsCount: 0, brokerOpenOrdersCount: 0,
-    unconfirmedFillsCount: 0, brokerAvailableCashINR: 0, summary: 'UNKNOWN — broker reconciliation failed; Live entries paused.' };
+    unconfirmedFillsCount: 0, brokerAvailableCashUSD: 0, summary: 'UNKNOWN — broker reconciliation failed; Live entries paused.' };
 }
 export async function readReconciliationResponse(res: Response) {
   // Never include HTML/error bodies in logs: they can contain proxy/session information.

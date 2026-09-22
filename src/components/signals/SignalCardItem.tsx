@@ -481,8 +481,8 @@ const SignalCardItemBase: React.FC<SignalCardItemProps> = ({
             />
           </div>
           <span className="text-[10px] text-gray-400 block font-normal">
-            {signal.netExpectedValueINR !== undefined
-              ? `Net EV: $${signal.netExpectedValueINR > 0 ? '+' : ''}${signal.netExpectedValueINR}/lot ${lk?.isUncalibratedProjection ? '(Model Projection)' : '(Empirical)'}`
+            {signal.netExpectedValueUSD !== undefined
+              ? `Net EV: $${signal.netExpectedValueUSD > 0 ? '+' : ''}${signal.netExpectedValueUSD}/lot ${lk?.isUncalibratedProjection ? '(Model Projection)' : '(Empirical)'}`
               : 'Statistical Edge'}
           </span>
         </div>
@@ -599,10 +599,10 @@ const SignalCardItemBase: React.FC<SignalCardItemProps> = ({
           {isSelling && (signal.optionStyle === 'CALL' || signal.optionStyle === 'PUT') ? (
             <div className="flex items-center space-x-2 text-[10.5px]">
               <span className="text-amber-300 font-extrabold bg-amber-950/80 px-2 py-0.5 rounded border border-amber-500/40">
-                Margin: ${Math.round(sellingParams.estimatedMarginNakedINR).toLocaleString('en-US')} (${Math.round(sellingParams.estimatedMarginHedgedINR).toLocaleString('en-US')} Hedged)
+                Margin: ${Math.round(sellingParams.estimatedMarginNakedUSD).toLocaleString('en-US')} (${Math.round(sellingParams.estimatedMarginHedgedUSD).toLocaleString('en-US')} Hedged)
               </span>
               <span className="text-emerald-400 font-extrabold bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-500/40">
-                +${Math.round(sellingParams.thetaDecayGainPerDayINR)}/day Theta
+                +${Math.round(sellingParams.thetaDecayGainPerDayUSD)}/day Theta
               </span>
             </div>
           ) : (
@@ -617,7 +617,7 @@ const SignalCardItemBase: React.FC<SignalCardItemProps> = ({
           <div className="bg-rose-950/40 border border-rose-500/40 p-2 rounded text-[11px] grid grid-cols-2 sm:grid-cols-4 gap-2">
             <div>
               <span className="text-gray-400 block text-[9.5px]">Premium Credit Received</span>
-              <span className="font-extrabold text-white">${Math.round(sellingParams.maxProfitCreditINR).toLocaleString('en-US')}</span>
+              <span className="font-extrabold text-white">${Math.round(sellingParams.maxProfitCreditUSD).toLocaleString('en-US')}</span>
             </div>
             <div>
               <span className="text-emerald-400 block text-[9.5px]">Setup Target</span>
@@ -700,7 +700,7 @@ const SignalCardItemBase: React.FC<SignalCardItemProps> = ({
             </span>
             <span className="text-xs text-amber-300 font-extrabold">
               ${isSelling
-                ? Math.round(sellingParams.estimatedMarginNakedINR).toLocaleString('en-US')
+                ? Math.round(sellingParams.estimatedMarginNakedUSD).toLocaleString('en-US')
                 : estVal.toLocaleString('en-US', { maximumFractionDigits: 2 })}
             </span>
           </div>
@@ -1030,7 +1030,7 @@ const SignalCardItemBase: React.FC<SignalCardItemProps> = ({
                   <span>Quantitative Strategy Attribution ({signal.strategyAttribution.totalScore}/100)</span>
                 </span>
                 <span className="text-[10px] text-gray-400">
-                  Round-trip Fees: ${signal.transactionCostINR || 45} | Net EV: ${signal.netExpectedValueINR || 0}/lot
+                  Round-trip Fees: ${signal.transactionCostUSD || 45} | Net EV: ${signal.netExpectedValueUSD || 0}/lot
                 </span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px]">

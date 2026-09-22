@@ -20,10 +20,10 @@ export interface ExecutionEstimate {
   bestAskPrice: number;
   bestBidPrice: number;
   expectedFillPrice: number;
-  estimatedSlippageINR: number;
+  estimatedSlippageUSD: number;
   estimatedSlippagePct: number;
   isLiquiditySufficient: boolean;
-  spreadINR: number;
+  spreadUSD: number;
   spreadPct: number;
   queuePositionEstimate: number; // estimated lot position in queue
   circuitBreakerTripped: boolean;
@@ -49,8 +49,8 @@ export interface ExecutionQualityRecord {
   actualSpreadPct: number | null; // At exit/realization time; null = unobserved
   expectedSlippagePct: number; // At entry time
   actualSlippagePct: number | null; // At exit/realization time; null = unobserved
-  expectedTransactionCostINR: number; // At entry time
-  actualTransactionCostINR: number | null; // At exit/realization time; null = unobserved
+  expectedTransactionCostUSD: number; // At entry time
+  actualTransactionCostUSD: number | null; // At exit/realization time; null = unobserved
   expectedFillPrice: number; // At entry time
   actualFillPrice: number | null; // At exit/realization time; null = unobserved
   entryTimestampMs: number;
@@ -109,12 +109,12 @@ export function trackExecutionQuality(
   direction: 'BUY' | 'SELL',
   expectedSpreadPct: number,
   expectedSlippagePct: number,
-  expectedTransactionCostINR: number,
+  expectedTransactionCostUSD: number,
   expectedFillPrice: number,
   entryTimestampMs: number,
   actualSpreadPct?: number,
   actualSlippagePct?: number,
-  actualTransactionCostINR?: number,
+  actualTransactionCostUSD?: number,
   actualFillPrice?: number,
   exitTimestampMs?: number,
   liquidityBucket?: 'EXCELLENT' | 'GOOD' | 'FAIR' | 'POOR' | 'UNVERIFIED',
@@ -125,7 +125,7 @@ export function trackExecutionQuality(
   const id = `EQ_${tradeId}_${Date.now()}`;
   const hasMeasuredActuals =
     typeof actualSpreadPct === 'number' && typeof actualSlippagePct === 'number' &&
-    typeof actualTransactionCostINR === 'number' && typeof actualFillPrice === 'number';
+    typeof actualTransactionCostUSD === 'number' && typeof actualFillPrice === 'number';
   const record: ExecutionQualityRecord = {
     id,
     tradeId,
@@ -135,8 +135,8 @@ export function trackExecutionQuality(
     actualSpreadPct: hasMeasuredActuals ? (actualSpreadPct as number) : null,
     expectedSlippagePct,
     actualSlippagePct: hasMeasuredActuals ? (actualSlippagePct as number) : null,
-    expectedTransactionCostINR,
-    actualTransactionCostINR: hasMeasuredActuals ? (actualTransactionCostINR as number) : null,
+    expectedTransactionCostUSD,
+    actualTransactionCostUSD: hasMeasuredActuals ? (actualTransactionCostUSD as number) : null,
     expectedFillPrice,
     actualFillPrice: hasMeasuredActuals ? (actualFillPrice as number) : null,
     entryTimestampMs,
@@ -243,7 +243,7 @@ export interface RealizedExecutionRecord {
   submittedPrice: number;
   executedPrice: number;
   quantity: number;
-  slippageINR: number;
+  slippageUSD: number;
   slippagePct: number;
   timestampMs: number;
 }
@@ -293,10 +293,10 @@ export function estimateExecutionPrice(
       bestAskPrice: bestAsk,
       bestBidPrice: bestBid,
       expectedFillPrice: 0,
-      estimatedSlippageINR: 0,
+      estimatedSlippageUSD: 0,
       estimatedSlippagePct: 0,
       isLiquiditySufficient: false,
-      spreadINR: 0,
+      spreadUSD: 0,
       spreadPct: 0,
       queuePositionEstimate: 0,
       circuitBreakerTripped: true,
@@ -305,15 +305,15 @@ export function estimateExecutionPrice(
     };
   }
 
-  const spreadINR = +(bestAsk - bestBid).toFixed(2);
-  const spreadPct = signalPrice > 0 ? +((spreadINR / signalPrice) * 100).toFixed(2) : 0;
+  const spreadUSD = +(bestAsk - bestBid).toFixed(2);
+  const spreadPct = signalPrice > 0 ? +((spreadUSD / signalPrice) * 100).toFixed(2) : 0;
 
   // Buy orders execute at the Best Ask (or higher if taking liquidity beyond top of book)
   // Sell orders execute at the Best Bid
   const expectedFillPrice = direction === 'BUY' ? bestAsk : bestBid;
   const priceDiff = Math.abs(expectedFillPrice - signalPrice);
   const slippagePct = signalPrice > 0 ? +((priceDiff / signalPrice) * 100).toFixed(2) : 0;
-  const slippageINR = +(priceDiff * quantity).toFixed(2);
+  const slippageUSD = +(priceDiff * quantity).toFixed(2);
 
   // Assess queue depth
   const relevantBook = direction === 'BUY' ? depth?.sell : depth?.buy;
@@ -332,7 +332,7 @@ export function estimateExecutionPrice(
     rationale = `Order rejected (INSUFFICIENT DEPTH): Top book depth (${topQuantity} units) cannot absorb required quantity (${quantity} units).`;
   } else if (spreadPct > maxSpreadPct) {
     verdict = 'REJECT_WIDE_SPREAD';
-    rationale = `Order rejected: Wide Bid/Ask spread ($${spreadINR}, ${spreadPct}%). Exceeds ${tradingMode} ${maxSpreadPct}% absolute spread limit.`;
+    rationale = `Order rejected: Wide Bid/Ask spread ($${spreadUSD}, ${spreadPct}%). Exceeds ${tradingMode} ${maxSpreadPct}% absolute spread limit.`;
   } else if (circuitBreakerTripped) {
     verdict = 'REJECT_EXCESSIVE_SLIPPAGE';
     rationale = `Order rejected: Estimated slippage (${slippagePct}%) exceeds ${maxSlippageTolerancePct}% tolerance limit.`;
@@ -343,10 +343,10 @@ export function estimateExecutionPrice(
     bestAskPrice: bestAsk,
     bestBidPrice: bestBid,
     expectedFillPrice,
-    estimatedSlippageINR: slippageINR,
+    estimatedSlippageUSD: slippageUSD,
     estimatedSlippagePct: slippagePct,
     isLiquiditySufficient,
-    spreadINR,
+    spreadUSD,
     spreadPct,
     queuePositionEstimate: Math.max(1, Math.floor(topQuantity / quantity)),
     circuitBreakerTripped,

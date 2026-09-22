@@ -32,9 +32,9 @@ function signal(overrides: Partial<LiveTradeSignal>): LiveTradeSignal {
     spotPriceUsed: 580,
     underlyingSymbol: overrides.underlyingSymbol || 'SPY',
     goldenGateScore: overrides.goldenGateScore ?? 50,
-    netExpectedValueINR: overrides.netExpectedValueINR ?? 100,
+    netExpectedValueUSD: overrides.netExpectedValueUSD ?? 100,
     expectedTimeHorizon: '15m',
-    likelihoodCalculation: { expectedValueINR: overrides.netExpectedValueINR ?? 100 } as any,
+    likelihoodCalculation: { expectedValueUSD: overrides.netExpectedValueUSD ?? 100 } as any,
     zerodhaPayload: {
       tradingsymbol: overrides.symbol || 'SPY260920C00580000',
       exchange: 'CBOE',
@@ -76,8 +76,8 @@ test('SHADOW ranking prioritizes an under-quota strategy over a higher-EV over-q
     ['ORB_BREAKOUT_V1', 0],       // under quota
     ['VWAP_PULLBACK_V1', DAILY_STRATEGY_COVERAGE_QUOTA] // over quota
   ]);
-  const underQuota = signal({ symbol: 'SPY260920C00580000', strategyVersion: 'ORB_BREAKOUT_V1', netExpectedValueINR: 50 });
-  const overQuota = signal({ symbol: 'QQQ260920C00510000', strategyVersion: 'VWAP_PULLBACK_V1', netExpectedValueINR: 500 });
+  const underQuota = signal({ symbol: 'SPY260920C00580000', strategyVersion: 'ORB_BREAKOUT_V1', netExpectedValueUSD: 50 });
+  const overQuota = signal({ symbol: 'QQQ260920C00510000', strategyVersion: 'VWAP_PULLBACK_V1', netExpectedValueUSD: 500 });
   const ranked = rankAutoTraderCandidates([overQuota, underQuota], 'SHADOW', 1, { executedTodayByStrategy: map });
   assert.equal(ranked[0].strategyVersion, 'ORB_BREAKOUT_V1');
 });
@@ -87,8 +87,8 @@ test('LIVE ranking ignores the coverage map (strict EV ranking)', () => {
     ['ORB_BREAKOUT_V1', 0],
     ['VWAP_PULLBACK_V1', DAILY_STRATEGY_COVERAGE_QUOTA]
   ]);
-  const underQuota = signal({ symbol: 'SPY260920C00580000', strategyVersion: 'ORB_BREAKOUT_V1', netExpectedValueINR: 50 });
-  const overQuota = signal({ symbol: 'QQQ260920C00510000', strategyVersion: 'VWAP_PULLBACK_V1', netExpectedValueINR: 500 });
+  const underQuota = signal({ symbol: 'SPY260920C00580000', strategyVersion: 'ORB_BREAKOUT_V1', netExpectedValueUSD: 50 });
+  const overQuota = signal({ symbol: 'QQQ260920C00510000', strategyVersion: 'VWAP_PULLBACK_V1', netExpectedValueUSD: 500 });
   const ranked = rankAutoTraderCandidates([underQuota, overQuota], 'LIVE', 1, { executedTodayByStrategy: map });
   assert.equal(ranked[0].strategyVersion, 'VWAP_PULLBACK_V1');
 });

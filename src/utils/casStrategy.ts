@@ -222,7 +222,7 @@ export function evaluateCasClosingFlow(input: CasInput): CasClosingFlowAssessmen
     likelihoodCalculation: {
       winProbabilityPct: 0,
       monteCarloWinRatePct: 0,
-      expectedValueINR: 0,
+      expectedValueUSD: 0,
       deltaGreeksScore: '0',
       sharpeRatioEstimate: 0,
       isUncalibratedProjection: true,
@@ -269,7 +269,7 @@ export function evaluateCasClosingFlow(input: CasInput): CasClosingFlowAssessmen
           closingFlowReasons: [`Near-expiry pin toward pivot $${ref}`],
           identificationMarker: '[OPTION: EXPIRY_PIN_UNPIN]',
           optionStyle: input.optionStyle,
-          netExpectedValueINR: 0,
+          netExpectedValueUSD: 0,
           goldenGateScore: 60,
           instrumentToken: input.instrumentToken,
           expiresAtMs: nowMs + (CLOSE_LAST_ENTRY_ET - minute) * 60000
@@ -304,7 +304,7 @@ export function evaluateCasClosingFlow(input: CasInput): CasClosingFlowAssessmen
         closingFlowReasons: gated.reasons,
         identificationMarker: `[OPTION: ${variant}]`,
         optionStyle: input.optionStyle || 'EQUITY',
-        netExpectedValueINR: 0,
+        netExpectedValueUSD: 0,
         goldenGateScore: gated.score,
         instrumentToken: input.instrumentToken,
         expiresAtMs: nowMs + (CLOSE_LAST_ENTRY_ET - minute) * 60000

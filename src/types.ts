@@ -196,10 +196,10 @@ export interface RealizedEvidenceLog {
   entryLtp: number;
   actualFillPrice: number;
   exitPrice: number;
-  slippageINR: number;
+  slippageUSD: number;
   slippagePct: number;
-  transactionCostsINR: number;
-  realizedPnlINR: number;
+  transactionCostsUSD: number;
+  realizedPnlUSD: number;
   realizedRMultiple: number;
   result: 'WIN' | 'LOSS' | 'BREAKEVEN';
   timeOfDay: TimeOfDayBucket;
@@ -320,12 +320,12 @@ export interface MarketCalendarStatus {
 export interface PortfolioGreeks {
   netDelta: number; // e.g. +1.45 (Net directional bias)
   netGamma: number; // e.g. +0.012
-  netThetaINR: number; // e.g. -2450.00 $/day
-  netVegaINR: number; // e.g. +380.00 $/1% IV change
+  netThetaUSD: number; // e.g. -2450.00 $/day
+  netVegaUSD: number; // e.g. +380.00 $/1% IV change
   directionalBias: 'BULLISH' | 'BEARISH' | 'DELTA_NEUTRAL';
   openPositionsCount: number;
-  totalExposureINR: number;
-  totalPremiumAtRiskINR: number;
+  totalExposureUSD: number;
+  totalPremiumAtRiskUSD: number;
   updatedAt: string;
 }
 
@@ -386,7 +386,7 @@ export interface SignalPerformanceRecord {
   mae: number; // Maximum Adverse Excursion ($ price distance)
   mfePct: number; // Peak profit %
   maePct: number; // Peak drawdown %
-  finalPnlINR?: number;
+  finalPnlUSD?: number;
   finalReturnPct?: number;
   exitPrice?: number;
   exitTimestamp?: string;
@@ -401,7 +401,7 @@ export interface PreTradeValidationResult {
   reason?: string;
   validatedPrice?: number;
   riskAdjustedQuantity?: number;
-  riskBudgetINR?: number;
+  riskBudgetUSD?: number;
   attribution?: StrategyAttribution;
   goldenGateScore?: number;
   timestampMs: number;
@@ -451,7 +451,7 @@ export interface LikelihoodCalculation {
   bayesianWinRatePct?: number; // Bayesian posterior mean
   quantMemoryWinRatePct?: number; // Quant Memory Trade History Learning Model
   combinedCalibratedWinRatePct?: number; // Ensemble Calibrated Win Rate
-  expectedValueINR: number; // expected payoff per trade/lot
+  expectedValueUSD: number; // expected payoff per trade/lot
   isUncalibratedProjection?: boolean; // True if EV is based on model projection rather than N>=30 trades
   deltaGreeksScore: string; // e.g. "+0.64 Bullish Delta"
   sharpeRatioEstimate: number; // e.g. 2.45
@@ -468,7 +468,7 @@ export interface LikelihoodCalculation {
   timeHorizonBreakdown?: {
     mins: number;
     cumulativeWinProbPct: number;
-    expectedPayoffINR: number;
+    expectedPayoffUSD: number;
     note: string;
   }[];
   timeStopRule?: string; // e.g. "Exit if flat after 12 Mins"
@@ -509,7 +509,7 @@ export interface FunnelCandidate {
   priceAction: PriceActionEvidence;
   goldenGateScore: number;
   winProbabilityPct: number;
-  expectedValueINR: number;
+  expectedValueUSD: number;
   funnelStage: 1 | 2 | 3 | 4; // 1: Scanned (100), 2: Interesting (12), 3: Strong (3), 4: Best Alpha Pick (1)
   rank: number;
   statusTag: 'BEST_ALPHA_PICK' | 'STRONG_CANDIDATE' | 'INTERESTING_WATCH' | 'FILTERED_OUT';
@@ -527,8 +527,8 @@ export interface LiveTradeSignal {
   legRoleTag?: LegRoleTag; // Specific Leg Role: 'SINGLE_CE_BUY' | 'SINGLE_PE_BUY' | 'STRANGLE_CALL_LEG' | 'STRANGLE_PUT_LEG'
   comboGroupId?: string; // Group ID when paired in a dual-leg strangle
   identificationMarker?: string; // e.g. "[STOCK OPTION: RELIANCE 2950 CE | ITM 1 | Delta: +0.68]"
-  capitalRequiredINR?: number;
-  maxRiskINR?: number;
+  capitalRequiredUSD?: number;
+  maxRiskUSD?: number;
   priceAction?: PriceActionEvidence;
   funnelRank?: number;
   isBestTradeAlphaPick?: boolean;
@@ -576,8 +576,8 @@ export interface LiveTradeSignal {
   optionStyle?: 'CALL' | 'PUT' | 'EQUITY';
   goldenGateScore?: number; // 0 - 100 Confluence Score
   strategyAttribution?: StrategyAttribution; // Transparent attribution breakdown
-  netExpectedValueINR?: number; // Realized net EV after all Indian taxes & brokerage
-  transactionCostINR?: number; // Estimated STT, GST, Exchange fees, SEBI, stamp duty & brokerage
+  netExpectedValueUSD?: number; // Realized net EV after all Indian taxes & brokerage
+  transactionCostUSD?: number; // Estimated STT, GST, Exchange fees, SEBI, stamp duty & brokerage
   candleStatus?: 'VALID' | 'MISSING_DATA' | 'DERIVED';
   strategyVersion?: string;
   /** Explicit strategy-RESEARCH mandate so CAS can never be treated as a Live-capable strategy. */
@@ -638,7 +638,7 @@ export interface BacktestTrade {
   exitTime: string;
   entryPrice: number;
   exitPrice: number;
-  pnlINR: number;
+  pnlUSD: number;
   pnlPct: number;
   result: 'WIN' | 'LOSS';
   reason: 'TARGET_HIT' | 'STOP_LOSS_HIT' | 'EOD_SQUAREOFF';
@@ -656,7 +656,7 @@ export interface BacktestReport {
   losingTrades: number;
   winRatePct: number;
   profitFactor: number;
-  netProfitINR: number;
+  netProfitUSD: number;
   netReturnPct: number;
   maxDrawdownPct: number;
   sharpeRatio: number;
@@ -682,7 +682,7 @@ export interface ActivePosition {
   targetPrice?: number;
   stopLossPrice?: number;
   initialStopLossPrice?: number; // Preserved initial SL for R-multiple calculations
-  initialRiskINR?: number; // Initial monetary risk budget
+  initialRiskUSD?: number; // Initial monetary risk budget
   unrealizedPnL: number;
   unrealizedPnLPct: number;
   pnlInR?: number;
@@ -749,7 +749,7 @@ export interface ActivePosition {
     portfolioRiskGovernor?: {
       decision: 'ALLOW' | 'REDUCE' | 'BLOCK';
       portfolioHeatPctAfter: number;
-      candidateRiskINR: number;
+      candidateRiskUSD: number;
       reasonCodes: string[];
       learningOverrideAllowed: false;
     };
@@ -791,7 +791,7 @@ export interface ActivePosition {
   parentGroupId?: string; // Parent group ID for multi-leg namespace isolation (ignored by single-leg auto-trader)
   underlyingSymbol?: string; // Underlying symbol for options (e.g., SPY, QQQ, AAPL)
   thetaGainPerDay?: number;
-  marginRequiredINR?: number;
+  marginRequiredUSD?: number;
   origin?: OrderOrigin;
   signalId?: string;
   decisionId?: string;
@@ -820,7 +820,7 @@ export interface ActivePosition {
   portfolioRiskGovernor?: {
     decision: 'ALLOW' | 'REDUCE' | 'BLOCK';
     portfolioHeatPctAfter: number;
-    candidateRiskINR: number;
+    candidateRiskUSD: number;
     reasonCodes: string[];
     learningOverrideAllowed: false;
   };
@@ -1077,9 +1077,9 @@ export interface BacktestPeriodMetrics {
   winRatePct: number;
   profitFactor: number;
   expectancyInR: number;
-  grossProfitINR: number;
-  grossLossINR: number;
-  netProfitINR: number;
+  grossProfitUSD: number;
+  grossLossUSD: number;
+  netProfitUSD: number;
   netReturnPct: number;
   maxDrawdownPct: number;
   sharpeRatio: number;
@@ -1116,8 +1116,8 @@ export interface WalkForwardValidationReport {
   isOverfitWarning: boolean;
   isPromotionApproved: boolean; // STRICT: Approved ONLY if OOS Net EV > 0 and WFE >= 60%
   promotionVerdict: string;
-  totalTransactionCostINR: number;
-  totalSlippageCostINR: number;
+  totalTransactionCostUSD: number;
+  totalSlippageCostUSD: number;
   trades: BacktestTrade[];
 }
 
@@ -1159,23 +1159,23 @@ export interface RoutedStrategyDecision {
 }
 
 export interface VolatilityPositionSizing {
-  accountCapitalINR: number;
+  accountCapitalUSD: number;
   riskBudgetPct: number; // e.g. 0.5% or 1.0%
-  baseRiskBudgetINR: number; // e.g. $1,000
+  baseRiskBudgetUSD: number; // e.g. $1,000
   volatilityScaleFactor: number; // 0.5x in high vol, 1.2x in low vol
-  effectiveRiskINR: number; // baseRisk * volatilityFactor
+  effectiveRiskUSD: number; // baseRisk * volatilityFactor
   entryPrice: number;
   stopLossPrice: number;
-  stopDistanceINR: number;
+  stopDistanceUSD: number;
   stopDistancePct: number;
   atr14: number;
   instrumentLotSize: number;
   calculatedLots: number;
   calculatedQuantity: number;
-  totalCapitalRequiredINR: number;
-  maxDrawdownRiskINR: number;
+  totalCapitalRequiredUSD: number;
+  maxDrawdownRiskUSD: number;
   kellyFractionOptimal: number; // e.g. 0.28 (Fractional Kelly)
-  netExpectancyINR: number;
+  netExpectancyUSD: number;
   sizingRationale: string;
 }
 
@@ -1221,7 +1221,7 @@ export interface DynamicExitPlan {
   t1Quantity: number;
   t1ScaleOutPct: number; // 50%
   breakevenStopPrice: number; // Entry + Transaction Costs Buffer ($40 round trip / lot)
-  chandelierTrailDistanceINR: number; // 2.0x ATR
+  chandelierTrailDistanceUSD: number; // 2.0x ATR
   chandelierCurrentTrailPrice: number; // Dynamic trailing stop for remaining 50%
   runnerTargetPrice: number; // 3.0R - 5.0R trend expansion target
   runnerTargetR: number;
@@ -1250,9 +1250,9 @@ export interface RankedTradeOpportunity {
   historicalExpectancyR: number;
   historicalWinRatePct: number;
   sampleSizeN: number;
-  grossEvINR: number;
-  estimatedTransactionCostsINR: number;
-  netEvINR: number; // Net expected value in $ after full Indian taxes & slippage
+  grossEvUSD: number;
+  estimatedTransactionCostsUSD: number;
+  netEvUSD: number; // Net expected value in $ after full Indian taxes & slippage
   isTopPercentileApproved: boolean; // STRICT: Approved ONLY if top 15% and Composite Score >= 80 and Net EV > 0
   gatingVerdict: 'APPROVED_TOP_DECILE' | 'FILTERED_OUT_LOWER_PERCENTILE' | 'BLOCKED_NEGATIVE_NET_EV' | 'BLOCKED_DESTRUCTIVE_SETUP' | 'INSUFFICIENT_DATA';
   rejectionReason?: string;
@@ -1330,8 +1330,8 @@ export interface ResearchMaeMfeData {
   exitOutcome: 'TARGET_HIT' | 'SL_HIT' | 'TRAILING_STOP' | 'EOD_EXIT';
   realizedR: number;
   hypotheticalR: number; // For rejected shadow trades
-  grossPnLINR: number;
-  netPnLINR: number;
+  grossPnLUSD: number;
+  netPnLUSD: number;
 }
 
 export interface ResearchSignalLog {
@@ -1361,8 +1361,8 @@ export interface ResearchSignalLog {
   proposedSL: number;
   proposedTarget1: number;
   proposedTarget2: number;
-  riskPerLotINR: number;
-  expectedCostsINR: number;
+  riskPerLotUSD: number;
+  expectedCostsUSD: number;
   decision: 'ACCEPTED' | 'REJECTED';
   rejectionReason?: string;
   filterTriggered?: string;
@@ -1403,7 +1403,7 @@ export interface CounterfactualFilterAnalysis {
   missedWinnersCount: number;
   missedProfitR: number; // e.g. -4.2R missed from good trades
   netFilterValueR: number; // savedLossesR - missedProfitR
-  netSavedLossesINR: number;
+  netSavedLossesUSD: number;
   efficiencyRatio: number; // saved / (saved + missed)
   verdict: 'ESSENTIAL' | 'NEUTRAL_REDUNDANT' | 'HARMFUL_OVERRESTRICTIVE';
   actionRecommendation: string;
@@ -1469,7 +1469,7 @@ export interface ChampionChallengerModel {
     winRatePct: number;
     grossExpectancyR: number;
     netExpectancyR: number;
-    netProfitINR: number;
+    netProfitUSD: number;
     profitFactor: number;
     maxDrawdownPct: number;
     sharpeRatio: number;
@@ -1515,8 +1515,8 @@ export interface FactorInteractionItem {
 export interface OpportunityCostRecord {
   cycleTimestamp: string;
   underlying: string;
-  selectedTrade: { symbol: string; score: number; realizedR: number; netPnLINR: number };
-  bestAlternativeTrade: { symbol: string; score: number; hypotheticalR: number; hypotheticalPnLINR: number };
+  selectedTrade: { symbol: string; score: number; realizedR: number; netPnLUSD: number };
+  bestAlternativeTrade: { symbol: string; score: number; hypotheticalR: number; hypotheticalPnLUSD: number };
   selectionAlphaR: number;
   topDecileAlphaValid: boolean;
 }
@@ -1591,7 +1591,7 @@ export interface OptionBasketLeg {
   currentLtp: number;
   delta: number;
   theta: number;
-  marginRequiredINR: number;
+  marginRequiredUSD: number;
   status: 'PENDING' | 'EXECUTED' | 'FAILED' | 'REJECTED';
 }
 
@@ -1602,10 +1602,10 @@ export interface OptionBasketOrder {
   underlying: string;
   legs: OptionBasketLeg[];
   totalNetDelta: number;
-  totalThetaPerDayINR: number;
-  totalEstimatedMarginINR: number;
-  maxProfitINR?: number;
-  maxLossINR?: number;
+  totalThetaPerDayUSD: number;
+  totalEstimatedMarginUSD: number;
+  maxProfitUSD?: number;
+  maxLossUSD?: number;
   isDeltaNeutral: boolean;
   createdAt: string;
   status: 'DRAFT' | 'EXECUTED' | 'CANCELLED';
@@ -1618,24 +1618,24 @@ export interface OptionBasketOrder {
   signalPrice: number;
   bestBid: number;
   bestAsk: number;
-  bidAskSpreadINR: number;
+  bidAskSpreadUSD: number;
   bidAskSpreadPct: number;
   marketDepthTop5Ratio: number;
   requestedPrice: number;
   actualFillPrice: number;
-  slippageINR: number;
+  slippageUSD: number;
   slippagePct: number;
   executionLatencyMs: number;
   partialFillsCount: number;
   orderStatus: 'COMPLETE' | 'PARTIAL' | 'REJECTED' | 'CANCELLED';
   rejectionReason?: string;
-  brokerageINR: number;
-  sttINR: number;
-  exchangeChargesINR: number;
-  gstINR: number;
-  sebiTurnoverINR: number;
-  stampDutyINR: number;
-  totalStatutoryCostsINR: number;
+  brokerageUSD: number;
+  sttUSD: number;
+  exchangeChargesUSD: number;
+  gstUSD: number;
+  sebiTurnoverUSD: number;
+  stampDutyUSD: number;
+  totalStatutoryCostsUSD: number;
   timeBucket: string;
   marketRegime: MarketRegime;
   strategyVersion: string;
@@ -1684,8 +1684,8 @@ export interface SetupRegimePerformance {
   profitFactor: number;
   avgRMultiple: number;
   expectancyR: number;
-  avgWinINR?: number;
-  avgLossINR?: number;
+  avgWinUSD?: number;
+  avgLossUSD?: number;
   isRecommendedInRegime?: boolean;
   status: 'OPTIMAL' | 'ACCEPTABLE' | 'DEGRADED' | 'PROHIBITED';
   recommendation: string;
@@ -1718,7 +1718,7 @@ export interface CounterfactualReplayLog {
   mfePoints: number;
   maePoints: number;
   wouldHaveWon: boolean;
-  filterAlphaINR: number; // positive = saved loss (+$), negative = lost profit (-$)
+  filterAlphaUSD: number; // positive = saved loss (+$), negative = lost profit (-$)
   status: 'OBSERVING' | 'SAVED_MONEY' | 'MISSED_OPPORTUNITY';
   timestampMs: number;
 }

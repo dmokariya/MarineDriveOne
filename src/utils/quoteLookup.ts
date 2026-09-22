@@ -252,8 +252,8 @@ export function calculateDynamicShadowMetrics(
   // Risk Budget & R-Multiple
   const stopLoss = pos.stopLossPrice && pos.stopLossPrice > 0 ? pos.stopLossPrice : (isBuy ? entry * 0.9 : entry * 1.1);
   const riskPerUnit = Math.max(0.1, Math.abs(entry - stopLoss));
-  const riskBudgetINR = Math.max(1, riskPerUnit * pos.quantity);
-  const pnlInR = +(unrealizedPnL / riskBudgetINR).toFixed(2);
+  const riskBudgetUSD = Math.max(1, riskPerUnit * pos.quantity);
+  const pnlInR = +(unrealizedPnL / riskBudgetUSD).toFixed(2);
 
   // Peak and Trough Extremes (MFE / MAE)
   const highestPriceReached = Math.max(pos.highestPriceReached || entry, currentPrice);
@@ -263,13 +263,13 @@ export function calculateDynamicShadowMetrics(
   const mfeDiff = isBuy ? highestPriceReached - entry : entry - lowestPriceReached;
   const mfe = Math.max(0, +(mfeDiff * pos.quantity).toFixed(2));
   const mfePct = entry > 0 ? Math.max(0, +((mfeDiff / entry) * 100).toFixed(2)) : 0;
-  const mfeR = Math.max(0, +(mfe / riskBudgetINR).toFixed(2));
+  const mfeR = Math.max(0, +(mfe / riskBudgetUSD).toFixed(2));
 
   // MAE (Max Adverse Excursion)
   const maeDiff = isBuy ? entry - lowestPriceReached : highestPriceReached - entry;
   const mae = -Math.max(0, +(maeDiff * pos.quantity).toFixed(2));
   const maePct = entry > 0 ? -Math.max(0, +((maeDiff / entry) * 100).toFixed(2)) : 0;
-  const maeR = -Math.max(0, +(Math.abs(mae) / riskBudgetINR).toFixed(2));
+  const maeR = -Math.max(0, +(Math.abs(mae) / riskBudgetUSD).toFixed(2));
 
   // Distances to SL and Target
   const distanceToSL = +(Math.abs(currentPrice - (pos.stopLossPrice || stopLoss))).toFixed(2);

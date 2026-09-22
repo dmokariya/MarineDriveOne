@@ -16,7 +16,7 @@ const validQuotePolicyInput = {
   signalExecutionApproved: true,
   strategyMatched: true,
   strategyQualified: true,
-  netExpectedValueINR: 120,
+  netExpectedValueUSD: 120,
   goldenGateScore: 40,
   winProbabilityPct: 45
 };

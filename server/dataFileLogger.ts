@@ -32,7 +32,7 @@ export interface StoredOrderRecord {
   sourceSignalId?: string;
   scoreAtEntry?: number;
   winProbabilityPct?: number;
-  netExpectedValueINR?: number;
+  netExpectedValueUSD?: number;
   greeks?: {
     delta?: number;
     theta?: number;
@@ -744,7 +744,7 @@ export function updateDurableSummaryInFile(outcome: any): { success: boolean; su
   const outcomeResult = outcome.result;
   const isWin = outcomeResult === 'WIN';
   const isLoss = outcomeResult === 'LOSS';
-  const netPnl = Number(outcome.netPnlINR || outcome.realizedPnL || 0);
+  const netPnl = Number(outcome.netPnlUSD || outcome.realizedPnL || 0);
 
   const updated = {
     totalTrades: (prev.totalTrades || 0) + 1,

@@ -339,7 +339,7 @@ export const DataFilesLogbook: React.FC<DataFilesLogbookProps> = ({
       targetPrice: item.simulatedTargetPrice || item.evaluatedPrice * 1.08,
       stopLossPrice: item.simulatedStopLossPrice || item.evaluatedPrice * 0.95,
       winProbabilityPct: item.score || 55,
-      netExpectedValueINR: item.hypotheticalPnL || 0,
+      netExpectedValueUSD: item.hypotheticalPnL || 0,
       laymanReason: `Testing Rejected Trade in Shadow Mode: Rejected originally due to [${item.rejectionReason}].`
     };
 

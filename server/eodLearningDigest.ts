@@ -57,9 +57,9 @@ export interface StrategyPerformanceDigest {
   losses: number;
   breakevens: number;
   winRatePct: number;
-  grossPnlINR: number;
-  netPnlINR: number;
-  frictionCostsINR: number;
+  grossPnlUSD: number;
+  netPnlUSD: number;
+  frictionCostsUSD: number;
   avgRMultiple: number;
   profitFactor: number;
   evidenceTier?: string;
@@ -71,7 +71,7 @@ export interface RegimePerformanceDigest {
   wins: number;
   losses: number;
   winRatePct: number;
-  netPnlINR: number;
+  netPnlUSD: number;
   evidenceTier?: string;
 }
 
@@ -81,7 +81,7 @@ export interface CategoryPerformanceDigest {
   wins: number;
   losses: number;
   winRatePct: number;
-  netPnlINR: number;
+  netPnlUSD: number;
 }
 
 export interface EodLearningDigestReport {
@@ -92,20 +92,20 @@ export interface EodLearningDigestReport {
   losses: number;
   breakevens: number;
   overallWinRatePct: number;
-  grossPnlINR: number;
-  netPnlINR: number;
-  frictionCostsINR: number;
+  grossPnlUSD: number;
+  netPnlUSD: number;
+  frictionCostsUSD: number;
   bestWinningTrade: {
     symbol: string;
     strategy: string;
-    netPnlINR: number;
+    netPnlUSD: number;
     regime: string;
     exitReason?: string;
   } | null;
   worstLosingTrade: {
     symbol: string;
     strategy: string;
-    netPnlINR: number;
+    netPnlUSD: number;
     regime: string;
     exitReason?: string;
   } | null;
@@ -148,9 +148,9 @@ export function synthesizeEodLearningDigest(customDate?: string): EodLearningDig
   let worstLoss: EodLearningDigestReport['worstLosingTrade'] = null;
 
   for (const o of targetOutcomes) {
-    const net = Number(o.netPnlINR) || 0;
-    const gross = Number(o.grossPnlINR) || 0;
-    const costs = Number(o.costsINR) || 0;
+    const net = Number(o.netPnlUSD) || 0;
+    const gross = Number(o.grossPnlUSD) || 0;
+    const costs = Number(o.costsUSD) || 0;
     const rMult = Number(o.rMultiple) || 0;
 
     totalGross += gross;
@@ -162,19 +162,19 @@ export function synthesizeEodLearningDigest(customDate?: string): EodLearningDig
     else breakevens++;
 
     // Track best & worst
-    if (net > 0 && (!bestWin || net > bestWin.netPnlINR)) {
+    if (net > 0 && (!bestWin || net > bestWin.netPnlUSD)) {
       bestWin = {
         symbol: o.symbol,
         strategy: o.strategyVersion || 'UNKNOWN',
-        netPnlINR: +net.toFixed(2),
+        netPnlUSD: +net.toFixed(2),
         regime: o.marketRegime || 'UNKNOWN'
       };
     }
-    if (net < 0 && (!worstLoss || net < worstLoss.netPnlINR)) {
+    if (net < 0 && (!worstLoss || net < worstLoss.netPnlUSD)) {
       worstLoss = {
         symbol: o.symbol,
         strategy: o.strategyVersion || 'UNKNOWN',
-        netPnlINR: +net.toFixed(2),
+        netPnlUSD: +net.toFixed(2),
         regime: o.marketRegime || 'UNKNOWN'
       };
     }
@@ -231,14 +231,14 @@ export function synthesizeEodLearningDigest(customDate?: string): EodLearningDig
       losses: v.losses,
       breakevens: v.be,
       winRatePct: v.total > 0 ? +((v.wins / v.total) * 100).toFixed(1) : 0,
-      grossPnlINR: +v.gross.toFixed(2),
-      netPnlINR: +v.net.toFixed(2),
-      frictionCostsINR: +v.costs.toFixed(2),
+      grossPnlUSD: +v.gross.toFixed(2),
+      netPnlUSD: +v.net.toFixed(2),
+      frictionCostsUSD: +v.costs.toFixed(2),
       avgRMultiple: v.total > 0 ? +(v.rMultSum / v.total).toFixed(2) : 0,
       profitFactor: pf,
       evidenceTier: tierInfo.badge
     };
-  }).sort((a, b) => b.netPnlINR - a.netPnlINR);
+  }).sort((a, b) => b.netPnlUSD - a.netPnlUSD);
 
   // Format regimes
   const regimes: RegimePerformanceDigest[] = Array.from(regimeMap.entries()).map(([k, v]) => {
@@ -249,10 +249,10 @@ export function synthesizeEodLearningDigest(customDate?: string): EodLearningDig
       wins: v.wins,
       losses: v.losses,
       winRatePct: v.total > 0 ? +((v.wins / v.total) * 100).toFixed(1) : 0,
-      netPnlINR: +v.net.toFixed(2),
+      netPnlUSD: +v.net.toFixed(2),
       evidenceTier: tierInfo.badge
     };
-  }).sort((a, b) => b.netPnlINR - a.netPnlINR);
+  }).sort((a, b) => b.netPnlUSD - a.netPnlUSD);
 
   // Format categories
   const categories: CategoryPerformanceDigest[] = Array.from(categoryMap.entries()).map(([k, v]) => ({
@@ -261,8 +261,8 @@ export function synthesizeEodLearningDigest(customDate?: string): EodLearningDig
     wins: v.wins,
     losses: v.losses,
     winRatePct: v.total > 0 ? +((v.wins / v.total) * 100).toFixed(1) : 0,
-    netPnlINR: +v.net.toFixed(2)
-  })).sort((a, b) => b.netPnlINR - a.netPnlINR);
+    netPnlUSD: +v.net.toFixed(2)
+  })).sort((a, b) => b.netPnlUSD - a.netPnlUSD);
 
   // Derive synthesized empirical lessons
   const keyLearnings: string[] = [];
@@ -278,19 +278,19 @@ export function synthesizeEodLearningDigest(customDate?: string): EodLearningDig
     // N 50–99: emerging evidence
     // N >= 100: eligible for actual strategy-change consideration
     for (const s of strategies) {
-      const pnlSign = s.netPnlINR >= 0 ? '+' : '';
+      const pnlSign = s.netPnlUSD >= 0 ? '+' : '';
       if (s.totalTrades < 20) {
-        keyLearnings.push(`${s.strategyVersion}: ${s.wins}/${s.totalTrades} wins (${s.winRatePct}%, ${pnlSign}$${s.netPnlINR}). Insufficient sample (N=${s.totalTrades} < 20). Observation only — no action.`);
+        keyLearnings.push(`${s.strategyVersion}: ${s.wins}/${s.totalTrades} wins (${s.winRatePct}%, ${pnlSign}$${s.netPnlUSD}). Insufficient sample (N=${s.totalTrades} < 20). Observation only — no action.`);
       } else if (s.totalTrades < 50) {
-        keyLearnings.push(`Preliminary Hypothesis (${s.strategyVersion}, N=${s.totalTrades}): ${s.wins}/${s.totalTrades} wins (${s.winRatePct}%, ${pnlSign}$${s.netPnlINR}). Hypothesis forming — out-of-sample confirmation required before tuning.`);
+        keyLearnings.push(`Preliminary Hypothesis (${s.strategyVersion}, N=${s.totalTrades}): ${s.wins}/${s.totalTrades} wins (${s.winRatePct}%, ${pnlSign}$${s.netPnlUSD}). Hypothesis forming — out-of-sample confirmation required before tuning.`);
       } else if (s.totalTrades < 100) {
-        keyLearnings.push(`Emerging Evidence (${s.strategyVersion}, N=${s.totalTrades}): ${s.wins}/${s.totalTrades} wins (${s.winRatePct}%, ${pnlSign}$${s.netPnlINR}). Statistical confidence building; nearing validation threshold (N=100).`);
+        keyLearnings.push(`Emerging Evidence (${s.strategyVersion}, N=${s.totalTrades}): ${s.wins}/${s.totalTrades} wins (${s.winRatePct}%, ${pnlSign}$${s.netPnlUSD}). Statistical confidence building; nearing validation threshold (N=100).`);
       } else {
         // N >= 100: eligible for actual strategy-change consideration
-        if (s.winRatePct >= 50 && s.netPnlINR > 0) {
-          keyLearnings.push(`Validated Strategy Edge (${s.strategyVersion}, N=${s.totalTrades} ≥ 100): ${s.wins}/${s.totalTrades} wins (${s.winRatePct}%, +$${s.netPnlINR}). Statistically robust evidence.`);
-        } else if (s.winRatePct < 40 || s.netPnlINR < 0) {
-          keyLearnings.push(`Validated Strategy Underperformance (${s.strategyVersion}, N=${s.totalTrades} ≥ 100): ${s.wins}/${s.totalTrades} wins (${s.winRatePct}%, $${s.netPnlINR}). Statistically verified underperformance.`);
+        if (s.winRatePct >= 50 && s.netPnlUSD > 0) {
+          keyLearnings.push(`Validated Strategy Edge (${s.strategyVersion}, N=${s.totalTrades} ≥ 100): ${s.wins}/${s.totalTrades} wins (${s.winRatePct}%, +$${s.netPnlUSD}). Statistically robust evidence.`);
+        } else if (s.winRatePct < 40 || s.netPnlUSD < 0) {
+          keyLearnings.push(`Validated Strategy Underperformance (${s.strategyVersion}, N=${s.totalTrades} ≥ 100): ${s.wins}/${s.totalTrades} wins (${s.winRatePct}%, $${s.netPnlUSD}). Statistically verified underperformance.`);
           recommendedRules.push(`Consider tightening entry filters or sizing for underperforming strategy ${s.strategyVersion} (N=${s.totalTrades} ≥ 100). Any automatic rule change still requires out-of-sample confirmation.`);
         }
       }
@@ -298,18 +298,18 @@ export function synthesizeEodLearningDigest(customDate?: string): EodLearningDig
 
     // Regime specific observations with tiered sample size checks
     for (const r of regimes) {
-      const pnlSign = r.netPnlINR >= 0 ? '+' : '';
+      const pnlSign = r.netPnlUSD >= 0 ? '+' : '';
       if (r.totalTrades < 20) {
-        keyLearnings.push(`Regime Observation (${r.regime}): ${r.wins}/${r.totalTrades} wins (${r.winRatePct}%, ${pnlSign}$${r.netPnlINR}). Insufficient sample (N=${r.totalTrades} < 20) for regime-specific constraints.`);
+        keyLearnings.push(`Regime Observation (${r.regime}): ${r.wins}/${r.totalTrades} wins (${r.winRatePct}%, ${pnlSign}$${r.netPnlUSD}). Insufficient sample (N=${r.totalTrades} < 20) for regime-specific constraints.`);
       } else if (r.totalTrades < 50) {
-        keyLearnings.push(`Preliminary Regime Trend (${r.regime}, N=${r.totalTrades}): ${r.winRatePct}% Win Rate, ${pnlSign}$${r.netPnlINR}. Preliminary observation only.`);
+        keyLearnings.push(`Preliminary Regime Trend (${r.regime}, N=${r.totalTrades}): ${r.winRatePct}% Win Rate, ${pnlSign}$${r.netPnlUSD}. Preliminary observation only.`);
       } else if (r.totalTrades < 100) {
-        keyLearnings.push(`Emerging Regime Evidence (${r.regime}, N=${r.totalTrades}): ${r.winRatePct}% Win Rate, ${pnlSign}$${r.netPnlINR}.`);
+        keyLearnings.push(`Emerging Regime Evidence (${r.regime}, N=${r.totalTrades}): ${r.winRatePct}% Win Rate, ${pnlSign}$${r.netPnlUSD}.`);
       } else {
-        if (r.netPnlINR > 0) {
-          keyLearnings.push(`Validated Dominant Regime (${r.regime}, N=${r.totalTrades} ≥ 100): ${r.winRatePct}% Win Rate, +$${r.netPnlINR}. Statistically robust regime advantage.`);
+        if (r.netPnlUSD > 0) {
+          keyLearnings.push(`Validated Dominant Regime (${r.regime}, N=${r.totalTrades} ≥ 100): ${r.winRatePct}% Win Rate, +$${r.netPnlUSD}. Statistically robust regime advantage.`);
         } else {
-          keyLearnings.push(`Validated Regime Vulnerability (${r.regime}, N=${r.totalTrades} ≥ 100): ${r.winRatePct}% Win Rate, $${r.netPnlINR}.`);
+          keyLearnings.push(`Validated Regime Vulnerability (${r.regime}, N=${r.totalTrades} ≥ 100): ${r.winRatePct}% Win Rate, $${r.netPnlUSD}.`);
           recommendedRules.push(`Consider enforcing wider pullback confirmations in ${r.regime} (N=${r.totalTrades} ≥ 100). Any rule change requires out-of-sample confirmation.`);
         }
       }
@@ -342,9 +342,9 @@ export function synthesizeEodLearningDigest(customDate?: string): EodLearningDig
     losses,
     breakevens,
     overallWinRatePct,
-    grossPnlINR: +totalGross.toFixed(2),
-    netPnlINR: +totalNet.toFixed(2),
-    frictionCostsINR: +totalCosts.toFixed(2),
+    grossPnlUSD: +totalGross.toFixed(2),
+    netPnlUSD: +totalNet.toFixed(2),
+    frictionCostsUSD: +totalCosts.toFixed(2),
     bestWinningTrade: bestWin,
     worstLosingTrade: worstLoss,
     strategies,
@@ -360,17 +360,17 @@ export function generateMarkdownEodLearningDigest(report: EodLearningDigestRepor
 
 > **Consolidated Cross-Feature Knowledge & Empirical Evidence Archive**
 > **Session Date:** \`${report.sessionDate}\` | **Generated:** \`${report.generatedAt}\`
-> **Total Trades:** \`${report.totalTrades}\` | **Win Rate:** \`${report.overallWinRatePct}%\` | **Net Realized P&L:** \`$${report.netPnlINR.toLocaleString('en-US')}\`
+> **Total Trades:** \`${report.totalTrades}\` | **Win Rate:** \`${report.overallWinRatePct}%\` | **Net Realized P&L:** \`$${report.netPnlUSD.toLocaleString('en-US')}\`
 
 ---
 
 ## 1. Executive Summary & Cross-Feature Edge
 
 - **Trade Count:** ${report.totalTrades} (${report.wins} Wins, ${report.losses} Losses, ${report.breakevens} Breakeven)
-- **Net P&L:** **$${report.netPnlINR.toLocaleString('en-US')}** (Gross: $${report.grossPnlINR.toLocaleString('en-US')} | Friction/Costs: $${report.frictionCostsINR.toLocaleString('en-US')})
+- **Net P&L:** **$${report.netPnlUSD.toLocaleString('en-US')}** (Gross: $${report.grossPnlUSD.toLocaleString('en-US')} | Friction/Costs: $${report.frictionCostsUSD.toLocaleString('en-US')})
 - **Overall Win Rate:** **${report.overallWinRatePct}%**
-${report.bestWinningTrade ? `- **Best Execution:** \`${report.bestWinningTrade.symbol}\` (+$${report.bestWinningTrade.netPnlINR.toLocaleString('en-US')}) via \`${report.bestWinningTrade.strategy}\` in \`${report.bestWinningTrade.regime}\`` : ''}
-${report.worstLosingTrade ? `- **Max Loss Trade:** \`${report.worstLosingTrade.symbol}\` ($${report.worstLosingTrade.netPnlINR.toLocaleString('en-US')}) via \`${report.worstLosingTrade.strategy}\` in \`${report.worstLosingTrade.regime}\`` : ''}
+${report.bestWinningTrade ? `- **Best Execution:** \`${report.bestWinningTrade.symbol}\` (+$${report.bestWinningTrade.netPnlUSD.toLocaleString('en-US')}) via \`${report.bestWinningTrade.strategy}\` in \`${report.bestWinningTrade.regime}\`` : ''}
+${report.worstLosingTrade ? `- **Max Loss Trade:** \`${report.worstLosingTrade.symbol}\` ($${report.worstLosingTrade.netPnlUSD.toLocaleString('en-US')}) via \`${report.worstLosingTrade.strategy}\` in \`${report.worstLosingTrade.regime}\`` : ''}
 
 ---
 
@@ -379,7 +379,7 @@ ${report.worstLosingTrade ? `- **Max Loss Trade:** \`${report.worstLosingTrade.s
 | Strategy Version | Sample Evidence Tier | Total Trades | Wins | Losses | Win Rate | Gross P&L ($) | Friction ($) | Net P&L ($) | Profit Factor | Avg R-Mult |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 ${report.strategies.length > 0 ? report.strategies.map(s => 
-`| **\`${s.strategyVersion}\`** | ${s.evidenceTier || '🔍 Observation Only (N < 20)'} | ${s.totalTrades} | ${s.wins} | ${s.losses} | ${s.winRatePct}% | $${s.grossPnlINR.toLocaleString('en-US')} | $${s.frictionCostsINR.toLocaleString('en-US')} | **$${s.netPnlINR.toLocaleString('en-US')}** | ${s.profitFactor} | ${s.avgRMultiple}R |`
+`| **\`${s.strategyVersion}\`** | ${s.evidenceTier || '🔍 Observation Only (N < 20)'} | ${s.totalTrades} | ${s.wins} | ${s.losses} | ${s.winRatePct}% | $${s.grossPnlUSD.toLocaleString('en-US')} | $${s.frictionCostsUSD.toLocaleString('en-US')} | **$${s.netPnlUSD.toLocaleString('en-US')}** | ${s.profitFactor} | ${s.avgRMultiple}R |`
 ).join('\n') : '| *No strategy trades recorded* | - | - | - | - | - | - | - | - | - | - |'}
 
 ---
@@ -389,7 +389,7 @@ ${report.strategies.length > 0 ? report.strategies.map(s =>
 | Market Regime | Evidence Tier | Trades | Wins | Losses | Win Rate | Net P&L ($) | Empirical Classification |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
 ${report.regimes.length > 0 ? report.regimes.map(r => 
-`| **\`${r.regime}\`** | ${r.evidenceTier || '🔍 Observation Only (N < 20)'} | ${r.totalTrades} | ${r.wins} | ${r.losses} | ${r.winRatePct}% | **$${r.netPnlINR.toLocaleString('en-US')}** | ${r.netPnlINR > 0 ? '🟢 Positive Return' : (r.netPnlINR === 0 ? '⚪ Neutral' : '🔴 Negative Drag')} |`
+`| **\`${r.regime}\`** | ${r.evidenceTier || '🔍 Observation Only (N < 20)'} | ${r.totalTrades} | ${r.wins} | ${r.losses} | ${r.winRatePct}% | **$${r.netPnlUSD.toLocaleString('en-US')}** | ${r.netPnlUSD > 0 ? '🟢 Positive Return' : (r.netPnlUSD === 0 ? '⚪ Neutral' : '🔴 Negative Drag')} |`
 ).join('\n') : '| *No regime outcomes recorded* | - | - | - | - | - | - | - |'}
 
 ---
@@ -399,7 +399,7 @@ ${report.regimes.length > 0 ? report.regimes.map(r =>
 | Instrument Category | Total Trades | Wins | Losses | Win Rate | Net Realized P&L ($) |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 ${report.categories.length > 0 ? report.categories.map(c => 
-`| **\`${c.category}\`** | ${c.totalTrades} | ${c.wins} | ${c.losses} | ${c.winRatePct}% | **$${c.netPnlINR.toLocaleString('en-US')}** |`
+`| **\`${c.category}\`** | ${c.totalTrades} | ${c.wins} | ${c.losses} | ${c.winRatePct}% | **$${c.netPnlUSD.toLocaleString('en-US')}** |`
 ).join('\n') : '| *No category outcomes recorded* | - | - | - | - | - |'}
 
 ---

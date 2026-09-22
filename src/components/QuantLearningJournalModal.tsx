@@ -183,17 +183,17 @@ export const QuantLearningJournalModal: React.FC<QuantLearningJournalModalProps>
                           </div>
                           <div>
                             <span className="text-gray-500">Net P&L: </span>
-                            <span className={`font-bold ${s.netPnLINR >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                              ${s.netPnLINR.toFixed(2)}
+                            <span className={`font-bold ${s.netPnLUSD >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                              ${s.netPnLUSD.toFixed(2)}
                             </span>
                           </div>
                           <div>
                             <span className="text-gray-500">Gross P&L: </span>
-                            <span className="text-gray-300">${s.grossPnLINR.toFixed(2)}</span>
+                            <span className="text-gray-300">${s.grossPnLUSD.toFixed(2)}</span>
                           </div>
                           <div>
                             <span className="text-gray-500">Taxes/Costs: </span>
-                            <span className="text-amber-300">${s.totalCostsINR.toFixed(2)}</span>
+                            <span className="text-amber-300">${s.totalCostsUSD.toFixed(2)}</span>
                           </div>
                         </div>
                       </div>

@@ -24,10 +24,10 @@ function makeOutcome(overrides: Partial<EmpiricalTradeOutcome> = {}): EmpiricalT
     entryPrice: 100,
     exitPrice: 101,
     quantity: 75,
-    grossPnlINR: 75,
-    netPnlINR: 75,
+    grossPnlUSD: 75,
+    netPnlUSD: 75,
     rMultiple: 1,
-    costsINR: 0,
+    costsUSD: 0,
     result: 'WIN',
     timestampMs: BASE_MS,
     tradingMode: 'SHADOW',
@@ -89,8 +89,8 @@ assert.equal(execQuality.hasEnoughData, true);
 assert.ok((execQuality.avgSpreadPct || 0) > 0, 'spread is measured from bid/ask');
 
 // Strategy deterioration splits older vs recent history.
-const older = Array.from({ length: 10 }, (_, i) => makeOutcome({ rMultiple: 2, netPnlINR: 150, result: 'WIN', timestampMs: BASE_MS - (20 - i) * 60_000 }));
-const recent = Array.from({ length: 10 }, (_, i) => makeOutcome({ rMultiple: -1, netPnlINR: -75, result: 'LOSS', timestampMs: BASE_MS - (10 - i) * 60_000 }));
+const older = Array.from({ length: 10 }, (_, i) => makeOutcome({ rMultiple: 2, netPnlUSD: 150, result: 'WIN', timestampMs: BASE_MS - (20 - i) * 60_000 }));
+const recent = Array.from({ length: 10 }, (_, i) => makeOutcome({ rMultiple: -1, netPnlUSD: -75, result: 'LOSS', timestampMs: BASE_MS - (10 - i) * 60_000 }));
 const deterioration = computeStrategyDeterioration([...older, ...recent]);
 assert.equal(deterioration.length, 1);
 assert.equal(deterioration[0].olderN, 10);

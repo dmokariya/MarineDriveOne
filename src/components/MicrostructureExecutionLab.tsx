@@ -57,12 +57,12 @@ export const MicrostructureExecutionLab: React.FC = () => {
   // Aggregate Microstructure Statistics
   const completedOrders = logs.filter(l => l.orderStatus === 'COMPLETE');
   const avgSlippage = completedOrders.length > 0
-    ? completedOrders.reduce((acc, l) => acc + l.slippageINR, 0) / completedOrders.length
+    ? completedOrders.reduce((acc, l) => acc + l.slippageUSD, 0) / completedOrders.length
     : 0;
   const avgLatency = completedOrders.length > 0
     ? completedOrders.reduce((acc, l) => acc + l.executionLatencyMs, 0) / completedOrders.length
     : 0;
-  const totalFriction = logs.reduce((acc, l) => acc + l.totalStatutoryCostsINR, 0);
+  const totalFriction = logs.reduce((acc, l) => acc + l.totalStatutoryCostsUSD, 0);
 
   return (
     <div className="space-y-4">
@@ -310,11 +310,11 @@ export const MicrostructureExecutionLab: React.FC = () => {
                       <div className="text-gray-300">${log.requestedPrice.toFixed(2)} &rarr; ${log.actualFillPrice.toFixed(2)}</div>
                       <div className="text-[8.5px] text-gray-500 font-sans">{log.orderStatus}</div>
                     </td>
-                    <td className={`p-2.5 font-bold ${log.slippageINR <= 0.5 ? 'text-emerald-400' : 'text-amber-400'}`}>
-                      {log.slippageINR >= 0 ? `+$${log.slippageINR.toFixed(2)}` : `-$${Math.abs(log.slippageINR).toFixed(2)}`}
+                    <td className={`p-2.5 font-bold ${log.slippageUSD <= 0.5 ? 'text-emerald-400' : 'text-amber-400'}`}>
+                      {log.slippageUSD >= 0 ? `+$${log.slippageUSD.toFixed(2)}` : `-$${Math.abs(log.slippageUSD).toFixed(2)}`}
                     </td>
                     <td className="p-2.5 text-cyan-400">{log.executionLatencyMs} ms</td>
-                    <td className="p-2.5 text-purple-400">${log.totalStatutoryCostsINR.toFixed(2)}</td>
+                    <td className="p-2.5 text-purple-400">${log.totalStatutoryCostsUSD.toFixed(2)}</td>
                     <td className="p-2.5">
                       <span className={`px-2 py-0.5 rounded font-bold text-[10px] ${
                         log.netAchievableExpectancyR > 0.8 

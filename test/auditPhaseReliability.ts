@@ -27,8 +27,8 @@ test('Live reconciliation requires fresh successful state; failure clears eligib
 test('performance metrics are calculated, empty samples stay unavailable', () => {
   assert.equal(performanceEvidence([]).payoff,null);
   const result=performanceEvidence([100,-50,0,-25].map((p,i)=>({id:String(i),realizedPnL:p,closedAtMs:i+1})) as any);
-  assert.equal(result.drawdownINR,75); assert.equal(result.payoff,100/37.5); assert.equal(result.profitFactor,100/75);
-  assert.equal(performanceEvidence([{id:'a',realizedPnL:4}] as any).drawdownINR,null);
+  assert.equal(result.drawdownUSD,75); assert.equal(result.payoff,100/37.5); assert.equal(result.profitFactor,100/75);
+  assert.equal(performanceEvidence([{id:'a',realizedPnL:4}] as any).drawdownUSD,null);
 });
 test('canonical aliases collapse and stale/demo quotes cannot feed live ribbon', () => {
   assert.equal(canonicalMarketSymbol('NFO:NSE:NIFTY 50'),'NIFTY');

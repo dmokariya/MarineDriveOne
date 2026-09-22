@@ -34,18 +34,18 @@ export interface CapitalEfficiencyGroup {
   maxSingleDayContributionPct: number;
   unusualSessionTags: string[];
   winRatePct: number;
-  netExpectancyINR: number;
+  netExpectancyUSD: number;
   expectancyPctOfCapital: number | null;
   profitFactor: number | null;
   avgR: number;
   avgHoldingTimeMinutes: number | null;
   returnOnCapitalPct: number | null;
   returnOnCapitalPerHourPct: number | null;
-  expectancyPerRiskINR: number | null;
+  expectancyPerRiskUSD: number | null;
   avgMFE_INR: number | null;
   avgMAE_INR: number | null;
-  drawdownContributionINR: number;
-  slippageCostDragINR: number | null;
+  drawdownContributionUSD: number;
+  slippageCostDragUSD: number | null;
   capitalOccupancyMinutes: number | null;
   mandateAnalysis: MandateAwareAnalysis;
   evidenceSummary: EvidenceSummaryReport;
@@ -175,13 +175,13 @@ export function buildCapitalAllocationResearchReport(outcomes: EmpiricalTradeOut
     generatedAtMs: Date.now(),
     groups,
     comparisons: {
-      highestAbsoluteExpectancy: maxBy(groups, g => g.netExpectancyINR),
+      highestAbsoluteExpectancy: maxBy(groups, g => g.netExpectancyUSD),
       bestReturnOnCapital: maxBy(groups, g => g.returnOnCapitalPct),
       bestReturnOnCapitalPerHour: maxBy(groups, g => g.returnOnCapitalPerHourPct),
-      bestExpectancyPerRisk: maxBy(groups, g => g.expectancyPerRiskINR),
-      lowestDrawdownProfile: minBy(groups, g => Math.abs(g.drawdownContributionINR)),
-      lowestExecutionCostDrag: minBy(groups, g => g.slippageCostDragINR),
-      fastestProfitableSetup: minBy(groups.filter(g => g.netExpectancyINR > 0), g => g.avgHoldingTimeMinutes)
+      bestExpectancyPerRisk: maxBy(groups, g => g.expectancyPerRiskUSD),
+      lowestDrawdownProfile: minBy(groups, g => Math.abs(g.drawdownContributionUSD)),
+      lowestExecutionCostDrag: minBy(groups, g => g.slippageCostDragUSD),
+      fastestProfitableSetup: minBy(groups.filter(g => g.netExpectancyUSD > 0), g => g.avgHoldingTimeMinutes)
     },
     mandateRankings: buildMandateRankings(groups),
     evidenceSummary: buildEvidenceSummary(trusted)
@@ -190,13 +190,13 @@ export function buildCapitalAllocationResearchReport(outcomes: EmpiricalTradeOut
 
 function summarizeGroup(key: string, list: EmpiricalTradeOutcome[], hierarchyLevel: CapitalEfficiencyGroup['hierarchyLevel']): CapitalEfficiencyGroup {
   const wins = list.filter(o => o.result === 'WIN').length;
-  const winningPnls = list.filter(o => o.netPnlINR > 0).map(o => o.netPnlINR);
-  const losingPnls = list.filter(o => o.netPnlINR < 0).map(o => Math.abs(o.netPnlINR));
-  const grossProfit = list.filter(o => o.netPnlINR > 0).reduce((sum, o) => sum + o.netPnlINR, 0);
-  const grossLoss = Math.abs(list.filter(o => o.netPnlINR < 0).reduce((sum, o) => sum + o.netPnlINR, 0));
+  const winningPnls = list.filter(o => o.netPnlUSD > 0).map(o => o.netPnlUSD);
+  const losingPnls = list.filter(o => o.netPnlUSD < 0).map(o => Math.abs(o.netPnlUSD));
+  const grossProfit = list.filter(o => o.netPnlUSD > 0).reduce((sum, o) => sum + o.netPnlUSD, 0);
+  const grossLoss = Math.abs(list.filter(o => o.netPnlUSD < 0).reduce((sum, o) => sum + o.netPnlUSD, 0));
   const metrics = list.map(metric);
-  const capital = avg(metrics.map(m => m?.capitalDeployedINR));
-  const netExpectancy = list.reduce((sum, o) => sum + o.netPnlINR, 0) / list.length;
+  const capital = avg(metrics.map(m => m?.capitalDeployedUSD));
+  const netExpectancy = list.reduce((sum, o) => sum + o.netPnlUSD, 0) / list.length;
   const observationsByDay = countBy(list, o => dateKey(o.timestampMs));
   const sortedDays = Object.keys(observationsByDay).sort();
   const observationsByRegime = countBy(list, o => o.marketRegime || 'UNKNOWN');
@@ -241,18 +241,18 @@ function summarizeGroup(key: string, list: EmpiricalTradeOutcome[], hierarchyLev
     maxSingleDayContributionPct,
     unusualSessionTags: detectUnusualSessionTags(list),
     winRatePct: +((wins / list.length) * 100).toFixed(1),
-    netExpectancyINR: netExpectancyRounded,
+    netExpectancyUSD: netExpectancyRounded,
     expectancyPctOfCapital: capital ? +((netExpectancy / capital) * 100).toFixed(2) : null,
     profitFactor,
     avgR: avgRRounded,
     avgHoldingTimeMinutes: avg(metrics.map(m => m?.holdingTimeMinutes)),
     returnOnCapitalPct: avg(metrics.map(m => m?.returnOnCapitalPct)),
     returnOnCapitalPerHourPct: avg(metrics.map(m => m?.returnOnCapitalPerHourPct)),
-    expectancyPerRiskINR: avg(metrics.map(m => m?.pnlPerRiskINR)),
+    expectancyPerRiskUSD: avg(metrics.map(m => m?.pnlPerRiskUSD)),
     avgMFE_INR: avg(metrics.map(m => m?.MFE_INR)),
     avgMAE_INR: avg(metrics.map(m => m?.MAE_INR)),
-    drawdownContributionINR: +list.filter(o => o.netPnlINR < 0).reduce((sum, o) => sum + o.netPnlINR, 0).toFixed(2),
-    slippageCostDragINR: avg(metrics.map(m => m?.realizedSlippageINR)),
+    drawdownContributionUSD: +list.filter(o => o.netPnlUSD < 0).reduce((sum, o) => sum + o.netPnlUSD, 0).toFixed(2),
+    slippageCostDragUSD: avg(metrics.map(m => m?.realizedSlippageUSD)),
     capitalOccupancyMinutes: avg(metrics.map(m => m?.capitalOccupancyMinutes)),
     mandateAnalysis: buildMandateAnalysis(mandate.mandate, mandate.mandateVersion, netExpectancyRounded, profitFactor, payoffRatio, avgRRounded),
     evidenceSummary: buildEvidenceSummary(list)
@@ -262,7 +262,7 @@ function summarizeGroup(key: string, list: EmpiricalTradeOutcome[], hierarchyLev
 function buildMandateAnalysis(
   mandate: StrategyMandateMetadata,
   mandateVersion: string,
-  netExpectancyINR: number,
+  netExpectancyUSD: number,
   profitFactor: number | null,
   payoffRatio: number | null,
   avgR: number
@@ -272,16 +272,16 @@ function buildMandateAnalysis(
     : mandate === 'LEGACY' || mandate === 'UNKNOWN'
       ? 'LEGACY_OR_UNKNOWN_RESTRICTED'
       : mandate === 'ASYMMETRIC'
-        ? (netExpectancyINR > 0 && avgR > 0 && (payoffRatio === null || payoffRatio > 1) ? 'POSITIVE_RESEARCH' : 'NEGATIVE_OR_WEAK_RESEARCH')
-        : (netExpectancyINR > 0 && (profitFactor === null || profitFactor > 1) ? 'POSITIVE_RESEARCH' : 'NEGATIVE_OR_WEAK_RESEARCH');
+        ? (netExpectancyUSD > 0 && avgR > 0 && (payoffRatio === null || payoffRatio > 1) ? 'POSITIVE_RESEARCH' : 'NEGATIVE_OR_WEAK_RESEARCH')
+        : (netExpectancyUSD > 0 && (profitFactor === null || profitFactor > 1) ? 'POSITIVE_RESEARCH' : 'NEGATIVE_OR_WEAK_RESEARCH');
 
   const primaryEvidence = mandate === 'ASYMMETRIC'
-    ? [`netExpectancyINR=${netExpectancyINR}`, `avgR=${avgR}`, `payoffRatio=${payoffRatio ?? 'NA'}`]
+    ? [`netExpectancyUSD=${netExpectancyUSD}`, `avgR=${avgR}`, `payoffRatio=${payoffRatio ?? 'NA'}`]
     : mandate === 'COMPOUNDER'
-      ? [`netExpectancyINR=${netExpectancyINR}`, `profitFactor=${profitFactor ?? 'NA'}`]
+      ? [`netExpectancyUSD=${netExpectancyUSD}`, `profitFactor=${profitFactor ?? 'NA'}`]
       : mandate === 'EXCEPTIONAL'
-        ? [`netExpectancyINR=${netExpectancyINR}`, 'exceptional-management-not-enabled']
-        : [`netExpectancyINR=${netExpectancyINR}`, 'not-live-eligible-by-mandate'];
+        ? [`netExpectancyUSD=${netExpectancyUSD}`, 'exceptional-management-not-enabled']
+        : [`netExpectancyUSD=${netExpectancyUSD}`, 'not-live-eligible-by-mandate'];
 
   return {
     strategyMandate: mandate,
@@ -295,10 +295,10 @@ function buildMandateAnalysis(
 
 function mandateSortValue(group: CapitalEfficiencyGroup): number {
   const mandate = group.mandateAnalysis.strategyMandate;
-  if (mandate === 'ASYMMETRIC') return group.netExpectancyINR + group.avgR * 100 + Math.max(0, group.drawdownContributionINR);
-  if (mandate === 'COMPOUNDER') return group.netExpectancyINR + (group.profitFactor || 0) * 100 + Math.max(0, group.drawdownContributionINR);
-  if (mandate === 'EXCEPTIONAL') return group.netExpectancyINR + (group.avgMFE_INR || 0);
-  return group.netExpectancyINR;
+  if (mandate === 'ASYMMETRIC') return group.netExpectancyUSD + group.avgR * 100 + Math.max(0, group.drawdownContributionUSD);
+  if (mandate === 'COMPOUNDER') return group.netExpectancyUSD + (group.profitFactor || 0) * 100 + Math.max(0, group.drawdownContributionUSD);
+  if (mandate === 'EXCEPTIONAL') return group.netExpectancyUSD + (group.avgMFE_INR || 0);
+  return group.netExpectancyUSD;
 }
 
 function rankMandateResearchGroups(groups: CapitalEfficiencyGroup[]): CapitalEfficiencyGroup[] {

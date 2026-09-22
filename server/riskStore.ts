@@ -13,7 +13,7 @@ export interface PersistentRiskState {
   isServerKillSwitchActive: boolean;
   killSwitchReason: string;
   killSwitchUpdatedAt: string;
-  dailyRealizedPnlINR: number;
+  dailyRealizedPnlUSD: number;
   dailyLossLimitPct: number;
   consecutiveLossCount: number;
   maxConsecutiveLosses: number; // e.g. 3
@@ -56,7 +56,7 @@ export function createDefaultUserRiskState(userId: string = DEFAULT_USER_ID): Pe
     isServerKillSwitchActive: false,
     killSwitchReason: '',
     killSwitchUpdatedAt: new Date().toISOString(),
-    dailyRealizedPnlINR: 0,
+    dailyRealizedPnlUSD: 0,
     dailyLossLimitPct: LIVE_DAILY_LOSS_LIMIT_PCT,
     consecutiveLossCount: 0,
     maxConsecutiveLosses: 3,
@@ -98,7 +98,7 @@ function parseAndLoadState(parsed: any): boolean {
       });
     }
     return true;
-  } else if (parsed.dailyRealizedPnlINR !== undefined || parsed.isServerKillSwitchActive !== undefined) {
+  } else if (parsed.dailyRealizedPnlUSD !== undefined || parsed.isServerKillSwitchActive !== undefined) {
     // Legacy single-user object format -> map to default_user
     userRiskStates.set(DEFAULT_USER_ID, {
       ...createDefaultUserRiskState(DEFAULT_USER_ID),
@@ -201,7 +201,7 @@ function checkUserDailyRollover(state: PersistentRiskState): boolean {
   const todayIST = getTodayISTDateString();
   if (state.lastResetDateIST !== todayIST) {
     console.log(`[Risk Store] New trading day detected in IST for user ${state.userId || 'default'} (${todayIST} vs previous ${state.lastResetDateIST}). Resetting daily stats.`);
-    state.dailyRealizedPnlINR = 0;
+    state.dailyRealizedPnlUSD = 0;
     state.consecutiveLossCount = 0;
     state.totalOrdersPlacedToday = 0;
     state.lastResetDateIST = todayIST;
@@ -412,7 +412,7 @@ export function updateRiskParameters(
 /**
  * Record a completed trade result to update daily PnL and consecutive loss tracking for a user
  */
-export function recordTradeResult(pnlINR: number, userId?: string): PersistentRiskState {
+export function recordTradeResult(pnlUSD: number, userId?: string): PersistentRiskState {
   const uid = sanitizeUserId(userId);
   let state = userRiskStates.get(uid);
   if (!state) {
@@ -421,16 +421,16 @@ export function recordTradeResult(pnlINR: number, userId?: string): PersistentRi
   }
 
   checkUserDailyRollover(state);
-  state.dailyRealizedPnlINR = +(state.dailyRealizedPnlINR + pnlINR).toFixed(2);
+  state.dailyRealizedPnlUSD = +(state.dailyRealizedPnlUSD + pnlUSD).toFixed(2);
   state.lastTradeTimestamp = Date.now();
   state.totalOrdersPlacedToday += 1;
 
-  if (pnlINR < 0) {
+  if (pnlUSD < 0) {
     state.consecutiveLossCount += 1;
-    console.warn(`[Risk Store] Loss recorded for ${uid}: -$${Math.abs(pnlINR)}. Consecutive loss count: ${state.consecutiveLossCount}`);
-  } else if (pnlINR > 0) {
+    console.warn(`[Risk Store] Loss recorded for ${uid}: -$${Math.abs(pnlUSD)}. Consecutive loss count: ${state.consecutiveLossCount}`);
+  } else if (pnlUSD > 0) {
     state.consecutiveLossCount = 0;
-    console.log(`[Risk Store] Profit recorded for ${uid}: +$${pnlINR}. Consecutive loss count reset to 0.`);
+    console.log(`[Risk Store] Profit recorded for ${uid}: +$${pnlUSD}. Consecutive loss count reset to 0.`);
   }
 
   state.updatedAt = new Date().toISOString();

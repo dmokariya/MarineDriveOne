@@ -219,7 +219,7 @@ export function scanGoldenFunnelUniverse(
 
     // Composite ranking formula: Confluence (35%) + WinProb (25%) + Delta Edge (15%) + RVOL (15%) + EV (10%)
     let compositeScore = (totalScore * 0.35) + (winProb * 0.25) + (absDelta * 15) + (Math.min(3.0, rvol) * 5);
-    if ((evaluated.netExpectedValueINR || 0) > 0) compositeScore += 5;
+    if ((evaluated.netExpectedValueUSD || 0) > 0) compositeScore += 5;
     if (evaluated.isCounterTrend) compositeScore -= 20;
     if (evaluated.isBadTradeWarning) compositeScore -= 30;
     if (!hasLiveQuote) compositeScore -= 40;
@@ -273,8 +273,8 @@ export function scanGoldenFunnelUniverse(
       marketRegime: evaluated.marketRegime,
       goldenGateScore: totalScore,
       strategyAttribution: evaluated.strategyAttribution,
-      netExpectedValueINR: evaluated.netExpectedValueINR,
-      transactionCostINR: evaluated.transactionCostINR,
+      netExpectedValueUSD: evaluated.netExpectedValueUSD,
+      transactionCostUSD: evaluated.transactionCostUSD,
       candleStatus: evaluated.candleStatus || (matchedCandles && matchedCandles.length >= 25 ? 'VALID' : 'DERIVED'),
       strategyVersion: evaluated.strategyVersion || 'SHADOW_EXPLORATION_V1',
       isStrategyQualified: evaluated.isStrategyQualified !== false,
@@ -325,11 +325,11 @@ export function scanGoldenFunnelUniverse(
       priceAction,
       goldenGateScore: totalScore,
       winProbabilityPct: winProb,
-      expectedValueINR: evaluated.netExpectedValueINR ?? 0,
+      expectedValueUSD: evaluated.netExpectedValueUSD ?? 0,
       funnelStage: 1,
       rank: 99,
       statusTag: 'FILTERED_OUT',
-      whyBestPlaceToRiskMoney: `Statistical edge score ${totalScore}/100 with RVOL ${rvol}x and expected payoff $${evaluated.netExpectedValueINR ?? 0}.`
+      whyBestPlaceToRiskMoney: `Statistical edge score ${totalScore}/100 with RVOL ${rvol}x and expected payoff $${evaluated.netExpectedValueUSD ?? 0}.`
     };
 
     evaluatedCandidates.push({ funnelCandidate, signal, compositeScore });
@@ -347,7 +347,7 @@ export function scanGoldenFunnelUniverse(
       s.spotPriceUsed > 0 &&
       s.goldenGateScore >= 75 &&
       s.winProbabilityPct >= 80 &&
-      (s.netExpectedValueINR || 0) > 0 &&
+      (s.netExpectedValueUSD || 0) > 0 &&
       !s.isBadTradeWarning &&
       !s.isCounterTrend &&
       (s.priceAction?.rvol || 0) >= 1.2
@@ -365,9 +365,9 @@ export function scanGoldenFunnelUniverse(
       item.funnelCandidate.statusTag = 'BEST_ALPHA_PICK';
       item.signal.isMustTakeTrade = true;
       item.signal.isBestTradeAlphaPick = true;
-      item.signal.mustTakeReason = `🏆 TOP ALPHA TRADE (#1 of 100 Scanned): Highest confluence of Price Action (${item.signal.priceAction?.setup5m}), ${item.signal.identificationMarker}, RVOL ${item.signal.priceAction?.rvol}x, and Net EV +$${item.signal.netExpectedValueINR}.`;
+      item.signal.mustTakeReason = `🏆 TOP ALPHA TRADE (#1 of 100 Scanned): Highest confluence of Price Action (${item.signal.priceAction?.setup5m}), ${item.signal.identificationMarker}, RVOL ${item.signal.priceAction?.rvol}x, and Net EV +$${item.signal.netExpectedValueUSD}.`;
       item.funnelCandidate.whyBestPlaceToRiskMoney = `Highest alpha score (${item.compositeScore.toFixed(0)}) across entire 100-asset universe with confirmed trend, RVOL expansion, and positive mathematical expectancy.`;
-    } else if (rank <= 3 && item.signal.status === 'ACTIVE' && item.compositeScore >= 68 && (item.signal.netExpectedValueINR || 0) > 0 && !item.signal.isBadTradeWarning) {
+    } else if (rank <= 3 && item.signal.status === 'ACTIVE' && item.compositeScore >= 68 && (item.signal.netExpectedValueUSD || 0) > 0 && !item.signal.isBadTradeWarning) {
       item.funnelCandidate.funnelStage = 3;
       item.funnelCandidate.statusTag = 'STRONG_CANDIDATE';
     } else if (rank <= 12 && item.signal.status === 'ACTIVE' && item.compositeScore >= 55 && item.signal.entryPrice > 0) {
@@ -476,8 +476,8 @@ export function generateFreshRecalibratedSignal(
     marketRegime: evaluated.marketRegime,
     goldenGateScore: evaluated.goldenGateScore || 0,
     strategyAttribution: evaluated.strategyAttribution,
-    netExpectedValueINR: evaluated.netExpectedValueINR || 0,
-    transactionCostINR: evaluated.transactionCostINR || 0,
+    netExpectedValueUSD: evaluated.netExpectedValueUSD || 0,
+    transactionCostUSD: evaluated.transactionCostUSD || 0,
     candleStatus: evaluated.candleStatus || (candles && candles.length >= 25 ? 'VALID' : 'DERIVED'),
     strategyVersion: evaluated.strategyVersion || 'SHADOW_EXPLORATION_V1',
     isStrategyQualified: evaluated.isStrategyQualified !== false,

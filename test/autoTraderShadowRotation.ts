@@ -24,9 +24,9 @@ function signal(overrides: Partial<LiveTradeSignal>): LiveTradeSignal {
     spotPriceUsed: 24800,
     underlyingSymbol: overrides.underlyingSymbol || 'NIFTY',
     goldenGateScore: overrides.goldenGateScore ?? 50,
-    netExpectedValueINR: overrides.netExpectedValueINR ?? 100,
+    netExpectedValueUSD: overrides.netExpectedValueUSD ?? 100,
     expectedTimeHorizon: '15m',
-    likelihoodCalculation: { expectedValueINR: overrides.netExpectedValueINR ?? 100 } as any,
+    likelihoodCalculation: { expectedValueUSD: overrides.netExpectedValueUSD ?? 100 } as any,
     zerodhaPayload: {
       tradingsymbol: overrides.symbol || 'NIFTY26SEP24800CE',
       exchange: 'NFO',
@@ -42,10 +42,10 @@ function signal(overrides: Partial<LiveTradeSignal>): LiveTradeSignal {
 
 test('Shadow auto-trader diversifies first batch across underlying and expiry buckets', () => {
   const ranked = rankAutoTraderCandidates([
-    signal({ symbol: 'BANKNIFTY26SEP52000CE', underlyingSymbol: 'BANKNIFTY', expiryOrStrike: 'WEEKLY', netExpectedValueINR: 900 }),
-    signal({ symbol: 'BANKNIFTY26SEP52100PE', underlyingSymbol: 'BANKNIFTY', expiryOrStrike: 'WEEKLY', netExpectedValueINR: 800 }),
-    signal({ symbol: 'NIFTY26SEP24800CE', underlyingSymbol: 'NIFTY', expiryOrStrike: 'WEEKLY', netExpectedValueINR: 300 }),
-    signal({ symbol: 'NIFTY26OCT25000PE', underlyingSymbol: 'NIFTY', expiryOrStrike: 'MONTHLY', netExpectedValueINR: 250 })
+    signal({ symbol: 'BANKNIFTY26SEP52000CE', underlyingSymbol: 'BANKNIFTY', expiryOrStrike: 'WEEKLY', netExpectedValueUSD: 900 }),
+    signal({ symbol: 'BANKNIFTY26SEP52100PE', underlyingSymbol: 'BANKNIFTY', expiryOrStrike: 'WEEKLY', netExpectedValueUSD: 800 }),
+    signal({ symbol: 'NIFTY26SEP24800CE', underlyingSymbol: 'NIFTY', expiryOrStrike: 'WEEKLY', netExpectedValueUSD: 300 }),
+    signal({ symbol: 'NIFTY26OCT25000PE', underlyingSymbol: 'NIFTY', expiryOrStrike: 'MONTHLY', netExpectedValueUSD: 250 })
   ], 'SHADOW', 3);
 
   assert.deepEqual(ranked.map(s => s.symbol), [
@@ -57,9 +57,9 @@ test('Shadow auto-trader diversifies first batch across underlying and expiry bu
 
 test('Live auto-trader keeps strict global EV ranking', () => {
   const ranked = rankAutoTraderCandidates([
-    signal({ symbol: 'BANKNIFTY26SEP52000CE', underlyingSymbol: 'BANKNIFTY', netExpectedValueINR: 900 }),
-    signal({ symbol: 'BANKNIFTY26SEP52100PE', underlyingSymbol: 'BANKNIFTY', netExpectedValueINR: 800 }),
-    signal({ symbol: 'NIFTY26SEP24800CE', underlyingSymbol: 'NIFTY', netExpectedValueINR: 300 })
+    signal({ symbol: 'BANKNIFTY26SEP52000CE', underlyingSymbol: 'BANKNIFTY', netExpectedValueUSD: 900 }),
+    signal({ symbol: 'BANKNIFTY26SEP52100PE', underlyingSymbol: 'BANKNIFTY', netExpectedValueUSD: 800 }),
+    signal({ symbol: 'NIFTY26SEP24800CE', underlyingSymbol: 'NIFTY', netExpectedValueUSD: 300 })
   ], 'LIVE', 2);
 
   assert.deepEqual(ranked.map(s => s.symbol), ['BANKNIFTY26SEP52000CE', 'BANKNIFTY26SEP52100PE']);
