@@ -35,7 +35,9 @@ import { availableAutoSlots } from '../src/utils/autoTraderCapacity.js';
 import { rankAutoTraderCandidates } from '../src/utils/autoTraderShadowRotation.js';
 import { ensureBrainEvaluated } from './marineDriveBrainStore.js';
 import { runLiteBookCycle } from './marineDriveLiteStore.js';
+import { recordSelectionCycle } from './marineDriveSelectionStore.js';
 import { candidateThesisKey } from '../src/utils/marineDriveLitePolicy.js';
+import { buildSelectionDecisionRecord } from '../src/utils/marineDriveSelectionLedger.js';
 import { getExecutedTodayByStrategy, recordStrategyExecution, underQuotaStrategyVersions } from '../src/utils/strategyCoverage.js';
 import { getStrategyMaxHoldingMins } from '../src/utils/strategyRegistry.js';
 import { prepareShadowPositionEntry, prepareShadowPositionExit } from '../src/utils/shadowExecutionPreparation.js';
@@ -944,6 +946,32 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
         } catch (liteErr: unknown) {
           errors.push(`LITE book: ${liteErr instanceof Error ? liteErr.message : String(liteErr)}`);
         }
+      }
+
+      // MD-BRAIN-Q4: record this cycle's selection decisions (ACCEPTED/REJECTED)
+      // with bounded forward counterfactuals so the Brain can answer Q4 honestly.
+      // Research only — observes execution, never changes it.
+      try {
+        const openedSet = new Set(fullOpenedTheses);
+        const decisions = eligible.map((sig) => {
+          const accepted = openedSet.has(candidateThesisKey(sig));
+          return buildSelectionDecisionRecord({
+            symbol: sig.symbol,
+            strategyVersion: sig.strategyVersion || 'SHADOW_EXPLORATION_V1',
+            direction: sig.direction,
+            decidedAtMs: nowMs,
+            outcome: accepted ? 'ACCEPTED' : 'REJECTED',
+            reasonCode: accepted ? 'SELECTED' : 'NOT_SELECTED',
+            entryRefPrice: sig.entryPrice,
+            stopPrice: sig.stopLossPrice,
+            targetPrice: sig.targetPrice,
+            quantity: Number(sig.zerodhaPayload?.quantity) || 1,
+            horizonMs: getStrategyMaxHoldingMins(sig.strategyVersion) * 60000
+          });
+        });
+        await recordSelectionCycle(decisions, quotes, nowMs);
+      } catch (ledgerErr: unknown) {
+        errors.push(`Selection ledger: ${ledgerErr instanceof Error ? ledgerErr.message : String(ledgerErr)}`);
       }
     } catch (err: unknown) {
       errors.push(`Funnel scan failed: ${err instanceof Error ? err.message : String(err)}`);

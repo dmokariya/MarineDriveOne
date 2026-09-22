@@ -23,6 +23,7 @@ import { computeLiteComparison } from '../src/utils/marineDriveLiteComparison.js
 import { policyMetricsFromClosed, type PolicyClosedOutcome } from '../src/utils/marineDriveLitePolicy.js';
 import type { LiteOutcomeRecord } from '../src/utils/marineDriveLiteBook.js';
 import { getCachedLiteBook, loadLiteBook } from './marineDriveLiteStore.js';
+import { getSelectionFilterDecisions } from './marineDriveSelectionStore.js';
 
 const REF: DurableDocRef = {
   collection: 'marinedrive_server_state',
@@ -232,6 +233,7 @@ export async function buildBrainSnapshot(nowMs: number = Date.now()): Promise<Br
   });
   const liteClosed = liteDoc.closed.map(toPolicyClosed);
   const liteComparison = computeLiteComparison(records);
+  const selectionDecisions = await getSelectionFilterDecisions();
   const liteByStrategy = [...new Set(liteDoc.closed.map((c) => c.strategyVersion))].sort().map((v) => ({
     strategyVersion: v,
     metrics: policyMetricsFromClosed(liteDoc.closed.filter((c) => c.strategyVersion === v).map(toPolicyClosed))
@@ -255,7 +257,7 @@ export async function buildBrainSnapshot(nowMs: number = Date.now()): Promise<Br
     events: current.events.slice(-200).reverse(),
     liveAutonomous: false,
     forbidden: evaluated.forbidden,
-    diagnostics: computeBrainDiagnostics(records),
+    diagnostics: computeBrainDiagnostics(records, selectionDecisions),
     liteComparison,
     liteBook: {
       enabled: process.env.MARINEDRIVE_LITE_BOOK === '1',
