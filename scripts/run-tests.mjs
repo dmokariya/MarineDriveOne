@@ -186,7 +186,11 @@ const suites = [
   "test/marineDriveBrainRoutes.ts",
   "test/marineDriveBrainAllocation.ts",
   "test/brainScreen.tsx",
-  "test/evidenceLegacySchemaMigration.ts"
+  "test/evidenceLegacySchemaMigration.ts",
+  "test/marineDriveLitePolicy.ts",
+  "test/marineDriveLiteComparison.ts",
+  "test/marineDriveLiteBook.ts",
+  "test/marineDriveLiteStore.ts"
 ];
 const root = mkdtempSync(path.join(tmpdir(), 'marinedrive-tests-'));
 const tsxBin = path.join(process.cwd(), 'node_modules', '.bin', process.platform === 'win32' ? 'tsx.cmd' : 'tsx');

@@ -35,6 +35,15 @@ test('Brain UI answers the four diagnostic questions from engine diagnostics', (
   assert.ok(screen.includes('mayAlterTrading'));
 });
 
+test('Brain UI renders the retrospective LITE comparison', () => {
+  const screen = read('src/screens/BrainScreen.tsx');
+  assert.ok(screen.includes('LiteCompareStrip'));
+  assert.ok(screen.includes('LITE_V1 vs FULL'));
+  assert.ok(screen.includes('liteComparison'));
+  assert.ok(screen.includes('byLiteStrategy'));
+  assert.ok(screen.includes('liteBook'));
+});
+
 test('Brain UI cannot enable LIVE or start trading', () => {
   const screen = read('src/screens/BrainScreen.tsx');
   assert.equal(screen.includes('/api/marinedrive/live-arm'), false);

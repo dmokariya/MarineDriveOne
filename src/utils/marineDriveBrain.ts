@@ -507,4 +507,12 @@ export interface BrainSnapshot {
   liveAutonomous: false;
   forbidden: typeof BRAIN_FORBIDDEN;
   diagnostics?: import('./marineDriveBrainDiagnostics.js').BrainDiagnostics;
+  liteComparison?: import('./marineDriveLiteComparison.js').LiteComparison;
+  liteBook?: {
+    enabled: boolean;
+    openCount: number;
+    closedCount: number;
+    lastCycleAtMs: number;
+    metrics: import('./marineDriveLitePolicy.js').PolicyMetrics;
+  };
 }

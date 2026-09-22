@@ -34,6 +34,7 @@ import {
 import { availableAutoSlots } from '../src/utils/autoTraderCapacity.js';
 import { rankAutoTraderCandidates } from '../src/utils/autoTraderShadowRotation.js';
 import { ensureBrainEvaluated } from './marineDriveBrainStore.js';
+import { runLiteBookCycle } from './marineDriveLiteStore.js';
 import { getExecutedTodayByStrategy, recordStrategyExecution, underQuotaStrategyVersions } from '../src/utils/strategyCoverage.js';
 import { getStrategyMaxHoldingMins } from '../src/utils/strategyRegistry.js';
 import { prepareShadowPositionEntry, prepareShadowPositionExit } from '../src/utils/shadowExecutionPreparation.js';
@@ -924,6 +925,21 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
           } finally {
             inFlightSymbols.delete(key);
           }
+        }
+      }
+
+      // MD-LITE-01: isolated LITE_V1 book (opt-in, default OFF). Same market data,
+      // same canonical gates, its own bounded state + durable evidence store. It
+      // never touches FULL positions, LIVE, or the SQLite learning store, and it
+      // only runs while automatic entry admission is allowed.
+      if (process.env.MARINEDRIVE_LITE_BOOK === '1') {
+        try {
+          const lite = await runLiteBookCycle(signals, quotes, nowMs);
+          if (lite.opened > 0 || lite.closed > 0) {
+            console.log(`[LITE book] cycle ${cycleCount}: opened=${lite.opened} closed=${lite.closed} open=${lite.openCount} liteCandidates=${lite.liteCandidates}`);
+          }
+        } catch (liteErr: unknown) {
+          errors.push(`LITE book: ${liteErr instanceof Error ? liteErr.message : String(liteErr)}`);
         }
       }
     } catch (err: unknown) {

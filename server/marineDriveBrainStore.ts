@@ -19,6 +19,9 @@ import {
   type BrainSnapshot
 } from '../src/utils/marineDriveBrain.js';
 import { computeBrainDiagnostics } from '../src/utils/marineDriveBrainDiagnostics.js';
+import { computeLiteComparison } from '../src/utils/marineDriveLiteComparison.js';
+import { policyMetricsFromClosed, type PolicyClosedOutcome } from '../src/utils/marineDriveLitePolicy.js';
+import { getCachedLiteBook, loadLiteBook } from './marineDriveLiteStore.js';
 
 const REF: DurableDocRef = {
   collection: 'marinedrive_server_state',
@@ -217,6 +220,15 @@ export async function buildBrainSnapshot(nowMs: number = Date.now()): Promise<Br
     EXPLORING: 0, PROBATION: 0, PROMOTED: 0, DETERIORATING: 0, DEMOTED: 0, DISABLED: 0
   };
   for (const row of evaluated.evaluations) counts[row.state] += 1;
+  const liteDoc = getCachedLiteBook() ?? await loadLiteBook();
+  const liteClosed: PolicyClosedOutcome[] = liteDoc.closed.map((c) => ({
+    strategyVersion: c.strategyVersion,
+    symbol: c.symbol,
+    direction: c.direction === 'SELL' ? 'SHORT' : 'LONG',
+    grossPnlUSD: c.grossPnlUSD,
+    netPnlUSD: c.netPnlUSD,
+    closedAtMs: c.closedAtMs
+  }));
   return {
     version: MD_BRAIN_VERSION,
     health: current.health,
@@ -236,7 +248,15 @@ export async function buildBrainSnapshot(nowMs: number = Date.now()): Promise<Br
     events: current.events.slice(-200).reverse(),
     liveAutonomous: false,
     forbidden: evaluated.forbidden,
-    diagnostics: computeBrainDiagnostics(records)
+    diagnostics: computeBrainDiagnostics(records),
+    liteComparison: computeLiteComparison(records),
+    liteBook: {
+      enabled: process.env.MARINEDRIVE_LITE_BOOK === '1',
+      openCount: liteDoc.state.positions.length,
+      closedCount: liteDoc.closed.length,
+      lastCycleAtMs: liteDoc.updatedAtMs,
+      metrics: policyMetricsFromClosed(liteClosed)
+    }
   };
 }
 

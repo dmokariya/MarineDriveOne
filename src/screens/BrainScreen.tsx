@@ -3,6 +3,7 @@ import { Brain, RefreshCw, AlertTriangle, ChevronRight } from 'lucide-react';
 import { useMarineDriveBrain } from '../hooks/useMarineDriveBrain.js';
 import { explainBrainEvent, type BrainEvent, type BrainStrategyEvaluation } from '../utils/marineDriveBrain.js';
 import type { BrainDiagnostics, BrainDiagVerdict } from '../utils/marineDriveBrainDiagnostics.js';
+import type { LiteComparison } from '../utils/marineDriveLiteComparison.js';
 
 function fmtR(n: number | null | undefined): string {
   return n === null || n === undefined || !Number.isFinite(n) ? '—' : `${n >= 0 ? '+' : ''}${n.toFixed(2)}R`;
@@ -78,6 +79,14 @@ export const BrainScreen: React.FC = () => {
       </section>
       <p className="text-[10px] text-muted">LIVE remains human-controlled. Brain liveAutonomous={String(snapshot?.liveAutonomous ?? false)}. Next evaluation: {snapshot?.nextEvaluation ?? '—'}</p>
 
+      {snapshot?.liteComparison && <LiteCompareStrip comparison={snapshot.liteComparison} />}
+
+      {snapshot?.liteBook && (
+        <p className="text-[10px] text-muted">
+          LITE_V1 book: {snapshot.liteBook.enabled ? 'ENABLED' : 'disabled (opt-in MARINEDRIVE_LITE_BOOK=1)'} · open {snapshot.liteBook.openCount} · closed {snapshot.liteBook.closedCount} · net {fmtUsd(snapshot.liteBook.metrics.netPnlUSD)}
+        </p>
+      )}
+
       {snapshot?.diagnostics && <DiagnosticsBlock diagnostics={snapshot.diagnostics} />}
 
       <section className="rounded border border-border bg-surface p-3 space-y-2">
@@ -134,6 +143,75 @@ export const BrainScreen: React.FC = () => {
         {selectedStrategy && <StrategyDetail row={selectedStrategy} />}
       </section>
     </div>
+  );
+};
+
+const winPct = (m: { trades: number; wins: number }): string =>
+  m.trades > 0 ? fmtPct((m.wins / m.trades) * 100) : '—';
+
+const LiteCompareStrip: React.FC<{ comparison: LiteComparison }> = ({ comparison }) => {
+  const rows: Array<[string, string, string, string]> = [
+    ['Trades', String(comparison.full.trades), String(comparison.lite.trades), String(comparison.other.trades)],
+    ['Win %', winPct(comparison.full), winPct(comparison.lite), winPct(comparison.other)],
+    ['Net P&L', fmtUsd(comparison.full.netPnlUSD), fmtUsd(comparison.lite.netPnlUSD), fmtUsd(comparison.other.netPnlUSD)],
+    ['Expectancy', fmtUsd(comparison.full.netExpectancyUSD), fmtUsd(comparison.lite.netExpectancyUSD), fmtUsd(comparison.other.netExpectancyUSD)],
+    ['Profit factor', fmtPf(comparison.full.profitFactor), fmtPf(comparison.lite.profitFactor), fmtPf(comparison.other.profitFactor)],
+    ['Max drawdown', fmtUsd(comparison.full.maxDrawdownUSD), fmtUsd(comparison.lite.maxDrawdownUSD), fmtUsd(comparison.other.maxDrawdownUSD)]
+  ];
+  return (
+    <section className="rounded border border-border bg-surface p-3 space-y-2">
+      <h2 className="text-xs font-extrabold uppercase">LITE_V1 vs FULL (retrospective)</h2>
+      <p className="text-[10px] text-muted">RESEARCH ONLY · mayAlterTrading={String(comparison.mayAlterTrading)} · LITE share {fmtPct(comparison.liteSharePct)} of trusted trades · trusted N={comparison.trustedOutcomes}</p>
+      <div className="overflow-x-auto">
+        <table className="w-full text-[10px]">
+          <thead>
+            <tr className="text-muted uppercase text-left">
+              <th className="px-1 py-1">Metric</th>
+              <th className="px-1 py-1">FULL</th>
+              <th className="px-1 py-1">LITE</th>
+              <th className="px-1 py-1">OTHER</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(([label, f, l, o]) => (
+              <tr key={label} className="border-t border-border/60">
+                <td className="px-1 py-1 text-muted">{label}</td>
+                <td className="px-1 py-1 tabular-nums">{f}</td>
+                <td className="px-1 py-1 tabular-nums">{l}</td>
+                <td className="px-1 py-1 tabular-nums">{o}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {comparison.byLiteStrategy.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full text-[10px]">
+            <thead>
+              <tr className="text-muted uppercase text-left">
+                <th className="px-1 py-1">LITE strategy</th>
+                <th className="px-1 py-1">Trades</th>
+                <th className="px-1 py-1">Win %</th>
+                <th className="px-1 py-1">Net P&L</th>
+                <th className="px-1 py-1">Expectancy</th>
+              </tr>
+            </thead>
+            <tbody>
+              {comparison.byLiteStrategy.map((r) => (
+                <tr key={r.strategyVersion} className="border-t border-border/60">
+                  <td className="px-1 py-1">{r.strategyVersion}</td>
+                  <td className="px-1 py-1 tabular-nums">{r.metrics.trades}</td>
+                  <td className="px-1 py-1 tabular-nums">{winPct(r.metrics)}</td>
+                  <td className="px-1 py-1 tabular-nums">{fmtUsd(r.metrics.netPnlUSD)}</td>
+                  <td className="px-1 py-1 tabular-nums">{fmtUsd(r.metrics.netExpectancyUSD)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="text-[10px] text-muted">{comparison.note}</p>
+    </section>
   );
 };
 

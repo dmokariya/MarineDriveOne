@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+// Keep LITE durable state out of the repository data directory.
+if (!process.env.MARINEDRIVE_DATA_DIR) {
+  process.env.MARINEDRIVE_DATA_DIR = mkdtempSync(path.join(tmpdir(), 'md-lite-store-'));
+}
+
+import {
+  emptyLiteBookDoc,
+  loadLiteBook,
+  runLiteBookCycle,
+  saveLiteBook
+} from '../server/marineDriveLiteStore.js';
+
+test('empty LITE book is isolated and reports zero', async () => {
+  const doc = await loadLiteBook();
+  assert.equal(doc.state.positions.length, 0);
+  assert.equal(doc.closed.length, 0);
+  assert.equal(emptyLiteBookDoc().state.positions.length, 0);
+});
+
+test('a LITE cycle with no candidates is a no-op that persists cleanly', async () => {
+  const summary = await runLiteBookCycle([], {}, Date.now());
+  assert.equal(summary.opened, 0);
+  assert.equal(summary.closed, 0);
+  assert.equal(summary.openCount, 0);
+  assert.equal(summary.liteCandidates, 0);
+});
+
+test('LITE state round-trips through its own durable doc', async () => {
+  await saveLiteBook({
+    state: { positions: [{ id: 'POS_LITE_9' } as any], seq: 9 },
+    closed: [{
+      id: 'lite-1',
+      decisionPolicy: 'LITE_V1',
+      strategyVersion: 'ORB_BREAKOUT_V1',
+      symbol: 'AAPL',
+      direction: 'BUY',
+      quantity: 1,
+      entryPrice: 100,
+      exitPrice: 101,
+      grossPnlUSD: 1,
+      netPnlUSD: 0.8,
+      costsUSD: 0.2,
+      rMultiple: 0.2,
+      result: 'BREAKEVEN',
+      openedAtMs: 1,
+      closedAtMs: 2,
+      exitReason: 'TARGET_HIT',
+      quoteSource: 'ALPACA_LIVE',
+      evidenceProof: {
+        direction: 'BUY', openedAtMs: 1, instrumentToken: 1, exitInstrumentToken: 1, lotSizeAtEntry: 1,
+        bidPriceAtEntry: 100, askPriceAtEntry: 100.1, executableDepthAtEntry: 10,
+        bidPriceAtExit: 101, askPriceAtExit: 101.1, executableDepthAtExit: 10,
+        entryQuoteTimestampMs: 1, exitQuoteTimestampMs: 2
+      }
+    }],
+    updatedAtMs: 2
+  });
+  const loaded = await loadLiteBook();
+  assert.equal(loaded.state.seq, 9);
+  assert.equal(loaded.state.positions.length, 1);
+  assert.equal(loaded.closed.length, 1);
+  assert.equal(loaded.closed[0].decisionPolicy, 'LITE_V1');
+});
