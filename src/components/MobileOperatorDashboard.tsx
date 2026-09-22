@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Bell,
   CheckCircle2,
+  Cpu,
   Loader2,
   Play,
   PlugZap,
@@ -95,17 +96,19 @@ export const MobileOperatorDashboard: React.FC = () => {
     unrealizedPl: null,
     openPositions: 0
   });
+  const [runtime, setRuntime] = useState<any>(null);
 
   const loadAll = useCallback(async () => {
     try {
       setError(null);
       const headers = { ...getTerminalAuthHeaders() };
-      const [opsRes, atRes, alertsRes, acctRes, posRes] = await Promise.all([
+      const [opsRes, atRes, alertsRes, acctRes, posRes, rtRes] = await Promise.all([
         fetch('/api/operations/status', { headers }),
         fetch('/api/autotrader/status', { headers }),
         fetch('/api/alerts/status', { headers }),
         fetch('/api/alpaca/account', { headers }).catch(() => null),
         fetch('/api/alpaca/positions', { headers }).catch(() => null),
+        fetch('/api/operations/runtime', { headers }).catch(() => null),
       ]);
 
       if (opsRes.ok) {
@@ -141,6 +144,10 @@ export const MobileOperatorDashboard: React.FC = () => {
         }
       }
       setPnl({ equity, unrealizedPl, openPositions });
+      if (rtRes?.ok) {
+        const rt = await rtRes.json().catch(() => null);
+        if (rt?.ok) setRuntime(rt);
+      }
     } catch (err: any) {
       setError(err?.message || 'Failed to load dashboard');
     } finally {
@@ -401,6 +408,48 @@ export const MobileOperatorDashboard: React.FC = () => {
 
       {/* Alert Channels */}
       {getAlertCard()}
+
+      {/* Server background runtime (live-exit monitor / learning scheduler / guardian) */}
+      {runtime && (
+        <div className="border border-slate-700 rounded-lg p-3 bg-slate-900/40 space-y-2">
+          <div className="flex items-center gap-2">
+            <Cpu className="w-4 h-4 text-cyan-400" />
+            <span className="font-bold text-white">SERVER RUNTIME</span>
+          </div>
+          <div className="grid grid-cols-2 gap-2 text-[10px]">
+            <div className="bg-slate-900/30 rounded p-2">
+              <div className="text-slate-400">LIVE EXIT MONITOR</div>
+              <div className={`font-bold ${runtime.liveExitMonitor?.placementImplemented ? 'text-amber-400' : 'text-slate-300'}`}>
+                {runtime.liveExitMonitor?.placementImplemented ? 'AUTO-EXIT ON' : 'OBSERVE ONLY'}
+              </div>
+              {runtime.liveExitMonitor?.lastResult && (
+                <div className="text-slate-500">eval {runtime.liveExitMonitor.lastResult.evaluated} · breach {runtime.liveExitMonitor.lastResult.breaches}</div>
+              )}
+            </div>
+            <div className="bg-slate-900/30 rounded p-2">
+              <div className="text-slate-400">LEARNING SCHEDULER</div>
+              <div className={`font-bold ${runtime.learningScheduler?.running ? 'text-emerald-400' : 'text-slate-300'}`}>
+                {runtime.learningScheduler?.running ? 'RUNNING' : 'STOPPED'}
+              </div>
+              {runtime.learningScheduler?.lastRunResult && (
+                <div className="text-slate-500">{runtime.learningScheduler.lastRunResult.success ? 'ok' : 'failed'} · {runtime.learningScheduler.lastRunResult.outcomesCount} outcomes</div>
+              )}
+            </div>
+            <div className="bg-slate-900/30 rounded p-2 col-span-2">
+              <div className="text-slate-400">GUARDIAN</div>
+              <div className={`font-bold ${runtime.guardian?.overall === 'HEALTHY' ? 'text-emerald-400' : runtime.guardian?.overall ? 'text-amber-400' : 'text-slate-300'}`}>
+                {runtime.guardian?.overall || runtime.guardianError ? (runtime.guardian?.overall ?? 'ERROR') : 'NO READOUT'}
+              </div>
+            </div>
+            <div className="bg-slate-900/30 rounded p-2 col-span-2">
+              <div className="text-slate-400">TELEMETRY</div>
+              <div className={`font-bold ${runtime.observability?.telemetryEnabled ? 'text-emerald-400' : 'text-slate-300'}`}>
+                {runtime.observability?.telemetryEnabled ? 'ENABLED' : 'DISABLED'} · {runtime.observability?.status}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Emergency Stop - Touch friendly, full width */}
       <button

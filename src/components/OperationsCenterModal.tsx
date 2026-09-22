@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Activity, Bell, Loader2, PlugZap, RefreshCw, ShieldCheck, X } from 'lucide-react';
+import { Activity, Bell, Cpu, Loader2, PlugZap, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { getTerminalAuthHeaders, isSessionAuthenticated } from '../utils/authSession';
 
 type OpsLevel = 'OK' | 'WARN' | 'FAIL' | 'UNKNOWN';
@@ -17,6 +17,35 @@ interface DiagnosticLayer {
   layer: string;
   status: 'PASS' | 'FAIL' | 'WARN' | 'SKIPPED';
   detail: string;
+}
+
+interface RuntimeStatus {
+  liveExitMonitor: {
+    placementEnabled: boolean;
+    placementImplemented: boolean;
+    lastCycleAtMs: number | null;
+    lastResult: { evaluated: number; breaches: number; alerted: boolean; placed: number } | null;
+  };
+  learningScheduler: {
+    running: boolean;
+    lastRunMs: number | null;
+    lastRunResult: { success: boolean; outcomesCount: number; error?: string; timestamp: number } | null;
+    nextRunMs: number | null;
+  };
+  guardian: {
+    overall: string;
+    components: Array<{ component: string; status: string; lastError: string | null }>;
+    lastCycleAtMs: number | null;
+    summary: string;
+  } | null;
+  guardianError: string | null;
+  observability: {
+    telemetryEnabled: boolean;
+    exporterConfigured: boolean;
+    status: string;
+    exporterFailureCount: number;
+    tradingEngineStatus: string;
+  };
 }
 
 const LEVEL_CLASS: Record<OpsLevel, string> = {
@@ -47,7 +76,7 @@ export const OperationsCenterModal: React.FC<OperationsCenterModalProps> = ({
   tradingMode,
   isAutoTrading
 }) => {
-  const [tab, setTab] = useState<'OPERATIONS' | 'CONNECTIONS'>('OPERATIONS');
+  const [tab, setTab] = useState<'OPERATIONS' | 'CONNECTIONS' | 'RUNTIME'>('OPERATIONS');
   const [lines, setLines] = useState<OpsLine[]>([]);
   const [buildSha, setBuildSha] = useState<string>('unknown');
   const [overall, setOverall] = useState<OpsLevel>('UNKNOWN');
@@ -56,6 +85,7 @@ export const OperationsCenterModal: React.FC<OperationsCenterModalProps> = ({
   const [diagnostic, setDiagnostic] = useState<any>(null);
   const [diagBusy, setDiagBusy] = useState(false);
   const [testBusy, setTestBusy] = useState<string | null>(null);
+  const [runtime, setRuntime] = useState<RuntimeStatus | null>(null);
 
   const loadOps = useCallback(async () => {
     setIsLoading(true);
@@ -83,16 +113,28 @@ export const OperationsCenterModal: React.FC<OperationsCenterModalProps> = ({
     }
   }, []);
 
+  const loadRuntime = useCallback(async () => {
+    try {
+      const res = await fetch('/api/operations/runtime', { headers: { ...getTerminalAuthHeaders() } });
+      const data = res.ok ? await res.json() : null;
+      if (data?.ok) setRuntime(data as RuntimeStatus);
+    } catch {
+      // leave the previous readout
+    }
+  }, []);
+
   useEffect(() => {
     if (!isOpen) return;
     loadOps();
     loadAlerts();
+    loadRuntime();
     const timer = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       loadOps();
+      loadRuntime();
     }, 10_000);
     return () => clearInterval(timer);
-  }, [isOpen, loadOps, loadAlerts]);
+  }, [isOpen, loadOps, loadAlerts, loadRuntime]);
 
   const runDiagnostic = async () => {
     setDiagBusy(true);
@@ -163,13 +205,13 @@ export const OperationsCenterModal: React.FC<OperationsCenterModalProps> = ({
         </div>
 
         <div className="flex border-b border-cyan-900/50 bg-[#0B132B]">
-          {(['OPERATIONS', 'CONNECTIONS'] as const).map((t) => (
+          {(['OPERATIONS', 'CONNECTIONS', 'RUNTIME'] as const).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
               className={`flex-1 px-3 py-2 text-[11px] font-black uppercase tracking-wider ${tab === t ? 'text-cyan-200 bg-cyan-950/40 border-b-2 border-cyan-400' : 'text-slate-400 hover:text-slate-200'}`}
             >
-              {t === 'OPERATIONS' ? <Activity className="w-3.5 h-3.5 inline mr-1.5" /> : <PlugZap className="w-3.5 h-3.5 inline mr-1.5" />}
+              {t === 'OPERATIONS' ? <Activity className="w-3.5 h-3.5 inline mr-1.5" /> : t === 'CONNECTIONS' ? <PlugZap className="w-3.5 h-3.5 inline mr-1.5" /> : <Cpu className="w-3.5 h-3.5 inline mr-1.5" />}
               {t}
             </button>
           ))}
@@ -285,6 +327,127 @@ export const OperationsCenterModal: React.FC<OperationsCenterModalProps> = ({
                     <div key={l.key}>{l.label}: <span className="text-slate-200 font-bold">{l.value}</span>{l.reason ? ` — ${l.reason}` : ''}</div>
                   ))}
                 </div>
+              </div>
+            </>
+          )}
+
+          {tab === 'RUNTIME' && (
+            <>
+              <div className="px-3 py-2 rounded border border-slate-700 bg-slate-900/60 space-y-2">
+                <div className="text-[10px] uppercase tracking-wider text-slate-400">LIVE exit monitor (30s, no-browser observability)</div>
+                {runtime?.liveExitMonitor ? (
+                  <>
+                    <div className="flex items-center gap-2 text-[10px]">
+                      <span className={runtime.liveExitMonitor.placementImplemented ? 'text-amber-300 font-bold' : 'text-slate-400 font-bold'}>
+                        {runtime.liveExitMonitor.placementImplemented ? 'AUTO-EXIT ENABLED' : 'OBSERVATION ONLY'}
+                      </span>
+                      <span className="text-slate-500">·</span>
+                      <span className="text-slate-400">
+                        last cycle {runtime.liveExitMonitor.lastCycleAtMs ? `${Math.round((Date.now() - runtime.liveExitMonitor.lastCycleAtMs) / 1000)}s ago` : 'never'}
+                      </span>
+                    </div>
+                    {runtime.liveExitMonitor.lastResult && (
+                      <div className="grid grid-cols-4 gap-1.5 text-[10px]">
+                        <div className="bg-slate-950/50 rounded p-1.5"><div className="text-slate-500">EVALUATED</div><div className="font-bold text-white">{runtime.liveExitMonitor.lastResult.evaluated}</div></div>
+                        <div className="bg-slate-950/50 rounded p-1.5"><div className="text-slate-500">BREACHES</div><div className={`font-bold ${runtime.liveExitMonitor.lastResult.breaches > 0 ? 'text-rose-300' : 'text-white'}`}>{runtime.liveExitMonitor.lastResult.breaches}</div></div>
+                        <div className="bg-slate-950/50 rounded p-1.5"><div className="text-slate-500">ALERTED</div><div className="font-bold text-white">{runtime.liveExitMonitor.lastResult.alerted ? 'YES' : 'NO'}</div></div>
+                        <div className="bg-slate-950/50 rounded p-1.5"><div className="text-slate-500">PLACED</div><div className="font-bold text-white">{runtime.liveExitMonitor.lastResult.placed}</div></div>
+                      </div>
+                    )}
+                    {!runtime.liveExitMonitor.placementImplemented && (
+                      <div className="text-[9.5px] text-slate-500">Set ALPACA_SERVER_LIVE_EXITS=true to enable automatic reduce-only exits (after a dedicated test).</div>
+                    )}
+                  </>
+                ) : (
+                  <div className="text-[10px] text-slate-500">No live-exit monitor readout yet.</div>
+                )}
+              </div>
+
+              <div className="px-3 py-2 rounded border border-slate-700 bg-slate-900/60 space-y-2">
+                <div className="text-[10px] uppercase tracking-wider text-slate-400">Learning scheduler (15-min, market-hours gated)</div>
+                {runtime?.learningScheduler ? (
+                  <>
+                    <div className="flex items-center gap-2 text-[10px]">
+                      <span className={runtime.learningScheduler.running ? 'text-emerald-300 font-bold' : 'text-slate-400 font-bold'}>
+                        {runtime.learningScheduler.running ? 'RUNNING' : 'STOPPED'}
+                      </span>
+                      <span className="text-slate-500">·</span>
+                      <span className="text-slate-400">
+                        last run {runtime.learningScheduler.lastRunMs ? `${Math.round((Date.now() - runtime.learningScheduler.lastRunMs) / 1000)}s ago` : 'never'}
+                      </span>
+                      {runtime.learningScheduler.nextRunMs && (
+                        <span className="text-slate-500">· next {runtime.learningScheduler.nextRunMs > Date.now() ? `in ${Math.round((runtime.learningScheduler.nextRunMs - Date.now()) / 1000)}s` : 'due'}</span>
+                      )}
+                    </div>
+                    {runtime.learningScheduler.lastRunResult && (
+                      <div className="text-[10px] flex items-center gap-2">
+                        <span className={runtime.learningScheduler.lastRunResult.success ? 'text-emerald-300 font-bold' : 'text-rose-300 font-bold'}>
+                          {runtime.learningScheduler.lastRunResult.success ? 'OK' : 'FAILED'}
+                        </span>
+                        <span className="text-slate-400">outcomes {runtime.learningScheduler.lastRunResult.outcomesCount}</span>
+                        {runtime.learningScheduler.lastRunResult.error && <span className="text-rose-300 truncate">{runtime.learningScheduler.lastRunResult.error}</span>}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="text-[10px] text-slate-500">No learning-scheduler readout yet.</div>
+                )}
+              </div>
+
+              <div className="px-3 py-2 rounded border border-slate-700 bg-slate-900/60 space-y-2">
+                <div className="text-[10px] uppercase tracking-wider text-slate-400">Session guardian (server-side component health)</div>
+                {runtime?.guardianError ? (
+                  <div className="text-[10px] text-rose-300">{runtime.guardianError}</div>
+                ) : runtime?.guardian ? (
+                  <>
+                    <div className="text-[10px] font-bold text-slate-200">OVERALL: {runtime.guardian.overall}</div>
+                    <div className="grid gap-1.5">
+                      {runtime.guardian.components.map((c) => {
+                        const tone = c.status === 'HEALTHY' ? 'text-emerald-300' : c.status === 'DEGRADED' || c.status === 'UNKNOWN' ? 'text-amber-300' : 'text-rose-300';
+                        return (
+                          <div key={c.component} className="flex items-center justify-between text-[10px]">
+                            <span className="text-slate-400">{c.component}</span>
+                            <span className={`font-bold ${tone}`}>{c.status}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {runtime.guardian.components.some((c) => c.lastError) && (
+                      <div className="text-[9.5px] text-slate-500 pt-1 border-t border-slate-800">
+                        {runtime.guardian.components.filter((c) => c.lastError).map((c) => <div key={c.component}>{c.component}: {c.lastError}</div>)}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="text-[10px] text-slate-500">No guardian readout yet.</div>
+                )}
+              </div>
+
+              <div className="px-3 py-2 rounded border border-slate-700 bg-slate-900/60 space-y-1.5">
+                <div className="text-[10px] uppercase tracking-wider text-slate-400">Observability / telemetry (OTLP)</div>
+                {runtime?.observability ? (
+                  <>
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className="text-slate-400">Telemetry</span>
+                      <span className={runtime.observability.telemetryEnabled ? 'text-emerald-300 font-bold' : 'text-slate-400 font-bold'}>{runtime.observability.telemetryEnabled ? 'ENABLED' : 'DISABLED'}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className="text-slate-400">Exporter</span>
+                      <span className={runtime.observability.exporterConfigured ? 'text-emerald-300 font-bold' : 'text-amber-300 font-bold'}>{runtime.observability.exporterConfigured ? 'CONFIGURED' : 'NOT CONFIGURED'}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className="text-slate-400">Status</span>
+                      <span className="font-bold text-slate-200">{runtime.observability.status}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className="text-slate-400">Exporter failures</span>
+                      <span className={`font-bold ${runtime.observability.exporterFailureCount > 0 ? 'text-rose-300' : 'text-slate-200'}`}>{runtime.observability.exporterFailureCount}</span>
+                    </div>
+                    <div className="text-[9.5px] text-slate-500">{runtime.observability.tradingEngineStatus}</div>
+                  </>
+                ) : (
+                  <div className="text-[10px] text-slate-500">No observability readout yet.</div>
+                )}
               </div>
             </>
           )}

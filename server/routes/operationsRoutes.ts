@@ -13,6 +13,10 @@ import { getMarketSessionET } from '../utils/usMarketSession.js';
 import { getServerBuildIdentity } from '../../src/buildIdentity.js';
 import { AlpacaStreamHub } from '../utils/alpacaStream.js';
 import { getShadowOrderRejectionCount } from '../orderPlacementGuard.js';
+import { getLiveExitMonitorStatus } from '../liveExitMonitor.js';
+import { getLearningSchedulerStatus } from '../learningScheduler.js';
+import { sessionGuardian, summarizeReport } from '../sessionGuardian.js';
+import { getTelemetryHealth } from '../telemetry.js';
 
 export type OpsLevel = 'OK' | 'WARN' | 'FAIL' | 'UNKNOWN';
 
@@ -241,6 +245,34 @@ export function registerOperationsRoutes(app: Express, requireTerminalAuth: Requ
       res.json({ ok: true, ...buildOperationsStatus(streamHub) });
     } catch (err: unknown) {
       res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'operations status failed' });
+    }
+  });
+
+  // Read-only aggregate of the server's BACKGROUND loops that previously had no
+  // UI surface: LIVE exit monitor, learning scheduler, session guardian, and
+  // observability/telemetry. Secret-free and observational only.
+  app.get('/api/operations/runtime', requireTerminalAuth, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      let guardian = null;
+      let guardianError: string | null = null;
+      try {
+        const report = sessionGuardian.getReport();
+        guardian = { overall: report.overall, components: report.components, lastCycleAtMs: report.lastCycleAtMs, summary: summarizeReport(report), operatorUi: report.operatorUi };
+      } catch (err: unknown) {
+        guardianError = err instanceof Error ? err.message : 'guardian status failed';
+      }
+      res.json({
+        ok: true,
+        generatedAtMs: Date.now(),
+        liveExitMonitor: getLiveExitMonitorStatus(),
+        learningScheduler: getLearningSchedulerStatus(),
+        guardian,
+        guardianError,
+        observability: getTelemetryHealth()
+      });
+    } catch (err: unknown) {
+      res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'runtime status failed' });
     }
   });
 }

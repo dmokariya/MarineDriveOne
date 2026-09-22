@@ -33,6 +33,26 @@ const ALERT_DEDUPE_MS = 5 * 60_000;
 const PER_SYMBOL_EXIT_COOLDOWN_MS = 60_000;
 const lastExitAtMs = new Map<string, number>();
 
+// Read-only observability of the server-side LIVE exit monitor itself (surfaced
+// by /api/operations/runtime). Never affects the monitor's behavior.
+let lastCycleAtMs: number | null = null;
+let lastCycleResult: LiveExitMonitorResult | null = null;
+
+/** Truthful server-side LIVE exit monitor status (read-only). */
+export function getLiveExitMonitorStatus(): {
+  placementEnabled: boolean;
+  placementImplemented: boolean;
+  lastCycleAtMs: number | null;
+  lastResult: LiveExitMonitorResult | null;
+} {
+  return {
+    placementEnabled: isServerLiveExitPlacementEnabled(),
+    placementImplemented: isServerLiveExitPlacementImplemented(),
+    lastCycleAtMs,
+    lastResult: lastCycleResult
+  };
+}
+
 /** Automatic server-side LIVE exits are OFF unless explicitly enabled. */
 export function isServerLiveExitPlacementEnabled(): boolean {
   return process.env.ALPACA_SERVER_LIVE_EXITS === 'true';
@@ -160,8 +180,13 @@ export async function runLiveExitMonitorCycle(nowMs: number = Date.now()): Promi
         });
       }
     }
-    return { evaluated: positions.length, breaches, alerted: breaches > 0, placed, placementImplemented: placementEnabled };
+    const result: LiveExitMonitorResult = { evaluated: positions.length, breaches, alerted: breaches > 0, placed, placementImplemented: placementEnabled };
+    lastCycleAtMs = nowMs;
+    lastCycleResult = result;
+    return result;
   } catch {
+    lastCycleAtMs = nowMs;
+    lastCycleResult = idle;
     return idle;
   } finally {
     inFlight = false;
