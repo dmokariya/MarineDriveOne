@@ -40,6 +40,9 @@ data/autotrader_state.json
 data/autotrader_executor_state.json
 data/terminal_revocation.json
 data/live_position_metadata.json
+data/marinedrive_brain.json
+data/marinedrive_selection_ledger.json
+data/marinedrive_lite_book.json
 
 # Retain only seed fixtures
 !data/seed_*.json
