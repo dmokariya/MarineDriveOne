@@ -2,7 +2,7 @@
 // Canonical Master Authentication & Token Session Manager
 // Consolidates authentication storage under a single unified key across all components and server requests.
 
-import { getCurrentFirebaseUser } from '../services/firebase';
+import { auth, getCurrentFirebaseUser } from '../services/firebase';
 
 export const TERMINAL_AUTH_STORAGE_KEY = 'marinedrive_terminal_auth_token';
 export const TERMINAL_AUTH_EXPIRY_KEY = 'marinedrive_terminal_auth_expiry';
@@ -177,8 +177,15 @@ export async function signOutTerminal(): Promise<void> {
 export async function getOperatorAuthHeaders(): Promise<Record<string, string>> {
   const headers = getTerminalAuthHeaders();
   try {
-    const user = getCurrentFirebaseUser();
-    if (user) {
+    // Await Firebase auth state so a just-restored session isn't misreported as
+    // missing: reading `auth.currentUser` before persistence has resolved returns
+    // null and silently omits the operator token, so the server 401s with
+    // "Missing Google ID token". Only a verified (non-anonymous) identity can pass
+    // operator auth anyway, so skip anonymous users rather than minting a token
+    // the server will reject.
+    await auth.authStateReady();
+    const user = auth.currentUser ?? getCurrentFirebaseUser();
+    if (user && !user.isAnonymous) {
       const idToken = await user.getIdToken();
       if (idToken) headers['x-google-id-token'] = idToken;
     }

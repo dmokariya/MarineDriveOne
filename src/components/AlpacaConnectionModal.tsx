@@ -39,6 +39,22 @@ export function describeDiagnosticHttpError(status: number, data: unknown): stri
   return `Alpaca diagnostic could not run (server returned HTTP ${status}). Check the server logs.`;
 }
 
+/**
+ * Turn an operator-auth failure (401/403 on the operator-gated credential routes)
+ * into an actionable message instead of surfacing the raw header error.
+ */
+export function describeOperatorAuthError(status: number, data: unknown): string | null {
+  const body = (data || {}) as { error?: unknown; message?: unknown };
+  const detail = typeof body.error === 'string' ? body.error : (typeof body.message === 'string' ? body.message : '');
+  if (status === 401 && /google id token/i.test(detail)) {
+    return 'Operator identity required. Your Google sign-in is missing or expired — sign in with Google again, then retry.';
+  }
+  if (status === 403) {
+    return 'This operator is not authorized. Check MARINEDRIVE_OPERATOR_ALLOWLIST on the server.';
+  }
+  return null;
+}
+
 export interface AlpacaConnectionModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -175,7 +191,7 @@ export function AlpacaConnectionModal({
 
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        throw new Error(data.error || data.message || 'Failed to authenticate and save Alpaca credentials');
+        throw new Error(describeOperatorAuthError(res.status, data) || data.error || data.message || 'Failed to authenticate and save Alpaca credentials');
       }
 
       // Use the SERVER's resolved environment, not the client radio choice: the
@@ -252,7 +268,7 @@ export function AlpacaConnectionModal({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.ok === false) {
-        throw new Error(data.error || data.message || `Failed to clear credentials (HTTP ${res.status})`);
+        throw new Error(describeOperatorAuthError(res.status, data) || data.error || data.message || `Failed to clear credentials (HTTP ${res.status})`);
       }
       setSaveFeedback({ ok: true, msg: data.message || 'Credentials removed.' });
       if (onSuccessRefresh) onSuccessRefresh();
