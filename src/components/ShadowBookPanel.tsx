@@ -4,7 +4,10 @@
 // book — it exists even when no broker key is configured, and it never places an
 // order. Clearly labelled so it is never confused with the Alpaca account book.
 import React, { useEffect, useState } from 'react';
+import { Download } from 'lucide-react';
 import { getTerminalAuthHeaders } from '../utils/authSession.js';
+import { getISTDateStr } from '../utils/quantMemory.js';
+import { buildTradeEvidenceCsv } from '../utils/serverEvidenceJournal.js';
 import type { ServerExecutorStatus, ServerSelectionLedger } from '../hooks/useAutoTraderServerState.js';
 
 interface ClosedShadowRow {
@@ -35,6 +38,7 @@ export const ShadowBookPanel: React.FC<{
   const [closed, setClosed] = useState<ClosedShadowRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -74,6 +78,32 @@ export const ShadowBookPanel: React.FC<{
     return () => { cancelled = true; clearInterval(timer); };
   }, []);
 
+  const handleDownloadToday = async () => {
+    setDownloading(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/trade-evidence/outcomes?limit=1000', { headers: { ...getTerminalAuthHeaders() } });
+      const body = await res.json().catch(() => null);
+      const outcomes = Array.isArray(body?.outcomes) ? body.outcomes : [];
+      const today = getISTDateStr();
+      const todays = outcomes.filter((o: any) => getISTDateStr(Number(o.timestampMs)) === today);
+      const csv = buildTradeEvidenceCsv(todays);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `trade-evidence-${today}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (e: any) {
+      setError(e?.message || 'Download failed');
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   const open = serverExecutor?.openPositions ?? [];
   const openPnl = open.reduce((acc, p) => {
     const entry = Number(p.entryPrice) || 0;
@@ -95,6 +125,16 @@ export const ShadowBookPanel: React.FC<{
         <div className="text-[11px] text-slate-300 tabular-nums">
           open {open.length} ({fmtUsd(openPnl)} unrealized) · closed {closed.length} ({fmtUsd(closedNet)} realized) · verified {verifiedClosed}
         </div>
+        <button
+          type="button"
+          onClick={handleDownloadToday}
+          disabled={downloading}
+          className="flex items-center gap-1 px-2 py-1 rounded border border-fuchsia-500/50 bg-fuchsia-900/30 hover:bg-fuchsia-800/40 text-fuchsia-200 text-[11px] font-bold disabled:opacity-60"
+          title="Download today's closed trades as CSV (symbol, strategy, MFE/MAE, P&L, eligibility)"
+        >
+          <Download className="w-3 h-3" />
+          {downloading ? 'Downloading…' : 'Download today\'s CSV'}
+        </button>
       </div>
 
       <div>

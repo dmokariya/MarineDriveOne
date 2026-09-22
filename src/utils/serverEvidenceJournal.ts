@@ -16,6 +16,15 @@ export function mapServerOutcomeToJournalRecord(o: any): QuantTradeRecord {
   const realizedPnLPct = entryPrice > 0
     ? +((((exitPrice - entryPrice) / entryPrice) * 100) * (direction === 'SELL' ? -1 : 1)).toFixed(2)
     : 0;
+  const openedAtMs = Number(o.evidenceProof?.openedAtMs ?? 0);
+  const closedAtMs = Number(o.timestampMs) || 0;
+  const holdingTimeMins = openedAtMs > 0 && closedAtMs > openedAtMs ? Math.round((closedAtMs - openedAtMs) / 60000) : 0;
+  const isVerifiedShadow = o.tradingMode !== 'LIVE' && o.executionQuality === 'VERIFIED_SHADOW';
+  const verificationStatus: QuantTradeRecord['verificationStatus'] = isVerifiedShadow
+    ? 'VERIFIED_SHADOW'
+    : o.tradingMode === 'LIVE' && (o.brokerOrderId || o.brokerExitId)
+    ? 'BROKER_CONFIRMED'
+    : 'ESTIMATED';
   return {
     id: String(o.id || ''),
     tradingMode: o.tradingMode === 'LIVE' ? 'LIVE' : 'SHADOW',
@@ -32,15 +41,20 @@ export function mapServerOutcomeToJournalRecord(o: any): QuantTradeRecord {
     realizedPnL: Number(o.netPnlUSD ?? 0) || 0,
     realizedPnLPct,
     result: o.result === 'WIN' || o.result === 'LOSS' || o.result === 'BREAKEVEN' ? o.result : 'BREAKEVEN',
-    exitReason: String(o.evidenceProof?.exitReason || 'SQUAREOFF'),
-    openedAtTime: new Date(Number(o.evidenceProof?.openedAtMs ?? o.timestampMs) || Date.now()).toISOString(),
-    closedAtTime: new Date(Number(o.timestampMs) || Date.now()).toISOString(),
-    closedAtMs: Number(o.timestampMs) || 0,
-    dateStr: Number(o.timestampMs) ? getISTDateStr(Number(o.timestampMs)) : 'UNKNOWN_DATE',
-    holdingTimeMins: 0,
+    exitReason: String(o.evidenceProof?.exitReason || o.exitReason || 'SQUAREOFF'),
+    openedAtTime: openedAtMs ? new Date(openedAtMs).toISOString() : new Date(closedAtMs || Date.now()).toISOString(),
+    closedAtTime: new Date(closedAtMs || Date.now()).toISOString(),
+    closedAtMs,
+    dateStr: closedAtMs ? getISTDateStr(closedAtMs) : 'UNKNOWN_DATE',
+    holdingTimeMins,
     winProbabilityPctAtEntry: 0,
     lessonLearned: '',
-    verificationStatus: o.executionQuality === 'VERIFIED_SHADOW' ? 'ESTIMATED' : 'UNVERIFIED'
+    verificationStatus,
+    origin: o.origin || 'AUTO',
+    quoteSource: typeof o.quoteSource === 'string' ? o.quoteSource : undefined,
+    predictionVersion: typeof o.evidenceConfigVersion === 'string' ? o.evidenceConfigVersion : undefined,
+    entryTimeContext: o.marketRegime ? { marketRegime: String(o.marketRegime) } : undefined,
+    capitalProductivityMetrics: o.capitalProductivityMetrics
   };
 }
 
@@ -63,4 +77,56 @@ export function mergeJournalWithServerOutcomes(
 ): QuantTradeRecord[] {
   const ids = new Set(local.map((t) => t.id));
   return [...local, ...server.filter((o) => !ids.has(o.id))];
+}
+
+function csvField(value: unknown): string {
+  const s = value === null || value === undefined ? '' : String(value);
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function fmtMoney(n: unknown): string {
+  const v = Number(n);
+  return Number.isFinite(v) ? v.toFixed(2) : '';
+}
+
+function fmtPct(n: unknown): string {
+  const v = Number(n);
+  return Number.isFinite(v) ? `${v.toFixed(2)}%` : '';
+}
+
+function fmtR(n: unknown): string {
+  const v = Number(n);
+  return Number.isFinite(v) ? `${v.toFixed(2)}R` : '';
+}
+
+/** Pure CSV builder over raw evidence outcomes (server `/api/trade-evidence/outcomes`). */
+export function buildTradeEvidenceCsv(outcomes: any[]): string {
+  const header = [
+    'Symbol', 'Strategy', 'Side', 'Entry', 'Qty', 'Exit', 'Exit Reason', 'Hold',
+    'Gross P&L', 'Costs', 'Net P&L', 'Net %',
+    'MFE $', 'MFE %', 'MFE R', 'MAE $', 'MAE %', 'MAE R',
+    'Verification', 'Learning Eligible', 'Origin', 'Regime', 'Session', 'Prediction'
+  ];
+  const rows = outcomes.map((o: any) => {
+    const cpm = o.capitalProductivityMetrics;
+    const side = o.positionSide === 'SELL' || o.evidenceProof?.direction === 'SELL' ? 'SHORT' : 'LONG';
+    const openedAtMs = Number(o.evidenceProof?.openedAtMs ?? 0);
+    const closedAtMs = Number(o.timestampMs) || 0;
+    const holdMins = openedAtMs > 0 && closedAtMs > openedAtMs ? Math.round((closedAtMs - openedAtMs) / 60000) : 0;
+    const entry = Number(o.entryPrice) || 0;
+    const qty = Number(o.quantity) || 0;
+    const net = Number(o.netPnlUSD ?? 0) || 0;
+    const netPct = entry > 0 && qty > 0 ? (net / (entry * qty)) * 100 : 0;
+    const isEligible = o.executionQuality === 'VERIFIED_SHADOW' && o.quoteSource === 'ALPACA_LIVE';
+    return [
+      o.symbol, o.strategyVersion, side, fmtMoney(o.entryPrice), o.quantity, fmtMoney(o.exitPrice),
+      o.evidenceProof?.exitReason || o.exitReason || 'SQUAREOFF', `${holdMins}m`,
+      fmtMoney(o.grossPnlUSD), fmtMoney(o.costsUSD), fmtMoney(o.netPnlUSD), fmtPct(netPct),
+      fmtMoney(cpm?.MFE_INR), fmtPct(cpm?.MFE_PCT), fmtR(cpm?.MFE_R),
+      fmtMoney(cpm?.MAE_INR), fmtPct(cpm?.MAE_PCT), fmtR(cpm?.MAE_R),
+      o.executionQuality, isEligible ? 'ELIGIBLE' : '', o.origin || 'AUTO',
+      o.marketRegime, o.timeBucket, o.evidenceConfigVersion
+    ].map(csvField).join(',');
+  });
+  return [header.map(csvField).join(','), ...rows].join('\n');
 }

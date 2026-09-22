@@ -26,12 +26,20 @@ interface UnifiedPnLDashboardProps {
   positions: ActivePosition[];
   orderHistory: TradeOrder[];
   onTriggerFeedback?: (msg: string) => void;
+  /** Server executor's open Shadow positions (server-owned, not in browser `positions`). */
+  serverOpenPositions?: Array<{
+    direction?: string;
+    entryPrice?: number;
+    currentPrice?: number;
+    quantity?: number;
+  }>;
 }
 
 export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
   positions,
   orderHistory,
-  onTriggerFeedback
+  onTriggerFeedback,
+  serverOpenPositions = []
 }) => {
   const [activeBook, setActiveBook] = useState<'LIVE_REAL' | 'SHADOW_SANDBOX'>('LIVE_REAL');
   const [timeframeFilter, setTimeframeFilter] = useState<'TODAY' | 'ALL_TIME'>('TODAY');
@@ -122,7 +130,17 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
   const grossPnL = activeDataset.reduce((sum, t) => sum + (t.grossPnL !== undefined ? t.grossPnL : t.realizedPnL || 0), 0);
   const totalCharges = activeDataset.reduce((sum, t) => sum + (t.transactionCosts || 0), 0);
   const netRealizedPnL = activeDataset.reduce((sum, t) => sum + (t.realizedPnL || 0), 0);
-  const unrealizedPnL = activeOpenPositions.reduce((sum, p) => sum + (p.unrealizedPnL || 0), 0);
+  const serverShadowUnrealized = useMemo(() => {
+    if (activeBook !== 'SHADOW_SANDBOX') return 0;
+    return serverOpenPositions.reduce((sum, p) => {
+      const entry = Number(p.entryPrice) || 0;
+      const cur = Number(p.currentPrice) || 0;
+      const qty = Number(p.quantity) || 0;
+      if (!entry || !cur || !qty) return sum;
+      return sum + (String(p.direction).toUpperCase() === 'SELL' ? entry - cur : cur - entry) * qty;
+    }, 0);
+  }, [serverOpenPositions, activeBook]);
+  const unrealizedPnL = activeOpenPositions.reduce((sum, p) => sum + (p.unrealizedPnL || 0), 0) + serverShadowUnrealized;
 
   const winningTrades = activeDataset.filter(t => t.result === 'WIN' || (t.result !== 'BREAKEVEN' && t.realizedPnL > 10));
   const losingTrades = activeDataset.filter(t => t.result === 'LOSS' || (t.result !== 'BREAKEVEN' && t.realizedPnL < -10));
@@ -381,7 +399,9 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
             {unrealizedPnL >= 0 ? '+' : ''}${unrealizedPnL.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
           <span className="text-[10px] text-gray-400 block mt-0.5">
-            {activeOpenPositions.length} Open Positions
+            {activeBook === 'SHADOW_SANDBOX'
+              ? activeOpenPositions.length + serverOpenPositions.length
+              : activeOpenPositions.length} Open Positions
           </span>
         </div>
 

@@ -1173,6 +1173,7 @@ export default function App() {
               positions={positions}
               orderHistory={orderHistory}
               onTriggerFeedback={triggerUserFeedback}
+              serverOpenPositions={serverExecutor?.openPositions}
             />
           </div>
         )}
