@@ -22,6 +22,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { AutoTraderCapacityPanel } from './AutoTraderCapacityPanel';
+import { KillSwitchBanner } from './KillSwitchBanner';
 import type { ShadowCapacityReport } from '../utils/autoTraderCapacityReport';
 import { performManualStoragePrune, getLocalStorageUsageKB } from '../utils/safeStorage';
 import type { AutoTraderServerStatus } from '../hooks/useAutoTraderServerState';
@@ -64,6 +65,9 @@ interface WorkspaceNavBarProps {
   showCapacityPanel?: boolean;
   showCapacityReport?: boolean;
   serverAutoTrader?: AutoTraderServerStatus | null;
+  killSwitchActive?: boolean;
+  killSwitchReason?: string | null;
+  onKillSwitchRefresh?: () => Promise<void> | void;
 }
 
 export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
@@ -85,7 +89,10 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
   capacityReport,
   showCapacityPanel = true,
   showCapacityReport = true,
-  serverAutoTrader
+  serverAutoTrader,
+  killSwitchActive = false,
+  killSwitchReason = null,
+  onKillSwitchRefresh
 }) => {
   // Use server-authoritative AutoTrader status; fall back to local isAutoTrading
   const serverActual = serverAutoTrader?.actual ?? null;
@@ -134,12 +141,10 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
   const isResearchActive = [
     'OPTION_CHAIN',
     'TECHNICAL_CHART',
-    'EVIDENCE_LAB',
     'REGIME_DISCOVERY',
     'MICROSTRUCTURE',
     'OPPORTUNITY_REPLAY',
     'QUANT_LAB',
-    'QUANT_LEARNING',
     'ROLLING_STRANGLE',
     'DUAL_STRANGLE',
     'SWING_LAB'
@@ -151,8 +156,6 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
         return '⛓️ OPTION CHAIN';
       case 'TECHNICAL_CHART':
         return '📉 TECHNICAL CHART';
-      case 'EVIDENCE_LAB':
-        return '🧾 EVIDENCE LAB';
       case 'REGIME_DISCOVERY':
         return '🧭 REGIME DISCOVERY';
       case 'MICROSTRUCTURE':
@@ -161,8 +164,6 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
         return '⏪ OPPORTUNITY REPLAY';
       case 'QUANT_LAB':
         return '🧪 QUANT STRATEGY LAB';
-      case 'QUANT_LEARNING':
-        return '🧠 LEARNING DASHBOARD';
       case 'ROLLING_STRANGLE':
         return '⚡ ROLLING STRANGLE';
       case 'DUAL_STRANGLE':
@@ -289,24 +290,6 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
 
                 <button
                   onClick={() => {
-                    setActiveTab('EVIDENCE_LAB');
-                    setIsResearchMenuOpen(false);
-                  }}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold flex items-center space-x-2.5 transition-colors ${
-                    activeTab === 'EVIDENCE_LAB'
-                      ? 'bg-cyan-900/80 text-white border border-cyan-400/50'
-                      : 'text-gray-300 hover:bg-gray-800 hover:text-cyan-300'
-                  }`}
-                >
-                  <Database className="w-4 h-4 text-cyan-400 shrink-0" />
-                  <div>
-                    <div className="font-extrabold text-white">Evidence &amp; Exit Research</div>
-                    <div className="text-[10px] text-gray-400">Diagnostics · Session Export · Provenance</div>
-                  </div>
-                </button>
-
-                <button
-                  onClick={() => {
                     setActiveTab('REGIME_DISCOVERY');
                     setIsResearchMenuOpen(false);
                   }}
@@ -379,42 +362,6 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
 
                 <button
                   onClick={() => {
-                    setActiveTab('QUANT_LEARNING');
-                    setIsResearchMenuOpen(false);
-                  }}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold flex items-center space-x-2.5 transition-colors ${
-                    activeTab === 'QUANT_LEARNING'
-                      ? 'bg-emerald-900/80 text-white border border-emerald-400/50'
-                      : 'text-gray-300 hover:bg-gray-800 hover:text-emerald-300'
-                  }`}
-                >
-                  <Brain className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <div>
-                    <div className="font-extrabold text-white">Learning Dashboard</div>
-                    <div className="text-[10px] text-gray-400">Trusted Evidence, Regime & Champion/Challenger</div>
-                  </div>
-                </button>
-
-                <button
-                  onClick={() => {
-                    setActiveTab('BRAIN');
-                    setIsResearchMenuOpen(false);
-                  }}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold flex items-center space-x-2.5 transition-colors ${
-                    activeTab === 'BRAIN'
-                      ? 'bg-fuchsia-900/80 text-white border border-fuchsia-400/50'
-                      : 'text-gray-300 hover:bg-gray-800 hover:text-fuchsia-300'
-                  }`}
-                >
-                  <Brain className="w-4 h-4 text-fuchsia-400 shrink-0" />
-                  <div>
-                    <div className="font-extrabold text-white">Brain</div>
-                    <div className="text-[10px] text-gray-400">Evidence-Driven Strategy Lifecycle & Operator Questions</div>
-                  </div>
-                </button>
-
-                <button
-                  onClick={() => {
                     setActiveTab('ROLLING_STRANGLE');
                     setIsResearchMenuOpen(false);
                   }}
@@ -470,7 +417,52 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
             )}
           </div>
 
-          {/* TAB 5: Audit & Journal Logs */}
+          {/* TAB 5: Evidence & Exit Research */}
+          <button
+            id="tab-evidence-lab"
+            onClick={() => setActiveTab('EVIDENCE_LAB')}
+            className={`px-3 sm:px-4 py-2 rounded-md transition-colors flex items-center space-x-1.5 sm:space-x-2 whitespace-nowrap ${
+              activeTab === 'EVIDENCE_LAB'
+                ? 'bg-cyan-600 text-white shadow-lg font-black ring-1 ring-cyan-400'
+                : 'bg-gray-900 text-cyan-300 hover:text-white hover:bg-gray-800 border border-cyan-900/40'
+            }`}
+          >
+            <Database className="w-4 h-4 shrink-0" />
+            <span className="hidden sm:inline">🧾 EVIDENCE LAB</span>
+            <span className="sm:hidden">🧾 EVIDENCE</span>
+          </button>
+
+          {/* TAB 6: Learning Dashboard */}
+          <button
+            id="tab-learning-dashboard"
+            onClick={() => setActiveTab('QUANT_LEARNING')}
+            className={`px-3 sm:px-4 py-2 rounded-md transition-colors flex items-center space-x-1.5 sm:space-x-2 whitespace-nowrap ${
+              activeTab === 'QUANT_LEARNING'
+                ? 'bg-emerald-600 text-white shadow-lg font-black ring-1 ring-emerald-400'
+                : 'bg-gray-900 text-emerald-300 hover:text-white hover:bg-gray-800 border border-emerald-900/40'
+            }`}
+          >
+            <Brain className="w-4 h-4 shrink-0" />
+            <span className="hidden sm:inline">🧠 LEARNING DASHBOARD</span>
+            <span className="sm:hidden">🧠 LEARNING</span>
+          </button>
+
+          {/* TAB 7: Brain */}
+          <button
+            id="tab-brain"
+            onClick={() => setActiveTab('BRAIN')}
+            className={`px-3 sm:px-4 py-2 rounded-md transition-colors flex items-center space-x-1.5 sm:space-x-2 whitespace-nowrap ${
+              activeTab === 'BRAIN'
+                ? 'bg-fuchsia-600 text-white shadow-lg font-black ring-1 ring-fuchsia-400'
+                : 'bg-gray-900 text-fuchsia-300 hover:text-white hover:bg-gray-800 border border-fuchsia-900/40'
+            }`}
+          >
+            <Brain className="w-4 h-4 shrink-0" />
+            <span className="hidden sm:inline">🧠 BRAIN</span>
+            <span className="sm:hidden">🧠 BRAIN</span>
+          </button>
+
+          {/* TAB 8: Audit & Journal Logs */}
           <button
             id="tab-audit-journal"
             onClick={() => setActiveTab('JOURNAL_LOGS')}
@@ -654,6 +646,9 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
               </span>
             )}
           </div>
+
+          {/* Compact kill-switch latch control (lives beside the quota strip). */}
+          <KillSwitchBanner active={killSwitchActive} reason={killSwitchReason} onRefresh={onKillSwitchRefresh ?? (() => {})} />
 
           {/* Fixed-width capacity readout: min-width keeps the numeric churn from
               shifting the strip as scan/blocked counts change. */}

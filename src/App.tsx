@@ -20,7 +20,6 @@ import { UnifiedPnLDashboard } from './components/UnifiedPnLDashboard';
 import { ToastContainer, ToastNotification } from './components/ToastContainer';
 import { reduceToastGrouped, toastGroupKey } from './utils/toastGrouping';
 import { LiveTradingCautionBanner } from './components/LiveTradingCautionBanner';
-import { KillSwitchBanner } from './components/KillSwitchBanner';
 import { LiveTradingCornerIndicator } from './components/LiveTradingCornerIndicator';
 import { flushPendingRegressionErrors, installGlobalRegressionCapture } from './utils/regressionLogger';
 import { hydrateOpportunityReplaysFromDurableSource, hydrateCounterfactualsFromDurableSource } from './utils/opportunityReplay';
@@ -1020,8 +1019,7 @@ export default function App() {
         onSignOutExplicit={handleExplicitSignOut}
       />
 
-      {/* Emergency kill latch: blocks ALL new automatic entries until reset */}
-      <KillSwitchBanner active={killSwitchActive} reason={killSwitchReason} onRefresh={refreshKillSwitch} />
+      {/* Emergency kill latch now lives inline in the WorkspaceNavBar quota strip. */}
 
       {/* Real-Money Live Trading Caution Banner */}
       <LiveTradingCautionBanner
@@ -1102,6 +1100,9 @@ export default function App() {
         }}
         onOpenEmergencyStop={() => setIsEmergencyStopOpen(true)}
         serverAutoTrader={serverAutoTrader}
+        killSwitchActive={killSwitchActive}
+        killSwitchReason={killSwitchReason}
+        onKillSwitchRefresh={refreshKillSwitch}
       />
 
       {/* Primary Body Content Area with Dynamic Active Screen Switching */}
