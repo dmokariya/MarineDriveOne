@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const read = (p: string) => fs.readFileSync(path.join(process.cwd(), p), 'utf8');
+
+test('the BRAIN tab exists in navigation and is rendered by the research screen', () => {
+  const nav = read('src/components/WorkspaceNavBar.tsx');
+  assert.ok(nav.includes("| 'BRAIN'"));
+  assert.ok(nav.includes("setActiveTab('BRAIN')"));
+  const screen = read('src/screens/QuantResearchScreen.tsx');
+  assert.ok(screen.includes('BrainScreen'));
+  assert.ok(screen.includes("activeTab === 'BRAIN'"));
+});
+
+test('Brain UI reads canonical engine records and does not invent explanations', () => {
+  const screen = read('src/screens/BrainScreen.tsx');
+  assert.ok(screen.includes('useMarineDriveBrain'));
+  assert.ok(screen.includes('explainBrainEvent'));
+  assert.ok(screen.includes('USED IN DECISION'));
+  assert.ok(screen.includes('RECORDED FOR RESEARCH ONLY') || screen.includes('RECORDED FOR RESEARCH / OPERATOR ONLY'));
+  assert.ok(screen.includes('row.next'));
+  assert.equal(screen.includes('openai'), false);
+  assert.equal(screen.includes('localStorage'), false);
+});
+
+test('Brain UI answers the four diagnostic questions from engine diagnostics', () => {
+  const screen = read('src/screens/BrainScreen.tsx');
+  assert.ok(screen.includes('Are we entering bad trades?'));
+  assert.ok(screen.includes('ruining good entries with bad exits'));
+  assert.ok(screen.includes('strategy×regime×direction×vol×cost') || screen.includes('certain conditions'));
+  assert.ok(screen.includes('filter improve'));
+  assert.ok(screen.includes('diagnostics.entries.answer'));
+  assert.ok(screen.includes('mayAlterTrading'));
+});
+
+test('Brain UI cannot enable LIVE or start trading', () => {
+  const screen = read('src/screens/BrainScreen.tsx');
+  assert.equal(screen.includes('/api/marinedrive/live-arm'), false);
+  assert.equal(screen.includes('placeOrder'), false);
+  assert.ok(screen.includes('liveAutonomous'));
+});

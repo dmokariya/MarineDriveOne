@@ -31,6 +31,9 @@ const LearningDashboard = React.lazy(() =>
 const ChampionChallengerPanel = React.lazy(() =>
   import('../components/ChampionChallengerPanel.js').then((m) => ({ default: m.ChampionChallengerPanel }))
 );
+const BrainScreen = React.lazy(() =>
+  import('./BrainScreen.js').then((m) => ({ default: m.BrainScreen }))
+);
 const ExecutionLogs = React.lazy(() =>
   import('../components/ExecutionLogs.js').then((m) => ({ default: m.ExecutionLogs }))
 );
@@ -194,6 +197,16 @@ export const QuantResearchScreen: React.FC<QuantResearchScreenProps> = ({
         </Suspense>
         <Suspense fallback={<LazyLoadingFallback label="Loading Champion/Challenger Research..." />}>
           <ChampionChallengerPanel />
+        </Suspense>
+      </div>
+    );
+  }
+
+  if (activeTab === 'BRAIN') {
+    return (
+      <div className="space-y-5 animate-in fade-in duration-200">
+        <Suspense fallback={<LazyLoadingFallback label="Loading Brain..." />}>
+          <BrainScreen />
         </Suspense>
       </div>
     );

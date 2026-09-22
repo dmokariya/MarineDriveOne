@@ -36,6 +36,7 @@ import { registerShadowSampleRoutes } from "./server/routes/shadowSampleRoutes.j
 import { registerLearningPipelineRoutes } from "./server/routes/learningPipelineRoutes.js";
 import { registerVerificationRoutes } from "./server/routes/verificationRoutes.js";
 import { registerDiagnosticRoutes } from "./server/routes/diagnosticRoutes.js";
+import { registerMarineDriveBrainRoutes } from "./server/routes/marineDriveBrainRoutes.js";
 import { requireOperatorAuth } from "./server/operatorAuth.js";
 import { recordRegressionError } from "./server/regressionErrorStore.js";
 import { initializeTelemetry, shutdownTelemetry } from "./server/telemetry.js";
@@ -220,6 +221,7 @@ async function startServer() {
   registerRegimeMatrixRoutes(app, requireTerminalAuth);
   registerShadowSampleRoutes(app, requireTerminalAuth);
   registerLearningPipelineRoutes(app, requireTerminalAuth);
+  registerMarineDriveBrainRoutes(app, requireTerminalAuth);
   registerAiRoutes(app, requireTerminalAuth, getGeminiClient);
 
   // Boot-time durable credential hydration: restore the operator's saved Alpaca

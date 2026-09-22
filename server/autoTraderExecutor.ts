@@ -33,6 +33,7 @@ import {
 } from '../src/utils/autoTraderCandidatePolicy.js';
 import { availableAutoSlots } from '../src/utils/autoTraderCapacity.js';
 import { rankAutoTraderCandidates } from '../src/utils/autoTraderShadowRotation.js';
+import { ensureBrainEvaluated } from './marineDriveBrainStore.js';
 import { getExecutedTodayByStrategy, recordStrategyExecution, underQuotaStrategyVersions } from '../src/utils/strategyCoverage.js';
 import { getStrategyMaxHoldingMins } from '../src/utils/strategyRegistry.js';
 import { prepareShadowPositionEntry, prepareShadowPositionExit } from '../src/utils/shadowExecutionPreparation.js';
@@ -900,7 +901,13 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
       const slots = availableAutoSlots(currentOpen, 'SHADOW', maxConcurrentPositions);
       if (slots > 0 && eligible.length > 0) {
         const batchLimit = Math.min(slots, eligible.length, MAX_BATCH_PER_CYCLE);
-        const batch = rankAutoTraderCandidates(eligible, 'SHADOW', batchLimit, { executedTodayByStrategy: getExecutedTodayByStrategy() });
+        // MD-BRAIN-01: bounded, SHADOW-only lifecycle nudge. Never blocks a
+        // strategy (coverage ordering still dominates) and never affects LIVE.
+        const brainStatuses = await ensureBrainEvaluated(nowMs);
+        const batch = rankAutoTraderCandidates(eligible, 'SHADOW', batchLimit, {
+          executedTodayByStrategy: getExecutedTodayByStrategy(),
+          brainStatuses: new Map(Object.entries(brainStatuses))
+        });
         for (const signal of batch) {
           const key = signal.symbol.toUpperCase();
           if (inFlightSymbols.has(key)) continue;

@@ -180,7 +180,13 @@ const suites = [
   "test/contractEvaluatorDeltaTargets.ts",
   "test/strategyTimeStopDynamic.ts",
   "test/orbSessionAndOccScanner.ts",
-  "test/midPriceSpreadCapture.ts"
+  "test/midPriceSpreadCapture.ts",
+  "test/marineDriveBrain.ts",
+  "test/marineDriveBrainDiagnostics.ts",
+  "test/marineDriveBrainRoutes.ts",
+  "test/marineDriveBrainAllocation.ts",
+  "test/brainScreen.tsx",
+  "test/evidenceLegacySchemaMigration.ts"
 ];
 const root = mkdtempSync(path.join(tmpdir(), 'marinedrive-tests-'));
 const tsxBin = path.join(process.cwd(), 'node_modules', '.bin', process.platform === 'win32' ? 'tsx.cmd' : 'tsx');

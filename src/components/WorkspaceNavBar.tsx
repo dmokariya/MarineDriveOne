@@ -38,6 +38,7 @@ export type TerminalActiveTab =
   | 'OPPORTUNITY_REPLAY'
   | 'QUANT_LAB'
   | 'QUANT_LEARNING'
+  | 'BRAIN'
   | 'JOURNAL_LOGS'
   | 'ROLLING_STRANGLE'
   | 'DUAL_STRANGLE'
@@ -391,6 +392,24 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
                   <div>
                     <div className="font-extrabold text-white">Learning Dashboard</div>
                     <div className="text-[10px] text-gray-400">Trusted Evidence, Regime & Champion/Challenger</div>
+                  </div>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setActiveTab('BRAIN');
+                    setIsResearchMenuOpen(false);
+                  }}
+                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold flex items-center space-x-2.5 transition-colors ${
+                    activeTab === 'BRAIN'
+                      ? 'bg-fuchsia-900/80 text-white border border-fuchsia-400/50'
+                      : 'text-gray-300 hover:bg-gray-800 hover:text-fuchsia-300'
+                  }`}
+                >
+                  <Brain className="w-4 h-4 text-fuchsia-400 shrink-0" />
+                  <div>
+                    <div className="font-extrabold text-white">Brain</div>
+                    <div className="text-[10px] text-gray-400">Evidence-Driven Strategy Lifecycle & Operator Questions</div>
                   </div>
                 </button>
 

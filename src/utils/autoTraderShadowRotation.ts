@@ -1,4 +1,5 @@
 import { LiveTradeSignal } from '../types.js';
+import type { BrainLifecycleState } from './marineDriveBrain.js';
 import { calibrateStrategyProbability } from '../utils/probabilityCalibrator.js';
 import { strategyCoveragePriority } from './strategyCoverage.js';
 import { resolveStrategyVersion } from './strategyAttribution.js';
@@ -30,7 +31,28 @@ export interface ShadowResearchContext {
    * strategy gets exercised; LIVE and the no-context path are byte-identical.
    */
   executedTodayByStrategy?: ReadonlyMap<string, number>;
+  /**
+   * Read-only Brain lifecycle state keyed by strategyVersion (MD-BRAIN-01).
+   * Applied only in SHADOW mode as a small, bounded GS nudge. It never
+   * eliminates a candidate (coverage ordering still dominates) and never
+   * affects LIVE ranking.
+   */
+  brainStatuses?: ReadonlyMap<string, BrainLifecycleState>;
 }
+
+/**
+ * Bounded SHADOW-only ranking nudge by Brain lifecycle state. Deliberately
+ * small (<=5 GS points) so it only breaks ties within the same coverage/EV/RR
+ * tier; it can never silence a candidate or a DEMOTED strategy's exploration.
+ */
+export const BRAIN_SHADOW_RANK_DELTA: Readonly<Record<BrainLifecycleState, number>> = {
+  EXPLORING: 0,
+  PROBATION: 0,
+  PROMOTED: 4,
+  DETERIORATING: -3,
+  DEMOTED: -5,
+  DISABLED: -5
+};
 
 function candidateRank(
   signal: LiveTradeSignal,
@@ -101,6 +123,13 @@ function candidateRank(
     const learningDelta = research.priorityAdjustments?.get(strategyKey) ?? 0;
     if (learningDelta !== 0) {
       adjGS += Math.max(-5, Math.min(8, learningDelta));
+    }
+    // MD-BRAIN-01: bounded, SHADOW-only lifecycle nudge. It never eliminates a
+    // candidate; under-quota coverage still ranks first, so every strategy is
+    // exercised regardless of Brain state. LIVE never reaches this block.
+    const brainState = research.brainStatuses?.get(strategyKey);
+    if (brainState) {
+      adjGS += Math.max(-5, Math.min(5, BRAIN_SHADOW_RANK_DELTA[brainState] ?? 0));
     }
   }
 

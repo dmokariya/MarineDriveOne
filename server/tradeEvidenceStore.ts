@@ -235,6 +235,35 @@ export async function initTradeEvidenceStore(): Promise<Database> {
         }
       }
     }
+
+    // GG-MD-L10N-002: a pre-rename database still carries NOT NULL legacy money
+    // columns (gross_pnl_inr / net_pnl_inr / costs_inr). The INR→USD identifier
+    // rename added the `*_usd` columns with a 0 default but left those legacy
+    // NOT NULL columns unpopulated, so every insert failed with
+    // "NOT NULL constraint failed: empirical_trade_outcomes.gross_pnl_inr" —
+    // silently stopping evidence recording (and therefore learning). Backfill the
+    // canonical USD columns from the legacy values, then drop the legacy columns
+    // so the schema matches a fresh database. A pre-rename row has USD = 0 and
+    // the real value in INR, so the USD value is only used when non-zero.
+    const legacyMoneyCols = [
+      { usd: 'gross_pnl_usd', inr: 'gross_pnl_inr' },
+      { usd: 'net_pnl_usd', inr: 'net_pnl_inr' },
+      { usd: 'costs_usd', inr: 'costs_inr' }
+    ].filter((c) => existingCols.has(c.inr));
+    if (legacyMoneyCols.length > 0) {
+      const assignments = legacyMoneyCols
+        .map((c) => `${c.usd} = COALESCE(NULLIF(${c.usd}, 0), ${c.inr}, 0)`)
+        .join(', ');
+      dbInstance.run(`UPDATE empirical_trade_outcomes SET ${assignments};`);
+      for (const c of legacyMoneyCols) {
+        try {
+          dbInstance.run(`ALTER TABLE empirical_trade_outcomes DROP COLUMN ${c.inr};`);
+          console.log(`[Trade Evidence SQLite] Migrated legacy column ${c.inr} → ${c.usd} (dropped legacy column).`);
+        } catch (dropErr: any) {
+          console.warn(`[Trade Evidence SQLite] Could not drop legacy column ${c.inr}:`, dropErr.message);
+        }
+      }
+    }
     // Legacy rows did not retain enough raw data for the server to independently verify execution.
     dbInstance.run(`
       UPDATE empirical_trade_outcomes
