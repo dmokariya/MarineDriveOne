@@ -1,5 +1,4 @@
 import React from 'react';
-import { TradingPerformanceSummary } from '../components/TradingPerformanceSummary.js';
 import { PositionsTracker } from '../components/PositionsTracker.js';
 import { ActivePosition, TradeOrder } from '../types.js';
 import { ToastNotification } from '../components/ToastContainer.js';
@@ -73,13 +72,6 @@ export const PositionsDeskScreen: React.FC<PositionsDeskScreenProps> = ({
       <ShadowBookPanel serverExecutor={serverExecutor} selectionLedger={selectionLedger} />
       <AutomationHealthPanel positions={positions} />
       <RuntimeVerificationPanel />
-      {/* Trading Performance & Realized P&L Summary */}
-      <TradingPerformanceSummary
-        positions={positions}
-        orderHistory={orderHistory}
-        onTriggerFeedback={triggerUserFeedback}
-      />
-
       {/* Active Positions Desk */}
       <PositionsTracker
         positions={positions}

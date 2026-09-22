@@ -86,7 +86,7 @@ test('chronological report freezes baseline and purges trades opened before hold
   assert.match(evaluatePredictionHoldout([{id:'legacy'}] as any,outcomes).status,/INSUFFICIENT/);
 });
 test('UI/source regressions: no static profitability, no demo ribbon, JSON API fallback, labelled research', () => {
-  assert.doesNotMatch(readFileSync('src/components/TradingPerformanceSummary.tsx','utf8'),/Payoff Ratio: 2\.98|>2\.64<|>1\.8%</);
+  assert.doesNotMatch(readFileSync('src/components/UnifiedPnLDashboard.tsx','utf8'),/Payoff Ratio: 2\.98|>2\.64<|>1\.8%</);
   assert.doesNotMatch(readFileSync('src/components/QuickSelectRibbon.tsx','utf8'),/Demo Spot|buildOptionTradingSymbol/);
   assert.match(readFileSync('server.ts','utf8'),/app.use\('\/api'/);
   assert.match(readFileSync('src/components/MicrostructureExecutionLab.tsx','utf8'),/HYPOTHETICAL/);
