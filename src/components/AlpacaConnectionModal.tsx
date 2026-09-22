@@ -46,8 +46,11 @@ export function describeDiagnosticHttpError(status: number, data: unknown): stri
 export function describeOperatorAuthError(status: number, data: unknown): string | null {
   const body = (data || {}) as { error?: unknown; message?: unknown };
   const detail = typeof body.error === 'string' ? body.error : (typeof body.message === 'string' ? body.message : '');
-  if (status === 401 && /google id token/i.test(detail)) {
-    return 'Operator (Google) identity is not active. Your terminal session is valid, but the Google sign-in required for this action is missing or expired. Click "Sign in with Google" (top-right) and retry.';
+  if (status === 401 && /missing google id token/i.test(detail)) {
+    return 'Your browser did not send a Google identity — the Google sign-in session was lost (common inside the preview environment preview iframe, which blocks Google cookies). Sign in with Google again, or open the app in a standalone browser tab and retry there.';
+  }
+  if (status === 401 && /invalid or expired google id token|audience mismatch|email claim|not verified/i.test(detail)) {
+    return `Your Google sign-in was rejected by the server (${detail}). Sign in with Google again; if it persists, check FIREBASE_PROJECT_ID / GOOGLE_CLIENT_ID on the server.`;
   }
   if (status === 403) {
     return 'This operator is not authorized. Check MARINEDRIVE_OPERATOR_ALLOWLIST on the server.';
