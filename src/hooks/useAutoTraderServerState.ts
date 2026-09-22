@@ -49,7 +49,20 @@ export interface ServerExecutorStatus {
   targetSessionTrades: number | null;
   openPositionCount: number;
   /** MD-EXEC-04: the server executor's own Shadow book (read-only visibility). */
-  openPositions?: Array<{ symbol?: string; status?: string }>;
+  openPositions?: Array<{
+    id?: string;
+    symbol?: string;
+    status?: string;
+    direction?: string;
+    quantity?: number;
+    entryPrice?: number;
+    currentPrice?: number;
+    strategyVersion?: string;
+    openedAtMs?: number;
+    unrealizedPnL?: number;
+    mode?: string;
+    origin?: string;
+  }>;
 }
 
 const POLL_MS = 10_000;

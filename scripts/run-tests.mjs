@@ -192,7 +192,8 @@ const suites = [
   "test/marineDriveLiteBook.ts",
   "test/marineDriveLiteStore.ts",
   "test/marineDriveSelectionLedger.ts",
-  "test/marineDriveSelectionStore.ts"
+  "test/marineDriveSelectionStore.ts",
+  "test/shadowBookPanel.tsx"
 ];
 const root = mkdtempSync(path.join(tmpdir(), 'marinedrive-tests-'));
 const tsxBin = path.join(process.cwd(), 'node_modules', '.bin', process.platform === 'win32' ? 'tsx.cmd' : 'tsx');

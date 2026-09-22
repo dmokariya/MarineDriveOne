@@ -4,6 +4,7 @@ import { PositionsTracker } from '../components/PositionsTracker.js';
 import { ActivePosition, TradeOrder } from '../types.js';
 import { ToastNotification } from '../components/ToastContainer.js';
 import { AutomationHealthPanel } from '../components/AutomationHealthPanel.js';
+import { ShadowBookPanel } from '../components/ShadowBookPanel.js';
 import { RuntimeVerificationPanel } from '../components/RuntimeVerificationPanel.js';
 import type { AutoTraderServerStatus, ServerExecutorStatus, ProviderProtectionStatus } from '../hooks/useAutoTraderServerState.js';
 
@@ -56,8 +57,8 @@ export const PositionsDeskScreen: React.FC<PositionsDeskScreenProps> = ({
             ['MODE', tradingMode],
             ['OWNER', serverExecutor?.active ? 'SERVER' : 'BROWSER/FALLBACK'],
             ['SERVER CYCLES', String(serverExecutor?.cycleCount ?? 0)],
-            ['SERVER POSITIONS', String(serverExecutor?.openPositionCount ?? 0)],
-            ['LOCAL POSITIONS', String(positions.length)],
+            ['SHADOW OPEN', String(serverExecutor?.openPositionCount ?? 0)],
+            ['BROKER/BROWSER OPEN', String(positions.length)],
             ['PENDING ORDERS', String(orderHistory.filter(o=>o.status==='PENDING').length)],
             ['RECONCILIATION', serverAutoTrader?.reconciliationClean === true ? 'CLEAN' : serverAutoTrader?.reconciliationClean === false ? 'BLOCKED' : 'UNKNOWN'],
             ['FEED AGE', serverAutoTrader?.feedAgeMs == null ? 'UNKNOWN' : `${Math.round(serverAutoTrader.feedAgeMs/1000)}s`]
@@ -67,6 +68,7 @@ export const PositionsDeskScreen: React.FC<PositionsDeskScreenProps> = ({
         {providerProtection.length > 0 && <div className="mt-3 grid gap-2 md:grid-cols-2">{providerProtection.filter(p=>p.state!=='FLAT').map(p=><div key={p.symbol} className="rounded border border-slate-800 bg-slate-900 p-2 text-xs"><div className="flex justify-between"><strong>{p.symbol}</strong><span className={p.state==='PROTECTED'?'text-emerald-300':p.state==='UNKNOWN'?'text-rose-300':'text-amber-300'}>{p.state}</span></div><div className="text-slate-400">Qty {p.qty} · SL {p.stop ?? '—'} · Target {p.target ?? '—'}{p.providerOrderId ? ` · Alpaca ${p.providerOrderId.slice(0,8)}…` : ''}</div>{p.detail && <div className="text-slate-500 mt-1">{p.detail}</div>}</div>)}</div>}
         <div className="mt-3 text-[11px] text-slate-400">Lifecycle: scan → qualify → rank → order → broker fill → position → protection/management → exit → evidence. Broker and server truth override browser cache when they disagree.</div>
       </section>
+      <ShadowBookPanel serverExecutor={serverExecutor} />
       <AutomationHealthPanel positions={positions} />
       <RuntimeVerificationPanel />
       {/* Trading Performance & Realized P&L Summary */}
