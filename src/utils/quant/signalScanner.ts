@@ -1,6 +1,6 @@
 import { CandleData, LiveTradeSignal, FunnelCandidate, AssetCategory, PriceActionEvidence } from '../../types';
 import { getDynamicTradeableContractsMemo, EXPANDED_EQUITIES_UNIVERSE } from '../../data/contracts';
-import { UNDERLYING_CONFIGS } from '../optionEngine';
+import { UNDERLYING_CONFIGS, buildOptionTradingSymbol } from '../optionEngine';
 import { lookupLiveQuote } from '../quoteLookup';
 import { parseContractSymbol } from './symbolParser';
 import { evaluateContractQuantMetrics } from './contractEvaluator';
@@ -102,8 +102,10 @@ export function scanGoldenFunnelUniverse(
       // Also add its near ATM call and put options with proper STOCK_FNO category
       const baseSpot = spotIndices?.[eq.symbol] || eq.baselineSpot || 1000;
       const atmStrike = Math.round(baseSpot / eq.fnoStepSize) * eq.fnoStepSize;
+      const callSymbol = buildOptionTradingSymbol(eq.symbol, atmStrike, 'CE');
+      const putSymbol = buildOptionTradingSymbol(eq.symbol, atmStrike, 'PE');
       candidatePool.push({
-        symbol: `${eq.symbol} ${atmStrike} CE`,
+        symbol: callSymbol,
         underlying: eq.symbol,
         category: 'STOCK_FNO',
         optionType: 'CE',
@@ -112,7 +114,7 @@ export function scanGoldenFunnelUniverse(
         exchange: 'CBOE'
       });
       candidatePool.push({
-        symbol: `${eq.symbol} ${atmStrike} PE`,
+        symbol: putSymbol,
         underlying: eq.symbol,
         category: 'STOCK_FNO',
         optionType: 'PE',

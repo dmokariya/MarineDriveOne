@@ -535,6 +535,7 @@ export interface LiveTradeSignal {
   direction: 'BUY' | 'SELL';
   timeframe: '1m' | '5m';
   entryPrice: number;
+  midPrice?: number;
   currentLtp?: number;
   targetPrice: number;
   stopLossPrice: number;

@@ -34,6 +34,7 @@ import {
 import { availableAutoSlots } from '../src/utils/autoTraderCapacity.js';
 import { rankAutoTraderCandidates } from '../src/utils/autoTraderShadowRotation.js';
 import { getExecutedTodayByStrategy, recordStrategyExecution, underQuotaStrategyVersions } from '../src/utils/strategyCoverage.js';
+import { getStrategyMaxHoldingMins } from '../src/utils/strategyRegistry.js';
 import { prepareShadowPositionEntry, prepareShadowPositionExit } from '../src/utils/shadowExecutionPreparation.js';
 import { evaluatePortfolioRiskGovernor } from '../src/utils/portfolioRiskGovernor.js';
 import { evaluateAllOpenPositionsRisk } from '../src/utils/positionRiskGuardian.js';
@@ -410,6 +411,7 @@ function selectEligibleCandidates(
     });
     if (!executionEligibility.approved) continue;
 
+    const etMinutes = etMinutesOfDay(nowMs);
     const candidatePolicy = evaluateAutoTraderCandidatePolicy({
       mode: 'SHADOW',
       executionQuoteApproved: executionEligibility.approved,
@@ -423,7 +425,11 @@ function selectEligibleCandidates(
       netExpectedValueINR: sig.netExpectedValueINR ?? sig.likelihoodCalculation?.expectedValueINR ?? 0,
       delta: sig.greeks?.delta,
       goldenGateScore: sig.goldenGateScore,
-      winProbabilityPct: sig.winProbabilityPct
+      winProbabilityPct: sig.winProbabilityPct,
+      strategyVersion: sig.strategyVersion,
+      etMinutes,
+      isOption,
+      spreadPct: sig.spreadPct
     });
     if (!candidatePolicy.qualified) continue;
 
@@ -515,7 +521,7 @@ function executeServerShadowEntry(
     timestamp,
     openedAtMs: nowMs,
     holdingTimeMins: 0,
-    maxAllowedMins: 12,
+    maxAllowedMins: getStrategyMaxHoldingMins(signal.strategyVersion),
     durationFormatted: '00:00',
     isLtpAvailable: true,
     isStale: false,

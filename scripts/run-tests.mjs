@@ -175,7 +175,12 @@ const suites = [
   "test/technicalIndicatorsExpanded.ts",
   "test/strategyCoverage.ts",
   "test/tradeBadges.ts",
-  "test/shadowQuoteSourcePropagation.ts"
+  "test/shadowQuoteSourcePropagation.ts",
+  "test/sessionWindowAndFrictionGuard.ts",
+  "test/contractEvaluatorDeltaTargets.ts",
+  "test/strategyTimeStopDynamic.ts",
+  "test/orbSessionAndOccScanner.ts",
+  "test/midPriceSpreadCapture.ts"
 ];
 const root = mkdtempSync(path.join(tmpdir(), 'marinedrive-tests-'));
 const tsxBin = path.join(process.cwd(), 'node_modules', '.bin', process.platform === 'win32' ? 'tsx.cmd' : 'tsx');

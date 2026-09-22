@@ -20,7 +20,10 @@ export const US_OPTION_DEFAULT_CONTRACTS = 1;
 /** Default sizing: one share. Actual sizing is applied by the caller (risk governor). */
 export const US_EQUITY_DEFAULT_SHARES = 1;
 
-export function resolveAlpacaEntryRequest(signal: LiveTradeSignal): AlpacaEntryResolution {
+export function resolveAlpacaEntryRequest(
+  signal: LiveTradeSignal,
+  options?: { midPrice?: number }
+): AlpacaEntryResolution {
   const parsed = parseContractSymbol(signal.symbol);
   const style = signal.optionStyle;
   const isOption =
@@ -65,6 +68,13 @@ export function resolveAlpacaEntryRequest(signal: LiveTradeSignal): AlpacaEntryR
     return { ok: false, reason: 'Failed to build OCC symbol from option signal' };
   }
 
+  // Mid-price limit order execution for US options (Phase 2D):
+  // When placing an option entry, price the limit order at the mid-price (between bid and ask)
+  // to capture 50% of the bid-ask spread instead of forfeiting full spread to market makers at the ask.
+  const resolvedLimitPrice = (isOption && typeof (options?.midPrice ?? signal.midPrice) === 'number' && (options?.midPrice ?? signal.midPrice)! > 0)
+    ? (options?.midPrice ?? signal.midPrice)!
+    : signal.entryPrice;
+
   return {
     ok: true,
     order: {
@@ -73,7 +83,7 @@ export function resolveAlpacaEntryRequest(signal: LiveTradeSignal): AlpacaEntryR
       side,
       type: 'limit',
       time_in_force: 'day',
-      limit_price: signal.entryPrice,
+      limit_price: resolvedLimitPrice,
     },
   };
 }

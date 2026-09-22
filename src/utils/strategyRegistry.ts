@@ -4,6 +4,7 @@
 
 import { CandleData } from '../types';
 import { evaluateCandleIndicators, calculateEMA, calculateRSI } from './technicalIndicators';
+import { etDateKey, etMinutesOfDay } from './etClock';
 import type { StrategyVersion, StrategySignalResult, DefinedStrategyRule } from './strategyTypes';
 import { trendMomentumStrategies } from './strategies/trendMomentum';
 import { channelBreakoutStrategies } from './strategies/channelBreakout';
@@ -44,8 +45,15 @@ export const STRATEGY_REGISTRY: Record<string, DefinedStrategyRule> = {
         };
       }
 
-      // First 3 5m candles = 15m ORB range
-      const orbCandles = candles.slice(0, Math.min(3, candles.length));
+      // Isolate 09:30-09:45 ET session opening range bars (first 15m of regular US market)
+      const lastCandle = candles[candles.length - 1];
+      const todayEtKey = lastCandle && lastCandle.timestamp ? etDateKey(lastCandle.timestamp) : '';
+      const sessionOrbCandles = candles.filter((c) => {
+        if (!c.timestamp) return false;
+        const mins = etMinutesOfDay(c.timestamp);
+        return etDateKey(c.timestamp) === todayEtKey && mins >= 570 && mins < 585;
+      });
+      const orbCandles = sessionOrbCandles.length > 0 ? sessionOrbCandles : candles.slice(0, Math.min(3, candles.length));
       const orbHigh = Math.max(...orbCandles.map((c) => c.high));
       const orbLow = Math.min(...orbCandles.map((c) => c.low));
 
@@ -625,6 +633,19 @@ export function selectBestQualifiedStrategy(
     if (preferred) return { version: preferred.version, signal: preferred.signal };
   }
   return { version: candidates[0].version, signal: candidates[0].signal };
+}
+
+/**
+ * Retrieve the maximum holding duration in minutes defined for a given strategy.
+ * Returns strategy's configured maxHoldingDurationMins, or 30m default for unconfigured/general US setups.
+ */
+export function getStrategyMaxHoldingMins(strategyVersion?: string): number {
+  if (!strategyVersion) return 30;
+  const rule = STRATEGY_REGISTRY[strategyVersion];
+  if (rule && typeof rule.maxHoldingDurationMins === 'number' && rule.maxHoldingDurationMins > 0) {
+    return rule.maxHoldingDurationMins;
+  }
+  return 30;
 }
 
 export const STRATEGY_COUNT = Object.keys(STRATEGY_REGISTRY).length;

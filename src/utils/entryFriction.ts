@@ -63,3 +63,37 @@ export function isEconomicallyUnattractive(expectedMoveUSD: unknown, frictionUSD
   if (!Number.isFinite(move) || !Number.isFinite(friction)) return false;
   return move <= friction;
 }
+
+/**
+ * Computes relative bid/ask spread percentage against mid-price.
+ * Mid price = (bestBid + bestAsk) / 2.
+ * Returns 0 if bid/ask are missing, zero, or inverted.
+ */
+export function calculateRelativeSpreadPct(bestBid: unknown, bestAsk: unknown): number {
+  const bid = Number(bestBid);
+  const ask = Number(bestAsk);
+  if (!(bid > 0) || !(ask > 0) || ask < bid) return 0;
+  const mid = (ask + bid) / 2;
+  if (mid <= 0) return 0;
+  return +(((ask - bid) / mid) * 100).toFixed(2);
+}
+
+/**
+ * Checks whether the relative spread exceeds the allowable ceiling.
+ * Default allowable spread: 5.0% for options, 1.5% for cash equities.
+ */
+export function isExcessiveSpread(
+  bestBid: unknown,
+  bestAsk: unknown,
+  isOption: boolean = false,
+  customCeilingPct?: number
+): { isExcessive: boolean; spreadPct: number; ceilingPct: number } {
+  const spreadPct = calculateRelativeSpreadPct(bestBid, bestAsk);
+  const ceilingPct = customCeilingPct ?? (isOption ? 5.0 : 1.5);
+  return {
+    isExcessive: spreadPct > ceilingPct,
+    spreadPct,
+    ceilingPct
+  };
+}
+

@@ -81,7 +81,7 @@ function optionStyleOf(item: { tradingsymbol?: string; symbol?: string }): 'CALL
 
 function normalizeUnderlying(symbol: string, fallback?: string): string {
   const raw = String(fallback || symbol || '').toUpperCase().replace(/^(NFO:|NSE:|BSE:|BFO:)/, '');
-  const known = ['QQQ', 'FINNIFTY', 'MIDCPNIFTY', 'SENSEX', 'BANKEX', 'SPY'];
+  const known = ['SPY', 'QQQ', 'IWM', 'DIA', 'XLK', 'XLF', 'AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'META', 'TSLA'];
   return known.find((u) => raw.includes(u)) || raw.replace(/\d.*$/, '').replace(/(?:CE|PE)$/i, '') || 'UNKNOWN';
 }
 

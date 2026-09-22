@@ -12,7 +12,7 @@ import { calculateUnderlyingTechnicals, deriveMarketRegime } from './technicalIn
 import { calculateTransactionCosts } from '../riskGate';
 import { roundTripSpreadCostUSD, isEconomicallyUnattractive } from '../entryFriction';
 import { estimateExecutionPrice } from '../executionModel';
-import { selectBestQualifiedStrategy } from '../strategyRegistry';
+import { selectBestQualifiedStrategy, type StrategySignalResult } from '../strategyRegistry';
 import { getQuantTradeJournal } from '../quantMemory';
 import { calibrateStrategyProbability } from '../probabilityCalibrator';
 import { evaluatePcrConfluence, evaluateVixRegime, evaluateIvContext } from './confluenceEngine';
@@ -120,18 +120,21 @@ export function evaluateContractQuantMetrics(
     const targetDistancePct = Math.max(0.012, Math.abs(changePct) * 0.025);
     const slDistancePct = targetDistancePct / 1.8;
 
-    const targetPrice = isShort
+    let targetPrice = isShort
       ? +(currentPrice * (1 - targetDistancePct)).toFixed(2)
       : +(currentPrice * (1 + targetDistancePct)).toFixed(2);
-    const stopLossPrice = isShort
+    let stopLossPrice = isShort
       ? +(currentPrice * (1 + slDistancePct)).toFixed(2)
       : +(currentPrice * (1 - slDistancePct)).toFixed(2);
 
-    const riskRewardRatio = +((Math.abs(targetPrice - currentPrice)) / Math.max(0.01, Math.abs(currentPrice - stopLossPrice))).toFixed(2);
+    let riskRewardRatio = +((Math.abs(targetPrice - currentPrice)) / Math.max(0.01, Math.abs(currentPrice - stopLossPrice))).toFixed(2);
 
     // Real Execution Engine Evaluation
     const execEstimate = estimateExecutionPrice(direction, currentPrice, liveQuote?.depth, lotSize, 1.0);
     const executableEntryPrice = execEstimate.expectedFillPrice;
+    const midPrice = (execEstimate.bestBidPrice > 0 && execEstimate.bestAskPrice > 0)
+      ? +((execEstimate.bestBidPrice + execEstimate.bestAskPrice) / 2).toFixed(2)
+      : executableEntryPrice;
     const isExecutionRejected = execEstimate.verdict !== 'EXECUTE_ORDER';
     const executionRejectionReason = isExecutionRejected ? execEstimate.rationale : undefined;
 
@@ -149,6 +152,11 @@ export function evaluateContractQuantMetrics(
       if (best) {
         qualifiedStrategyVersion = best.version;
         isStrategyQualified = true;
+        if (best.signal.targetPrice > 0 && best.signal.stopLossPrice > 0) {
+          targetPrice = best.signal.targetPrice;
+          stopLossPrice = best.signal.stopLossPrice;
+          riskRewardRatio = +((Math.abs(targetPrice - currentPrice)) / Math.max(0.01, Math.abs(currentPrice - stopLossPrice))).toFixed(2);
+        }
       } else {
         qualifiedStrategyVersion = 'SHADOW_EXPLORATION_V1';
         isStrategyQualified = false;
@@ -227,6 +235,7 @@ export function evaluateContractQuantMetrics(
       category,
       direction,
       entryPrice: executableEntryPrice,
+      midPrice,
       executableEntryPrice,
       targetPrice,
       stopLossPrice,
@@ -357,7 +366,7 @@ export function evaluateContractQuantMetrics(
   const expiryInfo = getNearestWeeklyExpiry(underlying);
   const dteDays = Math.max(0.01, expiryInfo.dte || 1);
   const timeToExpiryYears = +(dteDays / 365.25).toFixed(4);
-  const riskFreeRate = 0.065; // RBI 91-day T-bill benchmark (6.5%)
+  const riskFreeRate = 0.045; // US 3-month Treasury yield benchmark (~4.5%)
 
   // Expiry-class breadth for broad Shadow exploration: classify the CONTRACT'S OWN
   // expiry (from the OCC symbol) against the active weekly+monthly expiry set.
@@ -485,12 +494,16 @@ export function evaluateContractQuantMetrics(
   // Real Executable Price: Connect institutional Execution Model with Best Ask for BUYs
   const execEstimate = estimateExecutionPrice('BUY', effectivePrice, liveQuote?.depth, lotSize, 1.0);
   const executableEntryPrice = execEstimate.expectedFillPrice;
+  const midPrice = (execEstimate.bestBidPrice > 0 && execEstimate.bestAskPrice > 0)
+    ? +((execEstimate.bestBidPrice + execEstimate.bestAskPrice) / 2).toFixed(2)
+    : executableEntryPrice;
   const isExecutionRejected = execEstimate.verdict !== 'EXECUTE_ORDER';
   const executionRejectionReason = isExecutionRejected ? execEstimate.rationale : undefined;
 
   // Versioned Strategy Qualification Check with genuine candles or price action derivation
   let qualifiedStrategyVersion: string | undefined = undefined;
   let isStrategyQualified = false;
+  let qualifiedStrategySignal: StrategySignalResult | undefined = undefined;
 
   if (candles && candles.length >= 25 && tech.candleStatus === 'VALID') {
     const rvol = liveQuote?.volume ? +(liveQuote.volume / 20000).toFixed(1) : 1.5;
@@ -499,6 +512,7 @@ export function evaluateContractQuantMetrics(
     if (best) {
       qualifiedStrategyVersion = best.version;
       isStrategyQualified = true;
+      qualifiedStrategySignal = best.signal;
     } else {
       // No strategy qualified on genuine candle conditions: label as SHADOW_EXPLORATION_V1 to prevent strategy corruption
       qualifiedStrategyVersion = !isCounterTrend ? 'SHADOW_EXPLORATION_V1' : undefined;
@@ -516,8 +530,27 @@ export function evaluateContractQuantMetrics(
     }
   }
 
-  const targetPrice = +(executableEntryPrice * targetMultiplier).toFixed(2);
-  const stopLossPrice = +(executableEntryPrice * slMultiplier).toFixed(2);
+  let targetPrice = +(executableEntryPrice * targetMultiplier).toFixed(2);
+  let stopLossPrice = +(executableEntryPrice * slMultiplier).toFixed(2);
+
+  // Delta-scaled option target and stop loss:
+  // When an underlying technical strategy qualifies, convert the underlying's target & stop moves into option space
+  if (qualifiedStrategySignal && qualifiedStrategySignal.targetPrice > 0 && qualifiedStrategySignal.stopLossPrice > 0 && absDelta >= 0.10) {
+    const spotTargetMove = isCE
+      ? qualifiedStrategySignal.targetPrice - spotPrice
+      : spotPrice - qualifiedStrategySignal.targetPrice;
+    const spotRiskDistance = isCE
+      ? spotPrice - qualifiedStrategySignal.stopLossPrice
+      : qualifiedStrategySignal.stopLossPrice - spotPrice;
+
+    if (spotTargetMove > 0 && spotRiskDistance > 0) {
+      const optionTargetMove = Math.max(0.10, +(absDelta * spotTargetMove).toFixed(2));
+      const optionStopDistance = Math.max(0.05, +(absDelta * spotRiskDistance).toFixed(2));
+      targetPrice = +(executableEntryPrice + optionTargetMove).toFixed(2);
+      stopLossPrice = +(Math.max(0.05, executableEntryPrice - optionStopDistance)).toFixed(2);
+    }
+  }
+
   const riskRewardRatio = +((targetPrice - executableEntryPrice) / Math.max(0.01, executableEntryPrice - stopLossPrice)).toFixed(2);
 
   const winProbRatio = winProbabilityPct / 100;
@@ -604,6 +637,7 @@ export function evaluateContractQuantMetrics(
     category,
     direction: 'BUY' as const,
     entryPrice: executableEntryPrice,
+    midPrice,
     executableEntryPrice,
     targetPrice,
     stopLossPrice,

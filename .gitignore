@@ -17,8 +17,9 @@ data/trade_evidence.sqlite
 data/trade_evidence.sqlite-journal
 data/orders_live.json
 data/orders_shadow.json
-data/server_risk_state.json
-data/server_risk_state.backup.json
+data/server_risk_state*.json
+data/server_risk_state*.backup.json
+data/eod_evidence_report_*
 data/rejected_trades.json
 data/system_audit_logs.json
 data/price_feed_errors.json
