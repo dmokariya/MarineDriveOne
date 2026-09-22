@@ -175,6 +175,12 @@ export const ShadowBookPanel: React.FC<{
         </div>
       )}
 
+      {(serverExecutor?.lastSummary?.errors?.length ?? 0) > 0 && (
+        <div className="text-[11px] text-amber-300 border-t border-slate-800 pt-2">
+          Last cycle server errors: {serverExecutor!.lastSummary!.errors!.slice(0, 3).join(' · ')}
+        </div>
+      )}
+
       <div>
         <div className="text-[10px] uppercase text-slate-400 font-bold mb-1">
           Server decisions — what existed and what didn&apos;t
