@@ -255,7 +255,13 @@ async function startServer() {
   // Vite middleware for development mode & static file fallback for production
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        // Runtime state files (data/*.json, *.sqlite) are written by the server
+        // every cycle. Vite must NOT watch them, or every write full-reloads the
+        // page (flicker + lost UI state) — see GG-MD-BOOT-003/004.
+        watch: { ignored: ['**/data/**', '**/*.sqlite', '**/*.sqlite-journal'] }
+      },
       appType: "spa",
     });
     app.use(vite.middlewares);
