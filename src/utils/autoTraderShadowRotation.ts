@@ -38,6 +38,19 @@ export interface ShadowResearchContext {
    * affects LIVE ranking.
    */
   brainStatuses?: ReadonlyMap<string, BrainLifecycleState>;
+  /**
+   * Read-only Brain Q3 (bad-condition cohort) penalty keyed by strategyVersion.
+   * A negative GS delta for strategies with a mature negative-expectancy
+   * condition cohort. Applied only in SHADOW mode, bounded to ≤0, and can only
+   * break ties within the same coverage/EV/RR tier — it never eliminates a
+   * candidate and never affects LIVE ranking.
+   */
+  brainCohortDeltas?: ReadonlyMap<string, number>;
+  /**
+   * Read-only Q4 gate (0.5 or 1). Multiplied onto the Brain rank nudges when the
+   * filter is confidently NOT improving. SHADOW-only; never affects LIVE.
+   */
+  brainFilterDamping?: number;
 }
 
 /**
@@ -128,8 +141,17 @@ function candidateRank(
     // candidate; under-quota coverage still ranks first, so every strategy is
     // exercised regardless of Brain state. LIVE never reaches this block.
     const brainState = research.brainStatuses?.get(strategyKey);
+    const damping = research.brainFilterDamping ?? 1;
     if (brainState) {
-      adjGS += Math.max(-5, Math.min(5, BRAIN_SHADOW_RANK_DELTA[brainState] ?? 0));
+      adjGS += Math.max(-5, Math.min(5, (BRAIN_SHADOW_RANK_DELTA[brainState] ?? 0) * damping));
+    }
+    // MD-BRAIN-01 Q1/Q2/Q3: bounded, SHADOW-only bad-entry/giveback/condition
+    // cohort penalty. Same contract as the lifecycle nudge — never eliminates a
+    // candidate, never affects LIVE ranking, and only nudges order within the
+    // eligible set. Damped by Q4 when the filter is not improving.
+    const cohortDelta = research.brainCohortDeltas?.get(strategyKey) ?? 0;
+    if (cohortDelta !== 0) {
+      adjGS += Math.max(-5, Math.min(0, cohortDelta * damping));
     }
   }
 

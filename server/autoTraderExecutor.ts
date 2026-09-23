@@ -33,7 +33,7 @@ import {
 } from '../src/utils/autoTraderCandidatePolicy.js';
 import { availableAutoSlots } from '../src/utils/autoTraderCapacity.js';
 import { rankAutoTraderCandidates } from '../src/utils/autoTraderShadowRotation.js';
-import { ensureBrainEvaluated } from './marineDriveBrainStore.js';
+import { ensureBrainEvaluated, getCachedBrainCohortDeltas, getCachedBrainFilterDamping } from './marineDriveBrainStore.js';
 import { runLiteBookCycle } from './marineDriveLiteStore.js';
 import { recordSelectionCycle } from './marineDriveSelectionStore.js';
 import { candidateThesisKey } from '../src/utils/marineDriveLitePolicy.js';
@@ -911,7 +911,9 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
         const brainStatuses = await ensureBrainEvaluated(nowMs);
         const batch = rankAutoTraderCandidates(eligible, 'SHADOW', batchLimit, {
           executedTodayByStrategy: getExecutedTodayByStrategy(),
-          brainStatuses: new Map(Object.entries(brainStatuses))
+          brainStatuses: new Map(Object.entries(brainStatuses)),
+          brainCohortDeltas: new Map(Object.entries(getCachedBrainCohortDeltas())),
+          brainFilterDamping: getCachedBrainFilterDamping()
         });
         for (const signal of batch) {
           const key = signal.symbol.toUpperCase();

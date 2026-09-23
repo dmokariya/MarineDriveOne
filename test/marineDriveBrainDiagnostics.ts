@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   BRAIN_MIN_FILTER_LABELED,
+  brainCohortRankDeltas,
+  brainFilterDamping,
+  brainRankDeltas,
   computeBrainDiagnostics,
   type BrainFilterDecision
 } from '../src/utils/marineDriveBrainDiagnostics.js';
@@ -154,4 +157,64 @@ test('one-sided counterfactuals cannot produce a false filter verdict', () => {
   assert.equal(d.filter.acceptedExpectancyUSD, null);
   assert.ok(d.filter.rejectedExpectancyUSD !== null);
   assert.equal(d.filter.falseAcceptanceRatePct, 0);
+});
+
+test('cohort rank deltas flag only mature negative-expectancy cohorts', () => {
+  const badStrategy = Array.from({ length: 5 }, (_, i) => paper({
+    id: `bad${i}`, net: -3, costs: 5, strategy: 'BAD_STRATEGY', regime: 'CHOPPY_SIDEWAYS', vol: 4
+  }));
+  const goodStrategy = Array.from({ length: 5 }, (_, i) => paper({
+    id: `good${i}`, net: 5, strategy: 'GOOD_STRATEGY', regime: 'BULLISH_TREND'
+  }));
+  const deltas = brainCohortRankDeltas([...badStrategy, ...goodStrategy]);
+  assert.equal(deltas.get('BAD_STRATEGY'), -4);
+  assert.equal(deltas.get('GOOD_STRATEGY'), undefined);
+});
+
+test('cohort rank deltas ignore untrusted and immature rows', () => {
+  const untrusted = Array.from({ length: 5 }, (_, i) => paper({
+    id: `u${i}`, net: -3, strategy: 'UNTRUSTED', quoteSource: 'ESTIMATED_TICK' as any
+  }));
+  const immature = Array.from({ length: 3 }, (_, i) => paper({
+    id: `m${i}`, net: -3, strategy: 'IMMATURE'
+  }));
+  const deltas = brainCohortRankDeltas([...untrusted, ...immature]);
+  assert.equal(deltas.size, 0);
+});
+
+test('combined rank deltas add Q1 dead-entry and Q2 giveback penalties', () => {
+  // Split across regimes so no single Q3 cohort reaches N>=5 (isolates Q1/Q2).
+  const regime = (i: number) => (i % 2 === 0 ? 'BULLISH_TREND' : 'BEARISH_TREND');
+  const deadEntries = Array.from({ length: 5 }, (_, i) => paper({
+    id: `d${i}`, net: -1, mfePct: 0, mfeUSD: 0, exit: 99, strategy: 'DEAD_ENTRY', regime: regime(i)
+  }));
+  const givebacks = Array.from({ length: 5 }, (_, i) => paper({
+    id: `g${i}`, net: -2, mfePct: 1.5, mfeUSD: 150, exit: 99, strategy: 'GIVEBACK', regime: regime(i)
+  }));
+  const deltas = brainRankDeltas([...deadEntries, ...givebacks]);
+  assert.equal(deltas.get('DEAD_ENTRY'), -2, 'Q1 dead-entry penalty only');
+  assert.equal(deltas.get('GIVEBACK'), -2, 'Q2 giveback penalty only');
+});
+
+test('combined rank delta clamps to the floor when Q1+Q2+Q3 stack', () => {
+  const rows = Array.from({ length: 5 }, (_, i) => paper({
+    id: `s${i}`, net: -3, costs: 5, mfePct: 0, mfeUSD: 0, exit: 99,
+    strategy: 'STACKED', regime: 'CHOPPY_SIDEWAYS', vol: 4
+  }));
+  const deltas = brainRankDeltas(rows);
+  assert.equal(deltas.get('STACKED'), -5, 'Q1+Q2+Q3 clamped to floor');
+});
+
+test('filter damping is 0.5 only when the filter is confidently NOT improving', () => {
+  assert.equal(brainFilterDamping([]), 1);
+  const improving = Array.from({ length: BRAIN_MIN_FILTER_LABELED }, (_, i) => decision({
+    outcome: i < 12 ? 'ACCEPTED' : 'REJECTED',
+    counterfactualNetPnlUSD: i < 12 ? 2 : -3
+  }));
+  assert.equal(brainFilterDamping(improving), 1);
+  const hurting = Array.from({ length: BRAIN_MIN_FILTER_LABELED }, (_, i) => decision({
+    outcome: i < 12 ? 'ACCEPTED' : 'REJECTED',
+    counterfactualNetPnlUSD: i < 12 ? -3 : 2
+  }));
+  assert.equal(brainFilterDamping(hurting), 0.5);
 });

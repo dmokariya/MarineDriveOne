@@ -301,13 +301,7 @@ export function computeBrainDiagnostics(
   records: readonly unknown[],
   decisions: readonly BrainFilterDecision[] = []
 ): BrainDiagnostics {
-  const rows: Record<string, unknown>[] = [];
-  for (const item of records || []) {
-    if (!item || typeof item !== 'object') continue;
-    const r = item as Record<string, unknown>;
-    if (!isTrustedLearningOutcome(item as EmpiricalTradeOutcome)) continue;
-    rows.push(r);
-  }
+  const rows = trustedRows(records);
   return {
     version: BRAIN_DIAGNOSTICS_VERSION,
     mayAlterTrading: false,
@@ -316,4 +310,76 @@ export function computeBrainDiagnostics(
     conditions: conditions(rows),
     filter: filterEffect(decisions)
   };
+}
+
+function trustedRows(records: readonly unknown[]): Record<string, unknown>[] {
+  const rows: Record<string, unknown>[] = [];
+  for (const item of records || []) {
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Record<string, unknown>;
+    if (!isTrustedLearningOutcome(item as EmpiricalTradeOutcome)) continue;
+    rows.push(r);
+  }
+  return rows;
+}
+
+/**
+ * Bounded SHADOW-only ranking delta derived from Q3 (bad-condition cohorts).
+ * For each strategy with at least one mature (N≥BRAIN_MIN_CONDITION_N)
+ * negative-expectancy cohort, emits a fixed small GS penalty. It is only ever
+ * applied in SHADOW mode as a tie-break nudge — never blocks a candidate
+ * (coverage ordering still dominates) and never affects LIVE ranking.
+ */
+export const BRAIN_CONDITION_COHORT_RANK_DELTA = -4;
+export const BRAIN_ENTRY_QUALITY_RANK_DELTA = -2;
+export const BRAIN_EXIT_GIVEBACK_RANK_DELTA = -2;
+export const BRAIN_RANK_DELTA_FLOOR = -5;
+export const BRAIN_MIN_RANK_N = 5;
+
+export function brainCohortRankDeltas(records: readonly unknown[]): ReadonlyMap<string, number> {
+  const slice = conditions(trustedRows(records));
+  const out = new Map<string, number>();
+  for (const c of slice.worst) {
+    if (c.expectancyUSD < 0) out.set(c.strategyVersion, BRAIN_CONDITION_COHORT_RANK_DELTA);
+  }
+  return out;
+}
+
+/**
+ * Combined bounded SHADOW-only rank penalty from Q1 (dead entries), Q2 (MFE
+ * giveback) and Q3 (bad-condition cohorts), keyed by strategyVersion and
+ * clamped to [BRAIN_RANK_DELTA_FLOOR, 0]. Same contract as the Q3-only delta:
+ * tie-break only, coverage ordering still dominates, never affects LIVE.
+ */
+export function brainRankDeltas(records: readonly unknown[]): ReadonlyMap<string, number> {
+  const byStrategy = new Map<string, Record<string, unknown>[]>();
+  for (const r of trustedRows(records)) {
+    const version = str(r.strategyVersion);
+    if (!version || version === 'UNKNOWN') continue;
+    const list = byStrategy.get(version) ?? [];
+    list.push(r);
+    byStrategy.set(version, list);
+  }
+  const cohort = brainCohortRankDeltas(records);
+  const out = new Map<string, number>();
+  for (const [version, list] of byStrategy) {
+    let delta = 0;
+    const eq = entryQuality(list);
+    if (eq.observed >= BRAIN_MIN_RANK_N && eq.neverFavorable / eq.observed >= 0.6) delta += BRAIN_ENTRY_QUALITY_RANK_DELTA;
+    const eg = exitGiveback(list);
+    if (eg.observed >= BRAIN_MIN_RANK_N && eg.giveback / eg.observed >= 0.6) delta += BRAIN_EXIT_GIVEBACK_RANK_DELTA;
+    if (cohort.has(version)) delta += BRAIN_CONDITION_COHORT_RANK_DELTA;
+    if (delta < 0) out.set(version, Math.max(BRAIN_RANK_DELTA_FLOOR, delta));
+  }
+  return out;
+}
+
+/**
+ * Q4 gate: when the filter is confidently NOT improving (accepted E < rejected
+ * Shadow E over ≥BRAIN_MIN_FILTER_LABELED labeled decisions), damp the Brain's
+ * own rank nudges to 0.5x rather than amplifying a filter that is selecting
+ * worse than what it rejects. INSUFFICIENT/MIXED/YES leave nudges undamped.
+ */
+export function brainFilterDamping(decisions: readonly BrainFilterDecision[]): number {
+  return filterEffect(decisions).verdict === 'NO' ? 0.5 : 1;
 }

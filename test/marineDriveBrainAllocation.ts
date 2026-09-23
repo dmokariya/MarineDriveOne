@@ -85,3 +85,41 @@ test('LIVE ranking is byte-identical and ignores Brain statuses', () => {
   });
   assert.equal(ranked[0].strategyVersion, 'ORB_BREAKOUT_V1', 'LIVE stays strict EV ranking; Brain never affects LIVE');
 });
+
+test('Q3 cohort delta only breaks ties within the same coverage tier (SHADOW)', () => {
+  const flagged = signal({ symbol: 'AAA260920C00580000', strategyVersion: 'ORB_BREAKOUT_V1' });
+  const clean = signal({ symbol: 'ZZZ260920C00580000', strategyVersion: 'VWAP_PULLBACK_V1' });
+  const exec = coverage([['ORB_BREAKOUT_V1', 0], ['VWAP_PULLBACK_V1', 0]]);
+
+  const withoutDelta = rankAutoTraderCandidates([flagged, clean], 'SHADOW', 1, { executedTodayByStrategy: exec });
+  assert.equal(withoutDelta[0].strategyVersion, 'ORB_BREAKOUT_V1', 'equal rank falls back to symbol order');
+
+  const withDelta = rankAutoTraderCandidates([flagged, clean], 'SHADOW', 1, {
+    executedTodayByStrategy: exec,
+    brainCohortDeltas: new Map([['ORB_BREAKOUT_V1', -4]])
+  });
+  assert.equal(withDelta[0].strategyVersion, 'VWAP_PULLBACK_V1', 'cohort-flagged strategy ranks behind a clean equal-tier strategy');
+});
+
+test('coverage still dominates the Q3 cohort delta (SHADOW)', () => {
+  const flaggedUnderQuota = signal({ symbol: 'SPY260920C00580000', strategyVersion: 'ORB_BREAKOUT_V1', netExpectedValueUSD: 50 });
+  const cleanOverQuota = signal({ symbol: 'QQQ260920C00510000', strategyVersion: 'VWAP_PULLBACK_V1', netExpectedValueUSD: 500 });
+  const exec = coverage([
+    ['ORB_BREAKOUT_V1', 0],
+    ['VWAP_PULLBACK_V1', DAILY_STRATEGY_COVERAGE_QUOTA]
+  ]);
+  const ranked = rankAutoTraderCandidates([cleanOverQuota, flaggedUnderQuota], 'SHADOW', 1, {
+    executedTodayByStrategy: exec,
+    brainCohortDeltas: new Map([['ORB_BREAKOUT_V1', -4]])
+  });
+  assert.equal(ranked[0].strategyVersion, 'ORB_BREAKOUT_V1', 'under-quota flagged strategy still explores ahead of an over-quota clean strategy');
+});
+
+test('LIVE ranking ignores Q3 cohort deltas', () => {
+  const flaggedHighEv = signal({ symbol: 'SPY260920C00580000', strategyVersion: 'ORB_BREAKOUT_V1', netExpectedValueUSD: 500 });
+  const cleanLowEv = signal({ symbol: 'QQQ260920C00510000', strategyVersion: 'VWAP_PULLBACK_V1', netExpectedValueUSD: 50 });
+  const ranked = rankAutoTraderCandidates([cleanLowEv, flaggedHighEv], 'LIVE', 1, {
+    brainCohortDeltas: new Map([['ORB_BREAKOUT_V1', -4]])
+  });
+  assert.equal(ranked[0].strategyVersion, 'ORB_BREAKOUT_V1', 'LIVE stays strict EV ranking; cohort delta never affects LIVE');
+});

@@ -18,7 +18,7 @@ import {
   type BrainLifecycleState,
   type BrainSnapshot
 } from '../src/utils/marineDriveBrain.js';
-import { computeBrainDiagnostics } from '../src/utils/marineDriveBrainDiagnostics.js';
+import { brainFilterDamping, brainRankDeltas, computeBrainDiagnostics } from '../src/utils/marineDriveBrainDiagnostics.js';
 import { computeLiteComparison } from '../src/utils/marineDriveLiteComparison.js';
 import { policyMetricsFromClosed, type PolicyClosedOutcome } from '../src/utils/marineDriveLitePolicy.js';
 import type { LiteOutcomeRecord } from '../src/utils/marineDriveLiteBook.js';
@@ -37,6 +37,8 @@ const EVIDENCE_SCAN_LIMIT = 1000;
 
 export interface BrainPersistedState {
   statuses: Record<string, BrainLifecycleState>;
+  cohortDeltas: Record<string, number>;
+  filterDamping: number;
   events: BrainEvent[];
   lastEvaluatedAtMs: number;
   health: BrainHealth;
@@ -50,6 +52,8 @@ let cache: BrainPersistedState | null = null;
 export function emptyBrainState(): BrainPersistedState {
   return {
     statuses: {},
+    cohortDeltas: {},
+    filterDamping: 1,
     events: [],
     lastEvaluatedAtMs: 0,
     health: 'HEALTHY',
@@ -100,6 +104,8 @@ export async function loadBrainState(): Promise<BrainPersistedState> {
     : [];
   cache = {
     statuses,
+    cohortDeltas: parsed.cohortDeltas && typeof parsed.cohortDeltas === 'object' ? parsed.cohortDeltas as Record<string, number> : {},
+    filterDamping: typeof parsed.filterDamping === 'number' ? parsed.filterDamping : 1,
     events,
     lastEvaluatedAtMs: Number.isFinite(Number(parsed.lastEvaluatedAtMs)) ? Number(parsed.lastEvaluatedAtMs) : 0,
     health: parsed.health === 'DEGRADED' || parsed.health === 'PAUSED' ? parsed.health : 'HEALTHY',
@@ -182,6 +188,8 @@ export async function evaluateAndCommitBrain(nowMs: number = Date.now()): Promis
   });
   const next: BrainPersistedState = {
     statuses: result.statuses,
+    cohortDeltas: Object.fromEntries(brainRankDeltas(records)),
+    filterDamping: brainFilterDamping(await getSelectionFilterDecisions()),
     events: mergeBrainEvents(previous.events, result.events),
     lastEvaluatedAtMs: nowMs,
     health: result.health,
@@ -191,6 +199,14 @@ export async function evaluateAndCommitBrain(nowMs: number = Date.now()): Promis
   };
   await saveBrainState(next);
   return next;
+}
+
+export function getCachedBrainCohortDeltas(): Record<string, number> {
+  return cache?.cohortDeltas ?? {};
+}
+
+export function getCachedBrainFilterDamping(): number {
+  return cache?.filterDamping ?? 1;
 }
 
 export async function appendBrainEvents(incoming: BrainEvent[]): Promise<void> {

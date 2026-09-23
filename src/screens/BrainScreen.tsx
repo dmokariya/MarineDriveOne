@@ -301,7 +301,7 @@ const VERDICT_TONE: Record<BrainDiagVerdict, string> = {
 const DiagnosticsBlock: React.FC<{ diagnostics: BrainDiagnostics }> = ({ diagnostics }) => (
   <section className="rounded border border-border bg-surface p-3 space-y-2">
     <h2 className="text-xs font-extrabold uppercase">Four questions</h2>
-    <p className="text-[10px] text-muted">USED IN DECISION: none. RECORDED FOR RESEARCH / OPERATOR ONLY. mayAlterTrading={String(diagnostics.mayAlterTrading)}</p>
+    <p className="text-[10px] text-muted">USED IN DECISION: Q1/Q2/Q3 feed a bounded SHADOW-only rank nudge (≤5 GS, never blocks, never affects LIVE); Q4 damps those nudges when the filter is not improving. mayAlterTrading={String(diagnostics.mayAlterTrading)}</p>
     <Question title="1. Are we entering bad trades?" detail={`${diagnostics.entries.neverFavorable} never-favorable / ${diagnostics.entries.hadFavorable} had MFE / ${diagnostics.entries.unknownMfe} unknown`} verdict={diagnostics.entries.verdict} answer={diagnostics.entries.answer} />
     <Question title="2. Are we ruining good entries with bad exits?" detail={`${diagnostics.exits.giveback} givebacks / ${diagnostics.exits.captured} captured`} verdict={diagnostics.exits.verdict} answer={diagnostics.exits.answer} />
     <Question title="3. Are some strategies only bad under certain conditions?" detail={`${diagnostics.conditions.cohorts} mature strategy×regime×direction×vol×cost cohorts`} verdict={diagnostics.conditions.verdict} answer={diagnostics.conditions.answer} />
