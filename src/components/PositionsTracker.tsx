@@ -93,6 +93,10 @@ export const PositionsTracker: React.FC<PositionsTrackerProps> = ({
   const totalRealizedPnL = todayTradesForBook.reduce((acc, t) => acc + (t.realizedPnL || 0), 0);
   const totalGrossPnL = todayTradesForBook.reduce((acc, t) => acc + (t.grossPnL || 0), 0);
   const totalCostsToday = todayTradesForBook.reduce((acc, t) => acc + (t.transactionCosts || 0), 0);
+  const totalSlippageToday = todayTradesForBook.reduce((acc, t) => acc + (t.slippageIncurred || 0), 0);
+  const totalFeesAndSlippage = totalCostsToday + totalSlippageToday;
+  const totalCapitalInvestedToday = todayTradesForBook.reduce((acc, t) => acc + (t.entryPrice * (t.quantity || 0)), 0);
+  const returnOnCapitalPct = totalCapitalInvestedToday > 0 ? (totalRealizedPnL / totalCapitalInvestedToday) * 100 : 0;
 
   // Simulation test handlers for user to test TSL and Time Stop in real-time
   const handleSimulatePriceChange = (pos: ActivePosition, pctChange: number) => {
@@ -337,10 +341,10 @@ export const PositionsTracker: React.FC<PositionsTrackerProps> = ({
           </span>
         </div>
         <div>
-          <span className="text-[9.5px] text-gray-500 uppercase block">CAPITAL ENGAGED</span>
-          <span className="text-sm font-bold text-gray-200">${totalInvestedVal.toLocaleString('en-US', { maximumFractionDigits: 2 })}</span>
+          <span className="text-[9.5px] text-gray-500 uppercase block">TOTAL CAPITAL INVESTED</span>
+          <span className="text-sm font-bold text-gray-200">${totalCapitalInvestedToday.toLocaleString('en-US', { maximumFractionDigits: 2 })}</span>
           <span className="text-[9px] text-gray-400 block mt-0.5">
-            Active Exposure
+            Closed today · active exposure ${totalInvestedVal.toLocaleString('en-US', { maximumFractionDigits: 2 })}
           </span>
         </div>
         <div>
@@ -370,6 +374,35 @@ export const PositionsTracker: React.FC<PositionsTrackerProps> = ({
             {todayTradesForBook.length} closed trade{todayTradesForBook.length !== 1 ? 's' : ''} today
           </span>
         </div>
+      </div>
+
+      {/* Return-on-capital and cost reality strip */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 bg-[#0A0B0E] px-3 py-2 rounded border border-[#1F2937] text-[11px] font-mono">
+        <span className="text-gray-400">RETURN ON CAPITAL:</span>
+        <span className={`font-black ${returnOnCapitalPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+          {returnOnCapitalPct >= 0 ? '+' : ''}{returnOnCapitalPct.toFixed(2)}%
+        </span>
+        <span className="text-gray-600">|</span>
+        <span className="text-gray-400">GROSS P&L:</span>
+        <span className={`font-bold ${totalGrossPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+          {totalGrossPnL >= 0 ? '+' : ''}${totalGrossPnL.toFixed(2)}
+        </span>
+        <span className="text-gray-600">|</span>
+        <span className="text-gray-400">FEES:</span>
+        <span className="text-blue-400">${totalCostsToday.toFixed(2)}</span>
+        <span className="text-gray-600">|</span>
+        <span className="text-gray-400">SLIPPAGE:</span>
+        <span className="text-amber-400">${totalSlippageToday.toFixed(2)}</span>
+        <span className="text-gray-600">|</span>
+        <span className="text-gray-400">NET (AFTER COSTS):</span>
+        <span className={`font-bold ${totalRealizedPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+          {totalRealizedPnL >= 0 ? '+' : ''}${totalRealizedPnL.toFixed(2)}
+        </span>
+        {totalFeesAndSlippage > 0 && (
+          <span className="text-[9px] text-gray-500 ml-auto">
+            {totalFeesAndSlippage.toFixed(2)} removed from gross by fees+slippage
+          </span>
+        )}
       </div>
 
       {/* Content Tab 1: POSITIONS */}
@@ -457,6 +490,8 @@ export const PositionsTracker: React.FC<PositionsTrackerProps> = ({
             totalGrossPnL={totalGrossPnL}
             totalCostsToday={totalCostsToday}
             totalRealizedPnL={totalRealizedPnL}
+            totalSlippageToday={totalSlippageToday}
+            totalCapitalInvestedToday={totalCapitalInvestedToday}
             showClosedToday={showClosedToday}
             setShowClosedToday={setShowClosedToday}
             bookFilter={bookFilter}

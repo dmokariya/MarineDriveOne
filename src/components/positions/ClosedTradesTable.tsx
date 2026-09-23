@@ -15,6 +15,8 @@ interface ClosedTradesTableProps {
   totalGrossPnL: number;
   totalCostsToday: number;
   totalRealizedPnL: number;
+  totalSlippageToday: number;
+  totalCapitalInvestedToday: number;
   showClosedToday: boolean;
   setShowClosedToday: (show: boolean) => void;
   bookFilter: 'ALL' | 'REAL_KITE' | 'SHADOW_QUANT';
@@ -25,10 +27,13 @@ const ClosedTradesTableBase: React.FC<ClosedTradesTableProps> = ({
   totalGrossPnL,
   totalCostsToday,
   totalRealizedPnL,
+  totalSlippageToday,
+  totalCapitalInvestedToday,
   showClosedToday,
   setShowClosedToday,
   bookFilter
 }) => {
+  const returnOnCapitalPct = totalCapitalInvestedToday > 0 ? (totalRealizedPnL / totalCapitalInvestedToday) * 100 : 0;
   return (
     <div className="bg-[#0A0B0E] border border-gray-800 rounded p-3 space-y-2 mt-4">
       <div
@@ -41,7 +46,7 @@ const ClosedTradesTableBase: React.FC<ClosedTradesTableProps> = ({
             Today's Closed Trades ({todayTradesForBook.length})
           </span>
           <span className="text-[10px] text-gray-400 font-normal">
-            • Gross: ${totalGrossPnL.toFixed(2)} • Costs: ${totalCostsToday.toFixed(2)}
+            • Capital: ${totalCapitalInvestedToday.toFixed(2)} • Return: <span className={returnOnCapitalPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}>{returnOnCapitalPct >= 0 ? '+' : ''}{returnOnCapitalPct.toFixed(2)}%</span> • Gross: ${totalGrossPnL.toFixed(2)} • Fees: ${totalCostsToday.toFixed(2)} • Slippage: ${totalSlippageToday.toFixed(2)}
           </span>
         </div>
         <div className="flex items-center space-x-2">
@@ -67,6 +72,7 @@ const ClosedTradesTableBase: React.FC<ClosedTradesTableProps> = ({
                     <th className="p-2">Verification</th>
                     <th className="p-2">Mode & Origin</th>
                     <th className="p-2">Qty</th>
+                    <th className="p-2">Capital</th>
                     <th className="p-2">Buy / Entry</th>
                     <th className="p-2">Sell / Exit</th>
                     <th className="p-2">Slippage</th>
@@ -143,6 +149,7 @@ const ClosedTradesTableBase: React.FC<ClosedTradesTableProps> = ({
                           <TradeBadges model={badges} className="mt-1" />
                         </td>
                         <td className="p-2 text-gray-300">{t.quantity}</td>
+                        <td className="p-2 text-gray-200 font-bold">${(t.entryPrice * t.quantity).toFixed(2)}</td>
                         <td className="p-2 text-gray-300">${t.entryPrice.toFixed(2)}</td>
                         <td className="p-2 text-gray-300">${t.exitPrice.toFixed(2)}</td>
                         <td className="p-2 text-[10px]">
