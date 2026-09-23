@@ -16,6 +16,7 @@ import { evaluateServerRiskAdmission } from '../riskEnforcement.js';
 import { createInFlightBasketStore } from '../inFlightBasketStore.js';
 import { createTerminalAuth } from '../terminalAuth.js';
 import { getOperatorAllowlist } from '../operatorAuth.js';
+import { getPersistenceHealthSnapshot } from '../persistenceHealth.js';
 import type { ActivePosition } from '../../src/types.js';
 
 const pass = (summary: string, evidence: CheckResult['evidence'] = []): CheckResult => ({ status: 'PASS', summary, evidence });
@@ -635,8 +636,6 @@ const recipes: VerificationRecipe[] = [
         id: 'desired-state-persisted',
         description: 'AutoTrader desired state file exists and is readable after restart.',
         run: (ctx) => {
-          const fs = require('fs');
-          const path = require('path');
           const dataDir = ctx.dataDir || process.cwd() + '/data';
           const stateFile = path.join(dataDir, 'autotrader_state.json');
           if (!fs.existsSync(stateFile)) return waiting('AutoTrader state file does not exist (first run or no desired state).');
@@ -729,7 +728,7 @@ const recipes: VerificationRecipe[] = [
         description: 'Learning pipeline store is readable and has verified outcomes.',
         run: (ctx) => {
           try {
-            const h = require('../persistenceHealth.js').getPersistenceHealthSnapshot();
+            const h = getPersistenceHealthSnapshot();
             const ok = !h.durabilityAtRisk && h.outcomesCount > 0;
             return ok
               ? pass(`Learning continuity OK: ${h.outcomesCount} verified outcomes on durable storage.`, [
