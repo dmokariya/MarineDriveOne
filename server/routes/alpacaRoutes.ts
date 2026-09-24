@@ -24,7 +24,7 @@ import {
   type StoredAlpacaCredential
 } from '../credentialStore.js';
 import { AlpacaStreamHub, computeSymbolLimit, setAlpacaStreamHub } from '../utils/alpacaStream.js';
-import {
+import { getUsEquityAssets } from '../serverAssetProvider.js';import {
   mapAlpacaSnapshot,
   mapAlpacaOptionSnapshot,
   type AlpacaQuoteOut,
@@ -530,6 +530,35 @@ export function registerAlpacaRoutes(
       res.json(body);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Alpaca account fetch failed';
+      res.status(502).json({ ok: false, error: msg });
+    }
+  });
+
+  /**
+   * GET /api/alpaca/assets — active US-equity asset metadata (MD-ASSET-01).
+   * Read-only, terminal-auth, bounded cache. Surfaces tradable/shortable/
+   * easy_to_borrow/fractionable + order-validation fields so the operator can
+   * see exactly what the broker reports for the configured universe. Never trades.
+   */
+  app.get('/api/alpaca/assets', requireTerminalAuth, async (_req, res) => {
+    try {
+      const assets = await getUsEquityAssets();
+      if (!assets) {
+        return res.status(503).json({ ok: false, error: 'Asset metadata unavailable (no credentials or fetch failed).' });
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      const list = [...assets.entries()].map(([symbol, m]) => ({
+        symbol,
+        tradable: m.tradable,
+        shortable: m.shortable,
+        easyToBorrow: m.easyToBorrow,
+        fractionable: m.fractionable,
+        minOrderSize: m.minOrderSize,
+        minTradeIncrement: m.minTradeIncrement
+      }));
+      res.json({ ok: true, count: list.length, assets: list });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Asset metadata fetch failed';
       res.status(502).json({ ok: false, error: msg });
     }
   });

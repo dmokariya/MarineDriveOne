@@ -51,6 +51,7 @@ import { calculateCompletedTradeCapitalProductivity } from '../src/utils/capital
 import { etDateKey, etMinutesOfDay } from '../src/utils/etClock.js';
 import { fetchServerQuotes, extractSpotIndices, type ServerQuoteBundle } from './serverQuoteProvider.js';
 import { fetchServerCandles } from './serverCandleProvider.js';
+import { filterTradableEquities } from './serverAssetProvider.js';
 import { getAlpacaServerAdapter } from './adapters/alpacaAdapter.js';
 import { parseOCCSymbol } from '../src/utils/occOptionParser.js';
 import { recordOutcomeToDb, type DbEmpiricalOutcome } from './tradeEvidenceStore.js';
@@ -844,7 +845,18 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
     for (const c of universe) symbols.add(c.symbol);
     for (const p of openList()) symbols.add(p.symbol);
 
-    const bundle: ServerQuoteBundle = await serverQuoteFetcher([...symbols]);
+    // MD-ASSET-01: drop equities the broker reports non-tradable (delisted/halted)
+    // so Shadow does not keep scanning names that can never fill. Fail-open: when
+    // the asset table is unavailable, the universe is unchanged.
+    const rawSymbols = [...symbols];
+    const tradable = await filterTradableEquities(rawSymbols, Date.now());
+    const assetFiltered = rawSymbols.filter((s) => tradable.has(s));
+    if (assetFiltered.length < rawSymbols.length) {
+      const dropped = rawSymbols.filter((s) => !tradable.has(s));
+      errors.push(`Asset filter dropped ${dropped.length} non-tradable symbol(s): ${dropped.slice(0, 5).join(', ')}${dropped.length > 5 ? '…' : ''}`);
+    }
+
+    const bundle: ServerQuoteBundle = await serverQuoteFetcher(assetFiltered);
     const quotes = bundle.quotes;
     errors.push(...bundle.errors);
 

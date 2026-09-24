@@ -68,6 +68,7 @@ Every runtime check record must capture: deployment version/commit · Paper vs L
 - [ ] Registered Zerodha IPv4 matches actual Cloud Run egress.
 - [ ] Daily loss circuit breaker and restart recovery are observed in the deployed environment.
 - [ ] Minimum-size supervised Live pilot is explicitly approved and compared against Kite records.
+- [ ] **Alpaca asset metadata gate (MD-ASSET-01)**: wire `GET /v2/assets` fields as a hard LIVE gate — reject orders whose `status !== 'active'` or `tradable === false`; require `easy_to_borrow`/`shortable` before any short sell; validate `min_order_size`/`min_trade_increment` and `fractionable` before placing equity orders. (Shadow already uses `tradable` filtering via `server/serverAssetProvider.ts`; the live gate is not yet wired.)
 
 ## Evidence record template
 
