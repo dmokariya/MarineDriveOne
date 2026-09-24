@@ -160,11 +160,21 @@ export function updateSelectionRecord(
   };
 }
 
-/** Bounded, deterministic cap: keep completed records and the newest observing ones. */
+/**
+ * Bounded, deterministic cap. Completed records (labeled counterfactuals) are
+ * always kept. ACCEPTED observing records are retained until they complete so
+ * the accepted side of the Q4 filter comparison can never be starved by the
+ * flood of REJECTED observing rows (ACCEPTED records are naturally bounded by
+ * concurrent open positions, so keeping them all is safe). The remaining
+ * observing budget is filled with the newest REJECTED records.
+ */
 export function boundSelectionRecords(records: readonly SelectionDecisionRecord[]): SelectionDecisionRecord[] {
   const completed = records.filter((r) => r.status === 'COMPLETED');
-  const observing = records.filter((r) => r.status === 'OBSERVING').slice(-SELECTION_MAX_OBSERVING);
-  return [...completed, ...observing].slice(-SELECTION_MAX_RECORDS);
+  const observingAccepted = records.filter((r) => r.status === 'OBSERVING' && r.outcome === 'ACCEPTED');
+  const observingRejected = records
+    .filter((r) => r.status === 'OBSERVING' && r.outcome !== 'ACCEPTED')
+    .slice(-Math.max(0, SELECTION_MAX_OBSERVING - observingAccepted.length));
+  return [...completed, ...observingAccepted, ...observingRejected].slice(-SELECTION_MAX_RECORDS);
 }
 
 /** Feed the Brain Q4 filter comparison with labeled decisions only. */

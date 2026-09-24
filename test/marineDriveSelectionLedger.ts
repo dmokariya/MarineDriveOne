@@ -84,6 +84,20 @@ test('records are bounded deterministically', () => {
   assert.ok(boundSelectionRecords(many).length <= 500);
 });
 
+test('accepted observing records survive a flood of rejected observing records', () => {
+  // A few accepted decisions (still OBSERVING, awaiting their counterfactual)
+  // must not be evicted by hundreds of rejected observing rows, or Q4's
+  // accepted side is starved and can never reach a verdict.
+  const accepted = Array.from({ length: 3 }, () => rec('ACCEPTED'));
+  const rejectedFlood = Array.from({ length: 600 }, () => rec('REJECTED'));
+  const bounded = boundSelectionRecords([...accepted, ...rejectedFlood]);
+  assert.ok(bounded.length <= 500);
+  const keptAccepted = bounded.filter((r) => r.outcome === 'ACCEPTED').length;
+  assert.equal(keptAccepted, 3, 'all accepted observing records are retained');
+  const keptRejected = bounded.filter((r) => r.outcome === 'REJECTED' && r.status === 'OBSERVING').length;
+  assert.ok(keptRejected <= 200, 'rejected observing budget is still bounded');
+});
+
 test('labeled selection decisions give Q4 a real verdict', () => {
   const accepted = Array.from({ length: 12 }, () => updateSelectionRecord(rec('ACCEPTED'), 120, NOW + 60_000));
   const rejected = Array.from({ length: 13 }, () => updateSelectionRecord(rec('REJECTED'), 80, NOW + 60_000));
