@@ -173,6 +173,7 @@ const suites = [
   "test/fetchWithTimeout.ts",
   "test/orderPlacementGuard.ts",
   "test/strategyRegistry.ts",
+  "test/edgeMeasurement.ts",
   "test/technicalIndicatorsExpanded.ts",
   "test/strategyCoverage.ts",
   "test/tradeBadges.ts",
