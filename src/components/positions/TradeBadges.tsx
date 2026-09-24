@@ -58,15 +58,21 @@ interface TradeBadgesProps {
 
 export const TradeBadges: React.FC<TradeBadgesProps> = ({ model, className = '' }) => {
   const { learningEligible, marketRegime } = model;
-  if (!learningEligible && !marketRegime) return null;
   return (
     <div className={`flex items-center flex-wrap gap-1 ${className}`}>
-      {learningEligible && (
+      {learningEligible ? (
         <span
           className="text-[8px] px-1 py-0.2 rounded font-black bg-indigo-950 text-indigo-300 border border-indigo-500/40"
           title="Verified shadow evidence with a known regime and learning-eligible origin. Final eligibility is confirmed when the verified outcome closes."
         >
           Learning: Eligible
+        </span>
+      ) : (
+        <span
+          className="text-[8px] px-1 py-0.2 rounded font-bold bg-slate-900 text-slate-400 border border-slate-600/50"
+          title="Not feeding trusted learning: needs verified SHADOW entry/exit evidence, a learning-eligible origin (AUTO or MANUAL-shadow), and a known market regime."
+        >
+          Learning: No
         </span>
       )}
       {marketRegime && (

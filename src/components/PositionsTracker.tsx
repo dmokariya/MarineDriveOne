@@ -341,10 +341,10 @@ export const PositionsTracker: React.FC<PositionsTrackerProps> = ({
           </span>
         </div>
         <div>
-          <span className="text-[9.5px] text-gray-500 uppercase block">TOTAL CAPITAL INVESTED</span>
-          <span className="text-sm font-bold text-gray-200">${totalCapitalInvestedToday.toLocaleString('en-US', { maximumFractionDigits: 2 })}</span>
+          <span className="text-[9.5px] text-gray-500 uppercase block">CAPITAL IN RUNNING TRADES</span>
+          <span className="text-sm font-bold text-gray-200">${totalInvestedVal.toLocaleString('en-US', { maximumFractionDigits: 2 })}</span>
           <span className="text-[9px] text-gray-400 block mt-0.5">
-            Closed today · active exposure ${totalInvestedVal.toLocaleString('en-US', { maximumFractionDigits: 2 })}
+            Across {openPositions.length} open position{openPositions.length !== 1 ? 's' : ''} · closed today ${totalCapitalInvestedToday.toLocaleString('en-US', { maximumFractionDigits: 2 })}
           </span>
         </div>
         <div>

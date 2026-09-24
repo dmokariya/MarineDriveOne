@@ -8,6 +8,7 @@ import { Download } from 'lucide-react';
 import { getTerminalAuthHeaders } from '../utils/authSession.js';
 import { getISTDateStr } from '../utils/quantMemory.js';
 import { buildTradeEvidenceCsv } from '../utils/serverEvidenceJournal.js';
+import { TradeBadges, deriveActivePositionBadges, type TradeBadgeModel } from './positions/TradeBadges.js';
 import type { ServerExecutorStatus, ServerSelectionLedger } from '../hooks/useAutoTraderServerState.js';
 
 interface ClosedShadowRow {
@@ -17,11 +18,53 @@ interface ClosedShadowRow {
   direction: string;
   entryPrice: number;
   exitPrice: number;
+  quantity: number;
   netPnlUSD: number;
   result: string;
   timestampMs: number;
+  openedAtMs: number | null;
   executionQuality: string;
   quoteSource: string;
+  origin: string;
+  marketRegime: string;
+  mfeUsd: number | null;
+  mfePct: number | null;
+  mfeR: number | null;
+  maeUsd: number | null;
+  maePct: number | null;
+  maeR: number | null;
+}
+
+function numOrNull(v: unknown): number | null {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+// Mirrors deriveActivePositionBadges / originCanLearn: verified SHADOW proof,
+// learning-eligible origin, and a known regime.
+function serverRowLearningEligible(row: {
+  executionQuality: string;
+  quoteSource: string;
+  origin: string;
+  marketRegime: string;
+}): boolean {
+  const verified = row.executionQuality === 'VERIFIED_SHADOW' && row.quoteSource === 'ALPACA_LIVE';
+  const regime = String(row.marketRegime || '').toUpperCase();
+  const knownRegime = regime !== '' && regime !== 'UNKNOWN';
+  const originOk = row.origin === 'AUTO' || row.origin === 'MANUAL';
+  return verified && originOk && knownRegime;
+}
+
+function fmtDuration(ms: number | null): string {
+  if (ms === null || !Number.isFinite(ms) || ms < 0) return '—';
+  const totalMins = Math.floor(ms / 60_000);
+  const h = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
+function fmtExcursion(v: number | null, prefix = '', suffix = ''): string {
+  return v === null ? 'N/A' : `${prefix}${v.toFixed(2)}${suffix}`;
 }
 
 function fmtUsd(n: number | null | undefined): string {
@@ -51,19 +94,35 @@ export const ShadowBookPanel: React.FC<{
         if (!res.ok || !body?.success) throw new Error(body?.message || `HTTP ${res.status}`);
         const rows: ClosedShadowRow[] = (Array.isArray(body.outcomes) ? body.outcomes : [])
           .filter((o: any) => String(o?.tradingMode || '').toUpperCase() === 'SHADOW')
-          .map((o: any) => ({
-            id: String(o.id || ''),
-            symbol: String(o.symbol || ''),
-            strategyVersion: String(o.strategyVersion || ''),
-            direction: String(o.positionSide || o.evidenceProof?.direction || ''),
-            entryPrice: Number(o.entryPrice) || 0,
-            exitPrice: Number(o.exitPrice) || 0,
-            netPnlUSD: Number(o.netPnlUSD) || 0,
-            result: String(o.result || ''),
-            timestampMs: Number(o.timestampMs) || 0,
-            executionQuality: String(o.executionQuality || ''),
-            quoteSource: String(o.quoteSource || '')
-          }))
+          .map((o: any) => {
+            const cpm = (o.capitalProductivityMetrics && typeof o.capitalProductivityMetrics === 'object')
+              ? o.capitalProductivityMetrics as Record<string, unknown>
+              : {};
+            const openedAtMs = numOrNull(o.evidenceProof?.openedAtMs ?? o.openedAtMs);
+            return {
+              id: String(o.id || ''),
+              symbol: String(o.symbol || ''),
+              strategyVersion: String(o.strategyVersion || ''),
+              direction: String(o.positionSide || o.evidenceProof?.direction || ''),
+              entryPrice: Number(o.entryPrice) || 0,
+              exitPrice: Number(o.exitPrice) || 0,
+              quantity: Number(o.quantity) || 0,
+              netPnlUSD: Number(o.netPnlUSD) || 0,
+              result: String(o.result || ''),
+              timestampMs: Number(o.timestampMs) || 0,
+              openedAtMs,
+              executionQuality: String(o.executionQuality || ''),
+              quoteSource: String(o.quoteSource || ''),
+              origin: String(o.origin || ''),
+              marketRegime: String(o.marketRegime || ''),
+              mfeUsd: numOrNull(cpm.MFE_INR),
+              mfePct: numOrNull(cpm.MFE_PCT),
+              mfeR: numOrNull(cpm.MFE_R),
+              maeUsd: numOrNull(cpm.MAE_INR),
+              maePct: numOrNull(cpm.MAE_PCT),
+              maeR: numOrNull(cpm.MAE_R)
+            };
+          })
           .sort((a: ClosedShadowRow, b: ClosedShadowRow) => b.timestampMs - a.timestampMs)
           .slice(0, 50);
         if (!cancelled) setClosed(rows);
@@ -105,6 +164,7 @@ export const ShadowBookPanel: React.FC<{
   };
 
   const open = serverExecutor?.openPositions ?? [];
+  const nowMs = Date.now();
   const openPnl = open.reduce((acc, p) => {
     const entry = Number(p.entryPrice) || 0;
     const cur = Number(p.currentPrice) || 0;
@@ -112,6 +172,8 @@ export const ShadowBookPanel: React.FC<{
     if (!entry || !cur || !qty) return acc;
     return acc + (String(p.direction).toUpperCase() === 'SELL' ? entry - cur : cur - entry) * qty;
   }, 0);
+  // Total capital deployed across all running Shadow trades (entry premium × qty).
+  const runningCapital = open.reduce((acc, p) => acc + (Number(p.entryPrice) || 0) * (Number(p.quantity) || 0), 0);
   const closedNet = closed.reduce((acc, r) => acc + r.netPnlUSD, 0);
   const verifiedClosed = closed.filter((r) => r.executionQuality === 'VERIFIED_SHADOW' && r.quoteSource === 'ALPACA_LIVE').length;
 
@@ -123,7 +185,7 @@ export const ShadowBookPanel: React.FC<{
           <div className="text-[11px] text-slate-400">SIMULATED fills from live quotes. No real order is ever sent to Alpaca. Exists with or without a broker key.</div>
         </div>
         <div className="text-[11px] text-slate-300 tabular-nums">
-          open {open.length} ({fmtUsd(openPnl)} unrealized) · closed {closed.length} ({fmtUsd(closedNet)} realized) · verified {verifiedClosed}
+          open {open.length} ({fmtUsd(openPnl)} unrealized) · running capital ${runningCapital.toFixed(2)} · closed {closed.length} ({fmtUsd(closedNet)} realized) · verified {verifiedClosed}
         </div>
         <button
           type="button"
@@ -138,7 +200,9 @@ export const ShadowBookPanel: React.FC<{
       </div>
 
       <div>
-        <div className="text-[10px] uppercase text-slate-400 font-bold mb-1">Current Shadow positions ({open.length})</div>
+        <div className="text-[10px] uppercase text-slate-400 font-bold mb-1">
+          Current Shadow positions ({open.length}) · total capital invested in running trades: <span className="text-fuchsia-200">${runningCapital.toFixed(2)}</span>
+        </div>
         {open.length === 0 ? (
           <div className="text-[11px] text-slate-500">No open Shadow positions right now.</div>
         ) : (
@@ -146,7 +210,7 @@ export const ShadowBookPanel: React.FC<{
             <table className="w-full text-[11px]">
               <thead>
                 <tr className="text-slate-500 uppercase text-left">
-                  {['Symbol', 'Strategy', 'Dir', 'Qty', 'Entry', 'Now', 'Unrealized'].map((h) => <th key={h} className="px-2 py-1">{h}</th>)}
+                  {['Symbol', 'Strategy', 'Dir', 'Qty', 'Capital', 'Entry', 'Now', 'Unrealized', 'MFE / MAE', 'Running', 'Learning'].map((h) => <th key={h} className="px-2 py-1">{h}</th>)}
                 </tr>
               </thead>
               <tbody>
@@ -155,15 +219,29 @@ export const ShadowBookPanel: React.FC<{
                   const cur = Number(p.currentPrice) || 0;
                   const qty = Number(p.quantity) || 0;
                   const upnl = entry && cur && qty ? (String(p.direction).toUpperCase() === 'SELL' ? entry - cur : cur - entry) * qty : 0;
+                  const capital = entry * qty;
+                  const openedAt = Number(p.openedAtMs) || 0;
+                  const running = openedAt > 0 ? fmtDuration(nowMs - openedAt) : '—';
+                  const badges = deriveActivePositionBadges(p as any, nowMs);
                   return (
                     <tr key={p.id || `${p.symbol}-${i}`} className="border-t border-slate-800">
-                      <td className="px-2 py-1 text-slate-100">{p.symbol}</td>
+                      <td className="px-2 py-1 text-slate-100">
+                        <div>{p.symbol}</div>
+                        {openedAt > 0 && <div className="text-[9px] text-slate-500">open {new Date(openedAt).toLocaleTimeString('en-US', { hour12: false })}</div>}
+                      </td>
                       <td className="px-2 py-1 text-slate-400">{p.strategyVersion}</td>
                       <td className="px-2 py-1 text-slate-300">{p.direction}</td>
                       <td className="px-2 py-1 tabular-nums">{qty}</td>
+                      <td className="px-2 py-1 tabular-nums text-slate-200">${capital.toFixed(2)}</td>
                       <td className="px-2 py-1 tabular-nums">${entry.toFixed(2)}</td>
                       <td className="px-2 py-1 tabular-nums">${cur.toFixed(2)}</td>
                       <td className={`px-2 py-1 tabular-nums ${pnlTone(upnl)}`}>{fmtUsd(upnl)}</td>
+                      <td className="px-2 py-1 tabular-nums">
+                        <div className="text-emerald-400">MFE {p.mfePct != null ? `+${Number(p.mfePct).toFixed(1)}%` : 'N/A'}{p.mfeR != null ? ` (${Number(p.mfeR).toFixed(2)}R)` : ''}</div>
+                        <div className="text-rose-400">MAE {p.maePct != null ? `${Number(p.maePct).toFixed(1)}%` : 'N/A'}{p.maeR != null ? ` (${Number(p.maeR).toFixed(2)}R)` : ''}</div>
+                      </td>
+                      <td className="px-2 py-1 tabular-nums text-amber-300">{running}</td>
+                      <td className="px-2 py-1"><TradeBadges model={badges} /></td>
                     </tr>
                   );
                 })}
@@ -182,27 +260,41 @@ export const ShadowBookPanel: React.FC<{
             <table className="w-full text-[11px]">
               <thead>
                 <tr className="text-slate-500 uppercase text-left">
-                  {['Time', 'Symbol', 'Strategy', 'Dir', 'Entry', 'Exit', 'Net P&L', 'Result', 'Verified'].map((h) => <th key={h} className="px-2 py-1">{h}</th>)}
+                  {['Closed', 'Held', 'Symbol', 'Strategy', 'Dir', 'Entry', 'Exit', 'Net P&L', 'MFE / MAE', 'Result', 'Learning', 'Verified'].map((h) => <th key={h} className="px-2 py-1">{h}</th>)}
                 </tr>
               </thead>
               <tbody>
-                {closed.map((r) => (
-                  <tr key={r.id} className="border-t border-slate-800">
-                    <td className="px-2 py-1 tabular-nums text-slate-400">{new Date(r.timestampMs).toISOString().slice(11, 19)}</td>
-                    <td className="px-2 py-1 text-slate-100">{r.symbol}</td>
-                    <td className="px-2 py-1 text-slate-400">{r.strategyVersion}</td>
-                    <td className="px-2 py-1 text-slate-300">{r.direction}</td>
-                    <td className="px-2 py-1 tabular-nums">${r.entryPrice.toFixed(2)}</td>
-                    <td className="px-2 py-1 tabular-nums">${r.exitPrice.toFixed(2)}</td>
-                    <td className={`px-2 py-1 tabular-nums ${pnlTone(r.netPnlUSD)}`}>{fmtUsd(r.netPnlUSD)}</td>
-                    <td className="px-2 py-1 text-slate-300">{r.result}</td>
-                    <td className="px-2 py-1">
-                      {r.executionQuality === 'VERIFIED_SHADOW' && r.quoteSource === 'ALPACA_LIVE'
-                        ? <span className="text-emerald-400">VERIFIED</span>
-                        : <span className="text-amber-400">{r.executionQuality || 'UNVERIFIED'}</span>}
-                    </td>
-                  </tr>
-                ))}
+                {closed.map((r) => {
+                  const held = r.openedAtMs !== null && r.timestampMs > r.openedAtMs ? fmtDuration(r.timestampMs - r.openedAtMs) : '—';
+                  const badgeModel: TradeBadgeModel = {
+                    verifiedShadow: r.executionQuality === 'VERIFIED_SHADOW' && r.quoteSource === 'ALPACA_LIVE',
+                    learningEligible: serverRowLearningEligible(r),
+                    marketRegime: r.marketRegime && r.marketRegime.toUpperCase() !== 'UNKNOWN' ? r.marketRegime : undefined
+                  };
+                  return (
+                    <tr key={r.id} className="border-t border-slate-800">
+                      <td className="px-2 py-1 tabular-nums text-slate-400">{new Date(r.timestampMs).toISOString().slice(11, 19)}</td>
+                      <td className="px-2 py-1 tabular-nums text-amber-300">{held}</td>
+                      <td className="px-2 py-1 text-slate-100">{r.symbol}</td>
+                      <td className="px-2 py-1 text-slate-400">{r.strategyVersion}</td>
+                      <td className="px-2 py-1 text-slate-300">{r.direction}</td>
+                      <td className="px-2 py-1 tabular-nums">${r.entryPrice.toFixed(2)}</td>
+                      <td className="px-2 py-1 tabular-nums">${r.exitPrice.toFixed(2)}</td>
+                      <td className={`px-2 py-1 tabular-nums ${pnlTone(r.netPnlUSD)}`}>{fmtUsd(r.netPnlUSD)}</td>
+                      <td className="px-2 py-1 tabular-nums">
+                        <div className="text-emerald-400">MFE {fmtExcursion(r.mfePct, '', '%')}{r.mfeR !== null ? ` (${fmtExcursion(r.mfeR, '', 'R')})` : ''}</div>
+                        <div className="text-rose-400">MAE {fmtExcursion(r.maePct, '', '%')}{r.maeR !== null ? ` (${fmtExcursion(r.maeR, '', 'R')})` : ''}</div>
+                      </td>
+                      <td className="px-2 py-1 text-slate-300">{r.result}</td>
+                      <td className="px-2 py-1"><TradeBadges model={badgeModel} /></td>
+                      <td className="px-2 py-1">
+                        {r.executionQuality === 'VERIFIED_SHADOW' && r.quoteSource === 'ALPACA_LIVE'
+                          ? <span className="text-emerald-400">VERIFIED</span>
+                          : <span className="text-amber-400">{r.executionQuality || 'UNVERIFIED'}</span>}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -62,6 +62,15 @@ export interface ServerExecutorStatus {
     unrealizedPnL?: number;
     mode?: string;
     origin?: string;
+    quoteSource?: string;
+    maxAllowedMins?: number;
+    mfe?: number;
+    mae?: number;
+    mfePct?: number;
+    maePct?: number;
+    mfeR?: number;
+    maeR?: number;
+    entryTimeContext?: { marketRegime?: string } | null;
   }>;
   /** Last cycle funnel: scanned → eligible → entered (server-side truth). */
   lastSummary?: {
