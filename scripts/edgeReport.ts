@@ -28,6 +28,9 @@ import {
   type ExitOutcome
 } from '../src/utils/exitEfficiencyAnalysis.js';
 import { evaluatePromotion } from '../src/utils/promotionScorecard.js';
+import { compareExitPolicies, type ExitPathRecord } from '../src/utils/exitPathAnalysis.js';
+import { evaluateCohortGates, type CohortEdgeRow } from '../src/utils/cohortEdgeGate.js';
+import { evaluateWalkForward } from '../src/utils/evidenceWalkForward.js';
 
 const DATA = process.env.MARINEDRIVE_DATA_DIR || process.env.GOLDENGATE_DATA_DIR || path.join(process.cwd(), 'data');
 
@@ -126,6 +129,37 @@ async function main(): Promise<void> {
   }
 
   const namedShare = (edge.filter((e) => e.strategyVersion && e.strategyVersion !== 'SHADOW_EXPLORATION_V1').length / Math.max(1, edge.length)) * 100;
+
+  // --- Evidence-gated cohort gates (instrument x direction x regime) ---
+  console.log('\n--- Cohort edge gates (confidently-negative cohorts) ---');
+  const cohortRows: CohortEdgeRow[] = edge.map((e) => ({ instrumentType: e.instrumentType, direction: e.direction, marketRegime: e.marketRegime, rMultiple: e.rMultiple }));
+  const gates = evaluateCohortGates(cohortRows);
+  for (const g of gates) {
+    const ci = g.ci.iters > 0 ? ` CI[${fmt(g.ci.low, 3)}, ${fmt(g.ci.high, 3)}]` : '';
+    console.log(`  ${g.key.padEnd(28)} n=${String(g.n).padEnd(4)} E(R)=${fmt(g.expectancyR, 3)}${ci} -> ${g.verdict}`);
+  }
+
+  // --- Walk-forward (in-sample vs unseen out-of-sample by strategy) ---
+  console.log('\n--- Walk-forward (70% train / 30% unseen test, by strategy) ---');
+  const wf = evaluateWalkForward(edge.map((e) => ({ strategyVersion: e.strategyVersion, timestampMs: e.timestampMs, rMultiple: e.rMultiple, netPnlUSD: e.netPnlUSD })));
+  console.log(`  split: train n=${wf.split.trainN} -> test n=${wf.split.testN}`);
+  for (const s of wf.strategies) {
+    console.log(`  ${s.strategyVersion.padEnd(24)} trainN=${String(s.trainN).padEnd(4)} testN=${String(s.testN).padEnd(4)} trainE(R)=${fmt(s.trainExpectancyR, 3)} testE(R)=${fmt(s.testExpectancyR, 3)} -> ${s.verdict}`);
+  }
+  console.log(`  survivors: ${wf.survivors.length ? wf.survivors.join(', ') : 'none'}`);
+
+  // --- Exit policy counterfactual (from captured entry->post-exit paths) ---
+  console.log('\n--- Exit policy counterfactual (exact paths) ---');
+  const exitPathFile = path.join(DATA, 'marinedrive_exit_paths.json');
+  if (!fs.existsSync(exitPathFile)) {
+    console.log('  no exit-path captures yet (server records them on close; check back after the next session).');
+  } else {
+    const recs = JSON.parse(fs.readFileSync(exitPathFile, 'utf8')) as ExitPathRecord[];
+    const cmp = compareExitPolicies(Array.isArray(recs) ? recs : []);
+    console.log(`  records=${cmp.n} bestPolicy=${cmp.bestPolicy ?? 'n/a'} verdict=${cmp.verdict}`);
+    for (const p of cmp.policies) console.log(`  ${p.policy.padEnd(18)} n=${p.n} reached=${p.reachedCount} avgR=${fmt(p.avgR, 3)} win=${p.winRatePct}%`);
+  }
+
   const scorecard = evaluatePromotion({
     edge: stats,
     expectancyRCI: rCI,

@@ -174,6 +174,7 @@ const suites = [
   "test/orderPlacementGuard.ts",
   "test/strategyRegistry.ts",
   "test/edgeMeasurement.ts",
+  "test/exitPathAndCohort.ts",
   "test/technicalIndicatorsExpanded.ts",
   "test/strategyCoverage.ts",
   "test/tradeBadges.ts",

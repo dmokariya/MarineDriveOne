@@ -19,6 +19,7 @@ import {
   type BrainSnapshot
 } from '../src/utils/marineDriveBrain.js';
 import { brainFilterDamping, brainRankDeltas, computeBrainDiagnostics } from '../src/utils/marineDriveBrainDiagnostics.js';
+import { computeCohortEdgeGates, type CohortEdgeRow } from '../src/utils/cohortEdgeGate.js';
 import { computeLiteComparison } from '../src/utils/marineDriveLiteComparison.js';
 import { policyMetricsFromClosed, type PolicyClosedOutcome } from '../src/utils/marineDriveLitePolicy.js';
 import type { LiteOutcomeRecord } from '../src/utils/marineDriveLiteBook.js';
@@ -38,6 +39,7 @@ const EVIDENCE_SCAN_LIMIT = 1000;
 export interface BrainPersistedState {
   statuses: Record<string, BrainLifecycleState>;
   cohortDeltas: Record<string, number>;
+  cohortEdgeGates: Record<string, number>;
   filterDamping: number;
   events: BrainEvent[];
   lastEvaluatedAtMs: number;
@@ -53,6 +55,7 @@ export function emptyBrainState(): BrainPersistedState {
   return {
     statuses: {},
     cohortDeltas: {},
+    cohortEdgeGates: {},
     filterDamping: 1,
     events: [],
     lastEvaluatedAtMs: 0,
@@ -105,6 +108,7 @@ export async function loadBrainState(): Promise<BrainPersistedState> {
   cache = {
     statuses,
     cohortDeltas: parsed.cohortDeltas && typeof parsed.cohortDeltas === 'object' ? parsed.cohortDeltas as Record<string, number> : {},
+    cohortEdgeGates: parsed.cohortEdgeGates && typeof parsed.cohortEdgeGates === 'object' ? parsed.cohortEdgeGates as Record<string, number> : {},
     filterDamping: typeof parsed.filterDamping === 'number' ? parsed.filterDamping : 1,
     events,
     lastEvaluatedAtMs: Number.isFinite(Number(parsed.lastEvaluatedAtMs)) ? Number(parsed.lastEvaluatedAtMs) : 0,
@@ -160,6 +164,28 @@ function readEvidence(): unknown[] {
   }
 }
 
+function inferInstrumentType(row: Record<string, unknown>): string {
+  const explicit = String(row.instrumentType || '').toUpperCase();
+  if (explicit === 'OPTION' || explicit === 'EQUITY') return explicit;
+  const cat = String(row.category || '').toUpperCase();
+  return cat.includes('FNO') || cat.includes('OPTION') ? 'OPTION' : 'EQUITY';
+}
+
+function toCohortRows(records: readonly unknown[]): CohortEdgeRow[] {
+  const out: CohortEdgeRow[] = [];
+  for (const item of records || []) {
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Record<string, unknown>;
+    out.push({
+      instrumentType: inferInstrumentType(r),
+      direction: String(r.positionSide || r.direction || 'UNKNOWN'),
+      marketRegime: String(r.marketRegime || 'UNKNOWN'),
+      rMultiple: Number(r.rMultiple) || 0
+    });
+  }
+  return out;
+}
+
 export async function evaluateAndCommitBrain(nowMs: number = Date.now()): Promise<BrainPersistedState> {
   const previous = cache ?? await loadBrainState();
   let records: unknown[];
@@ -189,6 +215,7 @@ export async function evaluateAndCommitBrain(nowMs: number = Date.now()): Promis
   const next: BrainPersistedState = {
     statuses: result.statuses,
     cohortDeltas: Object.fromEntries(brainRankDeltas(records)),
+    cohortEdgeGates: Object.fromEntries(computeCohortEdgeGates(toCohortRows(records))),
     filterDamping: brainFilterDamping(await getSelectionFilterDecisions()),
     events: mergeBrainEvents(previous.events, result.events),
     lastEvaluatedAtMs: nowMs,
@@ -207,6 +234,10 @@ export function getCachedBrainCohortDeltas(): Record<string, number> {
 
 export function getCachedBrainFilterDamping(): number {
   return cache?.filterDamping ?? 1;
+}
+
+export function getCachedCohortEdgeGates(): Record<string, number> {
+  return cache?.cohortEdgeGates ?? {};
 }
 
 export async function appendBrainEvents(incoming: BrainEvent[]): Promise<void> {

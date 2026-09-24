@@ -33,7 +33,7 @@ import {
 } from '../src/utils/autoTraderCandidatePolicy.js';
 import { availableAutoSlots } from '../src/utils/autoTraderCapacity.js';
 import { rankAutoTraderCandidates } from '../src/utils/autoTraderShadowRotation.js';
-import { ensureBrainEvaluated, getCachedBrainCohortDeltas, getCachedBrainFilterDamping } from './marineDriveBrainStore.js';
+import { ensureBrainEvaluated, getCachedBrainCohortDeltas, getCachedBrainFilterDamping, getCachedCohortEdgeGates } from './marineDriveBrainStore.js';
 import { runLiteBookCycle } from './marineDriveLiteStore.js';
 import { recordSelectionCycle } from './marineDriveSelectionStore.js';
 import { candidateThesisKey } from '../src/utils/marineDriveLitePolicy.js';
@@ -52,6 +52,7 @@ import { etDateKey, etMinutesOfDay } from '../src/utils/etClock.js';
 import { fetchServerQuotes, extractSpotIndices, type ServerQuoteBundle } from './serverQuoteProvider.js';
 import { fetchServerCandles } from './serverCandleProvider.js';
 import { filterTradableEquities } from './serverAssetProvider.js';
+import { loadExitPaths, noteOpenTick, notePositionClose, observePostExit } from './exitPathStore.js';
 import { getAlpacaServerAdapter } from './adapters/alpacaAdapter.js';
 import { parseOCCSymbol } from '../src/utils/occOptionParser.js';
 import { recordOutcomeToDb, type DbEmpiricalOutcome } from './tradeEvidenceStore.js';
@@ -689,6 +690,8 @@ function runServerExitCycle(quotes: Record<string, any>, nowMs: number): { exits
     pos.maePct = metrics.maePct;
     pos.mfeR = metrics.mfeR;
     pos.maeR = metrics.maeR;
+    // MD-EXITPATH-01: observational path capture (never affects exits).
+    noteOpenTick(pos, q.lastPrice, Number(q.timestampMs) || Date.now());
   }
 
   const openIds = new Set(positions.map((p) => p.id));
@@ -743,6 +746,8 @@ function runServerExitCycle(quotes: Record<string, any>, nowMs: number): { exits
       }
       openPositions.delete(pos.id);
       recordRecentlyExited(pos.symbol, prepExit.executableExitPrice, prepExit.exitReason);
+      // MD-EXITPATH-01: keep observing this symbol post-exit for the counterfactual.
+      notePositionClose(pos, prepExit.executableExitPrice, prepExit.exitReason, nowMs);
       exitsTriggered += 1;
       // B3-4: persist IMMEDIATELY on close. The end-of-cycle persist left a crash
       // window where a position deleted here could be rehydrated as OPEN on the
@@ -925,7 +930,8 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
           executedTodayByStrategy: getExecutedTodayByStrategy(),
           brainStatuses: new Map(Object.entries(brainStatuses)),
           brainCohortDeltas: new Map(Object.entries(getCachedBrainCohortDeltas())),
-          brainFilterDamping: getCachedBrainFilterDamping()
+          brainFilterDamping: getCachedBrainFilterDamping(),
+          cohortEdgeGates: new Map(Object.entries(getCachedCohortEdgeGates()))
         });
         for (const signal of batch) {
           const key = signal.symbol.toUpperCase();
@@ -995,6 +1001,8 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
     // Exit monitoring for server-owned Shadow positions.
     const exitResult = runServerExitCycle(quotes, nowMs);
     errors.push(...exitResult.errors);
+    // MD-EXITPATH-01: continue sampling post-exit price paths (observational).
+    observePostExit(quotes, nowMs);
 
     lastCycleAtMs = Date.now();
     cycleCount += 1;
@@ -1070,6 +1078,8 @@ async function tick(): Promise<void> {
 /** Start the bounded server executor loop. Idempotent and unref'd. */
 export function startServerExecutorLoop(intervalMs = 3000): void {
   if (loopHandle) return;
+  // MD-EXITPATH-01: restore persisted exit-path records (observational).
+  void loadExitPaths().catch(() => {});
   loopHandle = setInterval(() => { void tick(); }, intervalMs);
   if (typeof (loopHandle as { unref?: () => void }).unref === 'function') {
     (loopHandle as { unref: () => void }).unref();

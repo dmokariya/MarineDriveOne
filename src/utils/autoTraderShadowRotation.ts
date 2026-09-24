@@ -3,6 +3,8 @@ import type { BrainLifecycleState } from './marineDriveBrain.js';
 import { calibrateStrategyProbability } from '../utils/probabilityCalibrator.js';
 import { strategyCoveragePriority } from './strategyCoverage.js';
 import { resolveStrategyVersion } from './strategyAttribution.js';
+import { isOptionSymbol } from './occOptionParser.js';
+import { signalCohortEdgeKey } from './cohortEdgeGate.js';
 import {
   championResearchBoost,
   type ChallengerResearchContext,
@@ -51,6 +53,12 @@ export interface ShadowResearchContext {
    * filter is confidently NOT improving. SHADOW-only; never affects LIVE.
    */
   brainFilterDamping?: number;
+  /**
+   * Read-only evidence-gated cohort penalty keyed by `INSTRUMENT|DIRECTION|REGIME`,
+   * from the measured expectancy-R CI (only confidently-negative cohorts qualify).
+   * Bounded to <=0, SHADOW-only, never blocks a candidate and never affects LIVE.
+   */
+  cohortEdgeGates?: ReadonlyMap<string, number>;
 }
 
 /**
@@ -152,6 +160,14 @@ function candidateRank(
     const cohortDelta = research.brainCohortDeltas?.get(strategyKey) ?? 0;
     if (cohortDelta !== 0) {
       adjGS += Math.max(-5, Math.min(0, cohortDelta * damping));
+    }
+    // Evidence-gated cohort penalty (instrument x direction x regime) from the
+    // measured expectancy-R CI. Bounded, SHADOW-only, never blocks a candidate.
+    const cohortEdge = research.cohortEdgeGates?.get(
+      signalCohortEdgeKey(isOptionSymbol(signal.symbol) ? 'OPTION' : 'EQUITY', signal.direction, signal.marketRegime)
+    ) ?? 0;
+    if (cohortEdge !== 0) {
+      adjGS += Math.max(-5, Math.min(0, cohortEdge * damping));
     }
   }
 
