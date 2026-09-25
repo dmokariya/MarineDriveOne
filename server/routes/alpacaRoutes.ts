@@ -298,7 +298,7 @@ export function registerAlpacaRoutes(
       // is set by requireOperatorAuth when present; otherwise fall back to the
       // client-reported user id (the terminal session is already allowlist-gated).
       const operatorEmail = String(
-        (req as any).operatorEmail || req.headers['x-user-id'] || ''
+        (req as any).verifiedOperator?.email || (req as any).operatorEmail || req.headers['x-user-id'] || ''
       ).trim().toLowerCase() || null;
 
       const record: StoredAlpacaCredential = {
@@ -448,7 +448,7 @@ export function registerAlpacaRoutes(
     if (adapter.isPaper) {
       return res.status(409).json({ ok: false, error: 'This deployment is bound to the PAPER host; no live arm is required.' });
     }
-    const operator = String((req.headers['x-user-id'] as string) || '').trim() || undefined;
+    const operator = String((req as any).verifiedOperator?.email || (req as any).operatorEmail || (req.headers['x-user-id'] as string) || '').trim() || undefined;
     const ttlMs = Number(body.ttlMs);
     const arm = armLive({ armedBy: operator, ttlMs: Number.isFinite(ttlMs) ? ttlMs : undefined });
     notify({
@@ -494,7 +494,7 @@ export function registerAlpacaRoutes(
       const diagAdapter = getAlpacaServerAdapter();
       const report = await runAlpacaDiagnostic({
         adapter: diagAdapter,
-        operatorIdentity: String((req.headers['x-user-id'] as string) || '').trim() || null,
+        operatorIdentity: String((req as any).verifiedOperator?.email || (req as any).operatorEmail || (req.headers['x-user-id'] as string) || '').trim() || null,
         buildSha: identity.gitShortSha
       });
       // Attach the SAME canonical state the header and AutoTrader read, so the
