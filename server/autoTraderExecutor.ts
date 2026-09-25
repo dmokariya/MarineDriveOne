@@ -33,11 +33,19 @@ import {
 } from '../src/utils/autoTraderCandidatePolicy.js';
 import { availableAutoSlots } from '../src/utils/autoTraderCapacity.js';
 import { rankAutoTraderCandidates } from '../src/utils/autoTraderShadowRotation.js';
-import { ensureBrainEvaluated, getCachedBrainCohortDeltas, getCachedBrainFilterDamping, getCachedCohortEdgeGates } from './marineDriveBrainStore.js';
+import { ensureBrainEvaluated, getCachedBrainCohortDeltas, getCachedBrainFilterDamping, getCachedCohortEdgeGates, getCachedBrainHealth } from './marineDriveBrainStore.js';
 import { runLiteBookCycle, isLiteBookEnabled } from './marineDriveLiteStore.js';
 import { recordSelectionCycle } from './marineDriveSelectionStore.js';
 import { candidateThesisKey } from '../src/utils/marineDriveLitePolicy.js';
 import { buildSelectionDecisionRecord } from '../src/utils/marineDriveSelectionLedger.js';
+import {
+  buildDispositionFunnel,
+  classifyAutoTraderDisposition,
+  emptyDispositionFunnel,
+  type AutoTraderDisposition,
+  type DispositionEntry,
+  type DispositionFunnel
+} from '../src/utils/autoTraderDisposition.js';
 import { getExecutedTodayByStrategy, recordStrategyExecution, underQuotaStrategyVersions } from '../src/utils/strategyCoverage.js';
 import { getStrategyMaxHoldingMins } from '../src/utils/strategyRegistry.js';
 import { prepareShadowPositionEntry, prepareShadowPositionExit } from '../src/utils/shadowExecutionPreparation.js';
@@ -55,9 +63,10 @@ import { filterTradableEquities } from './serverAssetProvider.js';
 import { loadExitPaths, noteOpenTick, notePositionClose, observePostExit, getExitPathRecords } from './exitPathStore.js';
 import { getAlpacaServerAdapter } from './adapters/alpacaAdapter.js';
 import { parseOCCSymbol } from '../src/utils/occOptionParser.js';
-import { recordOutcomeToDb, type DbEmpiricalOutcome } from './tradeEvidenceStore.js';
+import { recordOutcomeToDb, hasOutcomeById, type DbEmpiricalOutcome } from './tradeEvidenceStore.js';
 import { getAutoTraderStatus, recordHeartbeat, markServerExecutorInactive } from './autoTraderState.js';
 import { evaluateAutomaticEntryAdmission } from './entryAdmissionGate.js';
+import { getExecutorLease, resetExecutorLeaseForTests, type ExecutorLeaseStatus } from './executorLease.js';
 import { resolveStrategyVersion } from '../src/utils/strategyAttribution.js';
 import { publishStrategyAttributionSummary, getStrategyAttributionSummary, classifyAttributionGap, type StrategyAttributionSummary } from '../src/utils/strategyAttributionDiagnostics.js';
 import { notify } from './alertPipeline.js';
@@ -84,7 +93,13 @@ const MAX_RECENTLY_EXITED = 200;
 const MAX_OPEN_POSITIONS = 120;
 const MAX_BATCH_PER_CYCLE = 2;
 const DEFAULT_MAX_CONCURRENT = 3;
-const HYDRATE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+/**
+ * Phase 3: when the first hydration finds no usable checkpoint yet (e.g. the
+ * durable doc has not propagated on a cold instance), retry a bounded number of
+ * times instead of waiting a full day or never retrying.
+ */
+const HYDRATION_RETRY_INTERVAL_MS = 60_000;
+const MAX_HYDRATION_RETRIES = 5;
 const CORE_ETFS = ['SPY', 'QQQ', 'DIA', 'IWM', 'XLK', 'XLF'];
 
 export interface ServerCycleSummary {
@@ -100,6 +115,8 @@ export interface ServerCycleSummary {
   openPositionsAfter: number;
   /** true when the account is OPRA-entitled (options can become ALPACA_LIVE). */
   optionEntitled?: boolean;
+  /** Phase 1: normalized FULL-book disposition funnel (observability only). */
+  disposition?: DispositionFunnel;
   errors: string[];
 }
 
@@ -122,6 +139,32 @@ export interface ServerExecutorStatus {
   cohortEdgeGates?: Record<string, number>;
   /** Count of captured entry->post-exit price paths (exit counterfactual data). */
   exitPathCount?: number;
+  /** Phase 1: normalized FULL-book disposition funnel from the last cycle. */
+  lastDisposition?: DispositionFunnel | null;
+  /** Phase 3: how persisted state was recovered on the last hydration. */
+  lastHydration?: ServerHydrationRecovery | null;
+  /**
+   * Phase 6: advisory Brain health. `null`/non-HEALTHY means ranking hints are
+   * unavailable or degraded — execution is unaffected and this is surfaced, never
+   * silently treated as approval.
+   */
+  brain?: { health: string; healthReason: string | null; lastEvaluatedAtMs: number; trustedOutcomes: number } | null;
+  /** S1: distributed executor ownership (LEADER / FOLLOWER / UNAVAILABLE). */
+  ownership?: ExecutorLeaseStatus;
+}
+
+export interface ServerHydrationRecovery {
+  recoveredAtMs: number;
+  /** Age of the persisted checkpoint at recovery (null when no checkpoint). */
+  persistedAgeMs: number | null;
+  /** OPEN positions restored to the live book. */
+  restoredPositions: number;
+  /** Option contracts that expired during the outage; classified, never exited. */
+  expiredContracts: number;
+  /** Persisted OPEN positions skipped because a close outcome already exists. */
+  alreadyClosed: number;
+  /** True when no usable persisted checkpoint existed. */
+  skipped: boolean;
 }
 
 interface RecentlyExited {
@@ -171,6 +214,12 @@ let targetSessionTrades: number | null = null;
 let maxConcurrentPositions = DEFAULT_MAX_CONCURRENT;
 let strategyFilter = 'ALL';
 let lastSummary: ServerCycleSummary | null = null;
+/** Phase 1: most recent FULL-book disposition funnel (bounded, single-slot). */
+let lastDisposition: DispositionFunnel | null = null;
+/** Phase 3: last hydration/recovery outcome (bounded, single-slot). */
+let lastHydrationRecovery: ServerHydrationRecovery | null = null;
+/** Phase 3: bounded retry counter for a skipped initial hydration. */
+let hydrationRetryCount = 0;
 let lastHydratedAtMs = 0;
 // Guards against overlapping cycle invocations from the 3s loop and the
 // terminal-authenticated `POST /api/autotrader/cycle` trigger.
@@ -234,25 +283,69 @@ function persistExecutorState(): void {
 }
 
 /**
- * Restore open Shadow positions + cooldowns after a server restart so exits keep
- * being monitored. Staleness-guarded: state older than 24h is ignored. Never
- * throws and never resumes any live/broker execution.
+ * Phase 3: true when a persisted position is an option contract whose expiry has
+ * already passed. Such a contract can never be exited with verified broker
+ * evidence, so recovery must classify it instead of resurrecting it as OPEN (which
+ * would leave it stuck) or deleting it silently.
+ */
+function isExpiredOptionPosition(pos: Partial<ActivePosition>, nowMs: number): boolean {
+  const symbol = String(pos.tradingsymbol || pos.symbol || '');
+  const parsed = parseOCCSymbol(symbol);
+  if (!parsed.isValid) return false;
+  const expiryMs = parsed.expirationDate.getTime();
+  return Number.isFinite(expiryMs) && expiryMs < nowMs;
+}
+
+/**
+ * Restore open Shadow positions + unexpired cooldowns after a server restart so
+ * exits keep being monitored.
+ *
+ * Phase 3 recovery semantics (replaces the former blanket 24h discard):
+ *   - A genuinely open position is NEVER dropped merely because the checkpoint is
+ *     old — US intraday strategies can hold across a session boundary / weekend /
+ *     an outage, and the exit cycle owns flattening on the next fresh quote.
+ *   - A position whose close outcome is already recorded is NOT resurrected.
+ *   - An option contract that expired during the outage is classified (counted,
+ *     surfaced) and left out of the open book; no exit price is invented.
+ *   - Cooldowns are only restored while still inside the cooldown window.
+ * Never throws and never resumes any live/broker execution.
  */
 function applyHydratedExecutorState(parsed: Partial<PersistedExecutorState>, nowMs: number): { positions: number; skipped: boolean } {
-  if (!parsed || typeof parsed.savedAtMs !== 'number' || nowMs - parsed.savedAtMs > HYDRATE_MAX_AGE_MS) {
+  if (!parsed || typeof parsed.savedAtMs !== 'number') {
+    lastHydrationRecovery = { recoveredAtMs: nowMs, persistedAgeMs: null, restoredPositions: 0, expiredContracts: 0, alreadyClosed: 0, skipped: true };
     return { positions: 0, skipped: true };
   }
+  const persistedAgeMs = Math.max(0, nowMs - parsed.savedAtMs);
   let restored = 0;
+  let expiredContracts = 0;
+  let alreadyClosed = 0;
+  const expiredSymbols: string[] = [];
   if (Array.isArray(parsed.openPositions)) {
     for (const p of parsed.openPositions) {
       if (!p || p.status !== 'OPEN' || !p.id) continue;
-      openPositions.set(String(p.id), p as ActivePosition);
+      if (openPositions.size >= MAX_OPEN_POSITIONS) break;
+      const id = String(p.id);
+      if (openPositions.has(id)) continue;
+      // Never resurrect a position whose close is already recorded.
+      if (hasOutcomeById(`srv-${id}`)) {
+        alreadyClosed += 1;
+        continue;
+      }
+      // A contract that expired during the outage cannot be exited with evidence.
+      if (isExpiredOptionPosition(p, nowMs)) {
+        expiredContracts += 1;
+        if (expiredSymbols.length < 10) expiredSymbols.push(String(p.symbol || id));
+        continue;
+      }
+      openPositions.set(id, p as ActivePosition);
       restored += 1;
     }
   }
   if (Array.isArray(parsed.recentlyExited)) {
     for (const [symbol, info] of parsed.recentlyExited) {
-      if (symbol && info && typeof info.exitedAtMs === 'number') recentlyExitedSymbols.set(symbol, info);
+      if (!symbol || !info || typeof info.exitedAtMs !== 'number') continue;
+      // Only a cooldown that is still within its window is meaningful after restart.
+      if (nowMs - info.exitedAtMs < SYMBOL_COOLDOWN_MS) recentlyExitedSymbols.set(symbol, info);
     }
   }
   const today = etDateKey(nowMs);
@@ -263,19 +356,35 @@ function applyHydratedExecutorState(parsed: Partial<PersistedExecutorState>, now
     // New ET trading day (or a legacy payload without a date): quota resets.
     sessionTradesCount = 0;
   }
+  if (expiredContracts > 0) {
+    console.warn(`[Server Executor] Recovery classified ${expiredContracts} expired option position(s) (no exit evidence invented): ${expiredSymbols.join(', ')}`);
+  }
   lastHydratedAtMs = nowMs;
+  lastHydrationRecovery = {
+    recoveredAtMs: nowMs,
+    persistedAgeMs,
+    restoredPositions: restored,
+    expiredContracts,
+    alreadyClosed,
+    skipped: false
+  };
   return { positions: restored, skipped: false };
 }
 
 export function hydrateServerExecutorState(nowMs: number = Date.now()): { positions: number; skipped: boolean } {
   try {
-    if (!fs.existsSync(STATE_FILE)) return { positions: 0, skipped: false };
+    if (!fs.existsSync(STATE_FILE)) {
+      lastHydratedAtMs = nowMs;
+      lastHydrationRecovery = { recoveredAtMs: nowMs, persistedAgeMs: null, restoredPositions: 0, expiredContracts: 0, alreadyClosed: 0, skipped: true };
+      return { positions: 0, skipped: true };
+    }
     const parsed = JSON.parse(fs.readFileSync(STATE_FILE, 'utf-8')) as Partial<PersistedExecutorState>;
     return applyHydratedExecutorState(parsed, nowMs);
   } catch {
     // Hydration failure must never prevent the server from starting.
     lastHydratedAtMs = nowMs;
-    return { positions: 0, skipped: false };
+    lastHydrationRecovery = { recoveredAtMs: nowMs, persistedAgeMs: null, restoredPositions: 0, expiredContracts: 0, alreadyClosed: 0, skipped: true };
+    return { positions: 0, skipped: true };
   }
 }
 
@@ -392,7 +501,11 @@ export function getServerExecutorStatus(): ServerExecutorStatus {
       return { ...summary, gap: classifyAttributionGap(summary) };
     })(),
     cohortEdgeGates: getCachedCohortEdgeGates(),
-    exitPathCount: getExitPathRecords().length
+    exitPathCount: getExitPathRecords().length,
+    lastDisposition,
+    lastHydration: lastHydrationRecovery,
+    brain: getCachedBrainHealth(),
+    ownership: getExecutorLease().getStatus()
   };
 }
 
@@ -402,16 +515,33 @@ function selectEligibleCandidates(
   signals: LiveTradeSignal[],
   quotes: Record<string, any>,
   nowMs: number
-): LiveTradeSignal[] {
+): { eligible: LiveTradeSignal[]; rejections: DispositionEntry[] } {
   const currentOpen = openList();
   const eligible: LiveTradeSignal[] = [];
+  const rejections: DispositionEntry[] = [];
+  const reject = (sig: LiveTradeSignal, disposition: AutoTraderDisposition, reason: string) => {
+    rejections.push({ symbol: sig.symbol, disposition, reason, stage: 'gate', strategyVersion: sig.strategyVersion, direction: sig.direction });
+  };
   for (const sig of signals) {
-    if (currentOpen.some((p) => p.symbol.toUpperCase() === sig.symbol.toUpperCase())) continue;
-    if (inFlightSymbols.has(sig.symbol.toUpperCase())) continue;
-    if (isRecentlyExited(sig.symbol)) continue;
+    if (currentOpen.some((p) => p.symbol.toUpperCase() === sig.symbol.toUpperCase())) {
+      reject(sig, 'DUPLICATE_EXISTING_POSITION', 'Symbol already has an open position in the FULL book.');
+      continue;
+    }
+    if (inFlightSymbols.has(sig.symbol.toUpperCase())) {
+      reject(sig, 'REJECTED_EXECUTION', 'Entry already in flight for this symbol.');
+      continue;
+    }
+    if (isRecentlyExited(sig.symbol)) {
+      reject(sig, 'REJECTED_COOLDOWN', 'Symbol recently exited (re-entry cooldown).');
+      continue;
+    }
 
     const expMs = sig.expiresAtMs || ((sig.generatedAtMs || (nowMs - 180000)) + (sig.validDurationMins || 15) * 60000);
-    if (!isAutoTraderSignalLifecycleEligible('SHADOW', sig.status, expMs, nowMs)) continue;
+    if (!isAutoTraderSignalLifecycleEligible('SHADOW', sig.status, expMs, nowMs)) {
+      const disposition: AutoTraderDisposition = nowMs >= expMs ? 'REJECTED_EXPIRED' : 'REJECTED_LIFECYCLE';
+      reject(sig, disposition, nowMs >= expMs ? 'Signal expired.' : `Signal lifecycle ineligible (status ${sig.status || 'UNKNOWN'}).`);
+      continue;
+    }
 
     const candidateQuote = lookupLiveQuote(sig.symbol, sig.zerodhaPayload?.tradingsymbol, quotes);
     const lotSize = Number(candidateQuote?.lotSize) || 0;
@@ -429,7 +559,11 @@ function selectEligibleCandidates(
       nowMs,
       tradingMode: 'SHADOW'
     });
-    if (!executionEligibility.approved) continue;
+    if (!executionEligibility.approved) {
+      const reason = executionEligibility.reason || 'Quote/depth not executable.';
+      reject(sig, classifyAutoTraderDisposition(reason), reason);
+      continue;
+    }
 
     const etMinutes = etMinutesOfDay(nowMs);
     const candidatePolicy = evaluateAutoTraderCandidatePolicy({
@@ -451,27 +585,49 @@ function selectEligibleCandidates(
       isOption,
       spreadPct: sig.spreadPct
     });
-    if (!candidatePolicy.qualified) continue;
+    if (!candidatePolicy.qualified) {
+      const reason = candidatePolicy.reason || 'Candidate policy rejected the trade.';
+      reject(sig, classifyPolicyDisposition(candidatePolicy.rejectionCategory, reason), reason);
+      continue;
+    }
 
     eligible.push(sig);
   }
-  return eligible;
+  return { eligible, rejections };
+}
+
+/** Maps a candidate-policy rejection category to the normalized disposition. */
+function classifyPolicyDisposition(
+  category: 'P1_DATA_GATE' | 'P2_OPINION_GATE' | 'STRATEGY_FILTER' | 'SESSION_TIMING' | 'SPREAD_FRICTION' | undefined,
+  reason: string
+): AutoTraderDisposition {
+  switch (category) {
+    case 'P1_DATA_GATE': return classifyAutoTraderDisposition(reason);
+    case 'STRATEGY_FILTER': return 'REJECTED_POLICY';
+    case 'SPREAD_FRICTION': return 'REJECTED_LIQUIDITY';
+    case 'SESSION_TIMING':
+      return /outside us regular|market.*closed|holiday|not open/i.test(reason) ? 'MARKET_SESSION_CLOSED' : 'REJECTED_POLICY';
+    case 'P2_OPINION_GATE': return 'REJECTED_POLICY';
+    default: return classifyAutoTraderDisposition(reason);
+  }
 }
 
 function executeServerShadowEntry(
   signal: LiveTradeSignal,
   quotes: Record<string, any>,
   nowMs: number
-): ActivePosition | null {
+): { position: ActivePosition | null; disposition: AutoTraderDisposition; reason: string } {
   const q = lookupLiveQuote(signal.symbol, signal.zerodhaPayload?.tradingsymbol, quotes);
-  if (!q) return null;
+  if (!q) return { position: null, disposition: 'REJECTED_QUOTE', reason: 'No live quote available for entry.' };
   // MD-ALPHABETA-01: capture the underlying spot at entry so trade P&L can later
   // be split into market beta vs residual alpha. Observational only.
   const underlyingSym = signal.underlyingSymbol || signal.symbol;
   const underlyingEntryPrice = Number(lookupLiveQuote(underlyingSym, underlyingSym, quotes)?.lastPrice) || 0;
 
   const prep = prepareShadowPositionEntry(signal, q, nowMs);
-  if (!prep.approved) return null;
+  if (!prep.approved) {
+    return { position: null, disposition: 'REJECTED_EXECUTION', reason: prep.blockReason || 'Shadow entry preparation not approved.' };
+  }
 
   const riskResult = evaluatePortfolioRiskGovernor({
     mode: 'SHADOW',
@@ -491,7 +647,9 @@ function executeServerShadowEntry(
       liquidityVerified: prep.executableDepth >= prep.quantity
     }
   });
-  if (!riskResult.approved) return null;
+  if (!riskResult.approved) {
+    return { position: null, disposition: 'REJECTED_RISK', reason: riskResult.decision || 'Portfolio Risk Governor rejected entry.' };
+  }
 
   const executionQuantity = riskResult.adjustedQuantity || prep.quantity;
   shadowEntrySeq += 1;
@@ -581,7 +739,7 @@ function executeServerShadowEntry(
   };
 
   openPositions.set(position.id, position);
-  return position;
+  return { position, disposition: 'OPENED', reason: 'Position opened.' };
 }
 
 // ─── Exit ────────────────────────────────────────────────────────────────────
@@ -932,8 +1090,18 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
     // freeze). This covers the direct `POST /api/autotrader/cycle` path too.
     let candidatesScanned = 0;
     let candidatesEligible = 0;
+    let cycleDisposition: DispositionFunnel = emptyDispositionFunnel();
+    // S1: distributed executor ownership. ONLY the leader may produce NEW entries.
+    // A forced fresh read fences a stale previous leader; when the lease store is
+    // unavailable this fails closed (EXECUTOR_OWNERSHIP_UNAVAILABLE). Exits and
+    // reconciliation below always run, so existing exposure is never degraded.
+    const ownership = await getExecutorLease().ensureLeadership(nowMs, { force: true });
     const entryAdmission = evaluateAutomaticEntryAdmission({ scope: 'AUTO_SHADOW' });
-    if (!entryAdmission.allowed) {
+    if (!ownership.leader) {
+      errors.push(ownership.status.role === 'UNAVAILABLE'
+        ? `EXECUTOR_OWNERSHIP_UNAVAILABLE: new entries skipped (${ownership.status.lastError || 'lease store unavailable'}). Exits/reconciliation continue.`
+        : `Executor is follower (owner ${ownership.status.ownerIdAbbrev ?? 'unknown'}); new entries skipped. Exits/reconciliation continue.`);
+    } else if (!entryAdmission.allowed) {
       errors.push(`Automatic entry blocked [${entryAdmission.code}]: ${entryAdmission.reason}`);
     } else {
     try {
@@ -941,8 +1109,11 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
       publishStrategyAttributionSummary(scan.strategyAttribution);
       const signals: LiveTradeSignal[] = Array.isArray(scan?.rankedSignals) ? scan.rankedSignals : [];
       candidatesScanned = signals.length;
-      const eligible = selectEligibleCandidates(signals, quotes, nowMs);
+      const { eligible, rejections } = selectEligibleCandidates(signals, quotes, nowMs);
       candidatesEligible = eligible.length;
+      const dispositions: DispositionEntry[] = [...rejections];
+      let selectedCount = 0;
+      let attemptedCount = 0;
 
       const fullOpenedTheses: string[] = [];
       const currentOpen = openList();
@@ -951,7 +1122,13 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
         const batchLimit = Math.min(slots, eligible.length, MAX_BATCH_PER_CYCLE);
         // MD-BRAIN-01: bounded, SHADOW-only lifecycle nudge. Never blocks a
         // strategy (coverage ordering still dominates) and never affects LIVE.
-        const brainStatuses = await ensureBrainEvaluated(nowMs);
+        // Phase 6: advisory only — a Brain failure must never abort the entry scan.
+        let brainStatuses: Awaited<ReturnType<typeof ensureBrainEvaluated>> = {};
+        try {
+          brainStatuses = await ensureBrainEvaluated(nowMs);
+        } catch (brainErr: unknown) {
+          errors.push(`Brain evaluation unavailable (advisory ranking hints skipped): ${brainErr instanceof Error ? brainErr.message : String(brainErr)}`);
+        }
         const batch = rankAutoTraderCandidates(eligible, 'SHADOW', batchLimit, {
           executedTodayByStrategy: getExecutedTodayByStrategy(),
           brainStatuses: new Map(Object.entries(brainStatuses)),
@@ -959,25 +1136,71 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
           brainFilterDamping: getCachedBrainFilterDamping(),
           cohortEdgeGates: new Map(Object.entries(getCachedCohortEdgeGates()))
         });
+        selectedCount = batch.length;
+        const batchKeys = new Set(batch.map((s) => s.symbol.toUpperCase()));
+        for (const sig of eligible) {
+          if (!batchKeys.has(sig.symbol.toUpperCase())) {
+            dispositions.push({ symbol: sig.symbol, disposition: 'NOT_SELECTED_RANKING', reason: 'Eligible but not selected by ranking this cycle.', stage: 'ranking', strategyVersion: sig.strategyVersion, direction: sig.direction });
+          }
+        }
         for (const signal of batch) {
           const key = signal.symbol.toUpperCase();
-          if (inFlightSymbols.has(key)) continue;
+          const entry: DispositionEntry = { symbol: signal.symbol, disposition: 'REJECTED_EXECUTION', reason: 'Entry not attempted.', stage: 'execution', strategyVersion: signal.strategyVersion, direction: signal.direction };
+          // S1 fence: re-validate ownership immediately before each entry so a
+          // stale previous leader cannot open a position after takeover.
+          const entryOwnership = await getExecutorLease().ensureLeadership(Date.now(), { force: true });
+          if (!entryOwnership.leader) {
+            entry.disposition = 'REJECTED_EXECUTION';
+            entry.reason = 'Executor ownership lost before entry; position not opened.';
+            dispositions.push(entry);
+            break;
+          }
+          if (inFlightSymbols.has(key)) {
+            entry.disposition = 'REJECTED_EXECUTION';
+            entry.reason = 'Entry already in flight for this symbol.';
+            dispositions.push(entry);
+            continue;
+          }
           inFlightSymbols.add(key);
+          attemptedCount += 1;
           try {
-            const position = executeServerShadowEntry(signal, quotes, nowMs);
-            if (position) {
+            const result = executeServerShadowEntry(signal, quotes, nowMs);
+            if (result.position) {
               entriesExecuted += 1;
               sessionTradesCount += 1;
               recordStrategyExecution(signal.strategyVersion);
               fullOpenedTheses.push(candidateThesisKey(signal));
+              entry.disposition = 'OPENED';
+              entry.reason = result.reason;
+            } else {
+              entry.disposition = result.disposition;
+              entry.reason = result.reason;
             }
+            dispositions.push(entry);
           } catch (err: unknown) {
-            errors.push(`Entry ${signal.symbol}: ${err instanceof Error ? err.message : String(err)}`);
+            const message = err instanceof Error ? err.message : String(err);
+            errors.push(`Entry ${signal.symbol}: ${message}`);
+            entry.disposition = 'REJECTED_EXECUTION';
+            entry.reason = message;
+            dispositions.push(entry);
           } finally {
             inFlightSymbols.delete(key);
           }
         }
+      } else if (eligible.length > 0) {
+        for (const sig of eligible) {
+          dispositions.push({ symbol: sig.symbol, disposition: 'REJECTED_CAPACITY', reason: 'No automatic Shadow slot available this cycle.', stage: 'capacity', strategyVersion: sig.strategyVersion, direction: sig.direction });
+        }
       }
+
+      cycleDisposition = buildDispositionFunnel({
+        scanned: candidatesScanned,
+        eligible: candidatesEligible,
+        selected: selectedCount,
+        attempted: attemptedCount,
+        entries: dispositions
+      });
+      lastDisposition = cycleDisposition;
 
       // MD-LITE-02: isolated LITE_V1 book runs ALONGSIDE FULL whenever SHADOW/Paper
       // evidence collection is running (this branch is reached only when automatic
@@ -1061,6 +1284,7 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
       entriesExecuted,
       exitsTriggered: exitResult.exitsTriggered,
       optionEntitled,
+      disposition: cycleDisposition,
       errors
     });
     return lastSummary;
@@ -1092,8 +1316,9 @@ async function tick(): Promise<void> {
       markServerExecutorInactive();
       return;
     }
-    if (Date.now() - lastHydratedAtMs > HYDRATE_MAX_AGE_MS) {
-      hydrateServerExecutorState();
+    if (hydrationRetryCount < MAX_HYDRATION_RETRIES && lastHydrationRecovery?.skipped === true && Date.now() - lastHydratedAtMs > HYDRATION_RETRY_INTERVAL_MS) {
+      hydrationRetryCount += 1;
+      void hydrateServerExecutorStateDurable().catch(() => {});
     }
     await runServerExecutionCycle();
   } catch {
@@ -1147,7 +1372,11 @@ export function resetServerExecutorForTests(): void {
   targetSessionTrades = null;
   maxConcurrentPositions = DEFAULT_MAX_CONCURRENT;
   lastSummary = null;
+  lastDisposition = null;
+  lastHydrationRecovery = null;
+  hydrationRetryCount = 0;
   lastHydratedAtMs = 0;
+  resetExecutorLeaseForTests();
   try {
     if (fs.existsSync(STATE_FILE)) fs.rmSync(STATE_FILE, { force: true });
   } catch {

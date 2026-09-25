@@ -136,14 +136,35 @@ const BRAIN_EVAL_INTERVAL_MS = 5 * 60_000;
  * Throttled evaluation for the server AutoTrader loop. Returns the cached
  * lifecycle statuses, refreshing them at most once per interval so the SHADOW
  * ranking hint stays current without scanning evidence on every cycle.
+ *
+ * Phase 6: Brain is an ADVISORY ranking input only. This function never throws —
+ * a Brain evaluation failure must never abort scanning or block entries. Callers
+ * read `getCachedBrainHealth()` to make any unavailability explicit.
  */
 export async function ensureBrainEvaluated(nowMs: number = Date.now()): Promise<Record<string, BrainLifecycleState>> {
-  const current = cache ?? await loadBrainState();
-  if (nowMs - current.lastEvaluatedAtMs > BRAIN_EVAL_INTERVAL_MS) {
-    const next = await evaluateAndCommitBrain(nowMs);
-    return next.statuses;
+  try {
+    const current = cache ?? await loadBrainState();
+    if (nowMs - current.lastEvaluatedAtMs > BRAIN_EVAL_INTERVAL_MS) {
+      const next = await evaluateAndCommitBrain(nowMs);
+      return next.statuses;
+    }
+    return current.statuses;
+  } catch {
+    // Advisory only: fall back to the last known statuses (or none). Execution and
+    // risk gates never depend on this value.
+    return cache?.statuses ?? {};
   }
-  return current.statuses;
+}
+
+/** Phase 6: read-only Brain health so unavailability is explicit, never an empty "approval". */
+export function getCachedBrainHealth(): { health: BrainHealth; healthReason: string | null; lastEvaluatedAtMs: number; trustedOutcomes: number } | null {
+  if (!cache) return null;
+  return {
+    health: cache.health,
+    healthReason: cache.healthReason,
+    lastEvaluatedAtMs: cache.lastEvaluatedAtMs,
+    trustedOutcomes: cache.trustedOutcomes
+  };
 }
 
 export function mergeBrainEvents(existing: BrainEvent[], incoming: BrainEvent[]): BrainEvent[] {
@@ -362,7 +383,8 @@ export async function buildBrainSnapshot(nowMs: number = Date.now()): Promise<Br
         quoteSource: c.quoteSource || 'SHADOW_SIMULATED'
       })),
       rejections: liteDoc.rejections,
-      buckets: liteDoc.buckets
+      buckets: liteDoc.buckets,
+      disposition: liteDoc.disposition
     }
   };
 }

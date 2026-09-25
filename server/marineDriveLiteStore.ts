@@ -25,6 +25,7 @@ import {
   type PolicyCompareBuckets
 } from '../src/utils/marineDriveLitePolicy.js';
 import type { LiveTradeSignal } from '../src/types.js';
+import { emptyDispositionFunnel, type DispositionFunnel } from '../src/utils/autoTraderDisposition.js';
 
 const REF: DurableDocRef = {
   collection: 'marinedrive_server_state',
@@ -37,13 +38,15 @@ export interface LiteBookDoc {
   closed: LiteOutcomeRecord[];
   rejections: Array<{ symbol: string; reason: string }>;
   buckets: PolicyCompareBuckets;
+  /** Phase 1: normalized LITE-book disposition funnel from the last cycle. */
+  disposition: DispositionFunnel;
   updatedAtMs: number;
 }
 
 let cache: LiteBookDoc | null = null;
 
 export function emptyLiteBookDoc(): LiteBookDoc {
-  return { state: emptyLiteBookState(), closed: [], rejections: [], buckets: emptyCompareBuckets(), updatedAtMs: 0 };
+  return { state: emptyLiteBookState(), closed: [], rejections: [], buckets: emptyCompareBuckets(), disposition: emptyDispositionFunnel(), updatedAtMs: 0 };
 }
 
 export async function loadLiteBook(): Promise<LiteBookDoc> {
@@ -60,6 +63,9 @@ export async function loadLiteBook(): Promise<LiteBookDoc> {
       .slice(-LITE_MAX_CLOSED),
     rejections: (Array.isArray(parsed.rejections) ? parsed.rejections : []).slice(0, 20),
     buckets: { ...emptyCompareBuckets(), ...(parsed.buckets || {}) },
+    disposition: (parsed.disposition && typeof parsed.disposition === 'object')
+      ? { ...emptyDispositionFunnel(), ...parsed.disposition }
+      : emptyDispositionFunnel(),
     updatedAtMs: Number(parsed.updatedAtMs) || 0
   };
   return cache;
@@ -100,6 +106,8 @@ export interface LiteCycleSummary {
   openCount: number;
   liteCandidates: number;
   rejections: Array<{ symbol: string; reason: string }>;
+  /** Phase 1: normalized LITE-book disposition funnel (observability only). */
+  disposition: DispositionFunnel;
 }
 
 /**
@@ -138,6 +146,7 @@ export async function runLiteBookCycle(
     closed: [...doc.closed, ...result.closed].slice(-LITE_MAX_CLOSED),
     rejections: result.rejections,
     buckets,
+    disposition: result.disposition,
     updatedAtMs: nowMs
   }, hasStructuralChange);
   return {
@@ -145,6 +154,7 @@ export async function runLiteBookCycle(
     closed: result.closed.length,
     openCount: result.state.positions.length,
     liteCandidates: result.liteCandidates,
-    rejections: result.rejections
+    rejections: result.rejections,
+    disposition: result.disposition
   };
 }

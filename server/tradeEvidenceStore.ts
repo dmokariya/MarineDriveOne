@@ -957,6 +957,24 @@ function tryParseJson(value: string): any | undefined {
   }
 }
 
+/**
+ * Phase 3 recovery guard: returns true when a durable outcome with this id already
+ * exists, so a server restart cannot resurrect an already-closed position as OPEN.
+ * Fail-open (false) when the store is unavailable so a genuinely open position is
+ * never dropped merely because evidence could not be read.
+ */
+export function hasOutcomeById(id: string): boolean {
+  if (!dbInstance || !id) return false;
+  try {
+    const stmt = dbInstance.prepare(`SELECT 1 FROM empirical_trade_outcomes WHERE id = ? LIMIT 1`) as any;
+    const row = stmt.get([id]);
+    if (Array.isArray(row)) return row.length > 0;
+    return Boolean(row);
+  } catch {
+    return false;
+  }
+}
+
 export function getOutcomesFromDb(filters?: {
   userId?: string;
   strategyVersion?: string;

@@ -26,6 +26,13 @@ import { etDateKey, etMinutesOfDay } from './etClock.js';
 import { parseOCCSymbol } from './occOptionParser.js';
 import { getStrategyMaxHoldingMins } from './strategyRegistry.js';
 import { LITE_POLICY_VERSION, isLiteStrategy } from './marineDriveLitePolicy.js';
+import {
+  buildDispositionFunnel,
+  classifyAutoTraderDisposition,
+  type AutoTraderDisposition,
+  type DispositionEntry,
+  type DispositionFunnel
+} from './autoTraderDisposition.js';
 
 export const LITE_BOOK_VERSION = 'MD_LITE_BOOK_V1';
 export const LITE_ID_PREFIX = 'POS_LITE_';
@@ -87,6 +94,8 @@ export interface LiteStepResult {
   closed: LiteOutcomeRecord[];
   rejections: Array<{ symbol: string; reason: string }>;
   liteCandidates: number;
+  /** Phase 1: normalized LITE-book disposition funnel (observability only). */
+  disposition: DispositionFunnel;
 }
 
 export function emptyLiteBookState(): LiteBookState {
@@ -257,7 +266,20 @@ export function stepLiteBook(input: LiteStepInput): LiteStepResult {
   const closed: LiteOutcomeRecord[] = [];
   let seq = input.state.seq;
 
-  const liteCandidates = (input.candidates || []).filter((c) => isLiteStrategy(c.strategyVersion));
+  const allCandidates = input.candidates || [];
+  const liteCandidates = allCandidates.filter((c) => isLiteStrategy(c.strategyVersion));
+  const nonLiteCandidates = allCandidates.filter((c) => !isLiteStrategy(c.strategyVersion));
+  // Every candidate from the shared market snapshot gets an explicit disposition.
+  // FULL-only strategies are outside the LITE_V1 universe, not silently dropped.
+  const entryDispositions: DispositionEntry[] = nonLiteCandidates.map((c) => ({
+    symbol: c.symbol,
+    disposition: 'NOT_SELECTED_RANKING',
+    reason: 'Outside LITE_V1 strategy universe (FULL-only candidate).',
+    stage: 'ranking',
+    strategyVersion: c.strategyVersion,
+    direction: c.direction
+  }));
+  let liteEligibleCount = 0;
 
   // ── Exits first (free capacity), reusing the canonical risk guardian ─────────
   const openSymbolsBefore = new Set(positions.map((p) => p.symbol.toUpperCase()));
@@ -303,14 +325,33 @@ export function stepLiteBook(input: LiteStepInput): LiteStepResult {
   const remaining = positions.filter((p) => !closedIds.has(p.id));
 
   // ── Entries: only LITE-universe candidates, canonical gates, bounded ─────────
+  const pushEntry = (
+    sig: LiveTradeSignal,
+    disposition: AutoTraderDisposition,
+    reason: string,
+    stage: DispositionEntry['stage'],
+    legacyReason?: string
+  ) => {
+    entryDispositions.push({ symbol: sig.symbol, disposition, reason, stage, strategyVersion: sig.strategyVersion, direction: sig.direction });
+    if (legacyReason) rejections.push({ symbol: sig.symbol, reason: legacyReason });
+  };
+  let capacityReached = false;
   for (const sig of liteCandidates) {
-    if (remaining.length >= maxPositions) break;
+    if (capacityReached || remaining.length >= maxPositions) {
+      capacityReached = true;
+      pushEntry(sig, 'REJECTED_CAPACITY', 'LITE book at maximum open positions.', 'capacity', 'CAPACITY:LITE book at max positions');
+      continue;
+    }
     const sym = sig.symbol.toUpperCase();
-    if (remaining.some((p) => p.symbol.toUpperCase() === sym)) continue;
+    if (remaining.some((p) => p.symbol.toUpperCase() === sym)) {
+      pushEntry(sig, 'DUPLICATE_EXISTING_POSITION', 'Symbol already open in LITE book.', 'gate', 'DUPLICATE:already open');
+      continue;
+    }
 
     const expMs = sig.expiresAtMs || ((sig.generatedAtMs || (atMs - 180000)) + (sig.validDurationMins || 15) * 60000);
     if (!isAutoTraderSignalLifecycleEligible('SHADOW', sig.status, expMs, atMs)) {
-      rejections.push({ symbol: sig.symbol, reason: 'LIFECYCLE_INELIGIBLE' });
+      const disposition: AutoTraderDisposition = atMs >= expMs ? 'REJECTED_EXPIRED' : 'REJECTED_LIFECYCLE';
+      pushEntry(sig, disposition, atMs >= expMs ? 'Signal expired.' : 'Signal lifecycle ineligible.', 'gate', 'LIFECYCLE_INELIGIBLE');
       continue;
     }
 
@@ -331,7 +372,8 @@ export function stepLiteBook(input: LiteStepInput): LiteStepResult {
       tradingMode: 'SHADOW'
     });
     if (!executionEligibility.approved) {
-      rejections.push({ symbol: sig.symbol, reason: `QUOTE:${executionEligibility.reason || 'not executable'}` });
+      const reason = executionEligibility.reason || 'not executable';
+      pushEntry(sig, classifyAutoTraderDisposition(reason), reason, 'gate', `QUOTE:${reason}`);
       continue;
     }
 
@@ -355,13 +397,15 @@ export function stepLiteBook(input: LiteStepInput): LiteStepResult {
       spreadPct: sig.spreadPct
     });
     if (!candidatePolicy.qualified) {
-      rejections.push({ symbol: sig.symbol, reason: `POLICY:${candidatePolicy.reason || 'not qualified'}` });
+      const reason = candidatePolicy.reason || 'not qualified';
+      pushEntry(sig, classifyAutoTraderDisposition(reason), reason, 'gate', `POLICY:${reason}`);
       continue;
     }
+    liteEligibleCount += 1;
 
     const prep = prepareShadowPositionEntry(sig, candidateQuote, atMs);
     if (!prep.approved) {
-      rejections.push({ symbol: sig.symbol, reason: `ENTRY:${prep.blockReason || 'not approved'}` });
+      pushEntry(sig, 'REJECTED_EXECUTION', prep.blockReason || 'Entry preparation not approved.', 'execution', `ENTRY:${prep.blockReason || 'not approved'}`);
       continue;
     }
 
@@ -384,7 +428,7 @@ export function stepLiteBook(input: LiteStepInput): LiteStepResult {
       }
     });
     if (!riskResult.approved) {
-      rejections.push({ symbol: sig.symbol, reason: `RISK:${riskResult.decision || 'rejected'}` });
+      pushEntry(sig, 'REJECTED_RISK', riskResult.decision || 'Portfolio Risk Governor rejected entry.', 'execution', `RISK:${riskResult.decision || 'rejected'}`);
       continue;
     }
 
@@ -397,16 +441,25 @@ export function stepLiteBook(input: LiteStepInput): LiteStepResult {
     });
     remaining.push(position);
     opened.push(position);
+    pushEntry(sig, 'OPENED', 'LITE position opened.', 'execution');
   }
 
   // Preserve relative order for already-open positions (they keep their state).
   void openSymbolsBefore;
+  const disposition = buildDispositionFunnel({
+    scanned: allCandidates.length,
+    eligible: liteEligibleCount,
+    selected: liteEligibleCount,
+    attempted: liteEligibleCount,
+    entries: entryDispositions
+  });
   return {
     state: { positions: remaining, seq },
     opened,
     closed,
     rejections: rejections.slice(0, 20),
-    liteCandidates: liteCandidates.length
+    liteCandidates: liteCandidates.length,
+    disposition
   };
 }
 

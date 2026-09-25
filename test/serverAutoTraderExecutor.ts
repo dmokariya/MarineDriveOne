@@ -30,6 +30,7 @@ const { getAutoTraderStatus, resetAutoTraderState, setDesiredState } = await imp
 const { armLive, disarmLive } = await import('../server/liveArmStore.js');
 const { etDateKey } = await import('../src/utils/etClock.js');
 const { initTradeEvidenceStore, getOutcomesFromDb } = await import('../server/tradeEvidenceStore.js');
+const { dispositionFunnelReconcile } = await import('../src/utils/autoTraderDisposition.js');
 
 await initTradeEvidenceStore();
 
@@ -62,6 +63,10 @@ test('server executor: a quote-less cycle reports a heartbeat (RUNNING, no crash
   assert.equal(summary.exitsTriggered, 0);
   assert.equal(getAutoTraderStatus().actual, 'RUNNING');
   assert.equal(getServerExecutorStatus().cycleCount, 1);
+  // Phase 1: the normalized disposition funnel is wired and internally consistent
+  // even when a cycle observes zero candidates (no silent disappearance).
+  assert.ok(summary.disposition, 'cycle summary carries a FULL disposition funnel');
+  assert.equal(dispositionFunnelReconcile(summary.disposition!), true, 'FULL disposition funnel reconciles');
 });
 
 test('server executor: reaching the session quota still reports a heartbeat (not STALLED)', async () => {
@@ -87,7 +92,8 @@ test('server executor: a hydrated Shadow position exits on target with one verif
   setDesiredState({ running: true, mode: 'SHADOW' });
 
   const now = Date.now();
-  const symbol = 'SPY260116C00580000';
+  // Future OCC expiry so Phase 3 recovery does not classify it as an expired contract.
+  const symbol = 'SPY270116C00580000';
   const position = {
     id: 'POS_SHD_SRV_TEST',
     orderId: 'SHD_TEST',
@@ -192,19 +198,158 @@ test('server executor: the session quota resets when the ET trading date rolls o
   assert.equal(getServerExecutorStatus().sessionTradesCount, 3, 'same-day quota is retained');
 });
 
-test('server executor: stale persisted state is not hydrated', async () => {
+test('server executor: an open position older than 24h is recovered (no arbitrary age discard)', async () => {
   resetServerExecutorForTests();
-  const stale = Date.now() - 25 * 60 * 60 * 1000;
+  const now = Date.now();
+  const savedAtMs = now - 50 * 60 * 60 * 1000; // > 2 days open (weekend-scale outage)
   fs.writeFileSync(STATE_FILE, JSON.stringify({
     version: 1,
-    savedAtMs: stale,
+    savedAtMs,
+    sessionDateET: etDateKey(savedAtMs),
     sessionTradesCount: 0,
-    openPositions: [{ id: 'OLD', status: 'OPEN', symbol: 'AAPL' }],
+    openPositions: [{ id: 'OVERNIGHT', status: 'OPEN', symbol: 'AAPL', direction: 'BUY', quantity: 1, entryPrice: 100 }],
     recentlyExited: []
   }), 'utf-8');
-  const result = hydrateServerExecutorState(Date.now());
-  assert.equal(result.positions, 0);
-  assert.equal(result.skipped, true);
+  const result = hydrateServerExecutorState(now);
+  assert.equal(result.positions, 1, 'a genuinely open position is not dropped because the checkpoint is old');
+  assert.equal(result.skipped, false);
+  const recovery = getServerExecutorStatus().lastHydration;
+  assert.ok(recovery, 'recovery descriptor is exposed');
+  assert.equal(recovery!.restoredPositions, 1);
+  assert.ok((recovery!.persistedAgeMs ?? 0) >= 50 * 60 * 60 * 1000, 'persisted age is reported');
+});
+
+test('server executor: a future-expiry option held over a >48h outage is recovered', async () => {
+  resetServerExecutorForTests();
+  const now = Date.now();
+  const savedAtMs = now - 60 * 60 * 60 * 1000;
+  fs.writeFileSync(STATE_FILE, JSON.stringify({
+    version: 1,
+    savedAtMs,
+    sessionDateET: etDateKey(savedAtMs),
+    sessionTradesCount: 0,
+    openPositions: [{ id: 'WKND', status: 'OPEN', symbol: 'SPY270116C00580000', tradingsymbol: 'SPY270116C00580000', direction: 'BUY', quantity: 1, entryPrice: 5 }],
+    recentlyExited: []
+  }), 'utf-8');
+  const result = hydrateServerExecutorState(now);
+  assert.equal(result.positions, 1, 'a live contract survives a weekend-scale outage');
+  assert.equal(getServerExecutorStatus().lastHydration!.expiredContracts, 0);
+});
+
+test('server executor: an option whose contract expired during the outage is classified, not resurrected', async () => {
+  resetServerExecutorForTests();
+  const now = Date.now();
+  const savedAtMs = now - 60 * 60 * 60 * 1000;
+  fs.writeFileSync(STATE_FILE, JSON.stringify({
+    version: 1,
+    savedAtMs,
+    sessionDateET: etDateKey(savedAtMs),
+    sessionTradesCount: 0,
+    // 2020 expiry: dead contract that can never produce verified exit evidence.
+    openPositions: [{ id: 'DEAD', status: 'OPEN', symbol: 'SPY200116C00580000', tradingsymbol: 'SPY200116C00580000', direction: 'BUY', quantity: 1, entryPrice: 5 }],
+    recentlyExited: []
+  }), 'utf-8');
+  const result = hydrateServerExecutorState(now);
+  assert.equal(result.positions, 0, 'expired contract is not put back on the open book');
+  assert.equal(getServerExecutorStatus().lastHydration!.expiredContracts, 1, 'expired contract is counted/classified');
+});
+
+test('server executor: an already-closed position is never resurrected as OPEN', async () => {
+  resetServerExecutorForTests();
+  const now = Date.now();
+  const { recordOutcomeToDb } = await import('../server/tradeEvidenceStore.js');
+  const recorded = recordOutcomeToDb({
+    id: 'srv-POS_ALREADY_CLOSED',
+    tradingMode: 'SHADOW',
+    strategyVersion: 'SHADOW_EXPLORATION_V1',
+    symbol: 'AAPL',
+    category: 'EQUITY_INTRADAY',
+    marketRegime: 'CHOPPY_SIDEWAYS',
+    timeBucket: 'MIDDAY_CONSOLIDATION',
+    entryPrice: 100,
+    exitPrice: 101,
+    quantity: 1,
+    grossPnlUSD: 1,
+    netPnlUSD: 0.8,
+    rMultiple: 0.2,
+    costsUSD: 0.2,
+    result: 'BREAKEVEN',
+    timestampMs: now
+  }, { silent: true });
+  assert.equal(recorded.success, true, 'close outcome recorded');
+  fs.writeFileSync(STATE_FILE, JSON.stringify({
+    version: 1,
+    savedAtMs: now,
+    sessionDateET: etDateKey(now),
+    sessionTradesCount: 0,
+    openPositions: [{ id: 'POS_ALREADY_CLOSED', status: 'OPEN', symbol: 'AAPL', direction: 'BUY', quantity: 1, entryPrice: 100 }],
+    recentlyExited: []
+  }), 'utf-8');
+  const result = hydrateServerExecutorState(now);
+  assert.equal(result.positions, 0, 'a position with recorded close evidence is not restored');
+  assert.equal(getServerExecutorStatus().lastHydration!.alreadyClosed, 1, 'already-closed skip is surfaced');
+});
+
+test('server executor: exits continue while new automatic entries are blocked', async () => {
+  resetAutoTraderState();
+  resetServerExecutorForTests();
+  disarmLive();
+  // AutoTrader STOPPED: automatic entries must be blocked, but exits must not.
+  setDesiredState({ running: false, mode: 'SHADOW' });
+
+  const now = Date.now();
+  const symbol = 'SPY270116C00580000';
+  fs.writeFileSync(STATE_FILE, JSON.stringify({
+    version: 1,
+    savedAtMs: now,
+    sessionDateET: etDateKey(now),
+    sessionTradesCount: 0,
+    openPositions: [{
+      id: 'POS_EXIT_WHILE_BLOCKED', orderId: 'SHD_X', symbol, tradingsymbol: symbol, exchange: 'CBOE',
+      direction: 'BUY', quantity: 1, lotSizeAtEntry: 1, entryPrice: 5.0, currentPrice: 5.0,
+      highestPriceReached: 5.0, lowestPriceReached: 5.0, stopLossPrice: 4.5, initialStopLossPrice: 4.5,
+      targetPrice: 5.1, trailingStopLossPrice: 4.5, status: 'OPEN', mode: 'SHADOW', origin: 'AUTO',
+      quoteSource: 'ALPACA_LIVE', instrumentToken: symbol, bidPriceAtEntry: 4.99, askPriceAtEntry: 5.01,
+      executableDepthAtEntry: 10, entryQuoteTimestampMs: now - 60_000, openedAtMs: now - 60_000,
+      timestamp: '10:00:00', strategyVersion: 'SHADOW_EXPLORATION_V1', maxAllowedMins: 12
+    }],
+    recentlyExited: []
+  }), 'utf-8');
+  hydrateServerExecutorState(now);
+  assert.equal(getServerExecutorStatus().openPositionCount, 1);
+
+  setServerQuoteFetcherForTests(async () => ({
+    quotes: {
+      [symbol]: {
+        lastPrice: 5.2, source: 'ALPACA_LIVE', instrumentToken: symbol, lotSize: 1, timestampMs: Date.now(),
+        volume: 1000, oi: 500, changePct: 4, isLtpAvailable: true, exchange: 'CBOE',
+        ohlc: { open: 5, high: 5.2, low: 4.9, close: 5.1 },
+        depth: { buy: [{ price: 5.19, quantity: 10, orders: 1 }], sell: [{ price: 5.21, quantity: 10, orders: 1 }] }
+      }
+    },
+    spotIndices: { SPY: 580 }, requested: 1, returned: 1, trusted: 1, errors: []
+  } as any));
+
+  const summary = await runServerExecutionCycle();
+  assert.equal(summary.entriesExecuted, 0, 'no new automatic entries while STOPPED');
+  assert.ok(summary.errors.join(' ').match(/desired state is STOPPED/i), 'entry block is explicit');
+  assert.equal(summary.exitsTriggered, 1, 'the open position is still exited while entries are blocked');
+  assert.equal(getServerExecutorStatus().openPositionCount, 0);
+});
+
+test('server executor: overlapping cycle invocations are skipped (single-executor guard)', async () => {
+  resetAutoTraderState();
+  resetServerExecutorForTests();
+  disarmLive();
+  setDesiredState({ running: true, mode: 'SHADOW' });
+  setServerQuoteFetcherForTests(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    return emptyBundle();
+  });
+  const [a, b] = await Promise.all([runServerExecutionCycle(), runServerExecutionCycle()]);
+  const skipped = [a, b].filter((s) => s.errors.join(' ').includes('Overlapping cycle invocation skipped'));
+  assert.equal(skipped.length, 1, 'exactly one concurrent cycle is skipped, never both');
+  setServerQuoteFetcherForTests(async () => emptyBundle());
 });
 
 fs.rmSync(dataDir, { recursive: true, force: true });

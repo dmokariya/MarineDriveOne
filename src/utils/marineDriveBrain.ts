@@ -560,5 +560,7 @@ export interface BrainSnapshot {
     }>;
     rejections: Array<{ symbol: string; reason: string }>;
     buckets: import('./marineDriveLitePolicy.js').PolicyCompareBuckets;
+    /** Phase 1: normalized LITE-book disposition funnel (observability only). */
+    disposition?: import('./autoTraderDisposition.js').DispositionFunnel;
   };
 }

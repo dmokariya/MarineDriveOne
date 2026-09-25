@@ -84,26 +84,33 @@ export const BrainScreen: React.FC = () => {
       {snapshot?.liteComparison && <LiteCompareStrip comparison={snapshot.liteComparison} />}
       {snapshot?.liteBook && <LiteBookPanel book={snapshot.liteBook} />}
 
-      {snapshot?.diagnostics && <DiagnosticsBlock diagnostics={snapshot.diagnostics} />}
+      <details className="rounded border border-border bg-surface p-3">
+        <summary className="cursor-pointer text-xs font-extrabold uppercase text-muted select-none">
+          Advanced — diagnostics, provenance &amp; events
+        </summary>
+        <div className="space-y-3 pt-3">
+          {snapshot?.diagnostics && <DiagnosticsBlock diagnostics={snapshot.diagnostics} />}
 
-      <section className="rounded border border-border bg-surface p-3 space-y-2">
-        <h2 className="text-xs font-extrabold uppercase">Decision stream</h2>
-        {events.length === 0 && <p className="text-muted text-[10px]">No Brain decisions recorded yet.</p>}
-        <ul className="divide-y divide-border max-h-72 overflow-auto">
-          {events.map((e) => (
-            <li key={e.id}>
-              <button type="button" onClick={() => setOpenEvent(openEvent === e.id ? null : e.id)} className="w-full text-left py-1.5 flex items-center gap-2 hover:bg-background/60">
-                <ChevronRight className={`w-3 h-3 ${openEvent === e.id ? 'rotate-90' : ''}`} />
-                <span className="text-muted tabular-nums">{new Date(e.atMs).toISOString().slice(11, 19)}</span>
-                <span className="font-bold">{e.kind}</span>
-                <span>{e.symbol ?? e.strategyVersion ?? ''}</span>
-                <span className="text-muted truncate">{e.reason}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        {selectedEvent && <EventDetail event={selectedEvent} />}
-      </section>
+          <section className="rounded border border-border bg-surface p-3 space-y-2">
+            <h2 className="text-xs font-extrabold uppercase">Decision stream</h2>
+            {events.length === 0 && <p className="text-muted text-[10px]">No Brain decisions recorded yet.</p>}
+            <ul className="divide-y divide-border max-h-72 overflow-auto">
+              {events.map((e) => (
+                <li key={e.id}>
+                  <button type="button" onClick={() => setOpenEvent(openEvent === e.id ? null : e.id)} className="w-full text-left py-1.5 flex items-center gap-2 hover:bg-background/60">
+                    <ChevronRight className={`w-3 h-3 ${openEvent === e.id ? 'rotate-90' : ''}`} />
+                    <span className="text-muted tabular-nums">{new Date(e.atMs).toISOString().slice(11, 19)}</span>
+                    <span className="font-bold">{e.kind}</span>
+                    <span>{e.symbol ?? e.strategyVersion ?? ''}</span>
+                    <span className="text-muted truncate">{e.reason}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {selectedEvent && <EventDetail event={selectedEvent} />}
+          </section>
+        </div>
+      </details>
 
       <section className="rounded border border-border bg-surface p-3 space-y-2">
         <h2 className="text-xs font-extrabold uppercase">Strategy control</h2>

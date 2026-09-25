@@ -10,6 +10,7 @@ import { getISTDateStr } from '../utils/quantMemory.js';
 import { buildTradeEvidenceCsv } from '../utils/serverEvidenceJournal.js';
 import { TradeBadges, deriveActivePositionBadges, type TradeBadgeModel } from './positions/TradeBadges.js';
 import type { ServerExecutorStatus, ServerSelectionLedger } from '../hooks/useAutoTraderServerState.js';
+import { formatDispositionFunnelLine } from '../utils/autoTraderDisposition.js';
 
 interface ClosedShadowRow {
   id: string;
@@ -329,6 +330,49 @@ export const ShadowBookPanel: React.FC<{
           Last cycle funnel: scanned {serverExecutor.lastSummary.candidatesScanned ?? '—'} → eligible {serverExecutor.lastSummary.candidatesEligible ?? '—'} → entered {serverExecutor.lastSummary.entriesExecuted ?? '—'} · exits {serverExecutor.lastSummary.exitsTriggered ?? '—'} · trusted quotes {serverExecutor.lastSummary.quotesTrusted ?? '—'}/{serverExecutor.lastSummary.quotesRequested ?? '—'}
         </div>
       )}
+
+      {serverExecutor?.lastDisposition && (
+        <div className="text-[11px] text-slate-300 tabular-nums border-t border-slate-800 pt-2">
+          FULL dispositions: {formatDispositionFunnelLine(serverExecutor.lastDisposition)}
+        </div>
+      )}
+
+      {serverExecutor?.lastHydration && !serverExecutor.lastHydration.skipped &&
+        (serverExecutor.lastHydration.restoredPositions > 0 || serverExecutor.lastHydration.expiredContracts > 0 || serverExecutor.lastHydration.alreadyClosed > 0) && (
+        <div className="text-[11px] text-slate-400 tabular-nums border-t border-slate-800 pt-2">
+          Recovery: restored {serverExecutor.lastHydration.restoredPositions} open
+          {serverExecutor.lastHydration.persistedAgeMs !== null ? ` (state age ${(serverExecutor.lastHydration.persistedAgeMs / 3_600_000).toFixed(1)}h)` : ''}
+          {serverExecutor.lastHydration.expiredContracts > 0 ? ` · ${serverExecutor.lastHydration.expiredContracts} expired contract(s) classified` : ''}
+          {serverExecutor.lastHydration.alreadyClosed > 0 ? ` · ${serverExecutor.lastHydration.alreadyClosed} already-closed skipped` : ''}
+        </div>
+      )}
+
+      {(() => {
+        const brain = serverExecutor?.brain;
+        if (!brain) return null;
+        const healthy = brain.health === 'HEALTHY';
+        return (
+          <div className={`text-[11px] tabular-nums border-t border-slate-800 pt-2 ${healthy ? 'text-slate-400' : 'text-amber-300'}`}>
+            Brain: {brain.health}
+            {brain.healthReason ? ` — ${brain.healthReason}` : ''} · trusted outcomes {brain.trustedOutcomes}
+            {!healthy ? ' · ranking hints degraded, execution unaffected' : ''}
+          </div>
+        );
+      })()}
+
+      {(() => {
+        const own = serverExecutor?.ownership;
+        if (!own) return null;
+        const label = own.role === 'LEADER' ? 'Leader' : own.role === 'FOLLOWER' ? 'Standby' : 'Ownership unavailable';
+        const tone = own.role === 'LEADER' ? 'text-slate-400' : 'text-amber-300';
+        return (
+          <div className={`text-[11px] tabular-nums border-t border-slate-800 pt-2 ${tone}`}>
+            Executor: {label}
+            {own.ownerIdAbbrev ? ` (${own.ownerIdAbbrev}${own.generation ? ` · gen ${own.generation}` : ''})` : ''}
+            {own.role !== 'LEADER' && own.lastError ? ` — ${own.lastError}` : ''}
+          </div>
+        );
+      })()}
 
       {(serverExecutor?.lastSummary?.errors?.length ?? 0) > 0 && (
         <div className="text-[11px] text-amber-300 border-t border-slate-800 pt-2">

@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getTerminalAuthHeaders } from '../utils/authSession';
+import type { DispositionFunnel } from '../utils/autoTraderDisposition';
 
 export interface AutoTraderServerStatus {
   desiredRunning: boolean;
@@ -97,6 +98,29 @@ export interface ServerExecutorStatus {
   cohortEdgeGates?: Record<string, number> | null;
   /** Count of captured entry->post-exit price paths (exit counterfactual data). */
   exitPathCount?: number;
+  /** Phase 1: normalized FULL-book disposition funnel from the last cycle. */
+  lastDisposition?: DispositionFunnel | null;
+  /** Phase 3: how persisted state was recovered on the last hydration. */
+  lastHydration?: {
+    recoveredAtMs: number;
+    persistedAgeMs: number | null;
+    restoredPositions: number;
+    expiredContracts: number;
+    alreadyClosed: number;
+    skipped: boolean;
+  } | null;
+  /** Phase 6: advisory Brain health (null = no evaluation yet; execution unaffected). */
+  brain?: { health: string; healthReason: string | null; lastEvaluatedAtMs: number; trustedOutcomes: number } | null;
+  /** S1: distributed executor ownership (LEADER / FOLLOWER / UNAVAILABLE). */
+  ownership?: {
+    role: 'LEADER' | 'FOLLOWER' | 'UNAVAILABLE';
+    ownerIdAbbrev: string | null;
+    generation: number | null;
+    acquiredAtMs: number | null;
+    renewedAtMs: number | null;
+    expiresAtMs: number | null;
+    lastError: string | null;
+  } | null;
 }
 
 export interface ServerSelectionDecision {

@@ -17,6 +17,7 @@ import {
   runLiteBookCycle,
   saveLiteBook
 } from '../server/marineDriveLiteStore.js';
+import { emptyDispositionFunnel } from '../src/utils/autoTraderDisposition.js';
 
 test('LITE book is opt-in (default OFF) and enabled only by MARINEDRIVE_LITE_BOOK=1', () => {
   assert.equal(isLiteBookEnabled({}), false, 'unset means OFF');
@@ -90,6 +91,7 @@ test('LITE state round-trips through its own durable doc', async () => {
     }],
     rejections: [],
     buckets: { bothTraded: 0, fullOnly: 0, liteOnly: 0, bothRejected: 0 },
+    disposition: { ...emptyDispositionFunnel(), scanned: 1, eligible: 1, selected: 1, attempted: 1, opened: 1 },
     updatedAtMs: 2
   });
   const loaded = await loadLiteBook();

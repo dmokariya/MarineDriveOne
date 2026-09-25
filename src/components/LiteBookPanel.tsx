@@ -5,6 +5,7 @@
 // snapshot's liteBook payload; nothing here is recomputed into an execution decision.
 import React from 'react';
 import type { BrainSnapshot } from '../utils/marineDriveBrain.js';
+import { formatDispositionFunnelLine } from '../utils/autoTraderDisposition.js';
 
 export type LiteBookView = NonNullable<BrainSnapshot['liteBook']>;
 
@@ -55,6 +56,12 @@ export const LiteBookPanel: React.FC<{ book: LiteBookView }> = ({ book }) => {
           {book.running ? 'RUNNING' : book.enabled ? 'ENABLED · waiting for FULL' : 'disabled (MARINEDRIVE_LITE_BOOK=0)'} · open {book.openCount} · closed {book.closedCount} · last cycle {book.lastCycleAtMs ? new Date(book.lastCycleAtMs).toISOString().slice(11, 19) : '—'}
         </div>
       </div>
+
+      {book.disposition && (
+        <div className="text-[11px] text-slate-300 tabular-nums border-t border-amber-800/40 pt-2">
+          LITE dispositions: {formatDispositionFunnelLine(book.disposition)}
+        </div>
+      )}
 
       <div className="overflow-x-auto">
         <table className="w-full text-[10px]">
