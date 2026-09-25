@@ -2,13 +2,20 @@
 // Standardized, resilient, authenticated API fetch utility
 // Centralizes Master Terminal Auth, token propagation, 401 handling, timeout, and bounded retries.
 
-import { getTerminalAuthHeaders, clearTerminalAuthToken } from './authSession';
+import { getTerminalAuthHeaders, getOperatorAuthHeaders, clearTerminalAuthToken } from './authSession';
 
 export interface ApiFetchOptions extends RequestInit {
   timeoutMs?: number;
   retries?: number;
   retryDelayMs?: number;
   skipAuth?: boolean;
+  /**
+   * When true, the request carries a fresh server-verifiable Google/Firebase ID
+   * token (`getOperatorAuthHeaders`). Required for privileged actions (orders,
+   * cancel, credential/arm/emergency) whose server routes enforce verified
+   * operator identity rather than the terminal session alone.
+   */
+  operatorAuth?: boolean;
 }
 
 export interface ApiFetchResult<T = any> {
@@ -94,6 +101,7 @@ export async function authenticatedFetch<T = any>(
     retries = 2,
     retryDelayMs = 500,
     skipAuth = false,
+    operatorAuth = false,
     headers = {},
     ...restOptions
   } = options;
@@ -108,7 +116,7 @@ export async function authenticatedFetch<T = any>(
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
-      const authHeaders = skipAuth ? {} : getTerminalAuthHeaders();
+      const authHeaders = skipAuth ? {} : (operatorAuth ? await getOperatorAuthHeaders() : getTerminalAuthHeaders());
       const sentAuth = !!authHeaders.Authorization;
       const mergedHeaders = {
         'Content-Type': 'application/json',

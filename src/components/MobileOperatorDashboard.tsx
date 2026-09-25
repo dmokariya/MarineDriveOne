@@ -16,7 +16,7 @@ import {
   XCircle,
   Zap,
 } from 'lucide-react';
-import { getTerminalAuthHeaders, getTerminalIdentityStatus } from '../utils/authSession';
+import { getTerminalAuthHeaders, getTerminalIdentityStatus, getOperatorAuthHeaders } from '../utils/authSession';
 import { runEmergencyStopFlow } from '../utils/emergencyStop';
 import { emitKillSwitchActivated } from '../utils/alertEmit.js';
 
@@ -177,7 +177,7 @@ export const MobileOperatorDashboard: React.FC = () => {
     setModeBusy(true);
     try {
       const running = !autoTrader?.desiredRunning;
-      const headers = { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() };
+      const headers = { 'Content-Type': 'application/json', ...(await getOperatorAuthHeaders()) };
       const res = await fetch('/api/autotrader/state', {
         method: 'POST',
         headers,

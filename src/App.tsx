@@ -873,7 +873,7 @@ export default function App() {
     try {
       await fetch('/api/autotrader/state', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() },
+        headers: { 'Content-Type': 'application/json', ...(await getOperatorAuthHeaders()) },
         body: JSON.stringify({ running: false })
       });
     } catch {

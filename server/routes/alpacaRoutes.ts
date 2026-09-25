@@ -809,7 +809,7 @@ export function registerAlpacaRoutes(
     }
   });
 
-  app.post('/api/alpaca/order', requireTerminalAuth, async (req, res) => {
+  app.post('/api/alpaca/order', requireOperator, async (req, res) => {
     try {
       // Real-money placement is allowed only while the operator has explicitly
       // armed it. The arm expires on its own and is never persisted, so a restart

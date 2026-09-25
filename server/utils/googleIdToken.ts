@@ -14,6 +14,8 @@ import crypto from 'node:crypto';
 export interface GoogleIdVerification {
   ok: boolean;
   email?: string;
+  /** Google/Firebase subject identifier (uid) when present in the token. */
+  uid?: string;
   error?: string;
 }
 
@@ -70,6 +72,13 @@ async function getGooglePublicCerts(): Promise<Record<string, string> | null> {
   return null;
 }
 
+/** Extract the verified subject (uid) from a tokeninfo/identitytoolkit/JWT payload. */
+function extractUid(source: Record<string, unknown> | undefined): string | undefined {
+  if (!source) return undefined;
+  const uid = source.user_id ?? source.sub ?? source.localId;
+  return typeof uid === 'string' && uid ? uid : undefined;
+}
+
 const defaultFetcher: TokenInfoFetcher = async (url: string, init?: RequestInit) => {
   const res = await fetch(url, init);
   let body: unknown = null;
@@ -118,7 +127,7 @@ export async function verifyGoogleIdToken(
     if (opts.expectedAudience && info.aud !== opts.expectedAudience) {
       return { ok: false, error: 'ID token audience mismatch' };
     }
-    return { ok: true, email };
+    return { ok: true, email, uid: extractUid(info) };
   }
 
   const iss = typeof payload.iss === 'string' ? payload.iss : '';
@@ -149,7 +158,7 @@ export async function verifyGoogleIdToken(
             if (opts.expectedAudience && payload.aud !== opts.expectedAudience && opts.expectedAudience !== projectId) {
               return { ok: false, error: 'ID token audience mismatch' };
             }
-            return { ok: true, email };
+            return { ok: true, email, uid: extractUid(user) };
           }
         }
       } catch {}
@@ -173,7 +182,7 @@ export async function verifyGoogleIdToken(
           if (opts.expectedAudience && payload.aud !== opts.expectedAudience && opts.expectedAudience !== projectId) {
             return { ok: false, error: 'ID token audience mismatch' };
           }
-          return { ok: true, email };
+          return { ok: true, email, uid: extractUid(payload) };
         }
       }
     } catch {}
@@ -192,7 +201,7 @@ export async function verifyGoogleIdToken(
       if (opts.expectedAudience && info.aud !== opts.expectedAudience) {
         return { ok: false, error: 'ID token audience mismatch' };
       }
-      return { ok: true, email };
+      return { ok: true, email, uid: extractUid(info) };
     }
   } catch {}
 

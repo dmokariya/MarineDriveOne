@@ -9,7 +9,6 @@ try {
 import {
   getAuth,
   onAuthStateChanged,
-  signInAnonymously,
   signInWithPopup,
   signInWithRedirect,
   getRedirectResult,
@@ -183,27 +182,51 @@ export async function signOutFirebaseUser(): Promise<void> {
 }
 
 let authPromise: Promise<User> | null = null;
-export function ensureFirebaseAuth(): Promise<User> {
+
+/** Typed failure when a private/cloud operation has no verified Google operator. */
+export class FirebaseAuthRequiredError extends Error {
+  code = 'auth/required';
+  constructor(message = 'Sign in with Google to access private cloud data.') {
+    super(message);
+    this.name = 'FirebaseAuthRequiredError';
+  }
+}
+
+/**
+ * Returns the verified, NON-anonymous Google/Firebase user — or null.
+ * NEVER creates an anonymous user: anonymous identity is not an authority for
+ * private/cloud data, and must not silently become the owner of a private
+ * collection. `auth.authStateReady()` is awaited so a restored session is not
+ * misreported as missing.
+ */
+export async function getAuthorizedFirebaseUser(): Promise<User | null> {
   const existing = getCurrentFirebaseUser();
-  if (existing) return Promise.resolve(existing);
+  if (existing && !existing.isAnonymous) return existing;
+  try {
+    await auth.authStateReady();
+  } catch {
+    /* fall through: no verified session */
+  }
+  const user = auth.currentUser ?? null;
+  if (user && !user.isAnonymous) {
+    currentUser = user;
+    return user;
+  }
+  return null;
+}
+
+/**
+ * Resolve the authorized Google operator or FAIL CLOSED. This previously fell
+ * back to `signInAnonymously`, which let private trading persistence silently
+ * create an anonymous owner. Anonymous authentication is no longer acceptable
+ * as an authority for private application data.
+ */
+export function ensureFirebaseAuth(): Promise<User> {
   if (!authPromise) {
-    authPromise = auth.authStateReady().then(() => {
-      if (auth.currentUser) return { user: auth.currentUser };
-      return signInAnonymously(auth);
-    })
-      .then(result => {
-        currentUser = result.user;
-        return result.user;
-      })
-      .catch((err: any) => {
-        const code = err?.code || 'auth/unknown';
-        const msg = err?.message || String(err);
-        if (code === 'auth/admin-restricted-operation') {
-          console.warn(`[Firebase Auth] Anonymous Authentication is disabled for project '${firebaseConfig.projectId}'. Use Google Sign-in for cloud persistence.`);
-        } else {
-          console.warn(`[Firebase Auth] Authentication sign-in error (${code}):`, msg);
-        }
-        throw err;
+    authPromise = getAuthorizedFirebaseUser()
+      .then((user) => {
+        if (!user) throw new FirebaseAuthRequiredError();
+        return user;
       })
       .finally(() => {
         authPromise = null;

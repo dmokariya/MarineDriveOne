@@ -4,7 +4,7 @@
 // exposes the server truth so the UI never claims RUNNING from local state alone.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getTerminalAuthHeaders } from '../utils/authSession';
+import { getTerminalAuthHeaders, getOperatorAuthHeaders } from '../utils/authSession';
 import type { DispositionFunnel } from '../utils/autoTraderDisposition';
 
 export interface AutoTraderServerStatus {
@@ -234,7 +234,7 @@ export function useAutoTraderServerState() {
       try {
         const res = await fetch('/api/autotrader/state', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() },
+          headers: { 'Content-Type': 'application/json', ...(await getOperatorAuthHeaders()) },
           body: JSON.stringify({ running, mode, config })
         });
         const data = await res.json().catch(() => null);

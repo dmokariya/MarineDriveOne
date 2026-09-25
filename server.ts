@@ -40,6 +40,8 @@ import { registerVerificationRoutes } from "./server/routes/verificationRoutes.j
 import { registerDiagnosticRoutes } from "./server/routes/diagnosticRoutes.js";
 import { registerMarineDriveBrainRoutes } from "./server/routes/marineDriveBrainRoutes.js";
 import { registerLiveBookRoutes } from "./server/routes/liveBookRoutes.js";
+import { registerIdentityRoutes } from "./server/routes/identityRoutes.js";
+import { registerLearningSyncRoutes } from "./server/routes/learningSyncRoutes.js";
 import { startLiveReconciliationLoop } from "./server/livePositionReconciler.js";
 import { requireOperatorAuth } from "./server/operatorAuth.js";
 import { recordRegressionError } from "./server/regressionErrorStore.js";
@@ -233,6 +235,8 @@ async function startServer() {
   registerResearchRoutes(app, requireTerminalAuth);
   registerMarineDriveBrainRoutes(app, requireTerminalAuth);
   registerLiveBookRoutes(app, requireTerminalAuth);
+  registerIdentityRoutes(app);
+  registerLearningSyncRoutes(app, requireOperatorAuth as any);
   registerAiRoutes(app, requireTerminalAuth, getGeminiClient);
 
   // Boot-time durable credential hydration: restore the operator's saved Alpaca

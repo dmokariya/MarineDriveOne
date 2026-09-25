@@ -5,8 +5,8 @@
 // Cloud Run restart from the server process itself, free-tier safe (one throttled
 // document write, capped at the most recent 1000 outcomes).
 
-import { getAdminFirestore, saveDurableJson, loadDurableJson } from './durableServerState.js';
-import { getOutcomesFromDb, hydrateOutcomesFromDurableList, type DbEmpiricalOutcome } from './tradeEvidenceStore.js';
+import { saveDurableJson, loadDurableJson } from './durableServerState.js';
+import { getOutcomesFromDb, countOutcomesFromDb, hydrateOutcomesFromDurableList, type DbEmpiricalOutcome } from './tradeEvidenceStore.js';
 
 const REF = {
   collection: 'marinedrive_server_state',
@@ -17,22 +17,83 @@ const REF = {
 const MIN_MIRROR_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes (free-tier safe)
 let lastMirrorMs = 0;
 
+// ─── Learning/evidence sync health (SYNCED / N PENDING / ERROR) ────────────────
+// Tracks whether newly recorded verified outcomes have been mirrored to the
+// durable backend. Observability only; never gates execution.
+export type LearningSyncStatus = 'SYNCED' | 'PENDING' | 'ERROR';
+let lastMirroredCount = 0;
+let lastMirrorAtMs = 0;
+let lastMirrorError: string | null = null;
+let lastMirrorAttemptedCount = 0;
+
+export interface LearningSyncHealth {
+  status: LearningSyncStatus;
+  /** Newly recorded outcomes not yet included in a successful mirror. */
+  pending: number;
+  totalOutcomes: number;
+  lastMirroredCount: number;
+  lastMirrorAtMs: number;
+  lastError: string | null;
+  mirrorIntervalMs: number;
+}
+
+export function getLearningSyncHealth(): LearningSyncHealth {
+  let total = 0;
+  try { total = countOutcomesFromDb(); } catch { total = lastMirrorAttemptedCount; }
+  const pending = Math.max(0, total - lastMirroredCount);
+  const status: LearningSyncStatus = lastMirrorError ? 'ERROR' : pending > 0 ? 'PENDING' : 'SYNCED';
+  return {
+    status,
+    pending,
+    totalOutcomes: total,
+    lastMirroredCount,
+    lastMirrorAtMs,
+    lastError: lastMirrorError,
+    mirrorIntervalMs: MIN_MIRROR_INTERVAL_MS
+  };
+}
+
+export function resetLearningSyncHealthForTests(): void {
+  lastMirrorMs = 0;
+  lastMirroredCount = 0;
+  lastMirrorAtMs = 0;
+  lastMirrorError = null;
+  lastMirrorAttemptedCount = 0;
+}
+
 /**
  * Mirror the current evidence store to the durable backend. Fire-and-forget,
  * throttled, and capped so it never blocks execution or exceeds the free tier.
  */
 export function mirrorEvidenceToDurable(): void {
-  if (!getAdminFirestore()) return;
   const now = Date.now();
   if (now - lastMirrorMs < MIN_MIRROR_INTERVAL_MS) return;
   lastMirrorMs = now;
+  let outcomes: DbEmpiricalOutcome[] = [];
   try {
-    const outcomes = getOutcomesFromDb({ limit: 1000 });
-    const snapshot = { mirroredAtMs: now, count: outcomes.length, outcomes };
-    void saveDurableJson(REF, snapshot).catch(() => {});
+    outcomes = getOutcomesFromDb({ limit: 1000 });
   } catch (err: any) {
-    console.warn('[EvidenceDurable] mirror failed:', err?.message || err);
+    lastMirrorError = err?.message || String(err);
+    console.warn('[EvidenceDurable] mirror read failed:', lastMirrorError);
+    return;
   }
+  lastMirrorAttemptedCount = outcomes.length;
+  const snapshot = { mirroredAtMs: now, count: outcomes.length, outcomes };
+  // The local file backend always succeeds; Firestore returns false on failure.
+  void saveDurableJson(REF, snapshot)
+    .then((ok) => {
+      if (ok) {
+        lastMirroredCount = outcomes.length;
+        lastMirrorAtMs = Date.now();
+        lastMirrorError = null;
+      } else {
+        lastMirrorError = 'durable mirror write failed';
+      }
+    })
+    .catch((err: any) => {
+      lastMirrorError = err?.message || String(err);
+      console.warn('[EvidenceDurable] mirror failed:', lastMirrorError);
+    });
 }
 
 /**

@@ -61,7 +61,7 @@ export async function runEmergencyStopFlow(reason: string = 'Operator emergency 
   try {
     const r = await fetch('/api/autotrader/state', {
       method: 'POST',
-      headers: terminalHeaders,
+      headers: operatorHeaders,
       body: JSON.stringify({ running: false })
     });
     autoTraderStopped = r.ok;
@@ -83,7 +83,7 @@ export async function runEmergencyStopFlow(reason: string = 'Operator emergency 
       try {
         const c = await fetch('/api/alpaca/cancel', {
           method: 'POST',
-          headers: terminalHeaders,
+          headers: operatorHeaders,
           body: JSON.stringify({ orderId })
         });
         if (c.ok) ordersCancelled++;
@@ -100,7 +100,7 @@ export async function runEmergencyStopFlow(reason: string = 'Operator emergency 
   try {
     const unhookRes = await fetch('/api/alpaca/unhook', {
       method: 'POST',
-      headers: terminalHeaders
+      headers: operatorHeaders
     });
     apiUnhooked = unhookRes.ok;
     if (!apiUnhooked) errors.push(`API unhook failed (HTTP ${unhookRes.status})`);

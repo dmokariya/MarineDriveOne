@@ -128,6 +128,7 @@ export async function placeAlpacaOrder(req: AlpacaOrderRequest): Promise<AlpacaO
         method: 'POST',
         body: JSON.stringify({ ...req, tradingMode: 'LIVE' }),
         timeoutMs: 15000,
+        operatorAuth: true,
       }
     );
     if (!result.ok || !result.data?.ok) {
@@ -175,6 +176,7 @@ export async function cancelAlpacaOrder(orderId: string): Promise<boolean> {
     method: 'POST',
     body: JSON.stringify({ orderId }),
     timeoutMs: 15000,
+    operatorAuth: true,
   });
   return Boolean(result.ok && (result.data?.cancelled === true || result.data?.ok === true));
 }

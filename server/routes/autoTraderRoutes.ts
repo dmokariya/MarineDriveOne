@@ -20,6 +20,8 @@ import { assembleAlpacaConnectionState } from '../alpacaConnectionState.js';
 import { getProtectionRecords } from '../alpacaProviderProtection.js';
 import { getKillLatchState } from '../entryAdmissionGate.js';
 import { getSelectionLedgerSnapshot } from '../marineDriveSelectionStore.js';
+import { resolveVerifiedOperator } from '../verifiedIdentity.js';
+import { isOperatorAllowed } from '../operatorAuth.js';
 
 export function registerAutoTraderRoutes(app: Express, requireTerminalAuth: RequestHandler): void {
   app.get('/api/autotrader/status', requireTerminalAuth, async (_req, res) => {
@@ -61,13 +63,29 @@ export function registerAutoTraderRoutes(app: Express, requireTerminalAuth: Requ
     }
   });
 
-  app.post('/api/autotrader/state', requireTerminalAuth, (req, res) => {
+  app.post('/api/autotrader/state', requireTerminalAuth, async (req, res) => {
     const body = (req.body || {}) as Record<string, unknown>;
     if (typeof body.running !== 'boolean') {
       return res.status(400).json({ success: false, message: 'running (boolean) is required' });
     }
     const mode = body.mode === 'LIVE' ? 'LIVE' : body.mode === 'SHADOW' ? 'SHADOW' : undefined;
-    const operator = String((req.headers['x-user-id'] as string) || '').trim() || undefined;
+    // PART 1: STARTING the AutoTrader is NEW autonomous entry authority and must be
+    // backed by a server-verified Google/Firebase operator (never `x-user-id`).
+    // STOPPING (running:false) is risk-reducing management and stays on the
+    // terminal session so an expired/missing Google session can never strand a halt.
+    let verifiedOperator: string | undefined;
+    if (body.running === true) {
+      const identity = await resolveVerifiedOperator(req);
+      if (!identity || !isOperatorAllowed(identity.email)) {
+        return res.status(403).json({
+          success: false,
+          errorType: 'OPERATOR_IDENTITY_REQUIRED',
+          message: 'Starting AutoTrader requires a verified Google/Firebase operator (x-google-id-token).'
+        });
+      }
+      verifiedOperator = identity.email;
+    }
+    const operator = verifiedOperator || String((req.headers['x-user-id'] as string) || '').trim() || undefined;
     // A latched emergency kill switch blocks starting AutoTrader. It must be
     // explicitly reset first — the latch survives refresh/restart and cannot be
     // cleared as a side effect of START.

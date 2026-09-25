@@ -20,6 +20,7 @@ import {
   XCircle,
   Activity,
   AlertTriangle,
+  Settings,
 } from 'lucide-react';
 import { AutoTraderCapacityPanel } from './AutoTraderCapacityPanel';
 import { KillSwitchBanner } from './KillSwitchBanner';
@@ -44,6 +45,41 @@ export type TerminalActiveTab =
   | 'ROLLING_STRANGLE'
   | 'DUAL_STRANGLE'
   | 'SWING_LAB';
+
+/** Standard four primary operator destinations (GoldenGate/GreatWall mental model). */
+export type PrimaryDestination = 'TRADE' | 'POSITIONS' | 'BRAIN' | 'SYSTEM';
+
+/** Primary destination a given workspace screen belongs to. */
+export const PRIMARY_DESTINATION_FOR_TAB: Record<TerminalActiveTab, PrimaryDestination> = {
+  SNIPER_HUB: 'TRADE',
+  OPTION_CHAIN: 'TRADE',
+  TECHNICAL_CHART: 'TRADE',
+  ROLLING_STRANGLE: 'TRADE',
+  DUAL_STRANGLE: 'TRADE',
+  POSITIONS_ORDERS: 'POSITIONS',
+  PNL_STATEMENT: 'POSITIONS',
+  BRAIN: 'BRAIN',
+  QUANT_LEARNING: 'BRAIN',
+  EVIDENCE_LAB: 'BRAIN',
+  REGIME_DISCOVERY: 'BRAIN',
+  OPPORTUNITY_REPLAY: 'BRAIN',
+  QUANT_LAB: 'BRAIN',
+  SWING_LAB: 'BRAIN',
+  JOURNAL_LOGS: 'SYSTEM',
+  MICROSTRUCTURE: 'SYSTEM'
+};
+
+/** Default screen shown when a primary destination is selected. */
+export const DEFAULT_TAB_FOR_DESTINATION: Record<PrimaryDestination, TerminalActiveTab> = {
+  TRADE: 'SNIPER_HUB',
+  POSITIONS: 'POSITIONS_ORDERS',
+  BRAIN: 'BRAIN',
+  SYSTEM: 'JOURNAL_LOGS'
+};
+
+export function primaryDestinationForTab(tab: TerminalActiveTab): PrimaryDestination {
+  return PRIMARY_DESTINATION_FOR_TAB[tab] ?? 'TRADE';
+}
 
 interface WorkspaceNavBarProps {
   activeTab: TerminalActiveTab;
@@ -177,6 +213,34 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
 
   return (
     <div className="bg-[#0B0F19] border-b border-[#1E293B] flex flex-col font-mono text-xs">
+
+      {/* ── ROW 0: STANDARD PRIMARY DESTINATIONS (TRADE | POSITIONS | BRAIN | SYSTEM) ── */}
+      <div className="px-2 sm:px-6 pt-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar" role="tablist" aria-label="Primary destinations">
+        {([
+          ['TRADE', Zap, 'TRADE'],
+          ['POSITIONS', Briefcase, 'POSITIONS'],
+          ['BRAIN', Brain, 'BRAIN'],
+          ['SYSTEM', Settings, 'SYSTEM']
+        ] as Array<[PrimaryDestination, typeof Zap, string]>).map(([dest, Icon, label]) => {
+          const active = primaryDestinationForTab(activeTab) === dest;
+          return (
+            <button
+              key={dest}
+              id={`primary-${dest.toLowerCase()}`}
+              onClick={() => setActiveTab(DEFAULT_TAB_FOR_DESTINATION[dest])}
+              aria-selected={active}
+              className={`px-3 sm:px-5 py-2 rounded-md transition-colors flex items-center gap-2 whitespace-nowrap text-xs font-black uppercase tracking-wide ${
+                active
+                  ? 'bg-cyan-500 text-slate-950 shadow-lg'
+                  : 'bg-slate-900 text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <Icon className="w-4 h-4 shrink-0" />
+              {label}
+            </button>
+          );
+        })}
+      </div>
       
       {/* ── ROW 1: PRIMARY WORKSPACE SCREENS (Tabs) ── */}
       <div className="px-2 sm:px-6 py-2 flex items-center justify-between border-b border-[#1E293B]/70 overflow-x-auto no-scrollbar">

@@ -26,7 +26,7 @@ import {
   setDoc,
   startAfter
 } from 'firebase/firestore';
-import { auth, db, ensureFirebaseAuth, getCurrentFirebaseUser } from './firebase';
+import { auth, db, ensureFirebaseAuth, getCurrentFirebaseUser, FirebaseAuthRequiredError } from './firebase';
 import appletConfig from '../../firebase-applet-config.json';
 import { onAuthStateChanged } from 'firebase/auth';
 import { isOutboxOwnedBy } from '../utils/outboxOwnership';
@@ -313,6 +313,12 @@ async function enqueueAndFlushDoc(collectionName: string, docId: string, data: a
     lastSyncSuccessMs = Date.now(); lastSyncError = null; return;
   } catch (err: any) {
     const errMsg = err?.message || String(err);
+    // No verified Google operator: PRIVATE cloud data must not be buffered for an
+    // unauthorized/anonymous writer. Fail closed (local-only state is unaffected).
+    if (err instanceof FirebaseAuthRequiredError || err?.code === 'auth/required') {
+      lastSyncError = 'Sign in with Google to persist private cloud data.';
+      return;
+    }
     console.warn(`[Durable Store] Direct write failed for ${collectionName}/${docId}. Enqueuing for retry. Error:`, errMsg);
     lastSyncError = errMsg;
     

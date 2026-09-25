@@ -164,7 +164,7 @@ export function getTerminalAuthHeaders(): Record<string, string> {
 export async function signOutTerminal(): Promise<void> {
   // 1. Stop AutoTrader while the terminal session is still valid.
   try {
-    const headers = { 'Content-Type': 'application/json', ...getTerminalAuthHeaders() };
+    const headers = { 'Content-Type': 'application/json', ...(await getOperatorAuthHeaders()) };
     await fetch('/api/autotrader/state', {
       method: 'POST',
       headers,
