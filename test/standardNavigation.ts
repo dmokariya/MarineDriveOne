@@ -57,8 +57,8 @@ test('the six standard operator status badges are rendered in the required order
     'autoTraderBadge(serverAutoTrader)',
     'brokerBadge(serverAutoTrader, brokerIsPaper)',
     'serverBadge(serverExecutor, serverAutoTrader)',
-    "optionalBadge('learning'",
-    "optionalBadge('brain'"
+    "signalBadge('learning'",
+    "signalBadge('brain'"
   ];
   for (const call of badgeCalls) assert.ok(badges.includes(call), `badge order includes ${call}`);
   assert.equal(wired.length >= 6, true, 'every badge declares a stable key');

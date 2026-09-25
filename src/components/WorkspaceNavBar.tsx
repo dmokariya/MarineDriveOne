@@ -25,6 +25,7 @@ import {
 import { AutoTraderCapacityPanel } from './AutoTraderCapacityPanel';
 import { KillSwitchBanner } from './KillSwitchBanner';
 import { TerminalStatusBadges } from './TerminalStatusBadges';
+import { useTerminalStatusSignals } from '../hooks/useTerminalStatusSignals';
 import type { ShadowCapacityReport } from '../utils/autoTraderCapacityReport';
 import { performManualStoragePrune, getLocalStorageUsageKB } from '../utils/safeStorage';
 import type { AutoTraderServerStatus, ServerExecutorStatus } from '../hooks/useAutoTraderServerState';
@@ -103,10 +104,6 @@ interface WorkspaceNavBarProps {
   showCapacityReport?: boolean;
   serverAutoTrader?: AutoTraderServerStatus | null;
   serverExecutor?: ServerExecutorStatus | null;
-  learningSummary?: string | null;
-  learningDetail?: string;
-  brainState?: string | null;
-  brainDetail?: string;
   killSwitchActive?: boolean;
   killSwitchReason?: string | null;
   onKillSwitchRefresh?: () => Promise<void> | void;
@@ -133,10 +130,6 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
   showCapacityReport = true,
   serverAutoTrader,
   serverExecutor,
-  learningSummary,
-  learningDetail,
-  brainState,
-  brainDetail,
   killSwitchActive = false,
   killSwitchReason = null,
   onKillSwitchRefresh
@@ -154,6 +147,9 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
   const dropdownRef = useRef<HTMLDivElement>(null);
   const researchButtonRef = useRef<HTMLButtonElement>(null);
   const [researchMenuPosition, setResearchMenuPosition] = useState({ top: 0, left: 8 });
+  // ONE shared bounded poll for the LEARNING/BRAIN badges. Mounted once here (the
+  // strip is above the screen tabs) so no screen adds another poller.
+  const signals = useTerminalStatusSignals();
 
   const handlePruneStorage = () => {
     const before = getLocalStorageUsageKB();
@@ -262,10 +258,7 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
         brokerIsPaper={brokerIsPaper}
         serverAutoTrader={serverAutoTrader}
         serverExecutor={serverExecutor}
-        learningSummary={learningSummary}
-        learningDetail={learningDetail}
-        brainState={brainState}
-        brainDetail={brainDetail}
+        signals={signals}
       />
 
       {/* ── ROW 1: PRIMARY WORKSPACE SCREENS (Tabs) ── */}

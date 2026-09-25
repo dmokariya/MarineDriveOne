@@ -255,7 +255,7 @@ async function startServer() {
   registerMarineDriveBrainRoutes(app, requirePrivate);
   registerLiveBookRoutes(app, requirePrivate);
   registerIdentityRoutes(app);
-  registerLearningSyncRoutes(app, requireOperatorAuth as any);
+  registerLearningSyncRoutes(app, requireOperatorAuth as any, requirePrivate);
   registerAiRoutes(app, requirePrivate, getGeminiClient);
 
   // Boot-time durable credential hydration: restore the operator's saved Alpaca

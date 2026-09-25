@@ -12,6 +12,7 @@
 import React from 'react';
 import { Activity, Brain, Cpu, LineChart, Radio, Zap } from 'lucide-react';
 import type { AutoTraderServerStatus, ServerExecutorStatus } from '../hooks/useAutoTraderServerState';
+import type { TerminalStatusSignals } from '../hooks/useTerminalStatusSignals';
 
 export type BadgeTone = 'ok' | 'warn' | 'bad' | 'idle' | 'unknown';
 
@@ -97,17 +98,23 @@ function serverBadge(serverExecutor: ServerExecutorStatus | null | undefined, se
   };
 }
 
-function optionalBadge(
+function signalBadge(
   key: string,
   label: string,
-  value: string | number | null | undefined,
-  idleText: string,
-  detail?: string
+  state: string | undefined,
+  summary: string | null | undefined,
+  detail: string | undefined,
+  failed: boolean
 ): TerminalBadge {
-  if (value === null || value === undefined || value === '') {
-    return { key, label, value: idleText, tone: 'idle', detail };
+  // Unknown / not-yet-reported stays unknown or idle. It is NEVER promoted to a
+  // healthy tone just because no error was reported.
+  if (!state || !summary) {
+    return { key, label, value: failed ? 'NO DATA' : 'UNKNOWN', tone: failed ? 'bad' : 'unknown', detail: detail || (failed ? 'Status source unavailable.' : 'Not reported yet.') };
   }
-  return { key, label, value: String(value), tone: 'ok', detail };
+  if (state === 'HEALTHY') return { key, label, value: summary, tone: failed ? 'warn' : 'ok', detail: detail };
+  if (state === 'IDLE') return { key, label, value: summary, tone: 'idle', detail: detail };
+  if (state === 'PAUSED') return { key, label, value: summary, tone: 'warn', detail: detail };
+  return { key, label, value: summary, tone: 'bad', detail: detail };
 }
 
 export interface TerminalStatusBadgesProps {
@@ -115,12 +122,11 @@ export interface TerminalStatusBadgesProps {
   brokerIsPaper: boolean;
   serverAutoTrader?: AutoTraderServerStatus | null;
   serverExecutor?: ServerExecutorStatus | null;
-  /** Pipeline state from the learning orchestrator. Null = not reported. */
-  learningSummary?: string | null;
-  learningDetail?: string;
-  /** Brain state. Null = not reported. */
-  brainState?: string | null;
-  brainDetail?: string;
+  /**
+   * The one shared learning/brain poll. Null = not reported yet, which renders
+   * UNKNOWN/NO DATA rather than a healthy colour.
+   */
+  signals?: TerminalStatusSignals | null;
 }
 
 export const TerminalStatusBadges: React.FC<TerminalStatusBadgesProps> = ({
@@ -128,18 +134,16 @@ export const TerminalStatusBadges: React.FC<TerminalStatusBadgesProps> = ({
   brokerIsPaper,
   serverAutoTrader,
   serverExecutor,
-  learningSummary = null,
-  learningDetail,
-  brainState = null,
-  brainDetail
+  signals = null
 }) => {
+  const stale = Boolean(signals?.error);
   const badges: TerminalBadge[] = [
     modeBadge(tradingMode, brokerIsPaper, serverAutoTrader),
     autoTraderBadge(serverAutoTrader),
     brokerBadge(serverAutoTrader, brokerIsPaper),
     serverBadge(serverExecutor, serverAutoTrader),
-    optionalBadge('learning', 'LEARNING', learningSummary, 'NO DATA', learningDetail),
-    optionalBadge('brain', 'BRAIN', brainState, 'NO DATA', brainDetail)
+    signalBadge('learning', 'LEARNING', signals?.learning?.state, signals?.learning?.summary, signals?.learning?.detail, stale),
+    signalBadge('brain', 'BRAIN', signals?.brain?.state, signals?.brain?.summary, signals?.brain?.detail, stale)
   ];
   const icons: Record<string, React.ElementType> = {
     mode: Zap,
