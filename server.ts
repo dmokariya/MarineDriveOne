@@ -42,6 +42,7 @@ import { registerMarineDriveBrainRoutes } from "./server/routes/marineDriveBrain
 import { registerLiveBookRoutes } from "./server/routes/liveBookRoutes.js";
 import { registerIdentityRoutes } from "./server/routes/identityRoutes.js";
 import { registerLearningSyncRoutes } from "./server/routes/learningSyncRoutes.js";
+import { createRequireVerifiedUser } from "./server/verifiedIdentity.js";
 import { startLiveReconciliationLoop } from "./server/livePositionReconciler.js";
 import { requireOperatorAuth } from "./server/operatorAuth.js";
 import { recordRegressionError } from "./server/regressionErrorStore.js";
@@ -199,7 +200,10 @@ async function startServer() {
   registerDiagnosticRoutes(app);
 
   const terminalAuth = createTerminalAuth();
-  const { requireTerminalAuth } = terminalAuth;
+  // Job 1: the verified Firebase identity is the SINGLE authority for private
+  // routes. `requirePrivate` replaces `requireTerminalAuth` for every feature
+  // route; the terminal session is no longer an independent authority.
+  const requirePrivate = createRequireVerifiedUser();
   terminalAuth.registerRoutes(app, requireOperatorAuth as any);
 
   // ----------------------------------------------------------------------------
@@ -224,20 +228,20 @@ async function startServer() {
     });
     next();
   });
-  registerRiskRoutes(app, requireTerminalAuth);
-  registerTelemetryRoutes(app, requireTerminalAuth);
-  registerOptionAnalyticsRoutes(app, requireTerminalAuth);
-  registerTradeEvidenceRoutes(app, requireTerminalAuth);
-  registerPersistenceRoutes(app, requireTerminalAuth);
-  registerRegimeMatrixRoutes(app, requireTerminalAuth);
-  registerShadowSampleRoutes(app, requireTerminalAuth);
-  registerLearningPipelineRoutes(app, requireTerminalAuth);
-  registerResearchRoutes(app, requireTerminalAuth);
-  registerMarineDriveBrainRoutes(app, requireTerminalAuth);
-  registerLiveBookRoutes(app, requireTerminalAuth);
+  registerRiskRoutes(app, requirePrivate);
+  registerTelemetryRoutes(app, requirePrivate);
+  registerOptionAnalyticsRoutes(app, requirePrivate);
+  registerTradeEvidenceRoutes(app, requirePrivate);
+  registerPersistenceRoutes(app, requirePrivate);
+  registerRegimeMatrixRoutes(app, requirePrivate);
+  registerShadowSampleRoutes(app, requirePrivate);
+  registerLearningPipelineRoutes(app, requirePrivate);
+  registerResearchRoutes(app, requirePrivate);
+  registerMarineDriveBrainRoutes(app, requirePrivate);
+  registerLiveBookRoutes(app, requirePrivate);
   registerIdentityRoutes(app);
   registerLearningSyncRoutes(app, requireOperatorAuth as any);
-  registerAiRoutes(app, requireTerminalAuth, getGeminiClient);
+  registerAiRoutes(app, requirePrivate, getGeminiClient);
 
   // Boot-time durable credential hydration: restore the operator's saved Alpaca
   // credentials (Secret Manager in production) so the terminal reconnects with
@@ -256,14 +260,14 @@ async function startServer() {
     console.warn('[Server] Alpaca credential hydration warning:', e?.message || e);
   }
 
-  const streamHub = registerAlpacaRoutes(app, requireTerminalAuth, requireOperatorAuth as any);
-  registerDataFileRoutes(app, requireTerminalAuth);
-  registerObservabilityRoutes(app, requireTerminalAuth);
-  registerGuardianRoutes(app, requireTerminalAuth, () => terminalAuth.configured, streamHub);
-  registerAlertRoutes(app, requireTerminalAuth);
-  registerAutoTraderRoutes(app, requireTerminalAuth);
-  registerOperationsRoutes(app, requireTerminalAuth, streamHub);
-  registerVerificationRoutes(app, requireTerminalAuth, requireOperatorAuth as any);
+  const streamHub = registerAlpacaRoutes(app, requirePrivate, requireOperatorAuth as any);
+  registerDataFileRoutes(app, requirePrivate);
+  registerObservabilityRoutes(app, requirePrivate);
+  registerGuardianRoutes(app, requirePrivate, () => terminalAuth.configured, streamHub);
+  registerAlertRoutes(app, requirePrivate);
+  registerAutoTraderRoutes(app, requirePrivate);
+  registerOperationsRoutes(app, requirePrivate, streamHub);
+  registerVerificationRoutes(app, requirePrivate, requireOperatorAuth as any);
   // API misses must never fall through to the HTML application shell.
   app.use('/api', (_req, res) => res.status(404).json({ success: false, message: 'API route not found on this deployment.' }));
 

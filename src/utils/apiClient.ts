@@ -3,6 +3,7 @@
 // Centralizes Master Terminal Auth, token propagation, 401 handling, timeout, and bounded retries.
 
 import { getTerminalAuthHeaders, getOperatorAuthHeaders, clearTerminalAuthToken } from './authSession';
+import { primeCachedIdToken } from '../services/firebase';
 
 export interface ApiFetchOptions extends RequestInit {
   timeoutMs?: number;
@@ -134,6 +135,25 @@ export async function authenticatedFetch<T = any>(
       lastStatus = response.status;
 
       if (response.status === 401) {
+        // Job 1: a 401 may mean the Firebase ID token was not yet cached (not a
+        // stale terminal session). Identify the server's reason before mutating
+        // session state, and retry once with a freshly primed token.
+        let errorType: string | null = null;
+        try {
+          const cloned = response.clone();
+          const body = await cloned.json().catch(() => null);
+          errorType = body?.errorType ?? null;
+        } catch { /* ignore */ }
+        if (errorType === 'GOOGLE_ID_TOKEN_REQUIRED' || errorType === 'GOOGLE_TOKEN_INVALID') {
+          try {
+            await primeCachedIdToken();
+          } catch { /* ignore */ }
+          if (attempt <= retries) {
+            await new Promise(res => setTimeout(res, retryDelayMs));
+            continue;
+          }
+          return { ok: false, status: 401, error: 'Sign in with Google to access private data.' };
+        }
         // Only a request that actually carried a session token proves the session
         // is stale. A 401 from an unauthenticated request (e.g. issued before the
         // operator signed in) must not revoke a session minted afterwards.

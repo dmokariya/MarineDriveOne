@@ -19,8 +19,8 @@ for (const route of protectedRoutes) {
 }
 
 assert.ok(
-  server.includes('registerTelemetryRoutes(app, requireTerminalAuth);'),
-  'Server must provide the canonical terminal-auth middleware to telemetry routes.'
+  server.includes('registerTelemetryRoutes(app, requirePrivate);'),
+  'Server must provide the verified-identity middleware to telemetry routes (Job 1).'
 );
 
 assert.ok(

@@ -127,6 +127,7 @@ const suites = [
   "test/liveManagementAuthority.ts",
   "test/serverLiveExecution.ts",
   "test/verifiedIdentity.ts",
+  "test/authMigration.ts",
   "test/privilegedRouteAuth.ts",
   "test/standardNavigation.ts",
   "test/firestoreIsolationRules.ts",

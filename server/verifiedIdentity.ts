@@ -73,6 +73,15 @@ export function createRequireVerifiedIdentity(deps: VerifiedIdentityDeps = {}): 
   };
 }
 
+/**
+ * Job 1: the SINGLE private-route authority. Requires a server-verified,
+ * non-anonymous Google/Firebase identity. It deliberately does NOT accept the
+ * terminal session and NEVER trusts `x-user-id`. Compatibility metadata is inert.
+ */
+export function createRequireVerifiedUser(deps: VerifiedIdentityDeps = {}): RequestHandler {
+  return createRequireVerifiedIdentity(deps);
+}
+
 /** Require a verified operator on the server allowlist (privileged actions). */
 export function createRequireVerifiedOperator(deps: VerifiedIdentityDeps = {}): RequestHandler {
   return async (req: Request, res: Response, next: NextFunction) => {

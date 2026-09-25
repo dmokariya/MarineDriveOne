@@ -17,9 +17,9 @@ import { registerMarineDriveBrainRoutes } from '../server/routes/marineDriveBrai
 const routeSource = fs.readFileSync('server/routes/marineDriveBrainRoutes.ts', 'utf8');
 const serverSource = fs.readFileSync('server.ts', 'utf8');
 
-test('Brain route is registered with terminal auth and never offers LIVE control', async () => {
-  assert.ok(routeSource.includes("app.get('/api/marinedrive/brain', requireTerminalAuth"), 'Brain route must require terminal auth');
-  assert.ok(serverSource.includes('registerMarineDriveBrainRoutes(app, requireTerminalAuth);'), 'server.ts must register the Brain route with terminal auth');
+test('Brain route is registered with verified identity and never offers LIVE control', async () => {
+  assert.ok(routeSource.includes("app.get('/api/marinedrive/brain', requireTerminalAuth"), 'Brain route must require auth middleware');
+  assert.ok(serverSource.includes('registerMarineDriveBrainRoutes(app, requirePrivate);'), 'server.ts must register the Brain route with verified identity (Job 1)');
 
   const requireTerminalAuth: RequestHandler = (req, res, next) => {
     if (req.headers['x-terminal-token']) return next();

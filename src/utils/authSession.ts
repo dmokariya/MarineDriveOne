@@ -2,7 +2,7 @@
 // Canonical Master Authentication & Token Session Manager
 // Consolidates authentication storage under a single unified key across all components and server requests.
 
-import { auth, getCurrentFirebaseUser, signInWithGoogle } from '../services/firebase';
+import { auth, getCurrentFirebaseUser, signInWithGoogle, getCachedIdToken } from '../services/firebase';
 
 export const TERMINAL_AUTH_STORAGE_KEY = 'marinedrive_terminal_auth_token';
 export const TERMINAL_AUTH_EXPIRY_KEY = 'marinedrive_terminal_auth_expiry';
@@ -146,12 +146,17 @@ export function getTerminalAuthHeaders(): Record<string, string> {
   const token = getTerminalAuthToken();
   const userId = getClientUserId();
   const headers: Record<string, string> = {
+    // `x-user-id` is retained ONLY as inert display/logging metadata; the server
+    // never uses it for authority. The verified Firebase token below is the
+    // single private-route authority.
     'x-user-id': userId
   };
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
     headers['x-terminal-token'] = token;
   }
+  const idToken = getCachedIdToken();
+  if (idToken) headers['x-google-id-token'] = idToken;
   return headers;
 }
 

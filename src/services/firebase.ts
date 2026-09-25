@@ -71,10 +71,42 @@ export const auth: Auth = getAuth(app);
 
 let currentUser: User | null = null;
 
+// Job 1: cache the fresh Firebase ID token so every authenticated call can carry
+// the verified-identity header. Refreshed automatically by onIdTokenChanged.
+let cachedIdToken: string | null = null;
+
+export function getCachedIdToken(): string | null {
+  return cachedIdToken;
+}
+
+/** Best-effort prime of the cached ID token (e.g. right after sign-in). */
+export async function primeCachedIdToken(): Promise<string | null> {
+  const user = getCurrentFirebaseUser();
+  if (!user || user.isAnonymous) { cachedIdToken = null; return null; }
+  try {
+    cachedIdToken = await user.getIdToken();
+  } catch {
+    /* keep the previous cached value */
+  }
+  return cachedIdToken;
+}
+
 // Track auth state changes & handle redirect outcomes
 if (typeof window !== 'undefined') {
   onAuthStateChanged(auth, (user) => {
     currentUser = user;
+    if (!user || user.isAnonymous) cachedIdToken = null;
+  });
+
+  // Keep the cached verified token fresh (refreshes automatically before expiry
+  // and immediately after sign-in / token change).
+  auth.onIdTokenChanged(async (user) => {
+    if (!user || user.isAnonymous) { cachedIdToken = null; return; }
+    try {
+      cachedIdToken = await user.getIdToken();
+    } catch {
+      cachedIdToken = null;
+    }
   });
 
   // Handle redirect sign-in if returning from a redirect flow
