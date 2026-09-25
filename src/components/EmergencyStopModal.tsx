@@ -58,7 +58,7 @@ export const EmergencyStopModal: React.FC<EmergencyStopModalProps> = ({
                 🚨 Emergency Stop
               </h2>
               <p className="text-[10px] text-rose-400 font-bold mt-0.5">
-                Immediate Containment: Halt, Exit All Trades & Unhook Broker API
+                Stop Trading &amp; Disconnect Broker — nothing else
               </p>
             </div>
           </div>
@@ -86,23 +86,17 @@ export const EmergencyStopModal: React.FC<EmergencyStopModalProps> = ({
             <ul className="space-y-1.5 text-[11px] text-rose-200 pt-1 font-sans">
               <li className="flex items-start space-x-2">
                 <span className="text-rose-400 font-bold">•</span>
-                <span><strong>Halt Auto-Trader & Server Engine:</strong> Shuts down the trading bot and stops all new order evaluations.</span>
+                <span><strong>Stop Trading:</strong> Halts the Auto-Trader &amp; server engine and cancels pending broker orders, so no new trades can open.</span>
               </li>
               <li className="flex items-start space-x-2">
                 <span className="text-rose-400 font-bold">•</span>
-                <span>
-                  <strong>Exit All Open Trades ({activePositionsCount}):</strong> Dispatches exit square-off orders to close all open positions.
-                </span>
-              </li>
-              <li className="flex items-start space-x-2">
-                <span className="text-rose-400 font-bold">•</span>
-                <span><strong>Cancel Pending Broker Orders:</strong> Cancels all unfilled and open broker orders.</span>
-              </li>
-              <li className="flex items-start space-x-2">
-                <span className="text-rose-400 font-bold">•</span>
-                <span><strong>Unhook Broker API Connection:</strong> Sever stream feeds and disarm broker connection.</span>
+                <span><strong>Disconnect Broker:</strong> Unhooks the broker API connection (streams + live arm).</span>
               </li>
             </ul>
+
+            <p className="text-[11px] text-amber-200/90 pt-1">
+              Open positions ({activePositionsCount}) are <strong>left untouched</strong> at the broker — this action never liquidates. Close them manually if needed.
+            </p>
           </div>
 
           {errorMsg && (

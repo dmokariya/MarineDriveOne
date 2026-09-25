@@ -1,10 +1,12 @@
 // src/utils/emergencyStop.ts
 // The SINGLE operator-facing EMERGENCY STOP contract. Both desktop and mobile
-// call this so behavior is identical everywhere. It stops new execution (server
-// kill switch), disarms LIVE, stops the AutoTrader, and cancels open broker
-// orders. Position square-off is delegated to the caller (which owns the position
-// manager / broker exits) and is reported per-position on broker fill — never
-// asserted as already flat.
+// call this so behavior is identical everywhere. It does exactly two things:
+//   1. STOP TRADING  — engage the server kill switch (blocks new exposure),
+//      disarm LIVE, stop the AutoTrader desired state, and cancel open broker
+//      orders so nothing new can fill.
+//   2. DISCONNECT BROKER — unhook the broker API connection.
+// Nothing more: it NEVER squares off / liquidates open positions. Open positions
+// are left untouched at the broker for the operator to manage manually.
 
 import { getTerminalAuthHeaders, getOperatorAuthHeaders } from './authSession';
 

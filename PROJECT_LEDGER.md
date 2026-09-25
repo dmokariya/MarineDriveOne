@@ -16,6 +16,8 @@ For a `TARGETED_FIX`, read the `NEXT` line and the Active items table only. Do n
 
 ## Current state snapshot
 
+- **MD-KILLSWITCH-EMERG-01 (IN_PROGRESS, rolled-back tree @14c4314):** Emergency Stop contract tightened to EXACTLY "stop trading + disconnect broker". `App.handleExecuteEmergencyKillSwitch` no longer squares off open positions (`EMERGENCY_KILL_SWITCH_SQUAREOFF` removed); `EmergencyStopModal` copy updated; `emergencyStop.ts` header documents the two-step contract. Kill switch audited: `data/server_risk_state.json` shows `globalMasterKillSwitch.active:false` and `default_user.isServerKillSwitchActive:false` — not blocking. Note: `killSwitchExecutionDrill.planEmergencyStopExecution` still models square-offs but is UNWIRED (test-only). Evidence: `test/uiSafety.ts`, `test/killSwitchDrill.ts`, `test/terminalAuthentication.ts`, full suite 191/191, `tsc` 0, build green.
+
 **NEXT:** runtime verification (Phase 4) — configure Alpaca Paper/paid-feed creds + Cloud Run min-instances=1, sign in with the allowlisted Google operator, START AutoTrader (SHADOW), close the browser, and confirm `/api/autotrader/status` keeps advancing server-side cycles (`serverExecutor.lastCycleAtMs`/`openPositionCount`) and a closed Shadow trade lands in `/api/trade-evidence/outcomes`. Then run "Runtime Verification → Run due checks" during US regular hours so `FIXED_UNVERIFIED` recipes self-promote. See `docs/DEPLOYMENT_TODO.md` §4a/4c + `docs/READINESS_CHECKLIST.md`.
 
 - **Active priority:** GG-005 — representative verified Shadow sample (BLOCKED_MIGRATION)

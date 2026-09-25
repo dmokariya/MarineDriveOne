@@ -856,33 +856,13 @@ export default function App() {
     // 3. Stop the local AutoTrader loop (server desired state already halted).
     setIsAutoTrading(false);
 
-    const openPositions = positions.filter((p) => p.status === 'OPEN');
-
-    if (openPositions.length === 0) {
-      addLog('SYSTEM', '🚨 EMERGENCY STOP ACTIVATED: server halt, orders cancelled & API unhooked; no open positions to exit.');
-      triggerUserFeedback('🚨 EMERGENCY STOP EXECUTED! Server halt + STOP confirmed (no open positions).', true);
-      emitKillSwitchActivated(0);
-      return;
-    }
-
-    // GGMD-04: dispatch exits WITHOUT claiming they are already flat. Each exit
-    // reports its own confirmed outcome ("POSITION EXITED ON ALPACA") only when
-    // the broker actually fills it — never a false immediate "squared off".
-    const results = await Promise.allSettled(
-      openPositions.map((pos) => Promise.resolve(handleExitPosition(pos, 'EMERGENCY_KILL_SWITCH_SQUAREOFF')))
-    );
-    const failures = results.filter((r) => r.status === 'rejected');
-    if (failures.length > 0) {
-      const detail = failures
-        .map((r) => (r as PromiseRejectedResult).reason?.message || String((r as PromiseRejectedResult).reason))
-        .join('; ');
-      addLog('SYSTEM', `⚠️ EMERGENCY STOP: ${failures.length}/${openPositions.length} exit dispatch(es) FAILED — ${detail}`);
-      addToast('ERROR', 'Emergency Stop Exit Failures', `${failures.length} of ${openPositions.length} exit request(s) could not be dispatched. Verify positions manually.`);
-    }
-
-    addLog('SYSTEM', `🚨 EMERGENCY STOP ACTIVATED: Auto-Trader halted, API unhooked; exit REQUESTED for ${openPositions.length} open position(s). Confirmed square-off is reported per-position on broker fill.`);
-    triggerUserFeedback(`🚨 EMERGENCY STOP EXECUTED! Auto-Trader halted, API unhooked; exit requested for ${openPositions.length} position(s) (${failures.length} failed). Confirmed fills report separately.`, true);
-    emitKillSwitchActivated(openPositions.length);
+    // CONTRACT: Emergency Stop = STOP TRADING + DISCONNECT BROKER, nothing more.
+    // It deliberately does NOT square off open positions — they stay at the broker
+    // for manual handling, so this action can never misfire a liquidation.
+    const openPositionsCount = positions.filter((p) => p.status === 'OPEN').length;
+    addLog('SYSTEM', `🚨 EMERGENCY STOP ACTIVATED: Auto-Trader halted, open orders cancelled, broker API unhooked. ${openPositionsCount} open position(s) left untouched at the broker.`);
+    triggerUserFeedback(`🚨 EMERGENCY STOP EXECUTED! Trading halted and broker disconnected. ${openPositionsCount} open position(s) remain — manage manually.`, true);
+    emitKillSwitchActivated(openPositionsCount);
   };
 
   const handleExplicitSignOut = async (): Promise<void> => {

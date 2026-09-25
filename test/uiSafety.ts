@@ -50,4 +50,19 @@ assert.doesNotMatch(
   'The live arm must never be persisted; a restart must always land SHADOW-safe.'
 );
 
-console.log('UI safety: 6 tests passed, 0 failed, 0 skipped.');
+// Emergency Stop contract: STOP TRADING + DISCONNECT BROKER only. It must never
+// square off positions automatically (no accidental liquidation).
+const emergencyStop = fs.readFileSync('src/utils/emergencyStop.ts', 'utf8');
+const emergencyModal = fs.readFileSync('src/components/EmergencyStopModal.tsx', 'utf8');
+const appSource = fs.readFileSync('src/App.tsx', 'utf8');
+assert.doesNotMatch(emergencyStop, /handleExitPosition|SQUAREOFF/, 'the emergency flow must not dispatch position exits');
+assert.doesNotMatch(emergencyModal, /Exit All Open Trades/, 'the modal must not claim it exits open trades');
+assert.match(emergencyModal, /Stop Trading/, 'the modal must state it stops trading');
+assert.match(emergencyModal, /Disconnect Broker/, 'the modal must state it disconnects the broker');
+assert.doesNotMatch(
+  appSource,
+  /EMERGENCY_KILL_SWITCH_SQUAREOFF/,
+  'the emergency handler must not square off positions'
+);
+
+console.log('UI safety: all assertions passed.');
