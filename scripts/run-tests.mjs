@@ -123,6 +123,8 @@ const suites = [
   "test/executorOwnershipGate.ts",
   "test/livePositionReconciler.ts",
   "test/liveBookWiring.ts",
+  "test/liveAuthorityReconciliation.ts",
+  "test/serverLiveExecution.ts",
   "test/verifiedIdentity.ts",
   "test/privilegedRouteAuth.ts",
   "test/standardNavigation.ts",

@@ -16,6 +16,7 @@ import { loadLivePositions, saveLivePositions } from './livePositionStore.js';
 import { isLiveArmed } from './liveArmStore.js';
 import { notify } from './alertPipeline.js';
 import { reconcileAlpacaProviderProtection } from './alpacaProviderProtection.js';
+import { submitReduceOnlyExit, type LiveOrderAdapter } from './serverLiveExecution.js';
 
 export interface LiveExitMonitorResult {
   evaluated: number;
@@ -119,36 +120,38 @@ export async function runLiveExitMonitorCycle(nowMs: number = Date.now()): Promi
             if (Number.isFinite(qty) && qty !== 0) brokerQtyBySymbol.set(String(x.symbol || '').toUpperCase(), qty);
           }
         }
-        // M9: exit only the broker's actual held quantity — never the stale
-        // browser-pushed quantity — so a partial/manual close can't be over-exited
-        // (which would reverse into an unintended opening position).
         const brokerQty = brokerQtyBySymbol.get(p.symbol.toUpperCase());
         if (brokerQty === undefined || brokerQty === 0) { continue; } // already flat
 
-        const side = p.direction === 'BUY' ? 'sell' : 'buy';
-        const exitQty = Math.min(Number(p.quantity) || 0, Math.abs(brokerQty));
-        if (exitQty <= 0) { continue; }
-        await adapter.placeOrder({
+        // Dedicated server-owned reduce-only exit with deterministic economic
+        // identity (idempotent across retries/two instances/stale owners).
+        const submit = await submitReduceOnlyExit(adapter as unknown as LiveOrderAdapter, {
           symbol: p.symbol,
-          qty: exitQty,
-          side,
-          type: 'market',
-          time_in_force: 'day',
-          client_order_id: `md-srvexit-${p.symbol.replace(/[^A-Z0-9]/gi, '').slice(0, 8)}-${nowMs.toString(36)}`
+          positionSide: p.direction,
+          desiredQuantity: Number(p.quantity) || 0,
+          sessionKey: `${p.symbol}|${p.direction}|${p.openedAtMs}`,
+          knownBrokerQuantity: Math.abs(brokerQty)
         });
-        lastExitAtMs.set(p.symbol, nowMs);
-        placed += 1;
-        notify({
-          severity: 'WARNING',
-          component: 'AUTOTRADER',
-          eventCode: 'SERVER_LIVE_EXIT_PLACED',
-          title: 'Server placed a LIVE exit',
-          whatHappened: `Server placed a reduce-only market ${side} for ${p.symbol} (${p.quantity}) after a ${hitStop ? 'STOP' : 'TARGET'} breach.`,
-          impact: 'A real closing order was submitted on the live account.',
-          automaticActionTaken: 'Reduce-only market exit submitted.',
-          humanActionRequired: 'Verify the fill and the resulting flat position.',
-          suggestedFix: 'None'
-        });
+        if (submit.status === 'ACCEPTED' || submit.status === 'ALREADY_SUBMITTED') {
+          lastExitAtMs.set(p.symbol, nowMs);
+          if (submit.status === 'ACCEPTED') {
+            placed += 1;
+            notify({
+              severity: 'WARNING',
+              component: 'AUTOTRADER',
+              eventCode: 'SERVER_LIVE_EXIT_PLACED',
+              title: 'Server placed a LIVE exit',
+              whatHappened: `Server placed a reduce-only market ${submit.submittedQuantity} for ${p.symbol} after a ${hitStop ? 'STOP' : 'TARGET'} breach.`,
+              impact: 'A real closing order was submitted on the live account.',
+              automaticActionTaken: 'Reduce-only market exit submitted.',
+              humanActionRequired: 'Verify the fill and the resulting flat position.',
+              suggestedFix: 'None'
+            });
+          }
+        } else {
+          // SUBMISSION_UNCERTAIN / REJECTED: keep monitoring, do not blind-retry.
+          stillOpen.push(p);
+        }
         // Drop from the monitored set so it is not re-exited.
       } catch {
         stillOpen.push(p);
