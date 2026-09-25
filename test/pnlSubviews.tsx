@@ -79,3 +79,13 @@ test('the analytics subview never changes the time or category filters', () => {
   assert.doesNotMatch(report, /activeSubview === 'OVERVIEW' && \(?[\s\S]{0,200}setTimeFilter\(/, 'subview never changes the time filter');
   assert.doesNotMatch(report, /activeSubview === 'DETAIL' && \(?[\s\S]{0,200}setSelectedCategory\(/, 'subview never changes the category filter');
 });
+
+test('the analytics takeaways are derived, never hardcoded performance claims', () => {
+  assert.doesNotMatch(report, /\+21% to \+26%/, 'no hardcoded option return range');
+  assert.doesNotMatch(report, /32 cash equity trades/, 'no hardcoded trade count');
+  assert.doesNotMatch(report, /Convex Options Payoff Dominates/, 'no static narrative claim');
+  assert.match(report, /categoryStats\[0\]\.totalNetPnlUSD/, 'top-category takeaway derives from the report data');
+  assert.match(report, /Weakest Category by Net P&L/, 'weakest-category takeaway derives from the report data');
+  assert.match(report, /overallSummary\.totalCosts/, 'friction takeaway derives from the report data');
+  assert.match(report, /No closed trades match the current filter, so no optimization takeaways are claimed\./, 'empty data claims nothing');
+});

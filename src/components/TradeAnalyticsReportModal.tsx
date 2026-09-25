@@ -708,15 +708,21 @@ export const TradeAnalyticsReportModal: React.FC<TradeAnalyticsReportModalProps>
               <span>Algorithmic Optimization Takeaways</span>
             </div>
             <ul className="space-y-1.5 text-xs text-gray-300 list-disc list-inside">
-              <li>
-                <strong className="text-white">Convex Options Payoff Dominates:</strong> Index Put Options (PE) captured large directional trend moves (+21% to +26% on SPY & QQQ), easily overcoming friction and smaller stop-outs.
-              </li>
-              <li>
-                <strong className="text-white">Eliminate Cash Equity Intraday Drag:</strong> 32 cash equity trades suffered small stop-outs with statutory turnover costs. We recommend setting Scanner Universe filter to <strong className="text-indigo-300">"SPY / QQQ Options"</strong> or <strong className="text-indigo-300">"ALPHA_PICK"</strong>.
-              </li>
-              <li>
-                <strong className="text-white">Strict EV Convexity:</strong> Maintain minimum delta $\ge 0.45$ on Index Options to avoid theta decay traps while locking in positive R-multiples.
-              </li>
+              {categoryStats.length === 0 ? (
+                <li>No closed trades match the current filter, so no optimization takeaways are claimed.</li>
+              ) : (
+                <>
+                  <li>
+                    <strong className="text-white">Top Category by Net P&L:</strong> {categoryStats[0].label} produced {categoryStats[0].totalNetPnlUSD >= 0 ? '+' : ''}${categoryStats[0].totalNetPnlUSD.toFixed(2)} net over {categoryStats[0].totalTrades} trade{categoryStats[0].totalTrades === 1 ? '' : 's'} (win rate {categoryStats[0].winRatePct.toFixed(1)}%, ROI {categoryStats[0].overallRoiPct.toFixed(1)}%).
+                  </li>
+                  <li>
+                    <strong className="text-white">Weakest Category by Net P&L:</strong> {categoryStats[categoryStats.length - 1].label} produced {categoryStats[categoryStats.length - 1].totalNetPnlUSD >= 0 ? '+' : ''}${categoryStats[categoryStats.length - 1].totalNetPnlUSD.toFixed(2)} over {categoryStats[categoryStats.length - 1].totalTrades} trade{categoryStats[categoryStats.length - 1].totalTrades === 1 ? '' : 's'}. Review it against the strongest category before changing the universe.
+                  </li>
+                  <li>
+                    <strong className="text-white">Friction Check:</strong> costs of ${overallSummary.totalCosts.toFixed(2)} against gross {overallSummary.totalGrossPnl >= 0 ? '+' : ''}${overallSummary.totalGrossPnl.toFixed(2)}; net is {overallSummary.totalNetPnl >= 0 ? '+' : ''}${overallSummary.totalNetPnl.toFixed(2)} across {overallSummary.totalTrades} filtered trade{overallSummary.totalTrades === 1 ? '' : 's'}.
+                  </li>
+                </>
+              )}
             </ul>
           </div>
           </>
