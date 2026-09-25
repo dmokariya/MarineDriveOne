@@ -108,6 +108,8 @@ test('Brain derived state is epoch-scoped and resets on an epoch change', () => 
   assert.match(brain, /parsed\.learningEpochId !== LEARNING_EPOCH_ID/, 'a mismatched persisted Brain state is detected');
   assert.match(brain, /cache = \{ \.\.\.emptyBrainState\(\), events \};/, 'derived Brain statuses are reset while the audit event log is preserved');
   assert.match(brain, /void saveBrainState\(cache, true\)/, 'the epoch reset is persisted immediately, not only on a later evaluation');
+  const server = fs.readFileSync(path.join(process.cwd(), 'server.ts'), 'utf8');
+  assert.match(server, /loadBrainState\(\)/, 'boot normalizes derived Brain state so a restart cannot keep a pre-epoch snapshot');
 });
 
 test('the epoch boundary never touches execution or position management', () => {

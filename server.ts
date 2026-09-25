@@ -12,6 +12,7 @@ import { initTelemetryStore } from "./server/telemetryStore.js";
 import { initDataFileLogger } from "./server/dataFileLogger.js";
 import { initTradeEvidenceStore, flushDatabaseDeferred } from "./server/tradeEvidenceStore.js";
 import { hydrateFromSeedIfEmpty } from "./server/quantMemorySnapshot.js";
+import { loadBrainState } from "./server/marineDriveBrainStore.js";
 import { hydrateEvidenceFromDurableIfEmpty } from "./server/evidenceDurableMirror.js";
 import { registerRiskRoutes } from "./server/routes/riskRoutes.js";
 import { registerTelemetryRoutes } from "./server/routes/telemetryRoutes.js";
@@ -351,6 +352,9 @@ async function startServer() {
 
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`MarineDrive Terminal server running on http://0.0.0.0:${PORT}`);
+    // Normalize derived Brain state at boot so a restart cannot keep a pre-epoch
+    // snapshot on disk; load-only, never blocks the port or trading.
+    void loadBrainState().catch(() => undefined);
     // Auto-select SIP when the account is entitled (no ALPACA_DATA_FEED needed).
     // This is a market-data optimization, NOT a startup dependency: run it after
     // the port is open (fire-and-forget) so a cold start / restart never delays
