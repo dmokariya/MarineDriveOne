@@ -19,6 +19,29 @@ const {
 } = await import('../server/autoTraderExecutor.js');
 const { clearLiveEntryIntentsForTests } = await import('../server/liveEntryIntentStore.js');
 const { loadLivePositions, saveLivePositions } = await import('../server/livePositionStore.js');
+const { setDesiredState } = await import('../server/autoTraderState.js');
+const { armLive: armLocalLive } = await import('../server/liveArmStore.js');
+const { createLiveControlController, InMemoryLeaseStore, setLiveControlForTests, getLiveControl } = await import('../server/liveControlState.js');
+
+/**
+ * The executor's final pre-submission gate requires REAL distributed authority:
+ * a claimed process epoch, a RUNNING AutoTrader (local + shared), and an arm
+ * bound to this epoch. A test that omits any of these must be denied.
+ *
+ * The in-process arm is the mode selector (`effectiveMode`); the shared record
+ * is the cross-instance authority. A real ARM request sets both, so a test must
+ * too — and the shared record can never be satisfied by a local arm alone.
+ */
+async function armLiveAuthority() {
+  const control = createLiveControlController({ store: new InMemoryLeaseStore(), instanceId: 's3-test-instance' });
+  setLiveControlForTests(control);
+  await control.claimEpoch();
+  setDesiredState({ running: true, mode: 'LIVE', updatedBy: 'test' });
+  await control.setDesiredRunning(true);
+  const armed = await control.armLive({ armedBy: 'test-operator', ttlMs: 10 * 60 * 1000 });
+  if (!armed?.liveArm) throw new Error('test authority could not be armed');
+  armLocalLive({ armedBy: 'test-operator', ttlMs: 10 * 60 * 1000 });
+}
 
 type Behavior = 'normal' | 'timeoutAfterAccept' | 'timeoutBeforeAccept' | 'reject';
 class FakeAlpaca {
@@ -69,6 +92,7 @@ async function install(fake: FakeAlpaca) {
   // one test's claim can never mask another test's first submission.
   await clearLiveEntryIntentsForTests();
   await saveLivePositions([]);
+  await armLiveAuthority();
 }
 
 test('normal: candidate → one Alpaca order with deterministic client id', async () => {
@@ -79,6 +103,46 @@ test('normal: candidate → one Alpaca order with deterministic client id', asyn
   assert.equal(fake.orders.size, 1, 'exactly one economic entry');
   const cid = [...fake.orders.keys()][0];
   assert.ok(/^md-[0-9a-f]{16}$/.test(cid), `deterministic client_order_id, got ${cid}`);
+});
+
+test('the final gate denies the order when the shared control state is STOPPED', async () => {
+  const fake = new FakeAlpaca();
+  await install(fake);
+  // SERVER management rows are deliberately never erased by a browser-style
+  // write, so count rather than assume an empty store.
+  const before = (await loadLivePositions()).length;
+  // Another instance stops the AutoTrader after this instance cached permission.
+  await getLiveControl().setDesiredRunning(false, { actor: 'operator@other' });
+  const res = await executeServerLiveEntry(signal(), { AAPL: quote() }, NOW);
+  assert.equal(res.disposition, 'REJECTED_EXECUTION');
+  assert.match(res.reason, /NEW_EXPOSURE_BLOCKED \[STOPPED\]/);
+  assert.equal(fake.placeCalls, 0, 'no real order may reach the provider after a distributed STOP');
+  assert.equal((await loadLivePositions()).length, before, 'no new management row for a denied order');
+});
+
+test('the final gate denies the order when this instance lost the arm', async () => {
+  const fake = new FakeAlpaca();
+  await install(fake);
+  // Another instance revokes the arm; this instance's local mirror is still armed.
+  await getLiveControl().disarmLive({ reason: 'revoked elsewhere' });
+  const res = await executeServerLiveEntry(signal(), { AAPL: quote() }, NOW);
+  assert.equal(res.disposition, 'REJECTED_EXECUTION');
+  assert.match(res.reason, /NEW_EXPOSURE_BLOCKED \[LIVE_NOT_ARMED\]/);
+  assert.equal(fake.placeCalls, 0, 'a local arm must not survive a shared revocation');
+});
+
+test('the final gate fails closed when the shared state is unreachable', async () => {
+  const fake = new FakeAlpaca();
+  await install(fake);
+  // Take the shared backend down AFTER this instance was fully armed, so the only
+  // thing standing between the candidate and a real order is the final gate.
+  const store = new InMemoryLeaseStore();
+  store.failWith = 'control state backend offline';
+  setLiveControlForTests(createLiveControlController({ store, instanceId: 's3-offline-instance' }));
+  const res = await executeServerLiveEntry(signal(), { AAPL: quote() }, NOW);
+  assert.equal(res.disposition, 'REJECTED_EXECUTION');
+  assert.match(res.reason, /NEW_EXPOSURE_BLOCKED \[CONTROL_STATE_UNAVAILABLE\]/);
+  assert.equal(fake.placeCalls, 0, 'an unreachable control state must never fall back to a local allow');
 });
 
 test('accepted S3 entry registers SERVER-owned management metadata (S4 can manage it)', async () => {

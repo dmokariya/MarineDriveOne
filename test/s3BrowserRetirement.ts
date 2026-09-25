@@ -34,13 +34,20 @@ test('manual exits remain available', () => {
   assert.ok(exit.includes('placeAlpacaOrder'), 'LIVE exit still places through the guarded order API');
 });
 
-test('server executor LIVE entry is gated by arm, AUTO_LIVE admission and S1 ownership', () => {
+test('server executor LIVE entry is gated by the distributed arm, AUTO_LIVE admission and S1 ownership', () => {
   const exec = read('server/autoTraderExecutor.ts');
   assert.ok(exec.includes("scope: liveMode ? 'AUTO_LIVE' : 'AUTO_SHADOW'"), 'AUTO_LIVE admission scope');
-  assert.ok(exec.includes('isLiveArmed(nowMs)'), 'LIVE arm gate');
+  // The arm gate is now DISTRIBUTED (a shared, epoch-bound record), not a
+  // process-local boolean: a local arm alone can never authorize a new order.
+  assert.ok(exec.includes('revalidateNewExposureAuthority'), 'distributed control-state authority gate');
+  assert.ok(exec.includes('assertNewExposureAuthority'), 'shared control record is consulted');
   assert.ok(exec.includes('getExecutorLease().ensureLeadership'), 'S1 ownership gate');
   assert.ok(exec.includes('executeServerLiveEntry'), 'server LIVE entry wired');
   assert.ok(exec.includes('submitEconomicOrder'), 'deterministic economic intent used');
+  // The gate must sit BEFORE the provider call, and again at the cycle gate.
+  const gateIdx = exec.indexOf('revalidateNewExposureAuthority(\'AUTO_LIVE\')');
+  const submitIdx = exec.indexOf('submitEconomicOrder(adapter, intent');
+  assert.ok(gateIdx > 0 && submitIdx > gateIdx, 'final authority gate precedes provider submission');
 });
 
 test('the executor loop runs for LIVE as well as SHADOW', () => {

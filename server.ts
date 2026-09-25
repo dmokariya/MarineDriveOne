@@ -7,6 +7,7 @@ import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import { getServerBuildIdentity } from "./src/buildIdentity.js";
 import { initRiskStore, hydrateRiskStateFromDurable } from "./server/riskStore.js";
+import { ensureControlEpoch } from "./server/liveControlState.js";
 import { initTelemetryStore } from "./server/telemetryStore.js";
 import { initDataFileLogger } from "./server/dataFileLogger.js";
 import { initTradeEvidenceStore, flushDatabaseDeferred } from "./server/tradeEvidenceStore.js";
@@ -84,6 +85,16 @@ async function startServer() {
   // the durable backend; fail closed if the backend is configured but unreachable.
   await hydrateRiskStateFromDurable();
   console.log(`[Server] Risk store initialized. Kill Switch: ${initialRiskState.isServerKillSwitchActive ? 'ACTIVE' : 'DISENGAGED'}`);
+
+  // Claim this process epoch for the distributed LIVE control state. A restart OR
+  // a scale-out invalidates any arm bound to a previous epoch, so real-money
+  // permission can never be silently restored by starting a process. A failure
+  // here is safe: no epoch means no LIVE arm and every new-exposure check fails
+  // closed until the backend is reachable again.
+  const controlEpoch = await ensureControlEpoch();
+  console.log(controlEpoch === null
+    ? '[Server] Distributed control state UNAVAILABLE; LIVE new exposure is fail-closed until the backend is reachable.'
+    : `[Server] Distributed control state ready (process epoch ${controlEpoch}).`);
 
   // LITE runs alongside FULL whenever SHADOW/Paper evidence collection is running
   // (SHADOW only, never LIVE). Surface ON/OFF at boot so the operator can see it

@@ -127,6 +127,7 @@ const suites = [
   "test/liveManagementAuthority.ts",
   "test/liveManagementBehavior.ts",
   "test/liveEntryIntentStore.ts",
+  "test/distributedControlState.ts",
   "test/destructiveMatrix.ts",
   "test/serverLiveExecution.ts",
   "test/serverLiveEntryExecutor.ts",

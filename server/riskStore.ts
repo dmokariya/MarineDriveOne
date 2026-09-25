@@ -7,6 +7,7 @@ import path from 'path';
 import { LIVE_DAILY_LOSS_LIMIT_PCT } from '../src/config/riskPolicy.js';
 import { getTodayISTDateString } from '../src/utils/marketCalendar.js';
 import { mirrorRiskStateToDurable, loadRiskStateFromDurable } from './riskStoreDurable.js';
+import { getLiveControl } from './liveControlState.js';
 
 export interface PersistentRiskState {
   userId?: string;
@@ -363,6 +364,10 @@ export function setServerKillSwitch(
       updatedAt: new Date().toISOString()
     };
     saveAllRiskStatesToDisk();
+    // A kill switch engaged on ONE instance must stop NEW exposure on EVERY
+    // instance. This is the single choke point every kill-switch writer uses, so
+    // no caller can forget to publish the halt.
+    void getLiveControl().setRiskHalt(!!active, { reason: reason || 'Global Master Emergency Halt' }).catch(() => {});
     console.log(`[Risk Store] Global Master Kill Switch updated: active=${globalMasterKillSwitch.active}`);
     return getRiskState(uid);
   }
@@ -379,6 +384,7 @@ export function setServerKillSwitch(
   state.killSwitchUpdatedAt = new Date().toISOString();
   state.updatedAt = new Date().toISOString();
   saveAllRiskStatesToDisk();
+  void getLiveControl().setRiskHalt(!!active, { reason: state.killSwitchReason }).catch(() => {});
 
   console.log(`[Risk Store] Kill switch updated for user ${uid}: active=${state.isServerKillSwitchActive}, reason="${state.killSwitchReason}"`);
   return getRiskState(uid);

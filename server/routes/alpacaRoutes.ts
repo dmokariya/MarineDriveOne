@@ -38,6 +38,7 @@ import { updateRiskParameters } from '../riskStore.js';
 import { parseOCCSymbol, buildOCCSymbol, isTradableOptionContract, isOptionSymbol, US_OPTION_LOT_SIZE } from '../../src/utils/occOptionParser.js';
 import { updateRejectedTradesWithLivePrices } from '../dataFileLogger.js';
 import { armLive, disarmLive, getLiveArm, isLiveArmed } from '../liveArmStore.js';
+import { ensureControlEpoch, getLiveControl } from '../liveControlState.js';
 import { runAlpacaDiagnostic } from '../alpacaDiagnostics.js';
 import { assembleAlpacaConnectionState } from '../alpacaConnectionState.js';
 import { alpacaHeartbeat } from '../alpacaHeartbeat.js';
@@ -436,49 +437,100 @@ export function registerAlpacaRoutes(
   // not sufficient on its own; the server only accepts real orders while armed.
   // ---------------------------------------------------------------------------
   app.get('/api/alpaca/live-arm', requireTerminalAuth, (_req, res) => {
-    res.json({ ok: true, paper: adapter.isPaper, ...getLiveArm() });
+    void (async () => {
+      // The DISTRIBUTED record is the authority; the in-process view is a mirror.
+      const control = getLiveControl();
+      const record = await control.read().catch(() => null);
+      const arm = record?.liveArm ?? null;
+      const nowMs = Date.now();
+      res.json({
+        ok: true,
+        paper: adapter.isPaper,
+        distributed: true,
+        reachable: record !== null,
+        armed: arm !== null && nowMs < arm.expiresAtMs,
+        armedAtMs: arm?.grantedAtMs ?? null,
+        expiresAtMs: arm?.expiresAtMs ?? null,
+        armedBy: arm?.grantedBy ?? null,
+        boundEpoch: arm?.boundEpoch ?? null,
+        thisInstanceEpoch: control.getEpoch(),
+        epochValid: arm !== null && control.getEpoch() !== null && arm.boundEpoch === control.getEpoch(),
+        remainingMs: arm ? Math.max(0, arm.expiresAtMs - nowMs) : 0,
+        ...getLiveArm(nowMs)
+      });
+    })();
   });
 
   app.post('/api/alpaca/live-arm', requireOperator, (req, res) => {
-    const body = (req.body || {}) as Record<string, unknown>;
-    // Step 2 of ARM LIVE → CONFIRM LIVE must be explicit on the wire.
-    if (body.confirm !== true) {
-      return res.status(400).json({ ok: false, error: 'Explicit confirmation required (confirm: true).' });
-    }
-    if (adapter.isPaper) {
-      return res.status(409).json({ ok: false, error: 'This deployment is bound to the PAPER host; no live arm is required.' });
-    }
-    const operator = String((req as any).verifiedOperator?.email || (req as any).operatorEmail || (req.headers['x-user-id'] as string) || '').trim() || undefined;
-    const ttlMs = Number(body.ttlMs);
-    const arm = armLive({ armedBy: operator, ttlMs: Number.isFinite(ttlMs) ? ttlMs : undefined });
-    notify({
-      severity: 'CRITICAL',
-      component: 'ALPACA',
-      eventCode: 'LIVE_ARMED',
-      title: 'LIVE trading ARMED',
-      whatHappened: `Real-money Alpaca order placement was armed by ${operator || 'operator'} for ${Math.round((arm.remainingMs || 0) / 1000)}s.`,
-      impact: 'Real orders can now be dispatched until the arm expires.',
-      automaticActionTaken: 'Arm will expire automatically.',
-      humanActionRequired: 'Monitor live positions closely.',
-      suggestedFix: 'Return to SHADOW to disarm immediately.'
-    });
-    res.json({ ok: true, paper: adapter.isPaper, ...arm });
+    void (async () => {
+      const body = (req.body || {}) as Record<string, unknown>;
+      // Step 2 of ARM LIVE → CONFIRM LIVE must be explicit on the wire.
+      if (body.confirm !== true) {
+        return res.status(400).json({ ok: false, error: 'Explicit confirmation required (confirm: true).' });
+      }
+      if (adapter.isPaper) {
+        return res.status(409).json({ ok: false, error: 'This deployment is bound to the PAPER host; no live arm is required.' });
+      }
+      const operator = String((req as any).verifiedOperator?.email || (req as any).operatorEmail || (req.headers['x-user-id'] as string) || '').trim() || undefined;
+      const ttlMs = Number(body.ttlMs);
+      const control = getLiveControl();
+      // An arm can only be granted to a live process epoch. If this instance has
+      // not claimed one, the shared record is unreachable and we fail closed.
+      const epoch = control.getEpoch() ?? (await ensureControlEpoch());
+      if (epoch === null) {
+        return res.status(503).json({ ok: false, error: 'Distributed control state is unreachable; refusing to arm real-money trading.' });
+      }
+      const record = await control.armLive({
+        armedBy: operator,
+        ttlMs: Number.isFinite(ttlMs) ? ttlMs : undefined,
+        nowMs: Date.now()
+      }).catch(() => null);
+      if (!record?.liveArm) {
+        return res.status(409).json({ ok: false, error: 'LIVE arm refused: the AutoTrader is STOPPED or the distributed control state is unavailable.' });
+      }
+      // The distributed record is the authority; the in-process arm is a mirror
+      // kept in sync for local readers. A distributed failure never arms locally.
+      const local = armLive({ armedBy: operator, ttlMs: Number.isFinite(ttlMs) ? ttlMs : undefined });
+      const arm = {
+        armedAtMs: record.liveArm.grantedAtMs,
+        expiresAtMs: record.liveArm.expiresAtMs,
+        armedBy: record.liveArm.grantedBy,
+        remainingMs: Math.max(0, record.liveArm.expiresAtMs - Date.now())
+      };
+      notify({
+        severity: 'CRITICAL',
+        component: 'ALPACA',
+        eventCode: 'LIVE_ARMED',
+        title: 'LIVE trading ARMED',
+        whatHappened: `Real-money Alpaca order placement was armed by ${operator || 'operator'} for ${Math.round(arm.remainingMs / 1000)}s (process epoch ${epoch}).`,
+        impact: 'Real orders can now be dispatched until the arm expires, is revoked, the process restarts, or another instance starts.',
+        automaticActionTaken: 'Arm will expire automatically and is invalidated by any restart or scale-out.',
+        humanActionRequired: 'Monitor live positions closely.',
+        suggestedFix: 'Disarm immediately to stop new real orders.'
+      });
+      res.json({ ok: true, paper: adapter.isPaper, ...arm, boundEpoch: epoch, thisInstanceEpoch: epoch, distributed: true, ...local });
+    })();
   });
 
   app.delete('/api/alpaca/live-arm', requireOperator, (_req, res) => {
-    const off = disarmLive();
-    notify({
-      severity: 'RECOVERY',
-      component: 'ALPACA',
-      eventCode: 'LIVE_ARMED',
-      title: 'LIVE trading disarmed',
-      whatHappened: 'Live order placement was disarmed; back to SHADOW-safe operation.',
-      impact: 'No new real orders will be accepted.',
-      automaticActionTaken: 'Arm cleared.',
-      humanActionRequired: 'None.',
-      suggestedFix: 'No action required.'
-    });
-    res.json({ ok: true, paper: adapter.isPaper, ...off });
+    void (async () => {
+      // Revocation is DISTRIBUTED: it must reach every instance, not just this one.
+      const control = getLiveControl();
+      const ok = await control.disarmLive({ reason: 'operator revoked' }).catch(() => false);
+      const off = disarmLive();
+      notify({
+        severity: 'RECOVERY',
+        component: 'ALPACA',
+        eventCode: 'LIVE_ARMED',
+        title: 'LIVE trading disarmed',
+        whatHappened: 'Live order placement was disarmed across all server instances; back to SHADOW-safe operation.',
+        impact: 'No new real orders will be accepted by any instance.',
+        automaticActionTaken: ok ? 'Arm cleared in the distributed control state.' : 'Local arm cleared; distributed revocation could not be confirmed.',
+        humanActionRequired: ok ? 'None.' : 'Verify the control-state backend is reachable; a stale instance may still hold local arm state.',
+        suggestedFix: ok ? 'No action required.' : 'Restore the durable backend, then disarm again.'
+      });
+      res.json({ ok: true, paper: adapter.isPaper, distributedRevoked: ok, ...off });
+    })();
   });
 
   // ---------------------------------------------------------------------------

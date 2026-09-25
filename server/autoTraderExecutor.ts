@@ -63,7 +63,7 @@ import { filterTradableEquities } from './serverAssetProvider.js';
 import { loadExitPaths, noteOpenTick, notePositionClose, observePostExit, getExitPathRecords } from './exitPathStore.js';
 import { getAlpacaServerAdapter } from './adapters/alpacaAdapter.js';
 import { submitEconomicOrder, deriveEconomicIntentId, type LiveOrderAdapter } from './serverLiveExecution.js';
-import { isLiveArmed } from './liveArmStore.js';
+import { assertNewExposureAuthority, getLiveControl, type NewExposureAuthority } from './liveControlState.js';
 import { buildLiveEntryIntentKey, claimLiveEntryIntent, updateLiveEntryIntent, releaseLiveEntryIntent } from './liveEntryIntentStore.js';
 import { upsertLivePositionMeta } from './livePositionStore.js';
 import { parseOCCSymbol } from '../src/utils/occOptionParser.js';
@@ -763,6 +763,43 @@ function executeServerShadowEntry(
  * by reconciliation into the canonical LIVE book (S2). A caller must have already
  * verified ownership, mode, arm, session, risk and account gates.
  */
+export async function revalidateNewExposureAuthority(
+  scope: 'AUTO_SHADOW' | 'AUTO_LIVE'
+): Promise<NewExposureAuthority> {
+  const nowMs = Date.now();
+  // S1 leadership first: ownership loss is the strongest possible reason to deny.
+  const ownership = await getExecutorLease().ensureLeadership(nowMs, { force: true });
+  // Then the shared control record (STOP / arm / halt), read fresh.
+  const authority = await assertNewExposureAuthority({
+    controller: getLiveControl(),
+    scope,
+    isLeader: ownership.leader,
+    nowMs
+  });
+  if (authority.allowed && scope !== 'AUTO_SHADOW') {
+    // A LOCAL risk breach that has not yet been published must still stop this
+    // submission, and the breach is published so every other instance stops too.
+    const local = evaluateAutomaticEntryAdmission({ scope, nowMs });
+    if (!local.allowed) {
+      const haltCodes = new Set(['KILL_SWITCH_ACTIVE', 'DAILY_LOSS_LIMIT', 'CONSECUTIVE_LOSS_LIMIT']);
+      if (haltCodes.has(local.code)) {
+        void getLiveControl().setRiskHalt(true, { reason: local.reason }).catch(() => undefined);
+        return { allowed: false, code: 'RISK_HALT', reason: local.reason, revision: authority.revision, epoch: authority.epoch };
+      }
+      // STOP / mode mismatch are operator intent, not a risk halt: report them
+      // as themselves so a halt is never mis-diagnosed from a plain STOP.
+      if (local.code === 'AUTOTRADER_STOPPED') {
+        return { allowed: false, code: 'STOPPED', reason: local.reason, revision: authority.revision, epoch: authority.epoch };
+      }
+      if (local.code === 'MODE_MISMATCH') {
+        return { allowed: false, code: 'MODE_MISMATCH', reason: local.reason, revision: authority.revision, epoch: authority.epoch };
+      }
+      return { allowed: false, code: 'RISK_HALT', reason: local.reason, revision: authority.revision, epoch: authority.epoch };
+    }
+  }
+  return authority;
+}
+
 export async function executeServerLiveEntry(
   signal: LiveTradeSignal,
   quotes: Record<string, any>,
@@ -796,6 +833,21 @@ export async function executeServerLiveEntry(
   } catch (posErr: unknown) {
     // Broker truth unavailable → fail closed for NEW exposure only.
     return { position: null, disposition: 'REJECTED_EXECUTION', reason: `Broker position check unavailable: ${posErr instanceof Error ? posErr.message : String(posErr)}` };
+  }
+  // ── FINAL AUTHORITY GATE (distributed control state) ──────────────────────
+  // Everything above is local observation and can go stale between the cycle
+  // scan and this submission. This is the last gate before real capital moves,
+  // so it performs a FRESH read of the shared control record (STOP, arm expiry,
+  // arm revocation, process-epoch change, risk halt, S1 ownership) and fails
+  // CLOSED. Management paths (protect / reduce-only exit / flatten / reconcile)
+  // never call this, so existing exposure is never stranded by a denial.
+  const entryAuthority = await revalidateNewExposureAuthority('AUTO_LIVE');
+  if (!entryAuthority.allowed) {
+    return {
+      position: null,
+      disposition: 'REJECTED_EXECUTION',
+      reason: `NEW_EXPOSURE_BLOCKED [${entryAuthority.code}]: ${entryAuthority.reason}`
+    };
   }
   const prep = prepareShadowPositionEntry(signal, q, nowMs);
   if (!prep.approved) {
@@ -1247,15 +1299,18 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
     // arm (restart-disarmed). SHADOW is unchanged.
     const liveMode = status.effectiveMode === 'LIVE';
     const entryAdmission = evaluateAutomaticEntryAdmission({ scope: liveMode ? 'AUTO_LIVE' : 'AUTO_SHADOW' });
-    const liveArmed = !liveMode || isLiveArmed(nowMs);
+    // S1/distributed: the scan-level gate uses the SAME shared control record the
+    // pre-submission gate uses, so a STOP or arm revocation mid-cycle is visible
+    // here and again at the submission boundary.
+    const cycleAuthority = await revalidateNewExposureAuthority(liveMode ? 'AUTO_LIVE' : 'AUTO_SHADOW');
     if (!ownership.leader) {
       errors.push(ownership.status.role === 'UNAVAILABLE'
         ? `EXECUTOR_OWNERSHIP_UNAVAILABLE: new entries skipped (${ownership.status.lastError || 'lease store unavailable'}). Exits/reconciliation continue.`
         : `Executor is follower (owner ${ownership.status.ownerIdAbbrev ?? 'unknown'}); new entries skipped. Exits/reconciliation continue.`);
     } else if (!entryAdmission.allowed) {
       errors.push(`Automatic entry blocked [${entryAdmission.code}]: ${entryAdmission.reason}`);
-    } else if (!liveArmed) {
-      errors.push('LIVE entry blocked [LIVE_NOT_ARMED]: no active LIVE arm; no new LIVE exposure. Exits/reconciliation continue.');
+    } else if (!cycleAuthority.allowed) {
+      errors.push(`New exposure blocked [${cycleAuthority.code}]: ${cycleAuthority.reason} Exits/reconciliation continue.`);
     } else {
     try {
       const scan = scanGoldenFunnelUniverse(quotes, spotIndices, candleCache, coveragePreference);

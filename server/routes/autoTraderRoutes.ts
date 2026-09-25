@@ -19,6 +19,7 @@ import { notify } from '../alertPipeline.js';
 import { assembleAlpacaConnectionState } from '../alpacaConnectionState.js';
 import { getProtectionRecords } from '../alpacaProviderProtection.js';
 import { getKillLatchState } from '../entryAdmissionGate.js';
+import { getLiveControl } from '../liveControlState.js';
 import { getSelectionLedgerSnapshot } from '../marineDriveSelectionStore.js';
 import { resolveVerifiedOperator } from '../verifiedIdentity.js';
 import { isOperatorAllowed } from '../operatorAuth.js';
@@ -102,6 +103,17 @@ export function registerAutoTraderRoutes(app: Express, requireTerminalAuth: Requ
     const before = getAutoTraderStatus();
     const config = body.config as { maxConcurrentTrades?: number; targetSessionTrades?: number | null; strategyFilter?: string } | undefined;
     if (config) setServerExecutorConfig(config);
+    // The DISTRIBUTED control record is the authority for new exposure. Publish
+    // the intent there first: a STOP that cannot reach the shared store must not
+    // report success while another instance keeps trading.
+    const control = getLiveControl();
+    const published = await control.setDesiredRunning(body.running === true, { actor: operator }).catch(() => false);
+    if (!published) {
+      return res.status(503).json({
+        success: false,
+        message: 'CONTROL_STATE_UNAVAILABLE: the distributed control state could not be updated. Refusing to report a START/STOP that other instances cannot see.'
+      });
+    }
     const status = setDesiredState({
       running: body.running,
       mode: mode as AutoTraderMode | undefined,
