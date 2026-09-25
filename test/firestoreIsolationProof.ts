@@ -166,28 +166,47 @@ test('ADMIN (server SDK) bypasses these rules, so the SERVER must enforce its ow
 
 // ─── Opt-in authoritative check: the real Firestore engine ───────────────────
 
-function javaMajor(): number | null {
-  const r = spawnSync('java', ['-version'], { encoding: 'utf8' });
+function javaVersion(javaPath: string): number | null {
+  const r = spawnSync(javaPath, ['-version'], { encoding: 'utf8' });
   if (r.error) return null;
   const m = /version "(\d+)/.exec(`${r.stderr}${r.stdout}`);
   return m ? Number(m[1]) : null;
 }
 
+function findJdk(): { javaPath: string; major: number | null } {
+  const candidates = [
+    process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, 'bin', 'java') : null,
+    '/opt/homebrew/opt/openjdk@21/bin/java',
+    '/usr/local/opt/openjdk@21/bin/java',
+    'java'
+  ].filter((candidate): candidate is string => Boolean(candidate));
+  let fallback: { javaPath: string; major: number | null } | null = null;
+  for (const javaPath of candidates) {
+    if (javaPath !== 'java' && !fs.existsSync(javaPath)) continue;
+    const major = javaVersion(javaPath);
+    if (major !== null && major >= 21) return { javaPath, major };
+    if (!fallback) fallback = { javaPath, major };
+  }
+  return fallback ?? { javaPath: 'java', major: null };
+}
+
 test('the authoritative emulator check is available and its blocker is explicit', () => {
-  const major = javaMajor();
-  if (major !== null && major >= 21) {
-    const r = spawnSync('npm', ['run', 'test:firestore-emulator'], { encoding: 'utf8', timeout: 300_000 });
+  const jdk = findJdk();
+  if (jdk.major !== null && jdk.major >= 21) {
+    const env = { ...process.env };
+    if (jdk.javaPath !== 'java') env.JAVA_HOME = path.dirname(path.dirname(jdk.javaPath));
+    const r = spawnSync('npm', ['run', 'test:firestore-emulator'], { encoding: 'utf8', timeout: 300_000, env });
     assert.equal(r.status, 0, `emulator isolation run failed:\n${r.stdout}\n${r.stderr}`);
-    console.log('  ✔ Firestore emulator isolation proved against the real engine.');
+    console.log(`  ✔ Firestore emulator isolation proved against the real engine (JDK ${jdk.major}).`);
     return;
   }
   // Do not silently pass. Record the exact reason and the exact command.
   console.log(
-    `  ⚠ SKIPPED: the Firestore emulator needs JDK 21+ (found ${major === null ? 'no java on PATH' : `JDK ${major}`}).\n` +
+    `  ⚠ SKIPPED: the Firestore emulator needs JDK 21+ (found ${jdk.major === null ? 'no java on PATH' : `JDK ${jdk.major}`}).\n` +
     '    This isolation proof is FIXED_UNVERIFIED in this environment.\n' +
     '    Run `npm run test:firestore-emulator` on a JDK 21 machine to verify it against the real engine.'
   );
-  assert.ok(major === null || major < 21, 'if a JDK 21+ is present the emulator run must actually execute');
+  assert.ok(jdk.major === null || jdk.major < 21, 'if a JDK 21+ is present the emulator run must actually execute');
 });
 
 console.log('Firestore isolation assertions passed.');

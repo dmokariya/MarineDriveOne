@@ -2,7 +2,8 @@
 // Authoritative Firestore isolation proof: boots the REAL Firestore emulator with
 // this repository's firestore.rules and drives the access matrix over the
 // emulator REST API. No @firebase/rules-unit-testing dependency is required —
-// the emulator's Authorization: Bearer <uid> header maps directly to rules auth.
+// the emulator's `Authorization: Bearer <unsigned JWT with sub/user_id>` header
+// populates rules auth. A bare UID is rejected by the engine as an invalid JWT.
 //
 // Requires JDK 21+ (firebase-tools refuses older runtimes) and a free port 8181.
 // Usage: npm run test:firestore-emulator
@@ -41,9 +42,14 @@ function waitForPort(port: number, timeoutMs: number): Promise<void> {
 }
 
 type Auth = { name: string; token: string | null };
+function authToken(uid: string): string {
+  const header = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url');
+  const payload = Buffer.from(JSON.stringify({ sub: uid, user_id: uid, email: `${uid}@example.com` })).toString('base64url');
+  return `${header}.${payload}.`;
+}
 const ANON: Auth = { name: 'anonymous', token: null };
-const ALICE: Auth = { name: 'alice', token: 'alice-uid' };
-const BOB: Auth = { name: 'bob', token: 'bob-uid' };
+const ALICE: Auth = { name: 'alice', token: authToken('alice-uid') };
+const BOB: Auth = { name: 'bob', token: authToken('bob-uid') };
 
 async function allowed(auth: Auth, docPath: string): Promise<boolean> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -57,6 +63,15 @@ function check(label: string, actual: boolean, expected: boolean): void {
   const ok = actual === expected;
   if (!ok) failures += 1;
   console.log(`${ok ? '  ✔' : '  ✘'} ${label}: ${actual ? 'ALLOWED' : 'DENIED'} (expected ${expected ? 'ALLOWED' : 'DENIED'})`);
+}
+
+function toRestFields(raw: string): Record<string, unknown> {
+  const parsed = JSON.parse(raw) as Record<string, unknown>;
+  const fields: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(parsed)) {
+    fields[key] = typeof value === 'number' ? { integerValue: String(value) } : { stringValue: String(value) };
+  }
+  return fields;
 }
 
 const major = javaMajor();
@@ -94,10 +109,13 @@ try {
     ['trade_journal/j1', '{"entry":"x"}']
   ];
   for (const [doc, fields] of seed) {
-    const res = await fetch(`${BASE}/${doc}`, {
-      method: 'PATCH',
+    const slash = doc.lastIndexOf('/');
+    const parent = doc.slice(0, slash);
+    const documentId = doc.slice(slash + 1);
+    const res = await fetch(`${BASE}/${parent}?documentId=${encodeURIComponent(documentId)}`, {
+      method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' },
-      body: JSON.stringify({ fields: JSON.parse(fields) })
+      body: JSON.stringify({ fields: toRestFields(fields) })
     });
     if (res.status >= 300) throw new Error(`seed ${doc} failed: HTTP ${res.status} ${await res.text()}`);
   }
