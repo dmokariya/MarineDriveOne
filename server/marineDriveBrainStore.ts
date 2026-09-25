@@ -27,6 +27,7 @@ import { getCachedLiteBook, isLiteBookEnabled, loadLiteBook } from './marineDriv
 import { getAutoTraderStatus } from './autoTraderState.js';
 import { getSelectionFilterDecisions } from './marineDriveSelectionStore.js';
 import { LEARNING_EPOCH_ID } from '../src/utils/learningEpoch.js';
+import { isTrustedLearningOutcome } from '../src/utils/shadowEvidence.js';
 
 const REF: DurableDocRef = {
   collection: 'marinedrive_server_state',
@@ -202,10 +203,11 @@ function inferInstrumentType(row: Record<string, unknown>): string {
   return cat.includes('FNO') || cat.includes('OPTION') ? 'OPTION' : 'EQUITY';
 }
 
-function toCohortRows(records: readonly unknown[]): CohortEdgeRow[] {
+export function trustedCohortRows(records: readonly unknown[]): CohortEdgeRow[] {
   const out: CohortEdgeRow[] = [];
   for (const item of records || []) {
     if (!item || typeof item !== 'object') continue;
+    if (!isTrustedLearningOutcome(item as any)) continue;
     const r = item as Record<string, unknown>;
     out.push({
       instrumentType: inferInstrumentType(r),
@@ -246,7 +248,7 @@ export async function evaluateAndCommitBrain(nowMs: number = Date.now()): Promis
   const next: BrainPersistedState = {
     statuses: result.statuses,
     cohortDeltas: Object.fromEntries(brainRankDeltas(records)),
-    cohortEdgeGates: Object.fromEntries(computeCohortEdgeGates(toCohortRows(records))),
+    cohortEdgeGates: Object.fromEntries(computeCohortEdgeGates(trustedCohortRows(records))),
     filterDamping: brainFilterDamping(await getSelectionFilterDecisions()),
     events: mergeBrainEvents(previous.events, result.events),
     lastEvaluatedAtMs: nowMs,

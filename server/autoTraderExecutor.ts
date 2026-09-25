@@ -890,6 +890,20 @@ export async function executeServerLiveEntry(
     return { position: null, disposition: 'DUPLICATE_EXISTING_POSITION', reason: claim.reason };
   }
   try {
+    const finalAuthority = await revalidateNewExposureAuthority('AUTO_LIVE');
+    if (!finalAuthority.allowed) {
+      await updateLiveEntryIntent(intentKey, {
+        status: 'REJECTED',
+        providerOrderId: null,
+        note: `FINAL_GATE [${finalAuthority.code}]: ${finalAuthority.reason}`
+      }).catch(() => undefined);
+      await releaseLiveEntryIntent(intentKey).catch(() => undefined);
+      return {
+        position: null,
+        disposition: 'REJECTED_EXECUTION',
+        reason: `NEW_EXPOSURE_BLOCKED_AT_SUBMISSION [${finalAuthority.code}]: ${finalAuthority.reason}`
+      };
+    }
     const res = await submitEconomicOrder(adapter, intent, {
       symbol: signal.symbol,
       qty: prep.quantity,

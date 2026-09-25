@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -143,6 +143,17 @@ test('the final gate fails closed when the shared state is unreachable', async (
   assert.equal(res.disposition, 'REJECTED_EXECUTION');
   assert.match(res.reason, /NEW_EXPOSURE_BLOCKED \[CONTROL_STATE_UNAVAILABLE\]/);
   assert.equal(fake.placeCalls, 0, 'an unreachable control state must never fall back to a local allow');
+});
+
+test('a fresh authority check runs between the intent claim and provider submission', () => {
+  const src = readFileSync(path.join(process.cwd(), 'server/autoTraderExecutor.ts'), 'utf8');
+  const claimIdx = src.indexOf('claimLiveEntryIntent({');
+  const submitIdx = src.indexOf('submitEconomicOrder(adapter, intent');
+  assert.ok(claimIdx > 0 && submitIdx > claimIdx, 'claim precedes the provider call');
+  const gateIndexes = [...src.matchAll(/revalidateNewExposureAuthority\('AUTO_LIVE'\)/g)].map((m) => m.index ?? -1);
+  assert.ok(gateIndexes.length >= 2, `expected a cycle gate and a final gate, found ${gateIndexes.length}`);
+  const finalGateIdx = Math.max(...gateIndexes);
+  assert.ok(finalGateIdx > claimIdx && finalGateIdx < submitIdx, 'the last fresh STOP/arm/risk/S1 read happens immediately before submitEconomicOrder');
 });
 
 test('accepted S3 entry registers SERVER-owned management metadata (S4 can manage it)', async () => {

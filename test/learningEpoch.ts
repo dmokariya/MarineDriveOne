@@ -13,6 +13,8 @@ import {
   setLearningEpochForTests
 } from '../src/utils/learningEpoch.js';
 import { isCompatibleSeedGeneration } from '../server/quantMemorySnapshot.js';
+import { trustedCohortRows } from '../server/marineDriveBrainStore.js';
+import { computeCohortEdgeGates } from '../src/utils/cohortEdgeGate.js';
 
 const EPOCH = Date.parse('2030-01-01T00:00:00.000Z');
 
@@ -110,6 +112,26 @@ test('Brain derived state is epoch-scoped and resets on an epoch change', () => 
   assert.match(brain, /void saveBrainState\(cache, true\)/, 'the epoch reset is persisted immediately, not only on a later evaluation');
   const server = fs.readFileSync(path.join(process.cwd(), 'server.ts'), 'utf8');
   assert.match(server, /loadBrainState\(\)/, 'boot normalizes derived Brain state so a restart cannot keep a pre-epoch snapshot');
+});
+
+test('Brain cohort edge gates are computed from trusted post-epoch rows only', () => {
+  setLearningEpochForTests(EPOCH);
+  const rows = (timestampMs: number) => Array.from({ length: 25 }, (_, i) => liveOutcome({
+    id: `cohort-${timestampMs}-${i}`,
+    timestampMs,
+    rMultiple: -5,
+    direction: 'BUY',
+    instrumentType: 'EQUITY',
+    category: 'EQUITY_INTRADAY',
+    marketRegime: 'BULLISH_TREND'
+  }));
+  const preEpoch = trustedCohortRows(rows(EPOCH - 1000));
+  assert.equal(preEpoch.length, 0, 'pre-epoch rows never reach the cohort gate');
+  assert.equal(computeCohortEdgeGates(preEpoch).size, 0, 'no gate can be built from pre-epoch evidence');
+  const postEpoch = trustedCohortRows(rows(EPOCH + 1000));
+  assert.equal(postEpoch.length, 25, 'post-epoch trusted rows are admitted');
+  assert.ok(computeCohortEdgeGates(postEpoch).size > 0, 'a confidently negative post-epoch cohort still gates');
+  resetLearningEpochForTests();
 });
 
 test('the epoch boundary never touches execution or position management', () => {
