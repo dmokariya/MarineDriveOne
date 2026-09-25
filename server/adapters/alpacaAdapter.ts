@@ -556,6 +556,50 @@ export class AlpacaServerAdapter {
   }
 
   /**
+   * Historical bars over an explicit [start, end] window, paginated (bounded).
+   * Alpaca: GET /v2/stocks/{symbol}/bars?timeframe=..&start=..&end=..&limit=..&page_token=..
+   * Research-only helper; never used for live quotes or execution.
+   */
+  async getHistoricalBarsRange(
+    symbol: string,
+    timeframe: string,
+    startISO: string,
+    endISO: string,
+    maxPages = 5
+  ): Promise<Array<{ t: string; o: number; h: number; l: number; c: number; v: number }>> {
+    if (!this.hasCredentials()) throw new Error('Alpaca credentials unavailable.');
+    const feed: 'sip' | 'iex' = this.dataFeed === 'SIP' ? 'sip' : 'iex';
+    const out: Array<{ t: string; o: number; h: number; l: number; c: number; v: number }> = [];
+    let pageToken: string | null = null;
+    for (let page = 0; page < Math.max(1, Math.min(maxPages, 20)); page++) {
+      const params = new URLSearchParams({
+        timeframe,
+        start: startISO,
+        end: endISO,
+        limit: '10000',
+        feed,
+        adjustment: 'split'
+      });
+      if (pageToken) params.set('page_token', pageToken);
+      const res = await fetchWithTimeout(`${this.dataUrl}/v2/stocks/${encodeURIComponent(symbol)}/bars?${params.toString()}`, {
+        headers: this.getHeaders()
+      });
+      if (!res.ok) {
+        if (page === 0 && (res.status === 403 || res.status === 422)) {
+          // Feed not entitled for history; surface clearly (caller decides).
+          throw new Error(`Historical bars unavailable for ${symbol} (HTTP ${res.status}); SIP history may require a paid subscription.`);
+        }
+        throw new Error(`Failed to fetch historical bars for ${symbol}: HTTP ${res.status}`);
+      }
+      const body = await res.json() as { bars?: typeof out; next_page_token?: string | null };
+      if (Array.isArray(body?.bars)) out.push(...body.bars);
+      pageToken = body?.next_page_token || null;
+      if (!pageToken) break;
+    }
+    return out;
+  }
+
+  /**
    * Most-active US stocks (research discovery only).
    * Alpaca endpoint: GET /v1beta1/screener/stocks/most-actives?by=volume|trades&top=N
    * Returns `{ most_actives: [{symbol, volume, trade_count}], last_updated }`.

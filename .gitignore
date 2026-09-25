@@ -43,6 +43,8 @@ data/live_position_metadata.json
 data/marinedrive_brain.json
 data/marinedrive_selection_ledger.json
 data/marinedrive_lite_book.json
+data/marinedrive_exit_paths.json
+data/historical_research.json
 
 # Retain only seed fixtures
 !data/seed_*.json

@@ -15,6 +15,7 @@
     "lint": "tsc --noEmit",
     "test": "node scripts/run-tests.mjs",
     "edge-report": "tsx scripts/edgeReport.ts",
+    "historical-research": "tsx scripts/historicalResearch.ts",
     "verify-fix": "node scripts/verify-fix.mjs"
   },
   "dependencies": {

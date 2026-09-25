@@ -34,6 +34,7 @@ import { runLiveExitMonitorCycle } from "./server/liveExitMonitor.js";
 import { startLearningScheduler } from "./server/learningScheduler.js";
 import { registerShadowSampleRoutes } from "./server/routes/shadowSampleRoutes.js";
 import { registerLearningPipelineRoutes } from "./server/routes/learningPipelineRoutes.js";
+import { registerResearchRoutes } from "./server/routes/researchRoutes.js";
 import { registerVerificationRoutes } from "./server/routes/verificationRoutes.js";
 import { registerDiagnosticRoutes } from "./server/routes/diagnosticRoutes.js";
 import { registerMarineDriveBrainRoutes } from "./server/routes/marineDriveBrainRoutes.js";
@@ -221,6 +222,7 @@ async function startServer() {
   registerRegimeMatrixRoutes(app, requireTerminalAuth);
   registerShadowSampleRoutes(app, requireTerminalAuth);
   registerLearningPipelineRoutes(app, requireTerminalAuth);
+  registerResearchRoutes(app, requireTerminalAuth);
   registerMarineDriveBrainRoutes(app, requireTerminalAuth);
   registerAiRoutes(app, requireTerminalAuth, getGeminiClient);
 
