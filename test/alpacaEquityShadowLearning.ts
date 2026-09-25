@@ -25,6 +25,11 @@ import { evaluateExecutionQuoteEligibility } from '../src/utils/executionEligibi
 import { evaluateAutoTraderCandidatePolicy } from '../src/utils/autoTraderCandidatePolicy.js';
 import type { ActivePosition, LiveTradeSignal } from '../src/types.js';
 import type { EmpiricalTradeOutcome } from '../src/utils/probabilityCalibrator.js';
+import {
+  calibrateStrategyProbability,
+  clearStoredEmpiricalOutcomes,
+  recordEmpiricalOutcome
+} from '../src/utils/probabilityCalibrator.js';
 
 const T0 = Date.now();
 const SYMBOL = 'AAPL';
@@ -178,6 +183,7 @@ const openPos: ActivePosition = {
   bidPriceAtEntry: entryPrep.bestBid,
   askPriceAtEntry: entryPrep.bestAsk,
   executableDepthAtEntry: entryPrep.executableDepth,
+  entryDepth: entryQuote.depth.sell.slice(0, 5),
   instrumentToken: entryPrep.instrumentToken,
   quoteSource: 'ALPACA_LIVE',
   mode: 'SHADOW',
@@ -243,9 +249,11 @@ const outcome: EmpiricalTradeOutcome = {
     bidPriceAtEntry: 220.45,
     askPriceAtEntry: 220.55,
     executableDepthAtEntry: entryPrep.executableDepth,
+    entryDepth: entryQuote.depth.sell.slice(0, 5),
     bidPriceAtExit: 223.95,
     askPriceAtExit: 224.05,
     executableDepthAtExit: exitPrep.executableDepthAtExit,
+    exitDepth: exitQuote.depth.buy.slice(0, 5),
     entryQuoteTimestampMs: T0 - 1000,
     exitQuoteTimestampMs: T0 + 1000
   }
@@ -254,4 +262,50 @@ const outcome: EmpiricalTradeOutcome = {
 assert.equal(hasCompleteShadowEvidenceProof(outcome), true, 'complete equity entry+exit proof is valid');
 assert.equal(isTrustedLearningOutcome(outcome), true, 'verified equity AUTO Shadow outcome is trusted learning (no OPRA required)');
 
-console.log('Alpaca equity Shadow learning: assertions passed (equity quote → verified entry → exit → trusted learning without OPRA).');
+const completeProof = outcome.evidenceProof!;
+const untrustedOutcomes: EmpiricalTradeOutcome[] = [
+  { ...outcome, id: 'out_eq_fallback', quoteSource: 'ALPACA_FALLBACK' },
+  { ...outcome, id: 'out_eq_simulated', quoteSource: 'SHADOW_SIMULATED', executionQuality: 'UNVERIFIED' },
+  {
+    ...outcome,
+    id: 'out_eq_stale',
+    evidenceProof: { ...completeProof, exitQuoteTimestampMs: outcome.timestampMs - 10_001 }
+  },
+  {
+    ...outcome,
+    id: 'out_eq_incomplete',
+    evidenceProof: undefined
+  },
+  {
+    ...outcome,
+    id: 'out_eq_bad_lot',
+    evidenceProof: { ...completeProof, lotSizeAtEntry: 0 }
+  },
+  {
+    ...outcome,
+    id: 'out_eq_no_depth',
+    evidenceProof: { ...completeProof, executableDepthAtEntry: 0, entryDepth: [] }
+  }
+];
+for (const candidate of untrustedOutcomes) {
+  assert.equal(isTrustedLearningOutcome(candidate), false, `${candidate.id} must not enter learning`);
+}
+
+clearStoredEmpiricalOutcomes();
+recordEmpiricalOutcome(outcome);
+for (const candidate of untrustedOutcomes) recordEmpiricalOutcome(candidate);
+const calibration = calibrateStrategyProbability(
+  'SHADOW_EXPLORATION_V1',
+  'EQUITY_INTRADAY',
+  'BULLISH_TREND'
+);
+assert.equal(calibration.sampleSize, 1, 'calibration admits only the complete fresh Alpaca outcome');
+assert.equal(calibration.wins, 1);
+assert.equal(calibration.losses, 0);
+assert.equal(calibration.empiricalWinRatePct, 100);
+assert.equal(calibration.hasValidatedSample, false);
+assert.match(calibration.evidenceLabel, /N=1/);
+assert.match(calibration.evidenceLabel, /AUTO 1 \/ MANUAL 0/);
+clearStoredEmpiricalOutcomes();
+
+console.log('Alpaca equity Shadow learning: assertions passed (equity quote → verified entry → exit → trusted calibration; fallback/stale/incomplete rows excluded).');
