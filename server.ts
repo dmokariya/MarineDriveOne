@@ -132,12 +132,16 @@ async function startServer() {
   // execution filters back to defaults.
   setServerExecutorConfig(getAutoTraderStatus().launchConfig);
   startServerExecutorLoop();
-  // Bounded server-side LIVE exit observability (F-08): alerts on stop/target
-  // breaches with no browser attached. Observability only — places no orders.
+  // S4: server-owned autonomous LIVE management (protection + reduce-only exits
+  // + emergency flatten availability). Runs with no browser attached and is NOT
+  // gated on the LIVE entry arm, the AutoTrader running state, or the Brain: the
+  // ability to open NEW exposure is separate from the obligation to safely
+  // manage EXISTING exposure.
   const liveExitMonitorTimer = setInterval(() => {
     void runLiveExitMonitorCycle().catch(() => {});
   }, 30_000);
   liveExitMonitorTimer.unref?.();
+  void runLiveExitMonitorCycle().catch(() => {});
 
   // Server-side learning pipeline scheduler: runs the learning pipeline on a
   // bounded cadence during market hours so evidence observation continues

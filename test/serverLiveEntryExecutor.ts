@@ -17,6 +17,8 @@ const {
   setServerAlpacaAdapterForTests,
   resetServerExecutorForTests
 } = await import('../server/autoTraderExecutor.js');
+const { clearLiveEntryIntentsForTests } = await import('../server/liveEntryIntentStore.js');
+const { loadLivePositions, saveLivePositions } = await import('../server/livePositionStore.js');
 
 type Behavior = 'normal' | 'timeoutAfterAccept' | 'timeoutBeforeAccept' | 'reject';
 class FakeAlpaca {
@@ -25,6 +27,7 @@ class FakeAlpaca {
   public behavior: Behavior = 'normal';
   public isPaper = false;
   public positions: any[] = [];
+  public positionsError = false;
   private seq = 0;
   hasCredentials() { return true; }
   async placeOrder(order: any) {
@@ -39,7 +42,7 @@ class FakeAlpaca {
     return rec;
   }
   async getOrderByClientOrderId(cid: string) { return this.orders.get(cid) ?? null; }
-  async getPositions() { return this.positions; }
+  async getPositions() { if (this.positionsError) throw new Error('provider positions unavailable'); return this.positions; }
 }
 
 const NOW = Date.now();
@@ -59,14 +62,18 @@ function quote(source = 'ALPACA_LIVE') {
   return { source, instrumentToken: 'AAPL', lotSize: 1, timestampMs: NOW, lastPrice: 100, volume: 1000, changePct: 1, oi: 0, isLtpAvailable: true, exchange: 'NASDAQ', depth: { buy: [{ price: 99.9, quantity: 10 }], sell: [{ price: 100.1, quantity: 10 }] } };
 }
 
-function install(fake: FakeAlpaca) {
+async function install(fake: FakeAlpaca) {
   resetServerExecutorForTests();
   setServerAlpacaAdapterForTests(() => fake as any);
+  // Each case starts from a clean S3 durable intent ledger + management store so
+  // one test's claim can never mask another test's first submission.
+  await clearLiveEntryIntentsForTests();
+  await saveLivePositions([]);
 }
 
 test('normal: candidate → one Alpaca order with deterministic client id', async () => {
   const fake = new FakeAlpaca();
-  install(fake);
+  await install(fake);
   const res = await executeServerLiveEntry(signal(), { AAPL: quote() }, NOW);
   assert.equal(res.disposition, 'OPENED');
   assert.equal(fake.orders.size, 1, 'exactly one economic entry');
@@ -74,18 +81,74 @@ test('normal: candidate → one Alpaca order with deterministic client id', asyn
   assert.ok(/^md-[0-9a-f]{16}$/.test(cid), `deterministic client_order_id, got ${cid}`);
 });
 
-test('duplicate candidate → one economic order (deterministic id dedupe)', async () => {
+test('accepted S3 entry registers SERVER-owned management metadata (S4 can manage it)', async () => {
   const fake = new FakeAlpaca();
-  install(fake);
+  await install(fake);
   await executeServerLiveEntry(signal(), { AAPL: quote() }, NOW);
+  const metas = await loadLivePositions();
+  assert.equal(metas.length, 1, 'server owns the management row with no browser');
+  assert.equal(metas[0].origin, 'SERVER');
+  assert.equal(metas[0].symbol, 'AAPL');
+  assert.equal(metas[0].stopLossPrice, 95);
+  assert.equal(metas[0].targetPrice, 110);
+});
+
+test('a browser snapshot push cannot erase SERVER-owned management metadata', async () => {
+  const fake = new FakeAlpaca();
+  await install(fake);
   await executeServerLiveEntry(signal(), { AAPL: quote() }, NOW);
+  // Browser refresh pushes its own (empty) view of LIVE positions.
+  await saveLivePositions([]);
+  const metas = await loadLivePositions();
+  assert.equal(metas.length, 1, 'server-owned row survives a browser-authoritative replace');
+  assert.equal(metas[0].origin, 'SERVER');
+});
+
+test('duplicate candidate → one economic order (server intent claim)', async () => {
+  const fake = new FakeAlpaca();
+  await install(fake);
+  await executeServerLiveEntry(signal(), { AAPL: quote() }, NOW);
+  const second = await executeServerLiveEntry(signal(), { AAPL: quote() }, NOW);
+  assert.equal(second.disposition, 'DUPLICATE_EXISTING_POSITION');
+  assert.match(second.reason, /DUPLICATE_ENTRY_INTENT/);
   assert.equal(fake.orders.size, 1);
-  assert.equal(fake.placeCalls, 1, 'second attempt short-circuits at the pre-query');
+  assert.equal(fake.placeCalls, 1, 'second attempt never reaches the provider');
+});
+
+test('a DIFFERENT quantity for the same economic intent cannot create a second order', async () => {
+  const fake = new FakeAlpaca();
+  await install(fake);
+  await executeServerLiveEntry(signal(), { AAPL: quote() }, NOW);
+  // Sizing drift / re-size on a later cycle: quantity is NOT part of the intent key.
+  const resized = { ...signal(), id: 'SIG_AAPL_RESIZED' } as any;
+  resized.zerodhaPayload = { ...resized.zerodhaPayload, quantity: 7 };
+  const second = await executeServerLiveEntry(resized, { AAPL: quote() }, NOW);
+  assert.equal(second.disposition, 'DUPLICATE_EXISTING_POSITION');
+  assert.equal(fake.orders.size, 1, 'one economic entry despite a different order size');
+  assert.equal(fake.placeCalls, 1);
+});
+
+test('broker already holds the symbol → no second economic entry', async () => {
+  const fake = new FakeAlpaca();
+  await install(fake);
+  fake.positions = [{ symbol: 'AAPL', qty: '10' }];
+  const res = await executeServerLiveEntry(signal(), { AAPL: quote() }, NOW);
+  assert.equal(res.disposition, 'DUPLICATE_EXISTING_POSITION');
+  assert.equal(fake.placeCalls, 0, 'never submits on top of verified broker exposure');
+});
+
+test('broker position check unavailable → fail closed for new exposure', async () => {
+  const fake = new FakeAlpaca();
+  await install(fake);
+  fake.positionsError = true;
+  const res = await executeServerLiveEntry(signal(), { AAPL: quote() }, NOW);
+  assert.notEqual(res.disposition, 'OPENED');
+  assert.equal(fake.placeCalls, 0);
 });
 
 test('two instances racing the same candidate → one economic order', async () => {
   const fake = new FakeAlpaca();
-  install(fake);
+  await install(fake);
   await Promise.all([
     executeServerLiveEntry(signal(), { AAPL: quote() }, NOW),
     executeServerLiveEntry(signal(), { AAPL: quote() }, NOW)
@@ -96,7 +159,7 @@ test('two instances racing the same candidate → one economic order', async () 
 test('Alpaca accepted but response lost → resolved via deterministic id, no duplicate', async () => {
   const fake = new FakeAlpaca();
   fake.behavior = 'timeoutAfterAccept';
-  install(fake);
+  await install(fake);
   const res = await executeServerLiveEntry(signal(), { AAPL: quote() }, NOW);
   assert.equal(res.disposition, 'OPENED', 'broker acceptance discovered by query');
   assert.equal(fake.orders.size, 1, 'no duplicate order');
@@ -105,7 +168,7 @@ test('Alpaca accepted but response lost → resolved via deterministic id, no du
 test('timeout before acceptance → SUBMISSION_UNCERTAIN, no order, no blind retry', async () => {
   const fake = new FakeAlpaca();
   fake.behavior = 'timeoutBeforeAccept';
-  install(fake);
+  await install(fake);
   const res = await executeServerLiveEntry(signal(), { AAPL: quote() }, NOW);
   assert.notEqual(res.disposition, 'OPENED');
   assert.match(res.reason, /SUBMISSION_UNCERTAIN/);
@@ -116,7 +179,7 @@ test('timeout before acceptance → SUBMISSION_UNCERTAIN, no order, no blind ret
 test('rejected order → no position, no order', async () => {
   const fake = new FakeAlpaca();
   fake.behavior = 'reject';
-  install(fake);
+  await install(fake);
   const res = await executeServerLiveEntry(signal(), { AAPL: quote() }, NOW);
   assert.notEqual(res.disposition, 'OPENED');
   assert.equal(fake.orders.size, 0);
@@ -125,7 +188,7 @@ test('rejected order → no position, no order', async () => {
 test('PAPER host → no LIVE order', async () => {
   const fake = new FakeAlpaca();
   fake.isPaper = true;
-  install(fake);
+  await install(fake);
   const res = await executeServerLiveEntry(signal(), { AAPL: quote() }, NOW);
   assert.notEqual(res.disposition, 'OPENED');
   assert.equal(fake.placeCalls, 0);
@@ -133,7 +196,7 @@ test('PAPER host → no LIVE order', async () => {
 
 test('untrusted quote → no order', async () => {
   const fake = new FakeAlpaca();
-  install(fake);
+  await install(fake);
   const res = await executeServerLiveEntry(signal(), { AAPL: quote('INDICATIVE') }, NOW);
   assert.notEqual(res.disposition, 'OPENED');
   assert.equal(fake.placeCalls, 0);

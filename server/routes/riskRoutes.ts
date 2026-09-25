@@ -9,6 +9,7 @@ import {
   updateRiskParameters
 } from '../riskStore.js';
 import { createRequireTerminalAndOperatorAuth } from '../operatorAuth.js';
+import { runEmergencyFlatten } from '../liveEmergencyFlatten.js';
 import { notify } from '../alertPipeline.js';
 import {
   addPendingSquareOff,
@@ -25,6 +26,27 @@ function getReqUserId(req: any): string {
 }
 
 export function registerRiskRoutes(app: Express, requireTerminalAuth: RequestHandler): void {
+  // S4: server-owned emergency flatten. Reduce-only, broker-bounded, idempotent
+  // and deliberately INDEPENDENT of the LIVE entry arm: this must work when the
+  // arm is expired, the AutoTrader is stopped, or no browser is open. It requires
+  // the strongest authority (terminal + allow-listed verified operator).
+  app.post('/api/server/emergency-flatten', createRequireTerminalAndOperatorAuth(requireTerminalAuth), (req, res) => {
+    const userId = getReqUserId(req);
+    const symbols = Array.isArray(req.body?.symbols)
+      ? (req.body.symbols as unknown[]).map((s) => String(s)).slice(0, 50)
+      : undefined;
+    void runEmergencyFlatten({ symbols, reason: `operator:${userId}` })
+      .then((result) => {
+        console.log(
+          `[Emergency Flatten] operator=${userId} submitted=${result.submitted} alreadyFlat=${result.alreadyFlat} failed=${result.failed}`
+        );
+        res.json({ success: result.failed === 0, ...result });
+      })
+      .catch((err: unknown) => {
+        res.status(500).json({ success: false, error: err instanceof Error ? err.message : String(err) });
+      });
+  });
+
   app.get('/api/server/kill-switch', (req, res) => {
     const userId = getReqUserId(req);
     const state = getRiskState(userId);

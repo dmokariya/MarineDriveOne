@@ -53,9 +53,17 @@ export function getLiveExitMonitorStatus(): {
   };
 }
 
-/** Automatic server-side LIVE exits are OFF unless explicitly enabled. */
+/**
+ * Automatic server-side LIVE MANAGEMENT is ON by default.
+ *
+ * The end state is server-owned management: existing exposure stays protected and
+ * exitable with no browser attached, and management authority is INDEPENDENT of
+ * the LIVE entry arm. Set `ALPACA_SERVER_LIVE_EXITS=false` to fall back to
+ * observability-only (the legacy env name is kept so existing deployments and
+ * docs keep working; only the default is inverted).
+ */
 export function isServerLiveExitPlacementEnabled(): boolean {
-  return process.env.ALPACA_SERVER_LIVE_EXITS === 'true';
+  return String(process.env.ALPACA_SERVER_LIVE_EXITS ?? 'true').toLowerCase() !== 'false';
 }
 
 export async function runLiveExitMonitorCycle(nowMs: number = Date.now()): Promise<LiveExitMonitorResult> {
@@ -64,15 +72,14 @@ export async function runLiveExitMonitorCycle(nowMs: number = Date.now()): Promi
   if (inFlight) return idle;
   inFlight = true;
   try {
+    // S4: MANAGEMENT (protection/reduce-only exit) authority is INDEPENDENT of the
+    // ENTRY arm. An expired/never-armed/stopped LIVE arm controls NEW exposure
+    // only and must never strand existing exposure, so this path runs whenever the
+    // server has real broker credentials — it is not gated on arm, AutoTrader
+    // running state, browser presence, or the Brain.
     const adapter = getAlpacaServerAdapter();
     // Live only: paper is not real capital and SHADOW has no broker position.
     if (!adapter.hasCredentials() || adapter.isPaper) return idle;
-    // S4: MANAGEMENT (protection/reduce-only exit) authority is INDEPENDENT of the
-    // ENTRY arm. An expired/never-armed LIVE arm controls NEW exposure only and
-    // must never strand existing exposure. Placement itself stays behind the
-    // explicit ALPACA_SERVER_LIVE_EXITS gate.
-    const managementAuthorized = true;
-    if (!managementAuthorized) return idle;
 
     const positions = await loadLivePositions();
     if (positions.length === 0) return idle;
@@ -87,7 +94,9 @@ export async function runLiveExitMonitorCycle(nowMs: number = Date.now()): Promi
     let placed = 0;
     const hit: string[] = [];
     const stillOpen: typeof positions = [];
-    // Cache broker truth once per cycle (dedupe + flat checks).
+    // Cache broker truth once per cycle (dedupe + flat checks). The SIGNED broker
+    // quantity determines the exit side and bound — metadata direction is only a
+    // hint, so a stale browser/server row can never turn an exit into new exposure.
     let brokerQtyBySymbol: Map<string, number> | null = null;
     let openOrderSymbols: Set<string> | null = null;
 
@@ -129,9 +138,10 @@ export async function runLiveExitMonitorCycle(nowMs: number = Date.now()): Promi
 
         // Dedicated server-owned reduce-only exit with deterministic economic
         // identity (idempotent across retries/two instances/stale owners).
+        // Side comes from the SIGNED broker position, never from stored metadata.
         const submit = await submitReduceOnlyExit(adapter as unknown as LiveOrderAdapter, {
           symbol: p.symbol,
-          positionSide: p.direction,
+          positionSide: brokerQty > 0 ? 'BUY' : 'SELL',
           desiredQuantity: Number(p.quantity) || 0,
           sessionKey: `${p.symbol}|${p.direction}|${p.openedAtMs}`,
           knownBrokerQuantity: Math.abs(brokerQty)

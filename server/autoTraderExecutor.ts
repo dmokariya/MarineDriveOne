@@ -62,8 +62,10 @@ import { fetchServerCandles } from './serverCandleProvider.js';
 import { filterTradableEquities } from './serverAssetProvider.js';
 import { loadExitPaths, noteOpenTick, notePositionClose, observePostExit, getExitPathRecords } from './exitPathStore.js';
 import { getAlpacaServerAdapter } from './adapters/alpacaAdapter.js';
-import { submitEconomicOrder, type LiveOrderAdapter } from './serverLiveExecution.js';
+import { submitEconomicOrder, deriveEconomicIntentId, type LiveOrderAdapter } from './serverLiveExecution.js';
 import { isLiveArmed } from './liveArmStore.js';
+import { buildLiveEntryIntentKey, claimLiveEntryIntent, updateLiveEntryIntent, releaseLiveEntryIntent } from './liveEntryIntentStore.js';
+import { upsertLivePositionMeta } from './livePositionStore.js';
 import { parseOCCSymbol } from '../src/utils/occOptionParser.js';
 import { recordOutcomeToDb, hasOutcomeById, type DbEmpiricalOutcome } from './tradeEvidenceStore.js';
 import { getAutoTraderStatus, recordHeartbeat, markServerExecutorInactive } from './autoTraderState.js';
@@ -776,19 +778,65 @@ export async function executeServerLiveEntry(
   if (!q || q.source !== 'ALPACA_LIVE') {
     return { position: null, disposition: 'REJECTED_QUOTE', reason: 'No trusted ALPACA_LIVE quote for LIVE entry.' };
   }
+  // Broker is truth for existing exposure. Never open a SECOND economic entry on a
+  // symbol the broker already holds (a different strategy/sizing produces a
+  // different intent key, so the intent claim alone cannot see it).
+  try {
+    const brokerPositions = (await adapter.getPositions()) as any[];
+    const existingExposure = (brokerPositions || []).find(
+      (p) => String(p?.symbol ?? '').toUpperCase() === signal.symbol.toUpperCase() && Math.abs(Number(p?.qty ?? 0)) > 0
+    );
+    if (existingExposure) {
+      return {
+        position: null,
+        disposition: 'DUPLICATE_EXISTING_POSITION',
+        reason: `Broker already holds ${existingExposure.qty} ${signal.symbol}; no second economic entry.`
+      };
+    }
+  } catch (posErr: unknown) {
+    // Broker truth unavailable → fail closed for NEW exposure only.
+    return { position: null, disposition: 'REJECTED_EXECUTION', reason: `Broker position check unavailable: ${posErr instanceof Error ? posErr.message : String(posErr)}` };
+  }
   const prep = prepareShadowPositionEntry(signal, q, nowMs);
   if (!prep.approved) {
     return { position: null, disposition: 'REJECTED_EXECUTION', reason: prep.blockReason || 'LIVE entry preparation not approved.' };
   }
   const side: 'buy' | 'sell' = signal.direction === 'BUY' ? 'buy' : 'sell';
+  const strategyVersion = signal.strategyVersion || 'SHADOW_EXPLORATION_V1';
+  const sessionKey = etDateKey(nowMs);
   const intent = {
     action: 'ENTRY' as const,
     symbol: signal.symbol,
     side,
     quantity: prep.quantity,
-    strategyVersion: signal.strategyVersion || 'SHADOW_EXPLORATION_V1',
-    sessionKey: etDateKey(nowMs)
+    strategyVersion,
+    sessionKey
   };
+  // S3 ECONOMIC IDEMPOTENCY. The deterministic client_order_id stops two orders
+  // with the SAME basis from both filling; this durable server-side claim stops
+  // two DIFFERENT orders (sizing drift, restart re-size, second instance) for the
+  // SAME economic intent. Taken BEFORE the provider call.
+  const intentKey = buildLiveEntryIntentKey({
+    symbol: signal.symbol,
+    direction: signal.direction,
+    strategyVersion,
+    sessionKey
+  });
+  const claim = await claimLiveEntryIntent({
+    key: intentKey,
+    clientOrderId: deriveEconomicIntentId(intent),
+    symbol: signal.symbol,
+    direction: signal.direction,
+    quantity: prep.quantity,
+    strategyVersion,
+    sessionKey,
+    stopLossPrice: Number(signal.stopLossPrice) || null,
+    targetPrice: Number(signal.targetPrice) || null,
+    nowMs
+  });
+  if (claim.claimed === false) {
+    return { position: null, disposition: 'DUPLICATE_EXISTING_POSITION', reason: claim.reason };
+  }
   try {
     const res = await submitEconomicOrder(adapter, intent, {
       symbol: signal.symbol,
@@ -799,6 +847,25 @@ export async function executeServerLiveEntry(
     });
     if (res.status === 'ACCEPTED' || res.status === 'ALREADY_SUBMITTED') {
       // Broker truth is established by reconciliation; never invent a position or
+      // learning evidence here (no fill is assumed). What we DO record is the
+      // server-owned MANAGEMENT metadata, so S4 can protect/manage this exposure
+      // with no browser attached.
+      await upsertLivePositionMeta({
+        symbol: signal.symbol.toUpperCase(),
+        direction: signal.direction,
+        quantity: prep.quantity,
+        stopLossPrice: Number(signal.stopLossPrice) || null,
+        targetPrice: Number(signal.targetPrice) || null,
+        orderId: res.orderId || res.clientOrderId,
+        openedAtMs: nowMs,
+        origin: 'SERVER'
+      }).catch(() => undefined);
+      await updateLiveEntryIntent(intentKey, {
+        status: res.status,
+        providerOrderId: res.orderId || null,
+        note: 'Accepted by provider; awaiting broker reconciliation into the canonical LIVE book.'
+      }).catch(() => undefined);
+      // Broker truth is established by reconciliation; never invent a position or
       // learning evidence here (no fill is assumed).
       return {
         position: null,
@@ -807,11 +874,25 @@ export async function executeServerLiveEntry(
       };
     }
     if (res.status === 'SUBMISSION_UNCERTAIN') {
+      // The broker MAY hold this order. Keep the claim: releasing it would allow a
+      // second real order for one economic intent.
+      await updateLiveEntryIntent(intentKey, {
+        status: 'UNCERTAIN',
+        providerOrderId: null,
+        note: res.reason || 'Response lost; not retried.'
+      }).catch(() => undefined);
       return { position: null, disposition: 'REJECTED_EXECUTION', reason: `SUBMISSION_UNCERTAIN ${res.clientOrderId}: ${res.reason || 'response lost; will not blind-retry'}` };
     }
+    // Definitive broker rejection: no order exists, so the claim may be released
+    // and the setup reconsidered later in the same session.
+    await updateLiveEntryIntent(intentKey, { status: 'REJECTED', providerOrderId: null, note: res.reason || 'Rejected.' }).catch(() => undefined);
+    await releaseLiveEntryIntent(intentKey).catch(() => undefined);
     return { position: null, disposition: 'REJECTED_EXECUTION', reason: res.reason || 'LIVE order rejected.' };
   } catch (err: unknown) {
-    return { position: null, disposition: 'REJECTED_EXECUTION', reason: err instanceof Error ? err.message : String(err) };
+    const message = err instanceof Error ? err.message : String(err);
+    // A thrown error is NOT proof the broker rejected: keep the claim.
+    await updateLiveEntryIntent(intentKey, { status: 'UNCERTAIN', providerOrderId: null, note: message }).catch(() => undefined);
+    return { position: null, disposition: 'REJECTED_EXECUTION', reason: message };
   }
 }
 

@@ -125,6 +125,8 @@ const suites = [
   "test/liveBookWiring.ts",
   "test/liveAuthorityReconciliation.ts",
   "test/liveManagementAuthority.ts",
+  "test/liveManagementBehavior.ts",
+  "test/liveEntryIntentStore.ts",
   "test/serverLiveExecution.ts",
   "test/serverLiveEntryExecutor.ts",
   "test/s3BrowserRetirement.ts",

@@ -27,17 +27,24 @@ test('server quote-observation corroboration (F-15)', async (t) => {
   });
 });
 
-test('server-side LIVE exit placement is OFF by default (F-08)', async (t) => {
+test('server-owned LIVE management is ON by default with an explicit opt-out (S4)', async (t) => {
   const prev = process.env.ALPACA_SERVER_LIVE_EXITS;
   t.after(() => {
     if (prev === undefined) delete process.env.ALPACA_SERVER_LIVE_EXITS; else process.env.ALPACA_SERVER_LIVE_EXITS = prev;
   });
 
+  // The required end state: the server autonomously manages EXISTING exposure.
+  // Defaulting to off would strand a LIVE position with no browser attached.
   delete process.env.ALPACA_SERVER_LIVE_EXITS;
-  assert.equal(isServerLiveExitPlacementEnabled(), false, 'placement must default OFF');
-  assert.equal(isServerLiveExitPlacementImplemented(), false);
+  assert.equal(isServerLiveExitPlacementEnabled(), true, 'management must default ON');
+  assert.equal(isServerLiveExitPlacementImplemented(), true);
 
   process.env.ALPACA_SERVER_LIVE_EXITS = 'true';
-  assert.equal(isServerLiveExitPlacementEnabled(), true, 'explicit opt-in enables placement');
+  assert.equal(isServerLiveExitPlacementEnabled(), true, 'explicit opt-in still enables placement');
   assert.equal(isServerLiveExitPlacementImplemented(), true);
+
+  // Escape hatch is preserved for operators who want observability only.
+  process.env.ALPACA_SERVER_LIVE_EXITS = 'false';
+  assert.equal(isServerLiveExitPlacementEnabled(), false, 'explicit opt-out returns to observability-only');
+  assert.equal(isServerLiveExitPlacementImplemented(), false);
 });
