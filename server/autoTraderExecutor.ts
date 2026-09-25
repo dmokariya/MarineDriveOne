@@ -34,7 +34,7 @@ import {
 import { availableAutoSlots } from '../src/utils/autoTraderCapacity.js';
 import { rankAutoTraderCandidates } from '../src/utils/autoTraderShadowRotation.js';
 import { ensureBrainEvaluated, getCachedBrainCohortDeltas, getCachedBrainFilterDamping, getCachedCohortEdgeGates } from './marineDriveBrainStore.js';
-import { runLiteBookCycle } from './marineDriveLiteStore.js';
+import { runLiteBookCycle, isLiteBookEnabled } from './marineDriveLiteStore.js';
 import { recordSelectionCycle } from './marineDriveSelectionStore.js';
 import { candidateThesisKey } from '../src/utils/marineDriveLitePolicy.js';
 import { buildSelectionDecisionRecord } from '../src/utils/marineDriveSelectionLedger.js';
@@ -979,11 +979,13 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
         }
       }
 
-      // MD-LITE-01: isolated LITE_V1 book (opt-in, default OFF). Same market data,
+      // MD-LITE-02: isolated LITE_V1 book runs ALONGSIDE FULL whenever SHADOW/Paper
+      // evidence collection is running (this branch is reached only when automatic
+      // SHADOW entry admission is allowed). Same market snapshot (signals+quotes),
       // same canonical gates, its own bounded state + durable evidence store. It
       // never touches FULL positions, LIVE, or the SQLite learning store, and it
-      // only runs while automatic entry admission is allowed.
-      if (process.env.MARINEDRIVE_LITE_BOOK === '1') {
+      // never places LIVE orders. Operator opt-out: MARINEDRIVE_LITE_BOOK=0.
+      if (isLiteBookEnabled()) {
         try {
           const lite = await runLiteBookCycle(signals, quotes, nowMs, fullOpenedTheses);
           if (lite.opened > 0 || lite.closed > 0) {

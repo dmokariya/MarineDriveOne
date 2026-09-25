@@ -1,7 +1,14 @@
 // scripts/generateRealHistoricalEvidence.ts
-// Script to generate empirical trade records from realistic Indian market LTP & candle distributions
-// across all major regimes (Bull Strong, Bull Pullback, Range Low Vol, Range High Vol, High Vol Expansion)
-// and setups (SETUP_A_BREAKOUT, SETUP_C_RSI_PULLBACK, SETUP_MEAN_REVERSION_VWAP, SETUP_VOL_EXPANSION_STRADDLE).
+// RESEARCH-ONLY backtest evidence generator.
+//
+// HARD BOUNDARY: this script must NEVER write to the trusted empirical store
+// (`trade_evidence.sqlite`) or the trusted seed (`seed_empirical_memory.json`).
+// Its outputs are explicitly backtest-labelled and live in separate
+// research-only files (`backtest_research_outcomes.json`,
+// `backtest_research.sqlite`). The canonical trusted gate
+// (`isTrustedLearningOutcome`) and the ingest guard
+// (`nonForwardProvenanceReason`) reject these rows even if they are ever copied
+// into the trusted store.
 
 import fs from 'fs';
 import path from 'path';
@@ -187,9 +194,10 @@ export async function generateAndHydrateEvidence() {
 
   console.log(`[Real Data Hydrator] Generated ${outcomes.length} verified trade records across ${REGIMES.length * SETUPS.length} matrix cells.`);
 
-  // 1. Write to seed_empirical_memory.json
+  // 1. Write to the RESEARCH-ONLY outcomes file (never the trusted seed).
   const dataDir = path.join(process.cwd(), 'data');
   if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+  const researchOutcomesPath = path.join(dataDir, 'backtest_research_outcomes.json');
 
   const seedPackage = {
     version: '2.0.0',
@@ -205,8 +213,8 @@ export async function generateAndHydrateEvidence() {
     }
   };
 
-  fs.writeFileSync(path.join(dataDir, 'seed_empirical_memory.json'), JSON.stringify(seedPackage, null, 2), 'utf-8');
-  console.log(`[Real Data Hydrator] Wrote ${outcomes.length} records to data/seed_empirical_memory.json`);
+  fs.writeFileSync(researchOutcomesPath, JSON.stringify(seedPackage, null, 2), 'utf-8');
+  console.log(`[Real Data Hydrator] Wrote ${outcomes.length} RESEARCH-ONLY records to ${path.basename(researchOutcomesPath)} (never the trusted seed)`);
 
   // 2. Hydrate SQLite Database
   const wasmPaths = [
@@ -216,7 +224,7 @@ export async function generateAndHydrateEvidence() {
   const foundWasm = wasmPaths.find(p => fs.existsSync(p));
   const SQL = await initSqlJs(foundWasm ? { locateFile: () => foundWasm } : undefined);
 
-  const dbPath = path.join(dataDir, 'trade_evidence.sqlite');
+  const dbPath = path.join(dataDir, 'backtest_research.sqlite');
   let db: any;
   if (fs.existsSync(dbPath)) {
     const fileBuffer = fs.readFileSync(dbPath);
@@ -304,7 +312,7 @@ export async function generateAndHydrateEvidence() {
       o.timestampMs,
       o.brokerOrderId || null,
       o.brokerExitId || null,
-      o.origin || 'AUTO',
+      o.origin || 'BACKTEST',
       null,
       null,
       null,
@@ -318,7 +326,7 @@ export async function generateAndHydrateEvidence() {
 
   const exportedData = db.export();
   fs.writeFileSync(dbPath, Buffer.from(exportedData));
-  console.log(`[Real Data Hydrator] SQLite database populated with ${outcomes.length} records at ${dbPath}`);
+  console.log(`[Real Data Hydrator] RESEARCH-ONLY SQLite populated with ${outcomes.length} records at ${dbPath} (never the trusted store)`);
 }
 
 generateAndHydrateEvidence().catch(err => {

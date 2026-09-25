@@ -23,7 +23,8 @@ import { computeCohortEdgeGates, type CohortEdgeRow } from '../src/utils/cohortE
 import { computeLiteComparison } from '../src/utils/marineDriveLiteComparison.js';
 import { policyMetricsFromClosed, type PolicyClosedOutcome } from '../src/utils/marineDriveLitePolicy.js';
 import type { LiteOutcomeRecord } from '../src/utils/marineDriveLiteBook.js';
-import { getCachedLiteBook, loadLiteBook } from './marineDriveLiteStore.js';
+import { getCachedLiteBook, isLiteBookEnabled, loadLiteBook } from './marineDriveLiteStore.js';
+import { getAutoTraderStatus } from './autoTraderState.js';
 import { getSelectionFilterDecisions } from './marineDriveSelectionStore.js';
 
 const REF: DurableDocRef = {
@@ -270,6 +271,11 @@ export async function buildBrainSnapshot(nowMs: number = Date.now()): Promise<Br
   };
   for (const row of evaluated.evaluations) counts[row.state] += 1;
   const liteDoc = getCachedLiteBook() ?? await loadLiteBook();
+  // FULL and LITE run together whenever SHADOW/Paper evidence collection is active.
+  const autoStatus = getAutoTraderStatus(nowMs);
+  const fullRunning = autoStatus.desiredRunning && autoStatus.effectiveMode === 'SHADOW';
+  const liteEnabled = isLiteBookEnabled();
+  const liteRunning = liteEnabled && fullRunning;
   const toPolicyClosed = (c: LiteOutcomeRecord): PolicyClosedOutcome => ({
     strategyVersion: c.strategyVersion,
     symbol: c.symbol,
@@ -306,8 +312,13 @@ export async function buildBrainSnapshot(nowMs: number = Date.now()): Promise<Br
     forbidden: evaluated.forbidden,
     diagnostics: computeBrainDiagnostics(records, selectionDecisions),
     liteComparison,
+    books: {
+      full: { running: fullRunning, mode: autoStatus.effectiveMode },
+      lite: { enabled: liteEnabled, running: liteRunning }
+    },
     liteBook: {
-      enabled: process.env.MARINEDRIVE_LITE_BOOK === '1',
+      enabled: liteEnabled,
+      running: liteRunning,
       openCount: liteDoc.state.positions.length,
       closedCount: liteDoc.closed.length,
       lastCycleAtMs: liteDoc.updatedAtMs,
@@ -326,6 +337,7 @@ export async function buildBrainSnapshot(nowMs: number = Date.now()): Promise<Br
       })),
       closed: liteDoc.closed.slice(-50).reverse().map((c) => ({
         id: c.id,
+        book: c.book || 'LITE',
         symbol: c.symbol,
         strategyVersion: c.strategyVersion,
         direction: c.direction,

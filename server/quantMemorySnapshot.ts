@@ -8,6 +8,7 @@ import path from 'path';
 import { getStoredOrders, getStoredJournal, getStoredRejectedTrades, getStoredAuditLogs } from './dataFileLogger.js';
 import { getOutcomesFromDb, recordOutcomeToDb, DbEmpiricalOutcome } from './tradeEvidenceStore.js';
 import { resolveStrategyVersion } from '../src/utils/strategyAttribution.js';
+import { nonForwardProvenanceReason } from '../src/utils/forwardEvidenceGuard.js';
 
 const DATA_DIR = (process.env.MARINEDRIVE_DATA_DIR || process.env.GOLDENGATE_DATA_DIR || path.join(process.cwd(), 'data'));
 const SEED_MEMORY_PATH = path.join(DATA_DIR, 'seed_empirical_memory.json');
@@ -168,6 +169,12 @@ export async function hydrateFromSeedIfEmpty(): Promise<{ hydrated: boolean; cou
           rejectedIncomplete++;
           continue;
         }
+        // HARD BOUNDARY: explicit BACKTEST / REPLAY / HISTORICAL provenance must
+        // never hydrate into the trusted empirical store.
+        if (nonForwardProvenanceReason(outcome)) {
+          rejectedIncomplete++;
+          continue;
+        }
         // Strict Validation: Reject incomplete seed rows. Never fabricate prices, quantities, timestamps or outcomes.
         if (
           !outcome ||
@@ -189,7 +196,7 @@ export async function hydrateFromSeedIfEmpty(): Promise<{ hydrated: boolean; cou
         const isVerified = isVerifiedLive || isVerifiedShadow;
         const hasDepth = outcome.depthAvailable === true || isVerified;
 
-        await recordOutcomeToDb({
+        const recordResult = recordOutcomeToDb({
           id: outcome.id || `seed-${inserted}`,
           tradingMode: outcome.tradingMode || 'SHADOW',
           isExecutionVerified: isVerified,
@@ -214,7 +221,8 @@ export async function hydrateFromSeedIfEmpty(): Promise<{ hydrated: boolean; cou
           brokerExitId: outcome.brokerExitId,
           createdAt: outcome.createdAt || new Date().toISOString()
         });
-        inserted++;
+        if (recordResult.success) inserted++;
+        else rejectedIncomplete++;
       }
 
       console.log(`[QuantMemorySnapshot] Successfully hydrated ${inserted} seed outcomes (${rejectedIncomplete} rejected incomplete rows).`);

@@ -508,8 +508,14 @@ export interface BrainSnapshot {
   forbidden: typeof BRAIN_FORBIDDEN;
   diagnostics?: import('./marineDriveBrainDiagnostics.js').BrainDiagnostics;
   liteComparison?: import('./marineDriveLiteComparison.js').LiteComparison;
+  /** FULL vs LITE book run-state for the "FULL ● RUNNING | LITE ● RUNNING" strip. */
+  books?: {
+    full: { running: boolean; mode: 'SHADOW' | 'LIVE' };
+    lite: { enabled: boolean; running: boolean };
+  };
   liteBook?: {
     enabled: boolean;
+    running: boolean;
     openCount: number;
     closedCount: number;
     lastCycleAtMs: number;

@@ -132,6 +132,7 @@ test('a closed LITE position yields a LITE_V1-tagged outcome and frees the book'
     quotes: { TEST: liveQuote }
   });
   assert.equal(result.closed.length, 1);
+  assert.equal(result.closed[0].book, 'LITE');
   assert.equal(result.closed[0].decisionPolicy, 'LITE_V1');
   assert.equal(result.closed[0].strategyVersion, 'ORB_BREAKOUT_V1');
   assert.equal(result.state.positions.length, 0);

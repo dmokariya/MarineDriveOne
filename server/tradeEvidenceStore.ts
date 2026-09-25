@@ -11,6 +11,7 @@ import { istDateKey as getIstDateKey } from '../src/utils/istClock.js';
 import { EVIDENCE_CONFIG_FREEZE_VERSION } from '../src/utils/outcomeProvenance.js';
 import type { CapitalProductivityMetrics } from '../src/utils/capitalProductivityMetrics.js';
 import { resolveStrategyVersion } from '../src/utils/strategyAttribution.js';
+import { nonForwardProvenanceReason } from '../src/utils/forwardEvidenceGuard.js';
 
 export interface DbEmpiricalOutcome {
   id: string;
@@ -42,6 +43,8 @@ export interface DbEmpiricalOutcome {
   brokerOrderId?: string;
   brokerExitId?: string;
   origin?: 'MANUAL' | 'AUTO' | string;
+  /** Evidence book: 'FULL' (default) or 'LITE' (isolated research book, never trusted). */
+  book?: 'FULL' | 'LITE' | string;
   signalId?: string;
   decisionId?: string;
   executionStrategyTag?: string;
@@ -169,6 +172,8 @@ export async function initTradeEvidenceStore(): Promise<Database> {
       timestamp_ms INTEGER NOT NULL,
       broker_order_id TEXT,
       broker_exit_id TEXT,
+      origin TEXT DEFAULT 'AUTO',
+      book TEXT DEFAULT 'FULL',
       evidence_proof TEXT,
       capital_productivity_metrics TEXT,
       created_at TEXT NOT NULL,
@@ -216,6 +221,7 @@ export async function initTradeEvidenceStore(): Promise<Database> {
       { name: 'broker_order_id', type: 'TEXT', defaultVal: 'NULL' },
       { name: 'broker_exit_id', type: 'TEXT', defaultVal: 'NULL' },
       { name: 'origin', type: 'TEXT', defaultVal: "'AUTO'" },
+      { name: 'book', type: 'TEXT', defaultVal: "'FULL'" },
       { name: 'signal_id', type: 'TEXT', defaultVal: 'NULL' },
       { name: 'decision_id', type: 'TEXT', defaultVal: 'NULL' },
       { name: 'execution_strategy_tag', type: 'TEXT', defaultVal: 'NULL' },
@@ -292,9 +298,9 @@ export async function initTradeEvidenceStore(): Promise<Database> {
     console.warn('[Trade Evidence SQLite] Index creation warning:', idxErr.message);
   }
 
-  // Remove the legacy built-in research sample that was incorrectly labelled as
-  // broker-verified evidence. The broker-id condition narrowly targets only that
-  // generated dataset and preserves genuine user outcomes.
+    // Remove the legacy built-in research sample that was incorrectly labelled as
+    // broker-verified evidence. The broker-id condition narrowly targets only that
+    // generated dataset and preserves genuine user outcomes.
   try {
     dbInstance.run(`
       DELETE FROM empirical_trade_outcomes
@@ -302,6 +308,23 @@ export async function initTradeEvidenceStore(): Promise<Database> {
     `);
   } catch (cleanupErr: any) {
     console.warn('[Trade Evidence SQLite] Legacy synthetic-evidence cleanup warning:', cleanupErr.message);
+  }
+
+  // Purge any EXPLICIT backtest/replay/historical rows that predate the ingest
+  // guard (e.g. written directly by a research script). Narrow origin/id/source
+  // conditions preserve every genuine AUTO/MANUAL forward outcome.
+  try {
+    dbInstance.run(`
+      DELETE FROM empirical_trade_outcomes
+      WHERE UPPER(COALESCE(origin, '')) LIKE 'BACKTEST%'
+         OR UPPER(COALESCE(origin, '')) IN ('HISTORICAL', 'REPLAY', 'COUNTERFACTUAL', 'SIMULATION', 'RESEARCH')
+         OR id LIKE 'real-bt-%'
+         OR id LIKE 'backtest-%'
+         OR id LIKE 'replay-%'
+         OR UPPER(COALESCE(quote_source, '')) IN ('ZERODHA_KITE_LIVE', 'ZERODHA_KITE', 'ZERODHA_KITE_TICK_STREAM', 'ESTIMATED_TICK', 'DEMO', 'SYNTHETIC', 'DATASET_SYNTHETIC_RESEARCH');
+    `);
+  } catch (cleanupErr: any) {
+    console.warn('[Trade Evidence SQLite] Non-forward evidence cleanup warning:', cleanupErr.message);
   }
 
   saveDatabaseToDisk();
@@ -790,6 +813,17 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
     };
   }
 
+  // HARD BOUNDARY: explicit BACKTEST / REPLAY / HISTORICAL provenance must never
+  // reach the trusted empirical store, regardless of how complete its proof looks.
+  const nonForward = nonForwardProvenanceReason(outcome);
+  if (nonForward) {
+    return {
+      success: false,
+      id: outcome.id,
+      error: `Non-forward (backtest/replay/historical) evidence cannot enter empirical learning: ${nonForward}`
+    };
+  }
+
   if (!dbInstance) {
     console.error('[Trade Evidence SQLite] Database not initialized');
     return { success: false, id: outcome.id, error: 'Database not initialized' };
@@ -802,9 +836,9 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
         strategy_version, symbol, category, underlying, instrument_type, option_type, position_side, expiry_class, market_regime, time_bucket,
         entry_price, exit_price, quantity, gross_pnl_usd, net_pnl_usd,
         r_multiple, costs_usd, result, timestamp_ms, broker_order_id,
-        broker_exit_id, origin, signal_id, decision_id, execution_strategy_tag,
+        broker_exit_id, origin, book, signal_id, decision_id, execution_strategy_tag,
         leg_role_tag, combo_group_id, entry_order_id, evidence_proof, capital_productivity_metrics, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const requestedVerified = outcome.isExecutionVerified === true || (outcome.isExecutionVerified as any) === 1 || String(outcome.isExecutionVerified) === '1' || String(outcome.isExecutionVerified) === 'true';
@@ -822,9 +856,15 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
     // and already fails the trusted gate via the quote/depth/quality checks above.
     const evidenceConfigObsolete = outcome.evidenceConfigVersion !== undefined &&
       outcome.evidenceConfigVersion !== EVIDENCE_CONFIG_FREEZE_VERSION;
-    const finalVerified = isVerifiedBool && !evidenceConfigObsolete;
+    // EVIDENCE BOOK BOUNDARY: LITE-book evidence is stored (tagged) as a research
+    // observation but must NEVER count as verified FULL learning.
+    const isLiteBook = outcome.book === 'LITE';
+    const finalVerified = isVerifiedBool && !evidenceConfigObsolete && !isLiteBook;
     if (evidenceConfigObsolete && requestedVerified) {
       console.warn(`[Trade Evidence SQLite] Rejected obsolete evidence-config generation ${outcome.evidenceConfigVersion} from trusted calibration (${outcome.symbol}).`);
+    }
+    if (isLiteBook && requestedVerified) {
+      console.warn(`[Trade Evidence SQLite] LITE-book evidence stored as research only, never trusted FULL learning (${outcome.symbol}).`);
     }
 
     const targetUserId = (outcome.userId && outcome.userId.trim()) ? outcome.userId.trim() : 'default_user';
@@ -859,6 +899,7 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
       outcome.brokerOrderId || null,
       outcome.brokerExitId || null,
       outcome.origin || 'AUTO',
+      isLiteBook ? 'LITE' : 'FULL',
       outcome.signalId || null,
       outcome.decisionId || null,
       outcome.executionStrategyTag || null,
@@ -1006,6 +1047,7 @@ export function getOutcomesFromDb(filters?: {
         brokerOrderId: row.broker_order_id ? String(row.broker_order_id) : undefined,
         brokerExitId: row.broker_exit_id ? String(row.broker_exit_id) : undefined,
         origin: (row.origin as any) || 'AUTO',
+        book: (row.book as any) || 'FULL',
         signalId: row.signal_id ? String(row.signal_id) : undefined,
         decisionId: row.decision_id ? String(row.decision_id) : undefined,
         executionStrategyTag: row.execution_strategy_tag ? String(row.execution_strategy_tag) : undefined,

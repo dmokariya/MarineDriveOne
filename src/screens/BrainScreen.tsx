@@ -79,6 +79,7 @@ export const BrainScreen: React.FC = () => {
       </section>
       <p className="text-[10px] text-muted">LIVE remains human-controlled. Brain liveAutonomous={String(snapshot?.liveAutonomous ?? false)}. Next evaluation: {snapshot?.nextEvaluation ?? '—'}</p>
 
+      {snapshot?.books && <BooksStrip books={snapshot.books} />}
       {snapshot?.liteComparison && <LiteCompareStrip comparison={snapshot.liteComparison} />}
       {snapshot?.liteBook && <LiteBookPanel book={snapshot.liteBook} />}
 
@@ -210,6 +211,26 @@ const LiteCompareStrip: React.FC<{ comparison: LiteComparison }> = ({ comparison
   );
 };
 
+type BooksView = NonNullable<BrainSnapshot['books']>;
+
+const BooksStrip: React.FC<{ books: BooksView }> = ({ books }) => {
+  const Book = ({ label, running }: { label: string; running: boolean }) => (
+    <span className="inline-flex items-center gap-1.5">
+      <span>{label}</span>
+      <span className={running ? 'text-positive' : 'text-muted'}>●</span>
+      <span className={running ? 'text-positive' : 'text-muted'}>{running ? 'RUNNING' : 'STOPPED'}</span>
+    </span>
+  );
+  return (
+    <section className="rounded border border-border bg-surface p-2 flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wide">
+      <Book label="FULL" running={books.full.running} />
+      <span className="text-muted">|</span>
+      <Book label="LITE" running={books.lite.running} />
+      <span className="text-[10px] font-normal normal-case text-muted">same market snapshot · LITE_V1 separate book &amp; P&amp;L · SHADOW only · never affects FULL · no LIVE orders</span>
+    </section>
+  );
+};
+
 type LiteBookView = NonNullable<BrainSnapshot['liteBook']>;
 
 const LiteBookPanel: React.FC<{ book: LiteBookView }> = ({ book }) => {
@@ -223,9 +244,9 @@ const LiteBookPanel: React.FC<{ book: LiteBookView }> = ({ book }) => {
   ];
   return (
     <section className="rounded border border-border bg-surface p-3 space-y-2">
-      <h2 className="text-xs font-extrabold uppercase">LITE_V1 live book (opt-in second book)</h2>
+      <h2 className="text-xs font-extrabold uppercase">LITE_V1 live book (runs alongside FULL)</h2>
       <p className="text-[10px] text-muted">
-        {book.enabled ? 'ENABLED' : 'disabled (set MARINEDRIVE_LITE_BOOK=1)'} · open {book.openCount} · closed {book.closedCount} · last cycle {book.lastCycleAtMs ? new Date(book.lastCycleAtMs).toISOString().slice(11, 19) : '—'} · RESEARCH ONLY (separate durable doc, never enters FULL learning)
+        {book.running ? 'RUNNING' : book.enabled ? 'ENABLED · waiting for FULL' : 'disabled (MARINEDRIVE_LITE_BOOK=0)'} · open {book.openCount} · closed {book.closedCount} · last cycle {book.lastCycleAtMs ? new Date(book.lastCycleAtMs).toISOString().slice(11, 19) : '—'} · RESEARCH ONLY (separate durable doc, never enters FULL learning)
       </p>
       <div className="overflow-x-auto">
         <table className="w-full text-[10px]">

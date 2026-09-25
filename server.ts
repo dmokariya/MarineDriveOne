@@ -30,6 +30,7 @@ import { registerAutoTraderRoutes } from "./server/routes/autoTraderRoutes.js";
 import { registerOperationsRoutes } from "./server/routes/operationsRoutes.js";
 import { initAutoTraderState, startAutoTraderWatchdog, getAutoTraderStatus } from "./server/autoTraderState.js";
 import { hydrateServerExecutorStateDurable, startServerExecutorLoop, setServerExecutorConfig } from "./server/autoTraderExecutor.js";
+import { isLiteBookEnabled } from "./server/marineDriveLiteStore.js";
 import { runLiveExitMonitorCycle } from "./server/liveExitMonitor.js";
 import { startLearningScheduler } from "./server/learningScheduler.js";
 import { registerShadowSampleRoutes } from "./server/routes/shadowSampleRoutes.js";
@@ -78,6 +79,11 @@ async function startServer() {
   // the durable backend; fail closed if the backend is configured but unreachable.
   await hydrateRiskStateFromDurable();
   console.log(`[Server] Risk store initialized. Kill Switch: ${initialRiskState.isServerKillSwitchActive ? 'ACTIVE' : 'DISENGAGED'}`);
+
+  // LITE runs alongside FULL whenever SHADOW/Paper evidence collection is running
+  // (SHADOW only, never LIVE). Surface ON/OFF at boot so the operator can see it
+  // without opening the Brain screen.
+  console.log(`[Server] MarineDrive LITE book: ${isLiteBookEnabled() ? 'ON (runs alongside FULL; SHADOW only)' : 'OFF (set MARINEDRIVE_LITE_BOOK=1 to enable)'}`);
 
   // Initialize SQLite database for broker-confirmed trade evidence and hydrate seed if empty
   initTradeEvidenceStore().then(async () => {

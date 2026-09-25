@@ -74,6 +74,19 @@ export function getCachedLiteBook(): LiteBookDoc | null {
   return cache;
 }
 
+/**
+ * MD-LITE-02: the LITE_V1 book runs ALONGSIDE the FULL Shadow/Paper book whenever
+ * evidence collection is running, using the same market snapshot. It is
+ * SHADOW-only and never places LIVE orders. Default ON; an operator can opt out
+ * explicitly with MARINEDRIVE_LITE_BOOK=0 (or 'false'/'off').
+ */
+export function isLiteBookEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  // OPT-IN (default OFF): the LITE_V1 book runs alongside FULL only when the
+  // operator explicitly sets MARINEDRIVE_LITE_BOOK=1. It is SHADOW-only and
+  // never places LIVE orders.
+  return String(env.MARINEDRIVE_LITE_BOOK ?? '').trim() === '1';
+}
+
 /** Operator-tunable, bounded to [1, LITE_MAX_POSITIONS]. Default = LITE_MAX_POSITIONS. */
 export function liteMaxPositionsFromEnv(env: NodeJS.ProcessEnv = process.env): number {
   const raw = Number(env.MARINEDRIVE_LITE_MAX_POSITIONS);

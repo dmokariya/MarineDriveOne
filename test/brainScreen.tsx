@@ -47,6 +47,15 @@ test('Brain UI renders the retrospective LITE comparison', () => {
   assert.ok(screen.includes('retrospective'));
 });
 
+test('Brain UI shows FULL and LITE book run-state together', () => {
+  const screen = read('src/screens/BrainScreen.tsx');
+  assert.ok(screen.includes('BooksStrip'), 'the FULL/LITE run-state strip is rendered');
+  assert.ok(screen.includes("label=\"FULL\"") && screen.includes("label=\"LITE\""), 'both books are labelled');
+  assert.ok(screen.includes("'RUNNING'") && screen.includes("'STOPPED'"), 'running/stopped state is rendered');
+  assert.ok(screen.includes('no LIVE orders'), 'the strip states LITE never places LIVE orders');
+  assert.ok(screen.includes('runs alongside FULL'), 'the LITE panel says it runs alongside FULL');
+});
+
 test('Brain UI cannot enable LIVE or start trading', () => {
   const screen = read('src/screens/BrainScreen.tsx');
   assert.equal(screen.includes('/api/marinedrive/live-arm'), false);

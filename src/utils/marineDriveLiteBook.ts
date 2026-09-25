@@ -34,6 +34,7 @@ export const LITE_MAX_CLOSED = 500;
 
 export interface LiteOutcomeRecord {
   id: string;
+  book: 'LITE';
   decisionPolicy: 'LITE_V1';
   strategyVersion: string;
   symbol: string;
@@ -208,6 +209,7 @@ function buildLiteOutcome(position: ActivePosition, exitPrice: number, exitReaso
 
   return {
     id: `lite-${position.id}`,
+    book: 'LITE',
     decisionPolicy: 'LITE_V1',
     strategyVersion: position.strategyVersion || 'SHADOW_EXPLORATION_V1',
     symbol: position.symbol,

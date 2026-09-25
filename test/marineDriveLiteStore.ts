@@ -11,11 +11,19 @@ if (!process.env.MARINEDRIVE_DATA_DIR) {
 
 import {
   emptyLiteBookDoc,
+  isLiteBookEnabled,
   liteMaxPositionsFromEnv,
   loadLiteBook,
   runLiteBookCycle,
   saveLiteBook
 } from '../server/marineDriveLiteStore.js';
+
+test('LITE book is opt-in (default OFF) and enabled only by MARINEDRIVE_LITE_BOOK=1', () => {
+  assert.equal(isLiteBookEnabled({}), false, 'unset means OFF');
+  assert.equal(isLiteBookEnabled({ MARINEDRIVE_LITE_BOOK: '1' }), true);
+  assert.equal(isLiteBookEnabled({ MARINEDRIVE_LITE_BOOK: '0' }), false);
+  assert.equal(isLiteBookEnabled({ MARINEDRIVE_LITE_BOOK: 'true' }), false);
+});
 
 test('empty LITE book is isolated and reports zero', async () => {
   const doc = await loadLiteBook();
@@ -56,6 +64,7 @@ test('LITE state round-trips through its own durable doc', async () => {
     state: { positions: [{ id: 'POS_LITE_9' } as any], seq: 9 },
     closed: [{
       id: 'lite-1',
+      book: 'LITE',
       decisionPolicy: 'LITE_V1',
       strategyVersion: 'ORB_BREAKOUT_V1',
       symbol: 'AAPL',
