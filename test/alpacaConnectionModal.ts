@@ -12,6 +12,10 @@ const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></
 
 const g = globalThis as Record<string, unknown>;
 g.window = dom.window;
+// The modal reads the terminal/Google identity status on mount, so the storage
+// globals must exist before the first render.
+g.localStorage = dom.window.localStorage;
+g.sessionStorage = dom.window.sessionStorage;
 g.document = dom.window.document;
 g.HTMLElement = dom.window.HTMLElement;
 g.Node = dom.window.Node;
@@ -420,6 +424,22 @@ function hostInput(container: HTMLElement): HTMLInputElement {
   const envClearBtn = Array.from(container.querySelectorAll('button'))
     .find((b) => (b.textContent || '').includes('Clear Stored Keys')) as HTMLElement;
   assert.equal(envClearBtn, undefined, 'env-managed keys must not offer a clear action');
+  cleanup();
+  passed++;
+}
+
+// 10. When the Google identity is not active, the setup tab must offer a
+// one-click Google sign-in — the preview environment preview iframe can drop the Firebase
+// session, which previously made "Test & Save Keys" fail with a lost-session 401.
+{
+  const paperConfig = { configured: true, env: 'PAPER', paper: true, baseUrl: 'https://paper-api.alpaca.markets' };
+  const { container } = render(
+    React.createElement(AlpacaConnectionModal, { ...baseProps, config: paperConfig })
+  );
+  openSetup(container);
+  const signInBtn = Array.from(container.querySelectorAll('button'))
+    .find((b) => (b.textContent || '').includes('Sign in with Google'));
+  assert.ok(signInBtn, 'the setup tab must offer Google sign-in when the identity is inactive');
   cleanup();
   passed++;
 }

@@ -13,7 +13,7 @@ import {
   Clock,
   Trash2
 } from 'lucide-react';
-import { getTerminalAuthHeaders, getOperatorAuthHeaders } from '../utils/authSession';
+import { getTerminalAuthHeaders, getOperatorAuthHeaders, getTerminalIdentityStatus, ensureOperatorIdentity } from '../utils/authSession';
 
 /**
  * Turn a failed /api/alpaca/diagnose response into a plain-English reason the
@@ -128,8 +128,18 @@ export function AlpacaConnectionModal({
   const [diagRunning, setDiagRunning] = useState(false);
   const [diagResult, setDiagResult] = useState<DiagnosticResult | null>(null);
   const [diagError, setDiagError] = useState<string | null>(null);
+  const [googleActive, setGoogleActive] = useState<boolean>(() => getTerminalIdentityStatus().googleIdentityActive);
   const userTouchedRef = useRef(false);
   const prevOpenRef = useRef(false);
+
+  const GOOGLE_IDENTITY_REQUIRED_MSG = 'Saving broker keys requires a Google sign-in, but the sign-in window was blocked. Open the app in a standalone browser tab (not the preview environment preview iframe), sign in with Google, then retry.';
+
+  const handleGoogleSignIn = async () => {
+    setSaveFeedback(null);
+    const ok = await ensureOperatorIdentity();
+    setGoogleActive(ok);
+    if (!ok) setSaveFeedback({ ok: false, msg: GOOGLE_IDENTITY_REQUIRED_MSG });
+  };
 
   // Reset operator intent only when the modal transitions closed → open, and
   // clear feedback then (never on a background config poll, which would wipe a
@@ -138,6 +148,7 @@ export function AlpacaConnectionModal({
     if (isOpen && !prevOpenRef.current) {
       userTouchedRef.current = false;
       setSaveFeedback(null);
+      setGoogleActive(getTerminalIdentityStatus().googleIdentityActive);
     }
     if (!isOpen) userTouchedRef.current = false;
     prevOpenRef.current = isOpen;
@@ -174,8 +185,15 @@ export function AlpacaConnectionModal({
       return;
     }
 
-    setSaving(true);
     setSaveFeedback(null);
+    // Re-establish the Google operator identity first: this route is
+    // operator-gated, and inside the preview environment preview iframe the Firebase
+    // session can be lost, which previously produced a confusing 401. If the
+    // sign-in cannot be completed we still dispatch — the server then returns
+    // its explicit reason instead of hiding it behind a client-side block.
+    setGoogleActive(await ensureOperatorIdentity());
+
+    setSaving(true);
 
     try {
       const res = await fetch('/api/alpaca/credentials', {
@@ -261,6 +279,7 @@ export function AlpacaConnectionModal({
 
   const handleClearCredentials = async () => {
     if (!confirm('Clear the saved Alpaca credentials? You can then enter new keys (e.g. to switch PAPER ↔ LIVE).')) return;
+    setGoogleActive(await ensureOperatorIdentity());
     setSaving(true);
     try {
       const res = await fetch('/api/alpaca/credentials', {
@@ -508,6 +527,23 @@ export function AlpacaConnectionModal({
                   ephemeral — set the keys as Cloud Run secrets for durability across restarts.
                 </p>
               </div>
+
+              {!googleActive && (
+                <div className="rounded-lg border border-amber-500/40 bg-amber-950/30 p-3 text-[11px] text-amber-300 flex items-start justify-between gap-3">
+                  <span className="flex items-start gap-2">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                    <span>Google identity is not active. Saving broker keys needs a Google sign-in; the preview environment preview iframe can block it. Open a standalone tab if this keeps failing.</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleGoogleSignIn}
+                    disabled={saving}
+                    className="shrink-0 rounded border border-amber-400/60 px-2 py-1 font-bold hover:bg-amber-900/40 disabled:opacity-50"
+                  >
+                    Sign in with Google
+                  </button>
+                </div>
+              )}
 
               {isEnvSource ? (
                 <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/30 p-3 text-[11px] text-emerald-300 flex items-start gap-2">

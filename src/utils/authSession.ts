@@ -2,7 +2,7 @@
 // Canonical Master Authentication & Token Session Manager
 // Consolidates authentication storage under a single unified key across all components and server requests.
 
-import { auth, getCurrentFirebaseUser } from '../services/firebase';
+import { auth, getCurrentFirebaseUser, signInWithGoogle } from '../services/firebase';
 
 export const TERMINAL_AUTH_STORAGE_KEY = 'marinedrive_terminal_auth_token';
 export const TERMINAL_AUTH_EXPIRY_KEY = 'marinedrive_terminal_auth_expiry';
@@ -189,6 +189,31 @@ export async function signOutTerminal(): Promise<void> {
   }
   // 3. Clear local auth state (locks the terminal).
   clearTerminalAuthToken();
+}
+
+/**
+ * Ensure a verified (non-anonymous) Google identity exists before an
+ * operator-gated action. If the Firebase Google session was lost (common inside
+ * the preview environment preview iframe, which blocks Google cookies), this triggers an
+ * interactive Google sign-in once. Returns true when an operator identity is
+ * available. Never throws — a blocked popup simply returns false so the caller
+ * can show actionable guidance.
+ */
+export async function ensureOperatorIdentity(): Promise<boolean> {
+  try {
+    await auth.authStateReady();
+  } catch {
+    /* fall through to an interactive sign-in attempt */
+  }
+  const existing = auth.currentUser ?? getCurrentFirebaseUser();
+  if (existing && !existing.isAnonymous) return true;
+  try {
+    const user = await signInWithGoogle();
+    return !!user && !user.isAnonymous;
+  } catch (err: any) {
+    console.warn('[auth] ensureOperatorIdentity: Google sign-in unavailable:', err?.message || err);
+    return false;
+  }
 }
 
 /**
