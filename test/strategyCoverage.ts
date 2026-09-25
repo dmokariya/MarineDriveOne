@@ -93,6 +93,13 @@ test('LIVE ranking ignores the coverage map (strict EV ranking)', () => {
   assert.equal(ranked[0].strategyVersion, 'VWAP_PULLBACK_V1');
 });
 
+test('SHADOW ranking prefers a named strategy over the unstrategized bucket at equal EV', () => {
+  const named = signal({ symbol: 'SPY260920C00580000', strategyVersion: 'ORB_BREAKOUT_V1', netExpectedValueUSD: 100 });
+  const fallback = signal({ symbol: 'QQQ260920C00510000', strategyVersion: 'SHADOW_EXPLORATION_V1', netExpectedValueUSD: 100 });
+  const ranked = rankAutoTraderCandidates([fallback, named], 'SHADOW', 1, { executedTodayByStrategy: new Map() });
+  assert.equal(ranked[0].strategyVersion, 'ORB_BREAKOUT_V1', 'named strategy ranks ahead of SHADOW_EXPLORATION_V1');
+});
+
 test('underQuotaStrategyVersions returns registered strategies under their daily quota', () => {
   resetStrategyCoverage();
   const counts = new Map<string, number>([

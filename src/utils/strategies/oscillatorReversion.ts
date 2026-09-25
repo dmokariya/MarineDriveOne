@@ -56,13 +56,17 @@ export const oscillatorReversionStrategies: Record<string, DefinedStrategyRule> 
         return { isQualified: false, direction: 'BUY', modelScore: 0, stopLossPrice: 0, targetPrice: 0, rationale: 'Missing CCI data', invalidationReason: 'Insufficient candle history' };
       }
       const cci = calculateCCI(candles);
-      if (cci === undefined) {
+      const prevCci = candles.length >= 2 ? calculateCCI(candles.slice(0, -1)) : undefined;
+      if (cci === undefined || prevCci === undefined) {
         return { isQualified: false, direction: 'BUY', modelScore: 0, stopLossPrice: 0, targetPrice: 0, rationale: 'Missing CCI data', invalidationReason: 'Insufficient candle history' };
       }
-      const bull = cci > -100 && cci < 0;
-      const bear = cci < 100 && cci > 0;
+      // Fade a stretch BEYOND +/-100 as it crosses back inside the band. The prior
+      // condition fired inside the neutral zone (e.g. -100..0), contradicting the
+      // documented extreme rule, so it never represented the hypothesis it claimed.
+      const bull = prevCci < -100 && cci >= -100;
+      const bear = prevCci > 100 && cci <= 100;
       if (!bull && !bear) {
-        return { isQualified: false, direction: 'BUY', modelScore: 31, stopLossPrice: 0, targetPrice: 0, rationale: `CCI ${cci} within neutral zone.` };
+        return { isQualified: false, direction: 'BUY', modelScore: 31, stopLossPrice: 0, targetPrice: 0, rationale: `No CCI extreme cross (prev ${prevCci}, now ${cci}).` };
       }
       const direction: 'BUY' | 'SELL' = bull ? 'BUY' : 'SELL';
       const stopLossPrice = +(direction === 'BUY' ? currentLtp - ind.atr14 * 0.8 : currentLtp + ind.atr14 * 0.8).toFixed(2);

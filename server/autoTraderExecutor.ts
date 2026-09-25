@@ -59,7 +59,7 @@ import { recordOutcomeToDb, type DbEmpiricalOutcome } from './tradeEvidenceStore
 import { getAutoTraderStatus, recordHeartbeat, markServerExecutorInactive } from './autoTraderState.js';
 import { evaluateAutomaticEntryAdmission } from './entryAdmissionGate.js';
 import { resolveStrategyVersion } from '../src/utils/strategyAttribution.js';
-import { publishStrategyAttributionSummary } from '../src/utils/strategyAttributionDiagnostics.js';
+import { publishStrategyAttributionSummary, getStrategyAttributionSummary, classifyAttributionGap, type StrategyAttributionSummary } from '../src/utils/strategyAttributionDiagnostics.js';
 import { notify } from './alertPipeline.js';
 import { saveDurableJson, loadDurableJson, type DurableDocRef } from './durableServerState.js';
 
@@ -116,6 +116,8 @@ export interface ServerExecutorStatus {
   openPositionCount: number;
   openPositions: ActivePosition[];
   lastSummary: ServerCycleSummary | null;
+  /** Read-only strategy-attribution diagnostic from the last scan (DATA_GAP vs STRICT_RULES). */
+  strategyAttribution?: (StrategyAttributionSummary & { gap: string }) | null;
   /** Read-only evidence-gated cohort penalties (INSTRUMENT|DIRECTION|REGIME -> GS delta). */
   cohortEdgeGates?: Record<string, number>;
   /** Count of captured entry->post-exit price paths (exit counterfactual data). */
@@ -384,6 +386,11 @@ export function getServerExecutorStatus(): ServerExecutorStatus {
     openPositionCount: openList().length,
     openPositions: openList(),
     lastSummary,
+    strategyAttribution: (() => {
+      const summary = getStrategyAttributionSummary();
+      if (!summary) return null;
+      return { ...summary, gap: classifyAttributionGap(summary) };
+    })(),
     cohortEdgeGates: getCachedCohortEdgeGates(),
     exitPathCount: getExitPathRecords().length
   };

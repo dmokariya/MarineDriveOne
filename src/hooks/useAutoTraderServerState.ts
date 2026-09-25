@@ -82,6 +82,17 @@ export interface ServerExecutorStatus {
     exitsTriggered?: number;
     errors?: string[];
   } | null;
+  /** Strategy-attribution diagnostic from the last scan (read-only). */
+  strategyAttribution?: {
+    candidates: number;
+    validCandleCandidates: number;
+    strategizedCandidates: number;
+    unstrategizedCandidates: number;
+    unstrategizedWithValidCandles: number;
+    unstrategizedWithoutCandles: number;
+    selectedByStrategy: Record<string, number>;
+    gap: string;
+  } | null;
   /** Read-only evidence-gated cohort penalties (INSTRUMENT|DIRECTION|REGIME -> GS delta). */
   cohortEdgeGates?: Record<string, number> | null;
   /** Count of captured entry->post-exit price paths (exit counterfactual data). */

@@ -301,10 +301,19 @@ export const ShadowBookPanel: React.FC<{
         )}
       </div>
 
-      {serverExecutor && (serverExecutor.cohortEdgeGates || serverExecutor.exitPathCount !== undefined) && (() => {
+      {serverExecutor && (serverExecutor.strategyAttribution || serverExecutor.cohortEdgeGates || serverExecutor.exitPathCount !== undefined) && (() => {
+        const a = serverExecutor.strategyAttribution;
         const gates = Object.entries(serverExecutor.cohortEdgeGates || {});
         return (
           <div className="text-[11px] tabular-nums border-t border-slate-800 pt-2 space-y-0.5">
+            {a && (
+              <div>
+                <span className="text-slate-400">Strategy attribution (last scan): </span>
+                <span className={a.gap === 'STRICT_RULES' ? 'text-amber-300' : a.gap === 'DATA_GAP' ? 'text-rose-300' : a.gap === 'NONE' ? 'text-emerald-300' : 'text-slate-300'}>gap {a.gap}</span>
+                <span className="text-slate-400"> · strategized {a.strategizedCandidates}/{a.candidates} · valid candles {a.validCandleCandidates}</span>
+                <span className="text-slate-500"> (unstrategized: {a.unstrategizedWithValidCandles} rules / {a.unstrategizedWithoutCandles} no-candles)</span>
+              </div>
+            )}
             <div>
               <span className="text-slate-400">Cohort edge gates: </span>
               {gates.length === 0
