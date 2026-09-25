@@ -113,29 +113,46 @@ function recordsEqual(a: ExecutorLeaseRecord | null, b: ExecutorLeaseRecord | nu
 
 // ─── Firestore store (atomic transaction) ────────────────────────────────────
 
+/** Minimal structural shapes so the transaction body can be tested with a fake. */
+export interface FsDocSnapshotLike { exists: boolean; data(): any; }
+export interface FsDocRefLike { get(): Promise<FsDocSnapshotLike>; }
+export interface FsTransactionLike {
+  get(ref: FsDocRefLike): Promise<FsDocSnapshotLike>;
+  set(ref: FsDocRefLike, data: unknown): void;
+  delete(ref: FsDocRefLike): void;
+}
+export interface FsDatabaseLike {
+  collection(name: string): { doc(id: string): FsDocRefLike };
+  runTransaction<T>(fn: (tx: FsTransactionLike) => Promise<T>): Promise<T>;
+}
+
 export class FirestoreLeaseStore implements LeaseStore {
   readonly kind = 'firestore' as const;
-  constructor(private readonly collection = LEASE_COLLECTION) {}
+  constructor(
+    private readonly collection = LEASE_COLLECTION,
+    private readonly dbProvider: () => FsDatabaseLike | null = () => (getAdminFirestore() as unknown as FsDatabaseLike | null)
+  ) {}
 
-  private static ref(collection: string, name: string) {
-    const db = getAdminFirestore();
+  private db(): FsDatabaseLike {
+    const db = this.dbProvider();
     if (!db) throw new Error('Firestore lease store selected but Firestore is unavailable');
-    return db.collection(collection).doc(name);
+    return db;
   }
 
   async read(name: string): Promise<ExecutorLeaseRecord | null> {
-    const db = getAdminFirestore();
-    if (!db) throw new Error('Firestore lease store selected but Firestore is unavailable');
+    const db = this.db();
     const snap = await db.collection(this.collection).doc(name).get();
     if (!snap.exists) return null;
     return (snap.data()?.payload ?? null) as ExecutorLeaseRecord | null;
   }
 
   async compareAndSet(name: string, expected: ExecutorLeaseRecord | null, next: ExecutorLeaseRecord | null): Promise<boolean> {
-    const db = getAdminFirestore();
-    if (!db) throw new Error('Firestore lease store selected but Firestore is unavailable');
+    const db = this.db();
+    // Real Firestore `runTransaction`: reads first, then writes; commit fails and
+    // retries if a read document changed. The compare-and-set therefore cannot be
+    // raced by a concurrent instance.
     return db.runTransaction(async (tx) => {
-      const ref = FirestoreLeaseStore.ref(this.collection, name);
+      const ref = db.collection(this.collection).doc(name);
       const snap = await tx.get(ref);
       const current = snap.exists ? ((snap.data()?.payload ?? null) as ExecutorLeaseRecord | null) : null;
       if (!recordsEqual(current, expected)) return false;

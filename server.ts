@@ -39,6 +39,8 @@ import { registerResearchRoutes } from "./server/routes/researchRoutes.js";
 import { registerVerificationRoutes } from "./server/routes/verificationRoutes.js";
 import { registerDiagnosticRoutes } from "./server/routes/diagnosticRoutes.js";
 import { registerMarineDriveBrainRoutes } from "./server/routes/marineDriveBrainRoutes.js";
+import { registerLiveBookRoutes } from "./server/routes/liveBookRoutes.js";
+import { startLiveReconciliationLoop } from "./server/livePositionReconciler.js";
 import { requireOperatorAuth } from "./server/operatorAuth.js";
 import { recordRegressionError } from "./server/regressionErrorStore.js";
 import { initializeTelemetry, shutdownTelemetry } from "./server/telemetry.js";
@@ -230,6 +232,7 @@ async function startServer() {
   registerLearningPipelineRoutes(app, requireTerminalAuth);
   registerResearchRoutes(app, requireTerminalAuth);
   registerMarineDriveBrainRoutes(app, requireTerminalAuth);
+  registerLiveBookRoutes(app, requireTerminalAuth);
   registerAiRoutes(app, requireTerminalAuth, getGeminiClient);
 
   // Boot-time durable credential hydration: restore the operator's saved Alpaca
@@ -334,6 +337,11 @@ async function startServer() {
     ]).then((feed) => {
       if (feed) console.log(`[Server] Alpaca market-data feed: ${feed}`);
     }).catch(() => { /* keep the current feed */ });
+
+    // S2: server-side canonical LIVE reconciliation (read-only; never places
+    // orders). Keeps LIVE positions known/protected across browser close and
+    // server restart. No-ops gracefully without credentials.
+    startLiveReconciliationLoop();
   });
 }
 

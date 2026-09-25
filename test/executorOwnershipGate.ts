@@ -105,6 +105,10 @@ test('leader: a sole instance acquires ownership and is reported as LEADER', asy
   await runServerExecutionCycle();
   assert.equal(getServerExecutorStatus().ownership?.role, 'LEADER', 'sole instance is leader');
   assert.ok((getServerExecutorStatus().ownership?.generation ?? 0) >= 1);
+  // UI truth: the status-route payload must match the controller's own status.
+  assert.equal(getServerExecutorStatus().ownership?.ownerId, me.getStatus().ownerId, 'owner matches server truth');
+  assert.equal(getServerExecutorStatus().ownership?.generation, me.getStatus().generation, 'generation matches server truth');
+  assert.ok(getServerExecutorStatus().ownership?.expiresAtMs, 'expiry is exposed');
 });
 
 test('lease store unavailable: new entries fail closed as EXECUTOR_OWNERSHIP_UNAVAILABLE, exits continue', async () => {

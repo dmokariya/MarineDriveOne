@@ -5,6 +5,7 @@ import { ToastNotification } from '../components/ToastContainer.js';
 import { AutomationHealthPanel } from '../components/AutomationHealthPanel.js';
 import { ShadowBookPanel } from '../components/ShadowBookPanel.js';
 import { LiteBookPanel } from '../components/LiteBookPanel.js';
+import { LiveBookStrip } from '../components/LiveBookStrip.js';
 import { RuntimeVerificationPanel } from '../components/RuntimeVerificationPanel.js';
 import { useMarineDriveBrain } from '../hooks/useMarineDriveBrain.js';
 import type { AutoTraderServerStatus, ServerExecutorStatus, ProviderProtectionStatus, ServerSelectionLedger } from '../hooks/useAutoTraderServerState.js';
@@ -73,6 +74,7 @@ export const PositionsDeskScreen: React.FC<PositionsDeskScreenProps> = ({
         <div className="mt-3 text-[11px] text-slate-400">Lifecycle: scan → qualify → rank → order → broker fill → position → protection/management → exit → evidence. Broker and server truth override browser cache when they disagree.</div>
       </section>
       <ShadowBookPanel serverExecutor={serverExecutor} selectionLedger={selectionLedger} />
+      <LiveBookStrip />
       {brainSnapshot?.liteBook && <LiteBookPanel book={brainSnapshot.liteBook} />}
       <AutomationHealthPanel positions={positions} />
       <RuntimeVerificationPanel />

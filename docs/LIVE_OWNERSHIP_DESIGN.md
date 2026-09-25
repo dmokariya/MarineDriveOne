@@ -68,8 +68,12 @@ SHADOW cycles, positions and evidence (and the same weakness before server LIVE)
 
 - **S1 — distributed ownership (IMPLEMENTED).** Exactly one executor leader; followers
   observe. Fail-closed for NEW entries when ownership is unverifiable.
-- **S2 — durable server LIVE reconciliation/book.** Server-owned LIVE position +
-  protection book hydrated from Alpaca each cycle; browser becomes a view.
+- **S2 — durable server LIVE reconciliation/book (IMPLEMENTED, read-only).**
+  `server/livePositionReconciler.ts` fetches Alpaca positions/orders, maps them
+  deterministically (reusing `mapAlpacaPosition`/`mapAlpacaOrder`) into a durable
+  canonical LIVE book, closes positions absent at the broker, surfaces untracked
+  broker positions as `unmanaged`, preserves the book on fetch failure, and is
+  idempotent. UI reads it via `useServerLiveBook`/`LiveBookStrip`. No orders placed.
 - **S3 — server LIVE AUTO entry behind the existing explicit arm, default OFF.**
   Reuses `entryAdmissionGate` (new `AUTO_LIVE` scope), server risk admission, and the
   deterministic `client_order_id`. LIVE arm stays restart-disarmed.
