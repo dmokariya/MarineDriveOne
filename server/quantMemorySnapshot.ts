@@ -9,6 +9,7 @@ import { getStoredOrders, getStoredJournal, getStoredRejectedTrades, getStoredAu
 import { getOutcomesFromDb, recordOutcomeToDb, DbEmpiricalOutcome } from './tradeEvidenceStore.js';
 import { resolveStrategyVersion } from '../src/utils/strategyAttribution.js';
 import { nonForwardProvenanceReason } from '../src/utils/forwardEvidenceGuard.js';
+import { LEARNING_EPOCH_ID, isAfterLearningEpoch } from '../src/utils/learningEpoch.js';
 
 const DATA_DIR = (process.env.MARINEDRIVE_DATA_DIR || process.env.GOLDENGATE_DATA_DIR || path.join(process.cwd(), 'data'));
 const SEED_MEMORY_PATH = path.join(DATA_DIR, 'seed_empirical_memory.json');
@@ -62,7 +63,7 @@ export async function createQuantMemorySnapshot(): Promise<{ success: boolean; m
       marketProfile: 'US_EQUITIES_OPTIONS',
       broker: 'ALPACA',
       feed: 'OPRA',
-      calibrationGeneration: 'US_ALPACA_GEN_001',
+      calibrationGeneration: LEARNING_EPOCH_ID,
       totalOutcomes: dbOutcomes.length,
       outcomes: dbOutcomes,
       summaryStats: {
@@ -83,7 +84,7 @@ export async function createQuantMemorySnapshot(): Promise<{ success: boolean; m
       marketProfile: 'US_EQUITIES_OPTIONS',
       broker: 'ALPACA',
       feed: 'OPRA',
-      calibrationGeneration: 'US_ALPACA_GEN_001',
+      calibrationGeneration: LEARNING_EPOCH_ID,
       totalEntries: journalRecords.length,
       entries: journalRecords
     };
@@ -96,7 +97,7 @@ export async function createQuantMemorySnapshot(): Promise<{ success: boolean; m
       marketProfile: 'US_EQUITIES_OPTIONS',
       broker: 'ALPACA',
       feed: 'OPRA',
-      calibrationGeneration: 'US_ALPACA_GEN_001',
+      calibrationGeneration: LEARNING_EPOCH_ID,
       liveOrdersCount: ordersLive.length,
       shadowOrdersCount: ordersShadow.length,
       liveOrders: ordersLive,
@@ -122,6 +123,10 @@ export async function createQuantMemorySnapshot(): Promise<{ success: boolean; m
       stats
     };
   }
+}
+
+export function isCompatibleSeedGeneration(generation: unknown): boolean {
+  return generation === LEARNING_EPOCH_ID;
 }
 
 /**
@@ -158,6 +163,16 @@ export async function hydrateFromSeedIfEmpty(): Promise<{ hydrated: boolean; cou
     const seedRaw = fs.readFileSync(SEED_MEMORY_PATH, 'utf-8');
     const seedData = JSON.parse(seedRaw);
 
+    const seedGeneration = typeof seedData.calibrationGeneration === 'string' ? seedData.calibrationGeneration : null;
+    if (!isCompatibleSeedGeneration(seedGeneration)) {
+      console.log(`[QuantMemorySnapshot] Seed generation "${seedGeneration ?? 'MISSING'}" is incompatible with active epoch ${LEARNING_EPOCH_ID}; skipping hydration (archive preserved).`);
+      return {
+        hydrated: false,
+        count: 0,
+        message: `Seed archive generation ${seedGeneration ?? 'MISSING'} is not the active learning epoch ${LEARNING_EPOCH_ID}`
+      };
+    }
+
     if (Array.isArray(seedData.outcomes) && seedData.outcomes.length > 0) {
       console.log(`[QuantMemorySnapshot] Hydrating SQLite database with historical trade outcomes from seed archive...`);
       let inserted = 0;
@@ -165,6 +180,10 @@ export async function hydrateFromSeedIfEmpty(): Promise<{ hydrated: boolean; cou
 
       for (const outcome of seedData.outcomes) {
         // Quarantine: reject any legacy India evidence that would pollute US learning.
+        if (!isAfterLearningEpoch(outcome?.timestampMs)) {
+          rejectedIncomplete++;
+          continue;
+        }
         if (outcome.quoteSource === 'ZERODHA_KITE_LIVE' || outcome.quoteSource === 'ZERODHA_KITE' || outcome.quoteSource === 'ESTIMATED_TICK') {
           rejectedIncomplete++;
           continue;

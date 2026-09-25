@@ -26,6 +26,7 @@ import type { LiteOutcomeRecord } from '../src/utils/marineDriveLiteBook.js';
 import { getCachedLiteBook, isLiteBookEnabled, loadLiteBook } from './marineDriveLiteStore.js';
 import { getAutoTraderStatus } from './autoTraderState.js';
 import { getSelectionFilterDecisions } from './marineDriveSelectionStore.js';
+import { LEARNING_EPOCH_ID } from '../src/utils/learningEpoch.js';
 
 const REF: DurableDocRef = {
   collection: 'marinedrive_server_state',
@@ -48,6 +49,7 @@ export interface BrainPersistedState {
   healthReason: string | null;
   trustedOutcomes: number;
   brainVersion: string;
+  learningEpochId: string;
 }
 
 let cache: BrainPersistedState | null = null;
@@ -63,7 +65,8 @@ export function emptyBrainState(): BrainPersistedState {
     health: 'HEALTHY',
     healthReason: null,
     trustedOutcomes: 0,
-    brainVersion: MD_BRAIN_VERSION
+    brainVersion: MD_BRAIN_VERSION,
+    learningEpochId: LEARNING_EPOCH_ID
   };
 }
 
@@ -106,6 +109,10 @@ export async function loadBrainState(): Promise<BrainPersistedState> {
   const events = Array.isArray(parsed.events)
     ? parsed.events.map(sanitizeEvent).filter((e): e is BrainEvent => e !== null).slice(-MAX_EVENTS)
     : [];
+  if (parsed.learningEpochId !== LEARNING_EPOCH_ID || parsed.brainVersion !== MD_BRAIN_VERSION) {
+    cache = { ...emptyBrainState(), events };
+    return cache;
+  }
   cache = {
     statuses,
     cohortDeltas: parsed.cohortDeltas && typeof parsed.cohortDeltas === 'object' ? parsed.cohortDeltas as Record<string, number> : {},
@@ -116,7 +123,8 @@ export async function loadBrainState(): Promise<BrainPersistedState> {
     health: parsed.health === 'DEGRADED' || parsed.health === 'PAUSED' ? parsed.health : 'HEALTHY',
     healthReason: typeof parsed.healthReason === 'string' ? parsed.healthReason : null,
     trustedOutcomes: Number.isFinite(Number(parsed.trustedOutcomes)) ? Number(parsed.trustedOutcomes) : 0,
-    brainVersion: MD_BRAIN_VERSION
+    brainVersion: MD_BRAIN_VERSION,
+    learningEpochId: LEARNING_EPOCH_ID
   };
   return cache;
 }
@@ -244,7 +252,8 @@ export async function evaluateAndCommitBrain(nowMs: number = Date.now()): Promis
     health: result.health,
     healthReason: result.healthReason,
     trustedOutcomes: admitted.outcomes.length,
-    brainVersion: MD_BRAIN_VERSION
+    brainVersion: MD_BRAIN_VERSION,
+    learningEpochId: LEARNING_EPOCH_ID
   };
   await saveBrainState(next);
   return next;

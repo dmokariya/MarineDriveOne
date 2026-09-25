@@ -217,6 +217,7 @@ const suites = [
   "test/brainScreen.tsx",
   "test/pnlSubviews.tsx",
   "test/learningStatusSignals.ts",
+  "test/learningEpoch.ts",
   "test/evidenceLegacySchemaMigration.ts",
   "test/marineDriveLitePolicy.ts",
   "test/marineDriveLiteComparison.ts",
@@ -239,7 +240,7 @@ try {
     mkdirSync(dataDir, { recursive: true });
     const result = spawnSync(tsxBin, [suite], {
       stdio: 'inherit',
-      env: { ...process.env, GOLDENGATE_DATA_DIR: dataDir, MARINEDRIVE_DATA_DIR: dataDir }
+      env: { ...process.env, GOLDENGATE_DATA_DIR: dataDir, MARINEDRIVE_DATA_DIR: dataDir, MARINEDRIVE_LEARNING_EPOCH_MS: '0' }
     });
     if (result.status !== 0) {
       // TEST-002: a single failure used to `break`, silently skipping every

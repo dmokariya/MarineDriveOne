@@ -37,6 +37,7 @@ import type { OpenPositionEvidenceCheckpoint } from '../utils/openPositionEviden
 import { OPEN_POSITION_EVIDENCE_CHECKPOINT_VERSION } from '../utils/openPositionEvidenceCheckpoint';
 import { OpportunityReplayObservation, CounterfactualExitObservation } from '../utils/opportunityReplay';
 import { isTrustedLearningOutcome } from '../utils/shadowEvidence';
+import { LEARNING_EPOCH_ID } from '../utils/learningEpoch';
 import { isSessionAuthenticated } from '../utils/authSession';
 import { reportRegressionError } from '../utils/regressionLogger';
 import { MAX_OUTBOX_ITEMS, MAX_HYDRATE_PER_COLLECTION, MAX_HYDRATE_GLOBAL, applyOutboxTrim } from '../utils/durableBounds';
@@ -614,11 +615,13 @@ async function updateCumulativeSummary(outcome: EmpiricalTradeOutcome): Promise<
     await runTransaction(db, async tx => {
       if ((await tx.get(markerRef)).exists()) return;
       const snap = await tx.get(summaryRef); const prev: any = snap.exists() ? snap.data() : {};
+      const base = prev.learningEpochId === LEARNING_EPOCH_ID ? prev : {};
       tx.set(summaryRef, {
-        totalTrades: (prev.totalTrades || 0) + 1,
-        totalNetPnL: +((prev.totalNetPnL || 0) + outcome.netPnlUSD).toFixed(2),
-        winningTrades: (prev.winningTrades || 0) + (outcome.result === 'WIN' ? 1 : 0),
-        losingTrades: (prev.losingTrades || 0) + (outcome.result === 'LOSS' ? 1 : 0),
+        totalTrades: (base.totalTrades || 0) + 1,
+        totalNetPnL: +((base.totalNetPnL || 0) + outcome.netPnlUSD).toFixed(2),
+        winningTrades: (base.winningTrades || 0) + (outcome.result === 'WIN' ? 1 : 0),
+        losingTrades: (base.losingTrades || 0) + (outcome.result === 'LOSS' ? 1 : 0),
+        learningEpochId: LEARNING_EPOCH_ID,
         updatedAt: new Date().toISOString()
       }, { merge: true });
       tx.set(markerRef, { outcomeId: outcome.id, processedAtMs: Date.now() });

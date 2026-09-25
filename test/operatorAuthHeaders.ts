@@ -12,9 +12,10 @@ g.window = dom.window;
 g.document = dom.window.document;
 g.localStorage = dom.window.localStorage;
 g.sessionStorage = dom.window.sessionStorage;
+g.CustomEvent = dom.window.CustomEvent;
 Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true, writable: true });
 
-const { getOperatorAuthHeaders, getTerminalAuthHeaders } = await import('../src/utils/authSession.js');
+const { getOperatorAuthHeaders, getTerminalAuthHeaders, setTerminalAuthToken, clearTerminalAuthToken, getTerminalAuthOwner, getTerminalAuthToken } = await import('../src/utils/authSession.js');
 
 let passed = 0;
 
@@ -35,6 +36,34 @@ let passed = 0;
   for (const key of Object.keys(terminal)) {
     assert.equal(operator[key], terminal[key], `operator headers preserve ${key}`);
   }
+  passed++;
+}
+
+// 3. An owner switch or sign-out clears user-scoped trading caches so another
+//    operator never sees the previous operator's cached positions/orders.
+{
+  const seedUserCaches = () => {
+    dom.window.localStorage.setItem('marinedrive_positions', '[{"id":"a"}]');
+    dom.window.localStorage.setItem('marinedrive_order_history', '[{"id":"o"}]');
+    dom.window.localStorage.setItem('marinedrive_entry_intents', '{"k":1}');
+  };
+  seedUserCaches();
+  setTerminalAuthToken('token-a', Date.now() + 3_600_000, 'a@marinedrive.trade');
+  assert.equal(getTerminalAuthOwner(), 'a@marinedrive.trade', 'owner A recorded');
+  assert.ok(dom.window.localStorage.getItem('marinedrive_positions'), 'A caches present before switch');
+
+  setTerminalAuthToken('token-b', Date.now() + 3_600_000, 'b@marinedrive.trade');
+  assert.equal(getTerminalAuthOwner(), 'b@marinedrive.trade', 'owner B recorded');
+  assert.equal(dom.window.localStorage.getItem('marinedrive_positions'), null, 'owner switch clears A positions');
+  assert.equal(dom.window.localStorage.getItem('marinedrive_order_history'), null, 'owner switch clears A orders');
+  assert.equal(dom.window.localStorage.getItem('marinedrive_entry_intents'), null, 'owner switch clears A intents');
+
+  seedUserCaches();
+  clearTerminalAuthToken();
+  assert.equal(getTerminalAuthToken(), null, 'sign-out clears the terminal token');
+  assert.equal(getTerminalAuthOwner(), null, 'sign-out clears the owner');
+  assert.equal(dom.window.localStorage.getItem('marinedrive_positions'), null, 'sign-out clears positions');
+  assert.equal(dom.window.localStorage.getItem('marinedrive_order_history'), null, 'sign-out clears orders');
   passed++;
 }
 

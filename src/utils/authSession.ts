@@ -9,6 +9,22 @@ export const TERMINAL_AUTH_EXPIRY_KEY = 'marinedrive_terminal_auth_expiry';
 export const TERMINAL_AUTH_OWNER_KEY = 'marinedrive_terminal_auth_owner';
 export const TERMINAL_AUTH_LOGOUT_MARKER_KEY = 'marinedrive_auth_logout_marker';
 
+const USER_SCOPED_STORAGE_KEYS = [
+  'marinedrive_positions',
+  'marinedrive_order_history',
+  'marinedrive_entry_intents',
+  'marinedrive_recently_exited',
+  'marinedrive_last_trade_time_ms'
+];
+
+function clearUserScopedStorage(): void {
+  if (typeof window === 'undefined') return;
+  for (const key of USER_SCOPED_STORAGE_KEYS) {
+    localStorage.removeItem(key);
+    sessionStorage.removeItem(key);
+  }
+}
+
 function normalizeOwnerEmail(email: string): string {
   return email.trim().toLowerCase();
 }
@@ -24,6 +40,7 @@ function clearTerminalAuthStorage(): void {
     localStorage.removeItem(k);
     sessionStorage.removeItem(k);
   });
+  clearUserScopedStorage();
 }
 
 // Sign-out must never leave the operator staring at a disabled button: the
@@ -63,9 +80,12 @@ export function getTerminalAuthOwner(): string | null {
  */
 export function setTerminalAuthToken(token: string, expiresAt: number, ownerEmail: string): void {
   if (typeof window === 'undefined') return;
+  const nextOwner = normalizeOwnerEmail(ownerEmail);
+  const previousOwner = getTerminalAuthOwner();
   localStorage.setItem(TERMINAL_AUTH_STORAGE_KEY, token);
   localStorage.setItem(TERMINAL_AUTH_EXPIRY_KEY, expiresAt.toString());
-  localStorage.setItem(TERMINAL_AUTH_OWNER_KEY, normalizeOwnerEmail(ownerEmail));
+  localStorage.setItem(TERMINAL_AUTH_OWNER_KEY, nextOwner);
+  if (previousOwner && previousOwner !== nextOwner) clearUserScopedStorage();
 
   LEGACY_STORAGE_KEYS.forEach(k => {
     localStorage.removeItem(k);

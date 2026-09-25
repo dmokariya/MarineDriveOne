@@ -1,6 +1,7 @@
 import { ActivePosition } from '../types';
 import type { EmpiricalTradeOutcome } from './probabilityCalibrator';
 import { depthFill } from './depthFill.js';
+import { isAfterLearningEpoch } from './learningEpoch.js';
 
 export const SHADOW_QUOTE_MAX_AGE_MS = 10_000;
 
@@ -80,6 +81,7 @@ export function hasCompleteShadowEvidenceProof(outcome: EmpiricalTradeOutcome): 
 }
 
 export function isTrustedLearningOutcome(outcome: EmpiricalTradeOutcome): boolean {
+  if (!isAfterLearningEpoch(outcome.timestampMs)) return false;
   if (outcome.executionQuality?.includes('OFF_HOURS')) return false;
   if (outcome.marketRegime === 'UNKNOWN') return false;
   if (outcome.origin !== 'AUTO' && !(outcome.origin === 'MANUAL' && outcome.tradingMode === 'SHADOW')) return false;
