@@ -391,7 +391,12 @@ export function useAutoTraderEngine({
           addLog('SYSTEM', `🤖 AUTO-TRADER DIAGNOSTICS: observed=${diagnostics.observed} eligible=${diagnostics.eligible} blocked=${diagnostics.blocked} | ${Object.entries(diagnostics.blockedBy).map(([k,v]) => `${k}:${v}`).join(' ')}`, '');
         }
 
-        if (serverExecutorActive) {
+        if (tradingMode === 'LIVE') {
+          // S3: the SERVER is the sole autonomous LIVE submitter. The browser only
+          // observes AUTO LIVE candidates here; MANUAL LIVE remains available via
+          // the signal cards / manual order path.
+          reportWorker('entry', `SERVER owns autonomous LIVE entry dispatch (${highlyConfidentCandidates.length} eligible observed).`);
+        } else if (serverExecutorActive) {
           // Single-executor guarantee: the server owns AUTO entry dispatch. Keep
           // observing/diagnosing here, but never dispatch a duplicate entry.
           reportWorker('entry', `SERVER_EXECUTOR owns entry dispatch (${highlyConfidentCandidates.length} eligible observed)`);

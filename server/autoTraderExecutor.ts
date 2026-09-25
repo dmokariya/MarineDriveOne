@@ -62,6 +62,8 @@ import { fetchServerCandles } from './serverCandleProvider.js';
 import { filterTradableEquities } from './serverAssetProvider.js';
 import { loadExitPaths, noteOpenTick, notePositionClose, observePostExit, getExitPathRecords } from './exitPathStore.js';
 import { getAlpacaServerAdapter } from './adapters/alpacaAdapter.js';
+import { submitEconomicOrder, type LiveOrderAdapter } from './serverLiveExecution.js';
+import { isLiveArmed } from './liveArmStore.js';
 import { parseOCCSymbol } from '../src/utils/occOptionParser.js';
 import { recordOutcomeToDb, hasOutcomeById, type DbEmpiricalOutcome } from './tradeEvidenceStore.js';
 import { getAutoTraderStatus, recordHeartbeat, markServerExecutorInactive } from './autoTraderState.js';
@@ -203,6 +205,15 @@ let serverCandleFetcher: (symbols: string[]) => Promise<Record<string, CandleDat
 
 export function setServerCandleFetcherForTests(fn: (symbols: string[]) => Promise<Record<string, CandleData[]>>): void {
   serverCandleFetcher = fn;
+}
+
+// S3: Alpaca adapter seam for tests. Production uses the real server adapter; a
+// fake adapter lets the actual executor LIVE path be exercised without real orders.
+let serverAlpacaAdapterProvider: () => LiveOrderAdapter & { hasCredentials?: () => boolean; isPaper?: boolean } =
+  () => getAlpacaServerAdapter() as unknown as LiveOrderAdapter & { hasCredentials?: () => boolean; isPaper?: boolean };
+
+export function setServerAlpacaAdapterForTests(fn: (() => LiveOrderAdapter & { hasCredentials?: () => boolean; isPaper?: boolean }) | null): void {
+  serverAlpacaAdapterProvider = fn || (() => getAlpacaServerAdapter() as unknown as LiveOrderAdapter & { hasCredentials?: () => boolean; isPaper?: boolean });
 }
 
 let loopHandle: ReturnType<typeof setInterval> | null = null;
@@ -484,9 +495,9 @@ export function getServerExecutorStatus(): ServerExecutorStatus {
   const status = getAutoTraderStatus();
   return {
     running: openList().length > 0 || lastCycleAtMs !== null,
-    mode: 'SHADOW',
+    mode: status.effectiveMode,
     effectiveMode: status.effectiveMode,
-    active: status.desiredRunning && status.effectiveMode === 'SHADOW',
+    active: status.desiredRunning,
     lastCycleAtMs,
     cycleCount,
     maxConcurrentPositions,
@@ -514,7 +525,8 @@ export function getServerExecutorStatus(): ServerExecutorStatus {
 function selectEligibleCandidates(
   signals: LiveTradeSignal[],
   quotes: Record<string, any>,
-  nowMs: number
+  nowMs: number,
+  mode: 'SHADOW' | 'LIVE' = 'SHADOW'
 ): { eligible: LiveTradeSignal[]; rejections: DispositionEntry[] } {
   const currentOpen = openList();
   const eligible: LiveTradeSignal[] = [];
@@ -537,7 +549,7 @@ function selectEligibleCandidates(
     }
 
     const expMs = sig.expiresAtMs || ((sig.generatedAtMs || (nowMs - 180000)) + (sig.validDurationMins || 15) * 60000);
-    if (!isAutoTraderSignalLifecycleEligible('SHADOW', sig.status, expMs, nowMs)) {
+    if (!isAutoTraderSignalLifecycleEligible(mode, sig.status, expMs, nowMs)) {
       const disposition: AutoTraderDisposition = nowMs >= expMs ? 'REJECTED_EXPIRED' : 'REJECTED_LIFECYCLE';
       reject(sig, disposition, nowMs >= expMs ? 'Signal expired.' : `Signal lifecycle ineligible (status ${sig.status || 'UNKNOWN'}).`);
       continue;
@@ -557,7 +569,7 @@ function selectEligibleCandidates(
       quantity,
       requireOpenInterest: isOption,
       nowMs,
-      tradingMode: 'SHADOW'
+      tradingMode: mode
     });
     if (!executionEligibility.approved) {
       const reason = executionEligibility.reason || 'Quote/depth not executable.';
@@ -567,7 +579,7 @@ function selectEligibleCandidates(
 
     const etMinutes = etMinutesOfDay(nowMs);
     const candidatePolicy = evaluateAutoTraderCandidatePolicy({
-      mode: 'SHADOW',
+      mode,
       executionQuoteApproved: executionEligibility.approved,
       signalExecutionApproved: sig.executionVerdict === 'EXECUTE_ORDER',
       strategyMatched: strategyFilter === 'ALL' || (resolveStrategyVersion(sig.strategyVersion)) === strategyFilter,
@@ -740,6 +752,67 @@ function executeServerShadowEntry(
 
   openPositions.set(position.id, position);
   return { position, disposition: 'OPENED', reason: 'Position opened.' };
+}
+
+/**
+ * S3: server-owned LIVE entry. The server is the SOLE autonomous LIVE submitter.
+ * It submits through the deterministic/uncertainty-safe LIVE core and does NOT
+ * fabricate a canonical position or evidence — the broker's acceptance is proven
+ * by reconciliation into the canonical LIVE book (S2). A caller must have already
+ * verified ownership, mode, arm, session, risk and account gates.
+ */
+export async function executeServerLiveEntry(
+  signal: LiveTradeSignal,
+  quotes: Record<string, any>,
+  nowMs: number
+): Promise<{ position: ActivePosition | null; disposition: AutoTraderDisposition; reason: string }> {
+  const adapter = serverAlpacaAdapterProvider();
+  const hasCreds = typeof adapter.hasCredentials === 'function' ? adapter.hasCredentials() : true;
+  const isPaper = adapter.isPaper === true;
+  if (!hasCreds || isPaper) {
+    return { position: null, disposition: 'REJECTED_EXECUTION', reason: 'LIVE broker unavailable (no credentials or PAPER host); no order submitted.' };
+  }
+  const q = lookupLiveQuote(signal.symbol, signal.zerodhaPayload?.tradingsymbol, quotes);
+  if (!q || q.source !== 'ALPACA_LIVE') {
+    return { position: null, disposition: 'REJECTED_QUOTE', reason: 'No trusted ALPACA_LIVE quote for LIVE entry.' };
+  }
+  const prep = prepareShadowPositionEntry(signal, q, nowMs);
+  if (!prep.approved) {
+    return { position: null, disposition: 'REJECTED_EXECUTION', reason: prep.blockReason || 'LIVE entry preparation not approved.' };
+  }
+  const side: 'buy' | 'sell' = signal.direction === 'BUY' ? 'buy' : 'sell';
+  const intent = {
+    action: 'ENTRY' as const,
+    symbol: signal.symbol,
+    side,
+    quantity: prep.quantity,
+    strategyVersion: signal.strategyVersion || 'SHADOW_EXPLORATION_V1',
+    sessionKey: etDateKey(nowMs)
+  };
+  try {
+    const res = await submitEconomicOrder(adapter, intent, {
+      symbol: signal.symbol,
+      qty: prep.quantity,
+      side,
+      type: 'market',
+      time_in_force: 'day'
+    });
+    if (res.status === 'ACCEPTED' || res.status === 'ALREADY_SUBMITTED') {
+      // Broker truth is established by reconciliation; never invent a position or
+      // learning evidence here (no fill is assumed).
+      return {
+        position: null,
+        disposition: 'OPENED',
+        reason: `LIVE ${res.status} (${res.orderId || res.clientOrderId}); awaiting broker reconciliation.`
+      };
+    }
+    if (res.status === 'SUBMISSION_UNCERTAIN') {
+      return { position: null, disposition: 'REJECTED_EXECUTION', reason: `SUBMISSION_UNCERTAIN ${res.clientOrderId}: ${res.reason || 'response lost; will not blind-retry'}` };
+    }
+    return { position: null, disposition: 'REJECTED_EXECUTION', reason: res.reason || 'LIVE order rejected.' };
+  } catch (err: unknown) {
+    return { position: null, disposition: 'REJECTED_EXECUTION', reason: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 // ─── Exit ────────────────────────────────────────────────────────────────────
@@ -991,17 +1064,9 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
   try {
     ensureSessionDate(startedAtMs);
     const status = getAutoTraderStatus();
-    if (status.effectiveMode === 'LIVE') {
-      return buildSummary(startedAtMs, {
-        quotesRequested: 0,
-        quotesTrusted: 0,
-        candidatesScanned: 0,
-        candidatesEligible: 0,
-        entriesExecuted: 0,
-        exitsTriggered: 0,
-        errors: ['LIVE server-side entry execution is not enabled; LIVE remains browser/ARM-gated.']
-      });
-    }
+    // S3: LIVE is now server-owned. The cycle runs in both modes; LIVE entry is
+    // additionally gated (AUTO_LIVE admission + active arm + S1 ownership) inside
+    // the entry block, and exits/reconciliation always run.
 
     // Quota guard. Once the session quota is reached the executor is alive but
     // intentionally idle, so it MUST still report a server heartbeat — otherwise
@@ -1096,20 +1161,28 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
     // unavailable this fails closed (EXECUTOR_OWNERSHIP_UNAVAILABLE). Exits and
     // reconciliation below always run, so existing exposure is never degraded.
     const ownership = await getExecutorLease().ensureLeadership(nowMs, { force: true });
-    const entryAdmission = evaluateAutomaticEntryAdmission({ scope: 'AUTO_SHADOW' });
+    // S3: the server is the sole autonomous submitter. LIVE entry requires the
+    // effective mode to be LIVE, the AUTO_LIVE admission gate, AND an active LIVE
+    // arm (restart-disarmed). SHADOW is unchanged.
+    const liveMode = status.effectiveMode === 'LIVE';
+    const entryAdmission = evaluateAutomaticEntryAdmission({ scope: liveMode ? 'AUTO_LIVE' : 'AUTO_SHADOW' });
+    const liveArmed = !liveMode || isLiveArmed(nowMs);
     if (!ownership.leader) {
       errors.push(ownership.status.role === 'UNAVAILABLE'
         ? `EXECUTOR_OWNERSHIP_UNAVAILABLE: new entries skipped (${ownership.status.lastError || 'lease store unavailable'}). Exits/reconciliation continue.`
         : `Executor is follower (owner ${ownership.status.ownerIdAbbrev ?? 'unknown'}); new entries skipped. Exits/reconciliation continue.`);
     } else if (!entryAdmission.allowed) {
       errors.push(`Automatic entry blocked [${entryAdmission.code}]: ${entryAdmission.reason}`);
+    } else if (!liveArmed) {
+      errors.push('LIVE entry blocked [LIVE_NOT_ARMED]: no active LIVE arm; no new LIVE exposure. Exits/reconciliation continue.');
     } else {
     try {
       const scan = scanGoldenFunnelUniverse(quotes, spotIndices, candleCache, coveragePreference);
       publishStrategyAttributionSummary(scan.strategyAttribution);
       const signals: LiveTradeSignal[] = Array.isArray(scan?.rankedSignals) ? scan.rankedSignals : [];
       candidatesScanned = signals.length;
-      const { eligible, rejections } = selectEligibleCandidates(signals, quotes, nowMs);
+      const execMode: 'SHADOW' | 'LIVE' = liveMode ? 'LIVE' : 'SHADOW';
+      const { eligible, rejections } = selectEligibleCandidates(signals, quotes, nowMs, execMode);
       candidatesEligible = eligible.length;
       const dispositions: DispositionEntry[] = [...rejections];
       let selectedCount = 0;
@@ -1117,7 +1190,7 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
 
       const fullOpenedTheses: string[] = [];
       const currentOpen = openList();
-      const slots = availableAutoSlots(currentOpen, 'SHADOW', maxConcurrentPositions);
+      const slots = availableAutoSlots(currentOpen, execMode, maxConcurrentPositions);
       if (slots > 0 && eligible.length > 0) {
         const batchLimit = Math.min(slots, eligible.length, MAX_BATCH_PER_CYCLE);
         // MD-BRAIN-01: bounded, SHADOW-only lifecycle nudge. Never blocks a
@@ -1129,7 +1202,7 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
         } catch (brainErr: unknown) {
           errors.push(`Brain evaluation unavailable (advisory ranking hints skipped): ${brainErr instanceof Error ? brainErr.message : String(brainErr)}`);
         }
-        const batch = rankAutoTraderCandidates(eligible, 'SHADOW', batchLimit, {
+        const batch = rankAutoTraderCandidates(eligible, execMode, batchLimit, liveMode ? undefined : {
           executedTodayByStrategy: getExecutedTodayByStrategy(),
           brainStatuses: new Map(Object.entries(brainStatuses)),
           brainCohortDeltas: new Map(Object.entries(getCachedBrainCohortDeltas())),
@@ -1164,12 +1237,14 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
           inFlightSymbols.add(key);
           attemptedCount += 1;
           try {
-            const result = executeServerShadowEntry(signal, quotes, nowMs);
-            if (result.position) {
+            const result = liveMode
+              ? await executeServerLiveEntry(signal, quotes, nowMs)
+              : executeServerShadowEntry(signal, quotes, nowMs);
+            if (result.position || result.disposition === 'OPENED') {
               entriesExecuted += 1;
               sessionTradesCount += 1;
               recordStrategyExecution(signal.strategyVersion);
-              fullOpenedTheses.push(candidateThesisKey(signal));
+              if (!liveMode) fullOpenedTheses.push(candidateThesisKey(signal));
               entry.disposition = 'OPENED';
               entry.reason = result.reason;
             } else {
@@ -1208,7 +1283,7 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
       // same canonical gates, its own bounded state + durable evidence store. It
       // never touches FULL positions, LIVE, or the SQLite learning store, and it
       // never places LIVE orders. Operator opt-out: MARINEDRIVE_LITE_BOOK=0.
-      if (isLiteBookEnabled()) {
+      if (!liveMode && isLiteBookEnabled()) {
         try {
           const lite = await runLiteBookCycle(signals, quotes, nowMs, fullOpenedTheses);
           if (lite.opened > 0 || lite.closed > 0) {
@@ -1221,7 +1296,8 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
 
       // MD-BRAIN-Q4: record this cycle's selection decisions (ACCEPTED/REJECTED)
       // with bounded forward counterfactuals so the Brain can answer Q4 honestly.
-      // Research only — observes execution, never changes it.
+      // Research only — observes execution, never changes it. SHADOW only.
+      if (!liveMode) {
       try {
         const openedSet = new Set(fullOpenedTheses);
         const decisions = eligible.map((sig) => {
@@ -1243,6 +1319,7 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
         await recordSelectionCycle(decisions, quotes, nowMs);
       } catch (ledgerErr: unknown) {
         errors.push(`Selection ledger: ${ledgerErr instanceof Error ? ledgerErr.message : String(ledgerErr)}`);
+      }
       }
     } catch (err: unknown) {
       errors.push(`Funnel scan failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -1310,12 +1387,15 @@ async function tick(): Promise<void> {
   isCycleRunning = true;
   try {
     const status = getAutoTraderStatus();
-    if (!status.desiredRunning || status.effectiveMode !== 'SHADOW') {
+    if (!status.desiredRunning) {
       // The server no longer owns execution: let the watchdog judge liveness by
       // the browser heartbeat instead of a stale server one.
       markServerExecutorInactive();
       return;
     }
+    // S3: the server owns autonomous SHADOW and LIVE entry; run the cycle in both
+    // modes. LIVE entry inside the cycle is additionally gated by the AUTO_LIVE
+    // admission, the active LIVE arm, and S1 ownership.
     if (hydrationRetryCount < MAX_HYDRATION_RETRIES && lastHydrationRecovery?.skipped === true && Date.now() - lastHydratedAtMs > HYDRATION_RETRY_INTERVAL_MS) {
       hydrationRetryCount += 1;
       void hydrateServerExecutorStateDurable().catch(() => {});

@@ -40,15 +40,17 @@ function emptyBundle(errors: string[] = []) {
   return { quotes: {}, spotIndices: {}, requested: 0, returned: 0, trusted: 0, errors };
 }
 
-test('server executor: LIVE intent fails closed (no server-side real orders)', async () => {
+test('server executor: LIVE cycle never fabricates entries without a broker', async () => {
   resetAutoTraderState();
   resetServerExecutorForTests();
   armLive({ ttlMs: 60_000 });
   setDesiredState({ running: true, mode: 'LIVE' });
   const summary = await runServerExecutionCycle();
+  // S3: LIVE is server-owned, but with no broker credentials/paper host the LIVE
+  // entry path fails closed (no fabricated position, no real order).
   assert.equal(summary.entriesExecuted, 0);
   assert.equal(summary.exitsTriggered, 0);
-  assert.match(summary.errors.join(' '), /LIVE server-side entry execution is not enabled/);
+  assert.equal(/LIVE server-side entry execution is not enabled/.test(summary.errors.join(' ')), false, 'the old SHADOW-only guard is gone (S3)');
   disarmLive();
 });
 
