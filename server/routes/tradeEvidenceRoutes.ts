@@ -1,4 +1,5 @@
 import type { Express, RequestHandler } from 'express';
+import { requestUserId } from '../verifiedIdentity.js';
 import { resetRiskStateToDayOne } from '../riskStore.js';
 import {
   archiveOutcomesDb,
@@ -15,17 +16,9 @@ import { hasRecentTrustedQuoteObservation } from '../quoteObservationRegistry.js
 import { etDateKey } from '../../src/utils/etClock.js';
 
 function getReqUserId(req: any): string {
-  const headerUser = req.headers['x-user-id'] || req.headers['x-client-uid'];
-  if (typeof headerUser === 'string' && headerUser.trim().length > 0) {
-    return headerUser.trim();
-  }
-  if (req.query?.userId && typeof req.query.userId === 'string' && req.query.userId.trim().length > 0) {
-    return req.query.userId.trim();
-  }
-  if (req.body?.userId && typeof req.body.userId === 'string' && req.body.userId.trim().length > 0) {
-    return req.body.userId.trim();
-  }
-  return 'default_user';
+  // Job 1: scope derives ONLY from the verified Firebase identity; a
+  // client-supplied x-user-id/query/body userId can never select a scope.
+  return requestUserId(req as any);
 }
 
 function getEvidenceOutcomes(req: any, res: any): void {

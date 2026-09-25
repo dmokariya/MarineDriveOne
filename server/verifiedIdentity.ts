@@ -113,3 +113,13 @@ export function createRequireVerifiedOperator(deps: VerifiedIdentityDeps = {}): 
 export function getVerifiedOperator(req: Request): VerifiedOperatorIdentity | null {
   return (req as Request & { verifiedOperator?: VerifiedOperatorIdentity }).verifiedOperator ?? null;
 }
+
+/**
+ * Job 1: the private-data scope owner, derived ONLY from the verified identity
+ * attached by the verified-identity middleware. Never `x-user-id`, query or body.
+ * Falls back to the single-operator default only when no per-user scope exists.
+ */
+export function requestUserId(req: Request): string {
+  const identity = getVerifiedOperator(req);
+  return identity ? (identity.uid || identity.email) : 'default_user';
+}

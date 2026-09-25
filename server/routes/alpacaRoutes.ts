@@ -33,6 +33,7 @@ import { getUsEquityAssets } from '../serverAssetProvider.js';import {
 import { etDateKey, etMinutesOfDay, ET_TIMEZONE } from '../../src/utils/etClock.js';
 import { getMarketSessionET, isTradingDateET } from '../utils/usMarketSession.js';
 import { evaluateServerRiskAdmission } from '../riskEnforcement.js';
+import { requestUserId } from '../verifiedIdentity.js';
 import { updateRiskParameters } from '../riskStore.js';
 import { parseOCCSymbol, buildOCCSymbol, isTradableOptionContract, isOptionSymbol, US_OPTION_LOT_SIZE } from '../../src/utils/occOptionParser.js';
 import { updateRejectedTradesWithLivePrices } from '../dataFileLogger.js';
@@ -860,7 +861,9 @@ export function registerAlpacaRoutes(
       // GGMD-03: server-side risk admission is the final authority before any
       // broker call. A reduce-only close/cancel flattens exposure even under a
       // halt; new exposure is blocked on kill switch / loss limits.
-      const userId = String((req.headers['x-user-id'] as string) || (req.headers['x-client-uid'] as string) || '').trim() || 'default_user';
+      // Job 1: identity scoping derives from the verified Firebase operator, never
+      // from a client-supplied x-user-id.
+      const userId = requestUserId(req as any);
       // C2: refresh the account-equity basis for the daily-loss circuit breaker
       // from broker truth before risk admission reads it.
       const accountEquity = Number((acct as any)?.equity ?? (acct as any)?.portfolio_value);
