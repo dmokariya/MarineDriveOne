@@ -73,7 +73,7 @@ export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({ onFeedback, 
       });
       const data = await res.json().catch(() => null);
       if (res.ok && data?.success && data?.token) {
-        setTerminalAuthToken(data.token, data.expiresAt);
+        setTerminalAuthToken(data.token, data.expiresAt, signedInUser.email || data.email || '');
         return true;
       }
       const detail = data?.error || `server returned HTTP ${res.status}`;
@@ -164,25 +164,36 @@ export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({ onFeedback, 
 
   const handleSignOut = async () => {
     setIsLoading(true);
+    let revoked = false;
     try {
-      // Deliberate logout by button click: stop AutoTrader and close all open trades.
-      // Bounded so a slow broker/fill cannot leave the button spinning.
       if (onSignOutExplicit) {
         await Promise.race([
           Promise.resolve(onSignOutExplicit()),
           new Promise<void>((resolve) => setTimeout(resolve, SIGN_OUT_POSITION_CLOSE_TIMEOUT_MS))
-        ]);
+        ]).catch(() => undefined);
       }
-      await signOutTerminal();
-      await signOutFirebaseUser();
-      setUser(null);
-      setIsMenuOpen(false);
-      onFeedback?.('Signed out from Google account. AutoTrader stopped and all open trades closed.');
-    } catch (err: any) {
-      onFeedback?.(err?.message || 'Error signing out', true);
-    } finally {
-      setIsLoading(false);
+    } catch {
+      /* position cleanup failure must not block sign-out */
     }
+    try {
+      revoked = await signOutTerminal();
+    } catch {
+      revoked = false;
+    }
+    try {
+      await signOutFirebaseUser();
+    } catch {
+      /* Firebase sign-out is best-effort; local state is already cleared */
+    }
+    setUser(null);
+    setIsMenuOpen(false);
+    setIsLoading(false);
+    onFeedback?.(
+      revoked
+        ? 'Signed out from Google account. AutoTrader stopped and all open trades closed.'
+        : 'Signed out locally. Server session revocation could not be confirmed; sign in again to re-establish access.',
+      !revoked
+    );
   };
 
   const handleVerifySync = async () => {

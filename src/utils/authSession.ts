@@ -6,6 +6,25 @@ import { auth, getCurrentFirebaseUser, signInWithGoogle, getCachedIdToken } from
 
 export const TERMINAL_AUTH_STORAGE_KEY = 'marinedrive_terminal_auth_token';
 export const TERMINAL_AUTH_EXPIRY_KEY = 'marinedrive_terminal_auth_expiry';
+export const TERMINAL_AUTH_OWNER_KEY = 'marinedrive_terminal_auth_owner';
+export const TERMINAL_AUTH_LOGOUT_MARKER_KEY = 'marinedrive_auth_logout_marker';
+
+function normalizeOwnerEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+function clearTerminalAuthStorage(): void {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem(TERMINAL_AUTH_STORAGE_KEY);
+  localStorage.removeItem(TERMINAL_AUTH_EXPIRY_KEY);
+  localStorage.removeItem(TERMINAL_AUTH_OWNER_KEY);
+  localStorage.removeItem('marinedrive_user_email');
+  sessionStorage.removeItem('marinedrive_user_email');
+  LEGACY_STORAGE_KEYS.forEach(k => {
+    localStorage.removeItem(k);
+    sessionStorage.removeItem(k);
+  });
+}
 
 // Sign-out must never leave the operator staring at a disabled button: the
 // server-side cleanup calls are best-effort and bounded. A slow/unreachable
@@ -30,33 +49,24 @@ const LEGACY_STORAGE_KEYS = [
  */
 export function getTerminalAuthToken(): string | null {
   if (typeof window === 'undefined') return null;
+  return localStorage.getItem(TERMINAL_AUTH_STORAGE_KEY);
+}
 
-  // 1. Check primary storage
-  let token = localStorage.getItem(TERMINAL_AUTH_STORAGE_KEY) || sessionStorage.getItem(TERMINAL_AUTH_STORAGE_KEY);
-  if (token) return token;
-
-  // 2. Check legacy keys
-  for (const key of LEGACY_STORAGE_KEYS) {
-    token = localStorage.getItem(key) || sessionStorage.getItem(key);
-    if (token) {
-      // Migrate to canonical key
-      localStorage.setItem(TERMINAL_AUTH_STORAGE_KEY, token);
-      return token;
-    }
-  }
-
-  return null;
+export function getTerminalAuthOwner(): string | null {
+  if (typeof window === 'undefined') return null;
+  const owner = localStorage.getItem(TERMINAL_AUTH_OWNER_KEY);
+  return owner && owner.trim() ? normalizeOwnerEmail(owner) : null;
 }
 
 /**
  * Stores the authenticated session token and expiration timestamp
  */
-export function setTerminalAuthToken(token: string, expiresAt: number): void {
+export function setTerminalAuthToken(token: string, expiresAt: number, ownerEmail: string): void {
   if (typeof window === 'undefined') return;
   localStorage.setItem(TERMINAL_AUTH_STORAGE_KEY, token);
   localStorage.setItem(TERMINAL_AUTH_EXPIRY_KEY, expiresAt.toString());
+  localStorage.setItem(TERMINAL_AUTH_OWNER_KEY, normalizeOwnerEmail(ownerEmail));
 
-  // Also clean up legacy storage keys
   LEGACY_STORAGE_KEYS.forEach(k => {
     localStorage.removeItem(k);
     sessionStorage.removeItem(k);
@@ -69,12 +79,9 @@ export function setTerminalAuthToken(token: string, expiresAt: number): void {
  */
 export function clearTerminalAuthToken(): void {
   if (typeof window === 'undefined') return;
-  localStorage.removeItem(TERMINAL_AUTH_STORAGE_KEY);
-  localStorage.removeItem(TERMINAL_AUTH_EXPIRY_KEY);
-  LEGACY_STORAGE_KEYS.forEach(k => {
-    localStorage.removeItem(k);
-    sessionStorage.removeItem(k);
-  });
+  const owner = getTerminalAuthOwner();
+  clearTerminalAuthStorage();
+  localStorage.setItem(TERMINAL_AUTH_LOGOUT_MARKER_KEY, `${Date.now()}:${owner ?? ''}`);
   window.dispatchEvent(new CustomEvent('marinedrive:locked'));
 }
 
@@ -86,12 +93,32 @@ export function isSessionAuthenticated(): boolean {
   const token = getTerminalAuthToken();
   if (!token) return false;
 
+  const owner = getTerminalAuthOwner();
+  if (!owner) {
+    clearTerminalAuthStorage();
+    return false;
+  }
+
+  let currentUser: { isAnonymous?: boolean; email?: string | null } | null = null;
+  try {
+    currentUser = getCurrentFirebaseUser();
+  } catch {
+    currentUser = null;
+  }
+  if (currentUser && !currentUser.isAnonymous && currentUser.email && normalizeOwnerEmail(currentUser.email) !== owner) {
+    clearTerminalAuthStorage();
+    return false;
+  }
+
   const expiry = localStorage.getItem(TERMINAL_AUTH_EXPIRY_KEY);
-  if (!expiry) return false;
+  if (!expiry) {
+    clearTerminalAuthStorage();
+    return false;
+  }
 
   const expiryMs = parseInt(expiry, 10);
   if (isNaN(expiryMs) || Date.now() >= expiryMs) {
-    clearTerminalAuthToken();
+    clearTerminalAuthStorage();
     return false;
   }
 
@@ -166,7 +193,7 @@ export function getTerminalAuthHeaders(): Record<string, string> {
  * state. Never closes positions or touches the broker — accidental logout must not
  * liquidate. Best-effort: a network failure must not block the local sign-out.
  */
-export async function signOutTerminal(): Promise<void> {
+export async function signOutTerminal(): Promise<boolean> {
   // 1. Stop AutoTrader while the terminal session is still valid.
   try {
     const headers = { 'Content-Type': 'application/json', ...(await getOperatorAuthHeaders()) };
@@ -181,19 +208,22 @@ export async function signOutTerminal(): Promise<void> {
   }
   // 2. Revoke all server sessions (operator-gated logout-all). The Firebase ID
   // token is minted per call and can itself stall, so the whole step is bounded.
+  let revoked = false;
   try {
     const operatorHeaders = await withTimeout(getOperatorAuthHeaders(), SIGN_OUT_NETWORK_TIMEOUT_MS);
     const opHeaders = { 'Content-Type': 'application/json', ...(operatorHeaders ?? {}) };
-    await fetch('/api/auth/logout-all', {
+    const response = await fetch('/api/auth/logout-all', {
       method: 'POST',
       headers: opHeaders,
       signal: AbortSignal.timeout(SIGN_OUT_NETWORK_TIMEOUT_MS)
     });
+    revoked = response.ok;
   } catch {
     /* non-fatal */
   }
   // 3. Clear local auth state (locks the terminal).
   clearTerminalAuthToken();
+  return revoked;
 }
 
 /**
@@ -259,4 +289,14 @@ export async function getOperatorAuthHeaders(): Promise<Record<string, string>> 
     console.warn('[auth] getOperatorAuthHeaders: operator token unavailable:', err?.message || err);
   }
   return headers;
+}
+
+if (typeof window !== 'undefined' && !(window as any).__marinedriveAuthStorageSync) {
+  (window as any).__marinedriveAuthStorageSync = true;
+  window.addEventListener('storage', (event) => {
+    if (event.key === TERMINAL_AUTH_LOGOUT_MARKER_KEY && event.newValue) {
+      clearTerminalAuthStorage();
+      window.dispatchEvent(new CustomEvent('marinedrive:locked'));
+    }
+  });
 }

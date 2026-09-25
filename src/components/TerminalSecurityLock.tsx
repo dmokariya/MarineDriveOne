@@ -102,7 +102,7 @@ export function TerminalSecurityLock({ onAuthenticated }: TerminalSecurityLockPr
         });
         const data = await parseJson(res);
         if (!cancelled && res.ok && data?.success && data?.token) {
-          setTerminalAuthToken(data.token, data.expiresAt);
+          setTerminalAuthToken(data.token, data.expiresAt, fbUser.email || '');
           onAuthenticatedRef.current();
           return;
         }
@@ -143,7 +143,7 @@ export function TerminalSecurityLock({ onAuthenticated }: TerminalSecurityLockPr
         return;
       }
       if (res.ok && data.success && data.token) {
-        setTerminalAuthToken(data.token, data.expiresAt);
+        setTerminalAuthToken(data.token, data.expiresAt, user.email || data.email || '');
         onAuthenticated();
       } else {
         setErrorMsg(data.error || data.message || 'Google sign-in was not authorized for this terminal.');

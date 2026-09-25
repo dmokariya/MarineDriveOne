@@ -35,6 +35,18 @@ const React = await import('react');
 const { render, cleanup, fireEvent, act } = await import('@testing-library/react');
 const { AlpacaConnectionModal } = await import('../src/components/AlpacaConnectionModal.js');
 
+const seedTerminalSession = (token = 'test-token-123') => {
+  dom.window.localStorage.setItem('marinedrive_terminal_auth_token', token);
+  dom.window.localStorage.setItem('marinedrive_terminal_auth_expiry', String(Date.now() + 3_600_000));
+  dom.window.localStorage.setItem('marinedrive_terminal_auth_owner', 'ops@marinedrive.trade');
+};
+
+const clearTerminalSession = () => {
+  dom.window.localStorage.removeItem('marinedrive_terminal_auth_token');
+  dom.window.localStorage.removeItem('marinedrive_terminal_auth_expiry');
+  dom.window.localStorage.removeItem('marinedrive_terminal_auth_owner');
+};
+
 let passed = 0;
 
 const baseProps = {
@@ -123,7 +135,7 @@ function hostInput(container: HTMLElement): HTMLInputElement {
 {
   g.localStorage = dom.window.localStorage;
   g.sessionStorage = dom.window.sessionStorage;
-  dom.window.localStorage.setItem('marinedrive_terminal_auth_token', 'test-token-123');
+  seedTerminalSession();
 
   const paperConfig = { configured: true, env: 'PAPER', paper: true, baseUrl: 'https://paper-api.alpaca.markets' };
   const calls: Array<{ url: string; init?: RequestInit }> = [];
@@ -167,7 +179,7 @@ function hostInput(container: HTMLElement): HTMLInputElement {
     passed++;
   } finally {
     globalThis.fetch = originalFetch;
-    dom.window.localStorage.removeItem('marinedrive_terminal_auth_token');
+    clearTerminalSession();
   }
 }
 
@@ -176,7 +188,7 @@ function hostInput(container: HTMLElement): HTMLInputElement {
 {
   g.localStorage = dom.window.localStorage;
   g.sessionStorage = dom.window.sessionStorage;
-  dom.window.localStorage.setItem('marinedrive_terminal_auth_token', 'test-token-123');
+  seedTerminalSession();
 
   const paperConfig = { configured: true, env: 'PAPER', paper: true, baseUrl: 'https://paper-api.alpaca.markets' };
   const originalFetch = globalThis.fetch;
@@ -213,7 +225,7 @@ function hostInput(container: HTMLElement): HTMLInputElement {
     passed++;
   } finally {
     globalThis.fetch = originalFetch;
-    dom.window.localStorage.removeItem('marinedrive_terminal_auth_token');
+    clearTerminalSession();
   }
 }
 
@@ -221,7 +233,7 @@ function hostInput(container: HTMLElement): HTMLInputElement {
 {
   g.localStorage = dom.window.localStorage;
   g.sessionStorage = dom.window.sessionStorage;
-  dom.window.localStorage.setItem('marinedrive_terminal_auth_token', 'test-token-123');
+  seedTerminalSession();
 
   const paperConfig = { configured: true, env: 'PAPER', paper: true, baseUrl: 'https://paper-api.alpaca.markets' };
   const originalFetch = globalThis.fetch;
@@ -249,7 +261,7 @@ function hostInput(container: HTMLElement): HTMLInputElement {
     passed++;
   } finally {
     globalThis.fetch = originalFetch;
-    dom.window.localStorage.removeItem('marinedrive_terminal_auth_token');
+    clearTerminalSession();
   }
 }
 
@@ -259,7 +271,7 @@ function hostInput(container: HTMLElement): HTMLInputElement {
 {
   g.localStorage = dom.window.localStorage;
   g.sessionStorage = dom.window.sessionStorage;
-  dom.window.localStorage.setItem('marinedrive_terminal_auth_token', 'test-token-123');
+  seedTerminalSession();
 
   const envConfig = {
     configured: true,
@@ -306,7 +318,7 @@ function hostInput(container: HTMLElement): HTMLInputElement {
     passed++;
   } finally {
     globalThis.fetch = originalFetch;
-    dom.window.localStorage.removeItem('marinedrive_terminal_auth_token');
+    clearTerminalSession();
   }
 }
 
@@ -314,7 +326,7 @@ function hostInput(container: HTMLElement): HTMLInputElement {
 {
   g.localStorage = dom.window.localStorage;
   g.sessionStorage = dom.window.sessionStorage;
-  dom.window.localStorage.setItem('marinedrive_terminal_auth_token', 'test-token-123');
+  seedTerminalSession();
 
   const paperConfig = { configured: false, env: 'PAPER', paper: true, baseUrl: 'https://paper-api.alpaca.markets' };
   const bodies: any[] = [];
@@ -355,7 +367,7 @@ function hostInput(container: HTMLElement): HTMLInputElement {
     passed++;
   } finally {
     globalThis.fetch = originalFetch;
-    dom.window.localStorage.removeItem('marinedrive_terminal_auth_token');
+    clearTerminalSession();
   }
 }
 

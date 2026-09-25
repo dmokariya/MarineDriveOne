@@ -218,7 +218,9 @@ async function startServer() {
   // Job 1: the verified Firebase identity is the SINGLE authority for private
   // routes. `requirePrivate` replaces `requireTerminalAuth` for every feature
   // route; the terminal session is no longer an independent authority.
-  const requirePrivate = createRequireVerifiedUser();
+  const requirePrivate = createRequireVerifiedUser({
+    validateTerminalSession: (token, ownerEmail) => terminalAuth.validateToken(token, Date.now(), ownerEmail)
+  });
   terminalAuth.registerRoutes(app, requireOperatorAuth as any);
 
   // ----------------------------------------------------------------------------

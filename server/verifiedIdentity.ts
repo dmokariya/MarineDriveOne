@@ -22,6 +22,7 @@ export interface VerifiedOperatorIdentity {
 
 export interface VerifiedIdentityDeps {
   verify?: typeof verifyGoogleIdToken;
+  validateTerminalSession?: (token: unknown, ownerEmail: string, now?: number) => Promise<boolean>;
 }
 
 export function readGoogleIdToken(req: Request): string | null {
@@ -78,8 +79,37 @@ export function createRequireVerifiedIdentity(deps: VerifiedIdentityDeps = {}): 
  * non-anonymous Google/Firebase identity. It deliberately does NOT accept the
  * terminal session and NEVER trusts `x-user-id`. Compatibility metadata is inert.
  */
+function readTerminalToken(req: Request): string | null {
+  const header = req.headers.authorization || req.headers['x-terminal-token'];
+  if (typeof header === 'string' && header) return header.replace(/^Bearer\s+/i, '');
+  const bodyToken = (req as Request & { body?: { token?: unknown } }).body?.token;
+  return typeof bodyToken === 'string' && bodyToken ? bodyToken : null;
+}
+
 export function createRequireVerifiedUser(deps: VerifiedIdentityDeps = {}): RequestHandler {
-  return createRequireVerifiedIdentity(deps);
+  const validateTerminalSession = deps.validateTerminalSession || (async () => false);
+  return async (req: Request, res: Response, next: NextFunction) => {
+    const identity = await resolveVerifiedOperator(req, deps);
+    if (!identity) {
+      res.status(401).json({
+        success: false,
+        errorType: 'GOOGLE_ID_TOKEN_REQUIRED',
+        message: 'A valid Google/Firebase ID token is required (x-google-id-token).'
+      });
+      return;
+    }
+    const terminalToken = readTerminalToken(req);
+    if (!terminalToken || !(await validateTerminalSession(terminalToken, identity.email))) {
+      res.status(401).json({
+        success: false,
+        errorType: 'TERMINAL_SESSION_REQUIRED',
+        message: 'A valid terminal session is required for private access.'
+      });
+      return;
+    }
+    (req as Request & { verifiedOperator?: VerifiedOperatorIdentity }).verifiedOperator = identity;
+    next();
+  };
 }
 
 /** Require a verified operator on the server allowlist (privileged actions). */
