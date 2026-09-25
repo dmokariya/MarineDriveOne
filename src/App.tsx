@@ -1080,6 +1080,7 @@ export default function App() {
         }}
         onOpenEmergencyStop={() => setIsEmergencyStopOpen(true)}
         serverAutoTrader={serverAutoTrader}
+        serverExecutor={serverExecutor}
         killSwitchActive={killSwitchActive}
         killSwitchReason={killSwitchReason}
         onKillSwitchRefresh={refreshKillSwitch}

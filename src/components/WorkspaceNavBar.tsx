@@ -24,9 +24,10 @@ import {
 } from 'lucide-react';
 import { AutoTraderCapacityPanel } from './AutoTraderCapacityPanel';
 import { KillSwitchBanner } from './KillSwitchBanner';
+import { TerminalStatusBadges } from './TerminalStatusBadges';
 import type { ShadowCapacityReport } from '../utils/autoTraderCapacityReport';
 import { performManualStoragePrune, getLocalStorageUsageKB } from '../utils/safeStorage';
-import type { AutoTraderServerStatus } from '../hooks/useAutoTraderServerState';
+import type { AutoTraderServerStatus, ServerExecutorStatus } from '../hooks/useAutoTraderServerState';
 
 export type TerminalActiveTab = 
   | 'SNIPER_HUB'
@@ -101,6 +102,11 @@ interface WorkspaceNavBarProps {
   showCapacityPanel?: boolean;
   showCapacityReport?: boolean;
   serverAutoTrader?: AutoTraderServerStatus | null;
+  serverExecutor?: ServerExecutorStatus | null;
+  learningSummary?: string | null;
+  learningDetail?: string;
+  brainState?: string | null;
+  brainDetail?: string;
   killSwitchActive?: boolean;
   killSwitchReason?: string | null;
   onKillSwitchRefresh?: () => Promise<void> | void;
@@ -126,6 +132,11 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
   showCapacityPanel = true,
   showCapacityReport = true,
   serverAutoTrader,
+  serverExecutor,
+  learningSummary,
+  learningDetail,
+  brainState,
+  brainDetail,
   killSwitchActive = false,
   killSwitchReason = null,
   onKillSwitchRefresh
@@ -242,6 +253,21 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
         })}
       </div>
       
+      {/* ── ROW 0b: SIX STANDARD OPERATOR STATUS BADGES ──
+          MODE | AUTOTRADER | BROKER | SERVER | LEARNING | BRAIN
+          Present on every screen. Server state is truth; an unknown signal reads
+          UNKNOWN rather than being smoothed into a healthy colour. */}
+      <TerminalStatusBadges
+        tradingMode={tradingMode}
+        brokerIsPaper={brokerIsPaper}
+        serverAutoTrader={serverAutoTrader}
+        serverExecutor={serverExecutor}
+        learningSummary={learningSummary}
+        learningDetail={learningDetail}
+        brainState={brainState}
+        brainDetail={brainDetail}
+      />
+
       {/* ── ROW 1: PRIMARY WORKSPACE SCREENS (Tabs) ── */}
       <div className="px-2 sm:px-6 py-2 flex items-center justify-between border-b border-[#1E293B]/70 overflow-x-auto no-scrollbar">
         <div className="flex items-center space-x-1.5 sm:space-x-2 text-xs font-black uppercase shrink-0">

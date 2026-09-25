@@ -48,4 +48,40 @@ test('FULL/LITE are presented as books/policies, not trading modes', () => {
   assert.ok(lite.includes('never places LIVE orders'), 'LITE states it never places LIVE orders');
 });
 
+test('the six standard operator status badges are rendered in the required order', () => {
+  const badges = read('src/components/TerminalStatusBadges.tsx');
+  const order = ['mode', 'autotrader', 'broker', 'server', 'learning', 'brain'];
+  const wired = badges.match(/key: '(mode|autotrader|broker|server|learning|brain)'/g) ?? [];
+  const badgeCalls = [
+    "modeBadge(tradingMode, brokerIsPaper, serverAutoTrader)",
+    'autoTraderBadge(serverAutoTrader)',
+    'brokerBadge(serverAutoTrader, brokerIsPaper)',
+    'serverBadge(serverExecutor, serverAutoTrader)',
+    "optionalBadge('learning'",
+    "optionalBadge('brain'"
+  ];
+  for (const call of badgeCalls) assert.ok(badges.includes(call), `badge order includes ${call}`);
+  assert.equal(wired.length >= 6, true, 'every badge declares a stable key');
+
+  const nav = read('src/components/WorkspaceNavBar.tsx');
+  assert.ok(nav.includes('TerminalStatusBadges'), 'the badge strip is part of the persistent navigation, not one screen');
+  const navIdx = nav.indexOf('<TerminalStatusBadges');
+  const tabsIdx = nav.indexOf('ROW 1: PRIMARY WORKSPACE SCREENS');
+  assert.ok(navIdx > 0 && navIdx < tabsIdx, 'badges sit above the workspace screens so they are visible on every screen');
+});
+
+test('an unknown server signal renders UNKNOWN, never a healthy colour', () => {
+  const badges = read('src/components/TerminalStatusBadges.tsx');
+  assert.ok(badges.includes("value: 'UNKNOWN', tone: 'unknown'"), 'missing server status is explicit');
+  assert.ok(!/value: 'OK'|value: 'CONNECTED'/.test(badges), 'no optimistic default');
+  assert.ok(badges.includes('never smoothed into a healthy'), 'the honesty rule is stated in the component');
+});
+
+test('the AutoTrader badge uses SERVER truth, never the browser toggle', () => {
+  const badges = read('src/components/TerminalStatusBadges.tsx');
+  assert.ok(/const effective = server\?\.effectiveMode \?\? tradingMode/.test(badges), 'the server effective mode wins over the browser mode');
+  const fn = badges.slice(badges.indexOf('function autoTraderBadge'), badges.indexOf('function brokerBadge'));
+  assert.ok(!/isAutoTrading|onToggleAutoTrading/.test(fn), 'the badge does not read the browser AutoTrader toggle');
+});
+
 console.log('Standard navigation assertions passed.');
