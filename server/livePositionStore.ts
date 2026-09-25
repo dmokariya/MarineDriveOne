@@ -63,9 +63,14 @@ export async function saveLivePositions(rawPositions: unknown): Promise<number> 
   // must never erase the server's own management metadata for a LIVE position
   // (Part C: no valid position disappears because of browser state).
   const existing = await loadLivePositions();
-  const incomingSymbols = new Set(incoming.map((p) => p.symbol));
-  const serverOwned = existing.filter((p) => p.origin === 'SERVER' && !incomingSymbols.has(p.symbol));
-  const merged = [...incoming, ...serverOwned].slice(0, MAX_POSITIONS);
+  // A browser row may not even REPLACE a server-owned row for the same symbol:
+  // doing so would hand a browser snapshot control over the stop/target the
+  // server manages the real exposure with. Server ownership is not transferable
+  // by a client push — only the server (upsert/remove) can change a SERVER row.
+  const serverOwned = existing.filter((p) => p.origin === 'SERVER');
+  const serverOwnedSymbols = new Set(serverOwned.map((p) => p.symbol));
+  const accepted = incoming.filter((p) => !serverOwnedSymbols.has(p.symbol));
+  const merged = [...accepted, ...serverOwned].slice(0, MAX_POSITIONS);
   await saveDurableJson(REF, { positions: merged, updatedAtMs: Date.now() });
   return merged.length;
 }

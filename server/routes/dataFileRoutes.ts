@@ -362,24 +362,55 @@ export function registerDataFileRoutes(
       const MAX_BUNDLE_FILES = 25;
       let includedFiles = 0;
 
+      // SECURITY: a support bundle is a file that leaves the machine (email,
+      // issue report, analysis upload). It must never carry broker credentials or any
+      // other secret, so credential/secret-bearing files are EXCLUDED by name and
+      // any remaining JSON is redacted by key before serialization.
+      const SENSITIVE_FILE = /(credential|secret|token|password|passwd|api[_-]?key|private[_-]?key|\.pem$|\.key$|\.p12$|service[_-]?account)/i;
+      const SENSITIVE_KEY = /(secret|token|password|passwd|api[_-]?key|apikey|signature|private[_-]?key|authorization|credential|session[_-]?key|terminal[_-]?key)/i;
+      const excludedSensitive: string[] = [];
+      const redact = (value: unknown, key = '', depth = 0): unknown => {
+        if (depth > 12) return '[TRUNCATED]';
+        if (SENSITIVE_KEY.test(key)) return '[REDACTED]';
+        if (Array.isArray(value)) return value.slice(-MAX_LIST_LIMIT).map((v) => redact(v, key, depth + 1));
+        if (value && typeof value === 'object') {
+          const out: Record<string, unknown> = {};
+          for (const [k, v] of Object.entries(value as Record<string, unknown>)) out[k] = redact(v, k, depth + 1);
+          return out;
+        }
+        return value;
+      };
+
       if (fs.existsSync(dataDir)) {
         const files = fs.readdirSync(dataDir);
         for (const file of files) {
           if (includedFiles >= MAX_BUNDLE_FILES) break;
+          if (SENSITIVE_FILE.test(file)) { excludedSensitive.push(file); continue; }
           if (file.endsWith('.json') && !file.includes('..') && !file.startsWith('.')) {
             const resolvedPath = path.resolve(dataDir, file);
             if (resolvedPath.startsWith(dataDir)) {
               try {
                 const content = fs.readFileSync(resolvedPath, 'utf-8');
                 const parsed = JSON.parse(content);
-                bundle[file] = Array.isArray(parsed) ? parsed.slice(-MAX_LIST_LIMIT) : parsed;
+                bundle[file] = redact(Array.isArray(parsed) ? parsed.slice(-MAX_LIST_LIMIT) : parsed) as any;
               } catch {
-                bundle[file] = fs.readFileSync(resolvedPath, 'utf-8');
+                // Unparseable file: include it only if no secret-looking key text
+                // appears in it, so a malformed credential file cannot slip
+                // through the JSON redaction above.
+                const content = fs.readFileSync(resolvedPath, 'utf-8');
+                bundle[file] = SENSITIVE_KEY.test(content) ? '[REDACTED_UNPARSEABLE_SENSITIVE_FILE]' : content;
               }
               includedFiles++;
             }
           }
         }
+      }
+
+      if (excludedSensitive.length > 0) {
+        bundle['__excluded_sensitive_files__'] = {
+          count: excludedSensitive.length,
+          note: 'Credential/secret-bearing files are never included in a support bundle.'
+        };
       }
       
       bundle['TRADE_JOURNAL_AUDIT.md'] = generateAiMarkdownReport();

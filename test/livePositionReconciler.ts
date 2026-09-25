@@ -48,9 +48,12 @@ test('reconcile is idempotent for the same broker snapshot', async () => {
   freshStore();
   await runLiveReconciliation(async () => snapshot([EQUITY]), 1000);
   const second = await runLiveReconciliation(async () => snapshot([EQUITY]), 2000);
-  assert.equal(second.structural, false, 'no structural change on identical snapshot');
   assert.equal(second.book.positions.length, 1, 'no duplicate position');
   assert.equal(second.book.closedByReconciliation.length, 0, 'nothing closed');
+  const third = await runLiveReconciliation(async () => snapshot([EQUITY]), 3000);
+  assert.equal(third.structural, false, 'no structural change once the snapshot repeats');
+  assert.equal(third.book.reconcileCount, 3, 'each cycle is still counted');
+  assert.deepEqual(third.book.positions.map((p) => p.id), second.book.positions.map((p) => p.id));
 });
 
 test('broker flat closes a position and it is never resurrected', async () => {
@@ -115,6 +118,56 @@ test('pure reconcile: closing then re-opening a broker position is handled as ne
   const reopen = reconcileLiveBookSnapshot(flat.book, snapshot([EQUITY]), 3000);
   assert.equal(reopen.book.positions.length, 1, 're-opened broker exposure is canonical open again');
   assert.equal(reopen.opened.length, 1);
+});
+
+test('a COLD, never-reconciled book is explicitly UNVERIFIED (not "flat")', async () => {
+  freshStore();
+  resetLiveReconcilerForTests();
+  const cold = await loadLiveBook();
+  assert.equal(cold.positions.length, 0);
+  assert.equal(cold.verified, false, 'no broker read has happened yet');
+  assert.equal(cold.reconcileCount, 0);
+});
+
+test('one successful reconcile verifies the book, and verification survives a restart', async () => {
+  freshStore();
+  const first = await runLiveReconciliation(async () => snapshot([EQUITY]), 1000);
+  assert.equal(first.book.verified, true);
+  assert.equal(first.book.verifiedAtMs, 1000);
+  resetLiveReconcilerForTests();
+  const afterRestart = await loadLiveBook();
+  assert.equal(afterRestart.verified, true, 'a previously reconciled book stays authority after a restart');
+});
+
+test('an unreachable broker never downgrades a verified book', async () => {
+  freshStore();
+  await runLiveReconciliation(async () => snapshot([EQUITY]), 1000);
+  const failed = await runLiveReconciliation(async () => { throw new Error('NO_CREDENTIALS'); }, 2000);
+  assert.equal(failed.ok, false);
+  assert.equal(failed.book.positions.length, 1, 'unreachable != absent');
+  assert.equal(failed.book.verified, true, 'previous verified truth is preserved');
+});
+
+test('concurrent reconciles JOIN one cycle instead of racing two writers', async () => {
+  freshStore();
+  let fetches = 0;
+  const slow = async () => { fetches += 1; await new Promise((r) => setTimeout(r, 20)); return snapshot([EQUITY]); };
+  const [a, b] = await Promise.all([runLiveReconciliation(slow, 1000), runLiveReconciliation(slow, 1000)]);
+  assert.equal(fetches, 1, 'the broker was read once for two concurrent callers');
+  assert.equal(a.book.reconcileCount, b.book.reconcileCount);
+  assert.equal((await loadLiveBook()).reconcileCount, 1);
+});
+
+test('unmanaged is the CURRENT exception set, not an accumulating history', async () => {
+  freshStore();
+  const first = await runLiveReconciliation(async () => snapshot([EQUITY]), 1000);
+  assert.equal(first.book.unmanaged.length, 1, 'untracked broker position is an exception');
+  const second = await runLiveReconciliation(async () => snapshot([]), 2000);
+  assert.equal(second.book.unmanaged.length, 0, 'a closed broker position stops being an exception');
+  const third = await runLiveReconciliation(async () => snapshot([EQUITY]), 3000);
+  assert.equal(third.book.unmanaged.length, 1, 'a position that reappears after a close is new exposure with no server tracking');
+  const fourth = await runLiveReconciliation(async () => snapshot([EQUITY]), 4000);
+  assert.equal(fourth.book.unmanaged.length, 0, 'once it is in the book it stops being an exception');
 });
 
 console.log('Live position reconciler (S2) assertions passed.');

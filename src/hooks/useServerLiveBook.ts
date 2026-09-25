@@ -21,6 +21,8 @@ export interface ServerLiveBookView {
   lastReconcileAtMs: number;
   lastReconcileError: string | null;
   reconcileCount: number;
+  /** False until the server has completed a real broker reconcile. */
+  verified?: boolean;
   isPaper: boolean;
 }
 

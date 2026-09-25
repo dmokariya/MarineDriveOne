@@ -19,6 +19,10 @@
 //     wiping it (unreachable ≠ absent).
 //   - Broker positions with no local tracking metadata are surfaced explicitly as
 //     `unmanaged`.
+//   - A book is `verified` only after at least one successful broker reconcile.
+//     A cold, never-reconciled book is NOT authority to erase LIVE positions: an
+//     empty book can mean "flat" or "we have never looked".
+//   - `unmanaged` is the CURRENT exception set, not an accumulation of history.
 
 import { loadDurableJson, saveDurableJson, type DurableDocRef } from './durableServerState.js';
 import type { ActivePosition, TradeOrder } from '../src/types.js';
@@ -61,6 +65,9 @@ export interface LiveBookDoc {
   lastReconcileAtMs: number;
   lastReconcileError: string | null;
   reconcileCount: number;
+  /** True only after a successful broker reconcile; an unverified book is not authority. */
+  verified: boolean;
+  verifiedAtMs: number;
   isPaper: boolean;
   /** Canonical OPEN LIVE positions (broker truth). */
   positions: ActivePosition[];
@@ -68,14 +75,14 @@ export interface LiveBookDoc {
   orders: TradeOrder[];
   /** Positions the broker no longer reports (audit; never resurrected). */
   closedByReconciliation: LiveReconciledClose[];
-  /** Broker positions present with no local tracking metadata (surfaced, not hidden). */
+  /** Broker positions present with no local tracking metadata (CURRENT exceptions only). */
   unmanaged: LiveUnmanagedPosition[];
 }
 
 export function emptyLiveBook(): LiveBookDoc {
   return {
     version: 1, updatedAtMs: 0, lastReconcileAtMs: 0, lastReconcileError: null,
-    reconcileCount: 0, isPaper: true, positions: [], orders: [],
+    reconcileCount: 0, verified: false, verifiedAtMs: 0, isPaper: true, positions: [], orders: [],
     closedByReconciliation: [], unmanaged: []
   };
 }
@@ -99,6 +106,8 @@ export async function loadLiveBook(): Promise<LiveBookDoc> {
     lastReconcileAtMs: Number(parsed.lastReconcileAtMs) || 0,
     lastReconcileError: typeof parsed.lastReconcileError === 'string' ? parsed.lastReconcileError : null,
     reconcileCount: Number(parsed.reconcileCount) || 0,
+    verified: parsed.verified !== false && (Number(parsed.reconcileCount) || 0) > 0,
+    verifiedAtMs: Number(parsed.verifiedAtMs) || 0,
     isPaper: parsed.isPaper !== false,
     positions: Array.isArray(parsed.positions) ? parsed.positions : [],
     orders: Array.isArray(parsed.orders) ? parsed.orders.slice(0, MAX_ORDERS) : [],
@@ -148,7 +157,9 @@ export function reconcileLiveBookSnapshot(prev: LiveBookDoc, snapshot: LiveBroke
     closed.push({ id: before.id, symbol: before.symbol, closedAtMs: nowMs, reason: 'BROKER_FLAT_RECONCILED' });
   }
 
-  // Unmanaged: broker positions that were not tracked in the prior book.
+  // Unmanaged: broker positions that were not tracked in the prior book. This is
+  // the CURRENT exception set only — a position that becomes tracked, or a
+  // position the broker closes, must stop being reported as an exception.
   const unmanaged: LiveUnmanagedPosition[] = opened.length > 0
     ? mapped
       .filter((p) => !priorIds.has(p.id))
@@ -165,11 +176,13 @@ export function reconcileLiveBookSnapshot(prev: LiveBookDoc, snapshot: LiveBroke
     lastReconcileAtMs: nowMs,
     lastReconcileError: null,
     reconcileCount: prev.reconcileCount + 1,
+    verified: true,
+    verifiedAtMs: nowMs,
     isPaper: snapshot.isPaper,
     positions: mapped,
     orders: mappedOrders,
     closedByReconciliation: [...prev.closedByReconciliation, ...closed].slice(-MAX_CLOSED),
-    unmanaged: [...prev.unmanaged, ...unmanaged].slice(-MAX_UNMANAGED)
+    unmanaged: unmanaged.slice(0, MAX_UNMANAGED)
   };
 
   return { book: next, structural: structuralSignature(next) !== structuralSignature(prev), opened, closed, unmanaged };
@@ -196,13 +209,11 @@ export interface RunLiveReconciliationResult {
   unmanaged: LiveUnmanagedPosition[];
 }
 
-/**
- * Run one reconciliation cycle and persist. Never throws; on fetch/credential
- * failure the previous canonical book is preserved (unreachable ≠ absent).
- */
-export async function runLiveReconciliation(
-  fetchSnapshot: () => Promise<LiveBrokerSnapshot> = fetchLiveBrokerSnapshot,
-  nowMs: number = Date.now()
+let inFlight: Promise<RunLiveReconciliationResult> | null = null;
+
+async function runLiveReconciliationOnce(
+  fetchSnapshot: () => Promise<LiveBrokerSnapshot>,
+  nowMs: number
 ): Promise<RunLiveReconciliationResult> {
   const prev = cache ?? await loadLiveBook();
   let snapshot: LiveBrokerSnapshot;
@@ -216,8 +227,33 @@ export async function runLiveReconciliation(
     return { ok: false, reason, structural: false, book: next, opened: [], closed: [], unmanaged: [] };
   }
   const result = reconcileLiveBookSnapshot(prev, snapshot, nowMs);
-  await saveLiveBook(result.book, result.structural);
+  const persisted = await saveLiveBook(result.book, result.structural);
+  if (!persisted) {
+    // Broker truth is still the correct in-memory answer, but it did not reach
+    // durable storage. Surface it rather than presenting unpersisted state as
+    // canonical across a restart.
+    result.book.lastReconcileError = 'LIVE_BOOK_PERSIST_FAILED';
+    cache = result.book;
+    return { ok: true, reason: 'LIVE_BOOK_PERSIST_FAILED', structural: result.structural, book: result.book, opened: result.opened, closed: result.closed, unmanaged: result.unmanaged };
+  }
   return { ok: true, structural: result.structural, book: result.book, opened: result.opened, closed: result.closed, unmanaged: result.unmanaged };
+}
+
+/**
+ * Run one reconciliation cycle and persist. Never throws; on fetch/credential
+ * failure the previous canonical book is preserved (unreachable ≠ absent).
+ *
+ * Concurrent callers (the 30s loop and an operator-triggered reconcile) JOIN the
+ * in-flight cycle instead of racing it: a second concurrent read could otherwise
+ * reconcile against a book the first cycle is still writing.
+ */
+export function runLiveReconciliation(
+  fetchSnapshot: () => Promise<LiveBrokerSnapshot> = fetchLiveBrokerSnapshot,
+  nowMs: number = Date.now()
+): Promise<RunLiveReconciliationResult> {
+  if (inFlight) return inFlight;
+  inFlight = runLiveReconciliationOnce(fetchSnapshot, nowMs).finally(() => { inFlight = null; });
+  return inFlight;
 }
 
 /** Bounded read-only reconciliation loop. Never places orders. */
@@ -239,5 +275,6 @@ export function stopLiveReconciliationLoop(): void {
 
 export function resetLiveReconcilerForTests(): void {
   cache = null;
+  inFlight = null;
   stopLiveReconciliationLoop();
 }

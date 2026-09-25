@@ -12,7 +12,11 @@ function shadow(symbol: string): ActivePosition {
   return { id: `shd-${symbol}`, symbol, tradingsymbol: symbol, mode: 'SHADOW', direction: 'BUY', quantity: 1, status: 'OPEN' } as unknown as ActivePosition;
 }
 
-const serverBook = (positions: ServerLiveAuthorityView['positions'], closed: ServerLiveAuthorityView['closedByReconciliation'] = []): ServerLiveAuthorityView => ({ positions, closedByReconciliation: closed });
+const serverBook = (
+  positions: ServerLiveAuthorityView['positions'],
+  closed: ServerLiveAuthorityView['closedByReconciliation'] = [],
+  verified = true
+): ServerLiveAuthorityView => ({ positions, closedByReconciliation: closed, verified });
 
 test('server unreachable → browser display is unchanged and not marked authoritative', () => {
   const local = [live('AAPL')];
@@ -55,6 +59,20 @@ test('local SHADOW positions are never touched by LIVE server authority', () => 
   const res = reconcileBrowserWithServerAuthority(local, serverBook([]));
   assert.ok(res.positions.some((p) => p.mode === 'SHADOW' && p.symbol === 'AAPL'), 'SHADOW preserved');
   assert.ok(!res.positions.some((p) => p.mode === 'LIVE'), 'non-canonical LIVE removed');
+});
+
+test('a COLD, never-reconciled server book must NOT erase browser LIVE positions', () => {
+  const local = [live('AAPL', 'pos-AAPL')];
+  const res = reconcileBrowserWithServerAuthority(local, serverBook([], [], false));
+  assert.equal(res.applied, false, '"we have not looked yet" is not "the broker is flat"');
+  assert.equal(res.positions.length, 1, 'a valid LIVE position survives a cold server');
+  assert.deepEqual(res.removedIds, []);
+});
+
+test('a VERIFIED flat server book still closes the browser position', () => {
+  const res = reconcileBrowserWithServerAuthority([live('AAPL', 'pos-AAPL')], serverBook([], [], true));
+  assert.equal(res.applied, true);
+  assert.deepEqual(res.removedIds, ['pos-AAPL']);
 });
 
 console.log('Live authority reconciliation (S2/Part 9) assertions passed.');

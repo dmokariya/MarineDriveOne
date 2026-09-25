@@ -13,6 +13,7 @@ export function registerLiveBookRoutes(app: Express, requireTerminalAuth: Reques
       res.json({
         success: true,
         book,
+        verified: book.verified,
         hasOpenPositions: book.positions.length > 0,
         unmanagedCount: book.unmanaged.length,
         lastReconcileError: book.lastReconcileError,

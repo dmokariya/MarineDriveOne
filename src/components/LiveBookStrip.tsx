@@ -12,6 +12,7 @@ export const LiveBookStrip: React.FC = () => {
   if (!book) return null;
   const status = book.lastReconcileError ? `ERROR: ${book.lastReconcileError}` : 'RECONCILED';
   const tone = book.lastReconcileError ? 'text-amber-300' : 'text-emerald-300';
+  const verified = book.verified !== false;
   return (
     <section className="rounded-xl border border-slate-700 bg-slate-950/70 p-3 space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -20,7 +21,7 @@ export const LiveBookStrip: React.FC = () => {
           <div className="text-[11px] text-slate-500">Read-only. Browser is not the canonical owner of LIVE positions.</div>
         </div>
         <div className="flex items-center gap-2 text-[11px]">
-          <span className={tone}>{status}</span>
+          <span className={verified ? tone : 'text-amber-300'}>{verified ? status : 'UNVERIFIED — never reconciled'}</span>
           <span className="text-slate-500">{book.isPaper ? 'PAPER' : 'LIVE'} · cycles {book.reconcileCount}</span>
           <button type="button" onClick={() => void reconcile()} className="px-2 py-1 border border-slate-700 rounded uppercase text-[10px]" disabled={loading}>
             {loading ? 'RECONCILING…' : 'RECONCILE'}
@@ -28,7 +29,7 @@ export const LiveBookStrip: React.FC = () => {
         </div>
       </div>
       {book.positions.length === 0 ? (
-        <div className="text-[11px] text-slate-500">No open LIVE positions reported by Alpaca.</div>
+        <div className="text-[11px] text-slate-500">{verified ? 'No open LIVE positions reported by Alpaca.' : 'No broker read yet — this is NOT a statement that the account is flat.'}</div>
       ) : (
         <div className="grid gap-1 text-[11px]">
           {book.positions.map((p) => (

@@ -11,6 +11,12 @@ import type { ActivePosition } from '../types.js';
 export interface ServerLiveAuthorityView {
   positions: Array<{ id: string; symbol: string; direction?: string; quantity?: number; entryPrice?: number; currentPrice?: number; unrealizedPnL?: number }>;
   closedByReconciliation: Array<{ id: string; symbol: string }>;
+  /**
+   * False until the server has completed a real broker reconcile. An UNVERIFIED
+   * book is not authority: a cold server that has never looked at the broker
+   * reports `positions: []`, which would otherwise erase valid LIVE positions.
+   */
+  verified?: boolean;
 }
 
 export interface BrowserAuthorityResult {
@@ -55,13 +61,15 @@ function mapServerPosition(sp: ServerLiveAuthorityView['positions'][number]): Ac
  * Reconcile browser LIVE positions against the server canonical book. When
  * `server` is null (server unreachable) the browser keeps its display-only view
  * but `applied` is false — the server remains the authority the moment it is
- * reachable again.
+ * reachable again. The same applies to an UNVERIFIED (never-reconciled) book:
+ * "we have not looked yet" must never be applied as "the broker is flat".
  */
 export function reconcileBrowserWithServerAuthority(
   local: ActivePosition[],
   server: ServerLiveAuthorityView | null
 ): BrowserAuthorityResult {
   if (!server) return { positions: local, applied: false, removedIds: [], addedSymbols: [] };
+  if (server.verified === false) return { positions: local, applied: false, removedIds: [], addedSymbols: [] };
 
   const serverOpenSymbols = new Set(server.positions.map((p) => p.symbol.toUpperCase()));
   const serverClosedSymbols = new Set(server.closedByReconciliation.map((c) => c.symbol.toUpperCase()));

@@ -572,13 +572,18 @@ export function generateAiMarkdownReport(): string {
   if (journal.entries.length === 0) {
     md += `*No closed journal entries recorded yet.*\n\n`;
   } else {
+    // A partially-written or older journal row must not take the whole report (and
+    // therefore the support bundle) down with an undefined.toFixed().
+    const num = (v: unknown): number => (Number.isFinite(Number(v)) ? Number(v) : 0);
     journal.entries.slice(0, 30).forEach(j => {
+      const pnl = num(j.realizedPnL);
+      const pnlPct = num(j.realizedPnLPct);
       md += `### • ${j.symbol} (${j.tradingMode}) — ${j.result === 'WIN' ? '✅ WIN' : '❌ LOSS'}
-- **P&L:** $${j.realizedPnL.toFixed(2)} (${j.realizedPnLPct > 0 ? '+' : ''}${j.realizedPnLPct.toFixed(2)}%)
-- **Entry Price:** $${j.entryPrice.toFixed(2)} | **Exit Price:** $${j.exitPrice.toFixed(2)} | **Holding Duration:** ${j.holdingTimeMins} mins
-- **Exit Trigger:** ${j.exitReason}
-- **Quant Win Probability at Entry:** ${j.winProbabilityPctAtEntry}%
-- **Lesson Learned:** *${j.lessonLearned}*
+- **P&L:** $${pnl.toFixed(2)} (${pnlPct > 0 ? '+' : ''}${pnlPct.toFixed(2)}%)
+- **Entry Price:** $${num(j.entryPrice).toFixed(2)} | **Exit Price:** $${num(j.exitPrice).toFixed(2)} | **Holding Duration:** ${j.holdingTimeMins ?? '-'} mins
+- **Exit Trigger:** ${j.exitReason ?? '-'}
+- **Quant Win Probability at Entry:** ${j.winProbabilityPctAtEntry ?? '-'}%
+- **Lesson Learned:** *${j.lessonLearned ?? '—'}*
 
 `;
     });
