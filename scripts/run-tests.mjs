@@ -137,6 +137,7 @@ const suites = [
   "test/dataBundleSecrets.ts",
   "test/standardNavigation.ts",
   "test/firestoreIsolationRules.ts",
+  "test/firestoreIsolationProof.ts",
   "test/serverCandleProvider.ts",
   "test/serverAssetProvider.ts",
   "test/alpacaStream.ts",
