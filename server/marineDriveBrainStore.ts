@@ -111,6 +111,7 @@ export async function loadBrainState(): Promise<BrainPersistedState> {
     : [];
   if (parsed.learningEpochId !== LEARNING_EPOCH_ID || parsed.brainVersion !== MD_BRAIN_VERSION) {
     cache = { ...emptyBrainState(), events };
+    void saveBrainState(cache, true).catch(() => undefined);
     return cache;
   }
   cache = {

@@ -107,6 +107,7 @@ test('Brain derived state is epoch-scoped and resets on an epoch change', () => 
   assert.match(brain, /learningEpochId: LEARNING_EPOCH_ID/, 'new Brain state is stamped with the epoch');
   assert.match(brain, /parsed\.learningEpochId !== LEARNING_EPOCH_ID/, 'a mismatched persisted Brain state is detected');
   assert.match(brain, /cache = \{ \.\.\.emptyBrainState\(\), events \};/, 'derived Brain statuses are reset while the audit event log is preserved');
+  assert.match(brain, /void saveBrainState\(cache, true\)/, 'the epoch reset is persisted immediately, not only on a later evaluation');
 });
 
 test('the epoch boundary never touches execution or position management', () => {
