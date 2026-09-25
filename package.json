@@ -14,6 +14,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test": "node scripts/run-tests.mjs",
+    "edge-report": "tsx scripts/edgeReport.ts",
     "verify-fix": "node scripts/verify-fix.mjs"
   },
   "dependencies": {

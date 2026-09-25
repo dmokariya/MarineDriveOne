@@ -65,6 +65,10 @@ export interface DbEmpiricalOutcome {
     executableDepthAtExit?: number;
     entryQuoteTimestampMs: number;
     exitQuoteTimestampMs: number;
+    // MD-ALPHABETA-01: underlying reference prices for alpha/beta decomposition.
+    underlyingSymbol?: string;
+    underlyingEntryPrice?: number;
+    underlyingExitPrice?: number;
   };
   capitalProductivityMetrics?: CapitalProductivityMetrics;
   /** Evidence-config generation the outcome was produced under (stamped at creation). */

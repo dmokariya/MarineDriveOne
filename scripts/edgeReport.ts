@@ -31,6 +31,7 @@ import { evaluatePromotion } from '../src/utils/promotionScorecard.js';
 import { compareExitPolicies, type ExitPathRecord } from '../src/utils/exitPathAnalysis.js';
 import { evaluateCohortGates, type CohortEdgeRow } from '../src/utils/cohortEdgeGate.js';
 import { evaluateWalkForward } from '../src/utils/evidenceWalkForward.js';
+import { alphaBetaRegression, conditionalByUnderlyingDirection, type AlphaBetaRow } from '../src/utils/alphaBetaAnalysis.js';
 
 const DATA = process.env.MARINEDRIVE_DATA_DIR || process.env.GOLDENGATE_DATA_DIR || path.join(process.cwd(), 'data');
 
@@ -54,20 +55,26 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   const db = new SQL.Database(fs.readFileSync(dbPath));
-  const res = db.exec("SELECT id, symbol, strategy_version, instrument_type, position_side, market_regime, net_pnl_usd, gross_pnl_usd, costs_usd, r_multiple, capital_productivity_metrics, timestamp_ms FROM empirical_trade_outcomes");
+  const res = db.exec("SELECT id, symbol, strategy_version, instrument_type, position_side, market_regime, net_pnl_usd, gross_pnl_usd, costs_usd, r_multiple, capital_productivity_metrics, timestamp_ms, entry_price, exit_price, evidence_proof FROM empirical_trade_outcomes");
   const rows = res[0] ? res[0].values : [];
 
   const edge: EdgeOutcome[] = [];
   const exits: ExitOutcome[] = [];
+  const alphaBetaRows: AlphaBetaRow[] = [];
   for (const r of rows) {
     let cpm: Record<string, unknown> = {};
     try { cpm = JSON.parse(String(r[10] || '{}')); } catch { cpm = {}; }
+    let proof: Record<string, unknown> = {};
+    try { proof = JSON.parse(String(r[14] || '{}')); } catch { proof = {}; }
     const pct = (v: unknown): number | null => (v === null || v === undefined || v === '' ? null : (Number.isFinite(Number(v)) ? Number(v) : null));
     const instrumentType = String(r[3] || 'UNKNOWN');
+    const direction: 'LONG' | 'SHORT' = String(r[4]).toUpperCase() === 'SHORT' ? 'SHORT' : 'LONG';
+    const entryPrice = Number(r[12]) || 0;
+    const exitPrice = Number(r[13]) || 0;
     const e: EdgeOutcome = {
       id: String(r[0]), symbol: String(r[1]), strategyVersion: String(r[2] || 'UNKNOWN'),
       instrumentType,
-      direction: String(r[4]).toUpperCase() === 'SHORT' ? 'SHORT' : 'LONG',
+      direction,
       marketRegime: String(r[5] || 'UNKNOWN'),
       netPnlUSD: Number(r[6]) || 0, grossPnlUSD: Number(r[7]) || 0, costsUSD: Number(r[8]) || 0,
       rMultiple: Number(r[9]) || 0,
@@ -75,6 +82,18 @@ async function main(): Promise<void> {
     };
     edge.push(e);
     exits.push({ netPnlUSD: e.netPnlUSD, grossPnlUSD: e.grossPnlUSD, mfeUsd: pct(cpm.MFE_INR), mfePct: e.mfePct, maePct: e.maePct, instrumentType });
+
+    const uEntry = Number(proof.underlyingEntryPrice) || 0;
+    const uExit = Number(proof.underlyingExitPrice) || 0;
+    if (entryPrice > 0 && exitPrice > 0 && uEntry > 0 && uExit > 0) {
+      const sign = direction === 'LONG' ? 1 : -1;
+      alphaBetaRows.push({
+        instrumentType,
+        direction,
+        tradeReturnPct: sign * ((exitPrice - entryPrice) / entryPrice) * 100,
+        underlyingReturnPct: sign * ((uExit - uEntry) / uEntry) * 100
+      });
+    }
   }
 
   console.log('====================================================');
@@ -128,6 +147,20 @@ async function main(): Promise<void> {
     console.log(`  labeled=${labeled.length} accepted=${acc.length} E=$${fmt(avg(acc))} | rejected=${rej.length} E=$${fmt(avg(rej))}`);
   }
 
+  // --- Alpha vs beta decomposition (options only; equity is definitionally beta=1) ---
+  console.log('\n--- Alpha vs beta (option trades with captured underlying refs) ---');
+  const optionRows = alphaBetaRows.filter((r) => r.instrumentType === 'OPTION');
+  if (optionRows.length < 20) {
+    console.log(`  only ${optionRows.length} option trade(s) have underlying entry/exit captured yet (need >=20). Instrumentation is live; check back after the next sessions.`);
+  } else {
+    const ab = alphaBetaRegression(optionRows);
+    console.log(`  n=${ab.n} beta=${ab.beta} alpha=${ab.alpha}% r2=${ab.r2} -> ${ab.verdict}`);
+    const split = conditionalByUnderlyingDirection(optionRows);
+    console.log(`  favorable underlying moves: n=${split.favorable.n} avgReturn=${split.favorable.avgTradeReturnPct}% win=${split.favorable.winRatePct}%`);
+    console.log(`  adverse underlying moves:   n=${split.adverse.n} avgReturn=${split.adverse.avgTradeReturnPct}% win=${split.adverse.winRatePct}%`);
+    console.log(`  flat underlying moves:      n=${split.flat.n} avgReturn=${split.flat.avgTradeReturnPct}% win=${split.flat.winRatePct}%`);
+  }
+
   const namedShare = (edge.filter((e) => e.strategyVersion && e.strategyVersion !== 'SHADOW_EXPLORATION_V1').length / Math.max(1, edge.length)) * 100;
 
   // --- Evidence-gated cohort gates (instrument x direction x regime) ---
@@ -149,8 +182,7 @@ async function main(): Promise<void> {
   console.log(`  survivors: ${wf.survivors.length ? wf.survivors.join(', ') : 'none'}`);
 
   // --- Exit policy counterfactual (from captured entry->post-exit paths) ---
-  console.log('\n--- Exit policy counterfactual (exact paths) ---');
-  const exitPathFile = path.join(DATA, 'marinedrive_exit_paths.json');
+  console.log('\n--- Exit policy counterfactual (exact paths) ---');  const exitPathFile = path.join(DATA, 'marinedrive_exit_paths.json');
   if (!fs.existsSync(exitPathFile)) {
     console.log('  no exit-path captures yet (server records them on close; check back after the next session).');
   } else {

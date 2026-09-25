@@ -52,7 +52,7 @@ import { etDateKey, etMinutesOfDay } from '../src/utils/etClock.js';
 import { fetchServerQuotes, extractSpotIndices, type ServerQuoteBundle } from './serverQuoteProvider.js';
 import { fetchServerCandles } from './serverCandleProvider.js';
 import { filterTradableEquities } from './serverAssetProvider.js';
-import { loadExitPaths, noteOpenTick, notePositionClose, observePostExit } from './exitPathStore.js';
+import { loadExitPaths, noteOpenTick, notePositionClose, observePostExit, getExitPathRecords } from './exitPathStore.js';
 import { getAlpacaServerAdapter } from './adapters/alpacaAdapter.js';
 import { parseOCCSymbol } from '../src/utils/occOptionParser.js';
 import { recordOutcomeToDb, type DbEmpiricalOutcome } from './tradeEvidenceStore.js';
@@ -116,6 +116,10 @@ export interface ServerExecutorStatus {
   openPositionCount: number;
   openPositions: ActivePosition[];
   lastSummary: ServerCycleSummary | null;
+  /** Read-only evidence-gated cohort penalties (INSTRUMENT|DIRECTION|REGIME -> GS delta). */
+  cohortEdgeGates?: Record<string, number>;
+  /** Count of captured entry->post-exit price paths (exit counterfactual data). */
+  exitPathCount?: number;
 }
 
 interface RecentlyExited {
@@ -379,7 +383,9 @@ export function getServerExecutorStatus(): ServerExecutorStatus {
     targetSessionTrades,
     openPositionCount: openList().length,
     openPositions: openList(),
-    lastSummary
+    lastSummary,
+    cohortEdgeGates: getCachedCohortEdgeGates(),
+    exitPathCount: getExitPathRecords().length
   };
 }
 
@@ -452,6 +458,10 @@ function executeServerShadowEntry(
 ): ActivePosition | null {
   const q = lookupLiveQuote(signal.symbol, signal.zerodhaPayload?.tradingsymbol, quotes);
   if (!q) return null;
+  // MD-ALPHABETA-01: capture the underlying spot at entry so trade P&L can later
+  // be split into market beta vs residual alpha. Observational only.
+  const underlyingSym = signal.underlyingSymbol || signal.symbol;
+  const underlyingEntryPrice = Number(lookupLiveQuote(underlyingSym, underlyingSym, quotes)?.lastPrice) || 0;
 
   const prep = prepareShadowPositionEntry(signal, q, nowMs);
   if (!prep.approved) return null;
@@ -513,6 +523,7 @@ function executeServerShadowEntry(
     isDualLeg: signal.executionStrategyTag === 'DUAL_STRANGLE_COMBO',
     isOptionSell,
     underlyingSymbol: signal.underlyingSymbol,
+    underlyingEntryPrice,
     winProbabilityPct: Number.isFinite(signal.winProbabilityPct as number) ? (signal.winProbabilityPct as number) : 0,
     unrealizedPnL: 0,
     unrealizedPnLPct: 0,
@@ -547,6 +558,7 @@ function executeServerShadowEntry(
       predictionVersion: 'entry-model-2026-08-31',
       marketRegime: signal.marketRegime,
       rvol: signal.priceAction?.rvol,
+      atr: signal.atr,
       spreadPct: signal.spreadPct,
       goldenGateScore: signal.goldenGateScore,
       confidenceLevel: signal.confidenceLevel,
@@ -646,7 +658,11 @@ function recordClosedOutcome(position: ActivePosition, exitPrice: number, exitRe
       askPriceAtExit: Number(position.askPriceAtExit),
       executableDepthAtExit: Number(position.executableDepthAtExit),
       entryQuoteTimestampMs: Number(position.entryQuoteTimestampMs),
-      exitQuoteTimestampMs: Number(position.exitQuoteTimestampMs)
+      exitQuoteTimestampMs: Number(position.exitQuoteTimestampMs),
+      // MD-ALPHABETA-01: underlying reference prices for alpha/beta decomposition.
+      underlyingSymbol: position.underlyingSymbol || position.symbol,
+      underlyingEntryPrice: Number(position.underlyingEntryPrice) || 0,
+      underlyingExitPrice: Number(position.underlyingExitPrice) || 0
     }
   };
 
@@ -736,6 +752,9 @@ function runServerExitCycle(quotes: Record<string, any>, nowMs: number): { exits
       pos.exitQuoteTimestampMs = prepExit.exitQuoteTimestampMs;
       pos.status = 'CLOSED';
       pos.exitReason = prepExit.exitReason;
+      // MD-ALPHABETA-01: capture the underlying spot at exit (observational).
+      const underlyingSym = pos.underlyingSymbol || pos.symbol;
+      pos.underlyingExitPrice = Number(lookupLiveQuote(underlyingSym, underlyingSym, quotes)?.lastPrice) || pos.underlyingExitPrice;
 
       const recorded = recordClosedOutcome(pos, prepExit.executableExitPrice, prepExit.exitReason, nowMs);
       if (!recorded) {

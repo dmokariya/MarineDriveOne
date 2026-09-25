@@ -790,6 +790,10 @@ export interface ActivePosition {
   comboGroupId?: string; // Group ID when paired in a dual-leg strangle
   parentGroupId?: string; // Parent group ID for multi-leg namespace isolation (ignored by single-leg auto-trader)
   underlyingSymbol?: string; // Underlying symbol for options (e.g., SPY, QQQ, AAPL)
+  /** Underlying price captured at entry (alpha/beta decomposition; observational). */
+  underlyingEntryPrice?: number;
+  /** Underlying price captured at exit (alpha/beta decomposition; observational). */
+  underlyingExitPrice?: number;
   thetaGainPerDay?: number;
   marginRequiredUSD?: number;
   origin?: OrderOrigin;

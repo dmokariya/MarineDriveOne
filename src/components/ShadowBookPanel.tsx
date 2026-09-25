@@ -301,6 +301,20 @@ export const ShadowBookPanel: React.FC<{
         )}
       </div>
 
+      {serverExecutor && (serverExecutor.cohortEdgeGates || serverExecutor.exitPathCount !== undefined) && (() => {
+        const gates = Object.entries(serverExecutor.cohortEdgeGates || {});
+        return (
+          <div className="text-[11px] tabular-nums border-t border-slate-800 pt-2 space-y-0.5">
+            <div>
+              <span className="text-slate-400">Cohort edge gates: </span>
+              {gates.length === 0
+                ? <span className="text-slate-500">none (no confidently-negative cohort) · exit paths captured: {serverExecutor.exitPathCount ?? 0}</span>
+                : <span className="text-amber-300">{gates.map(([k, v]) => `${k} ${v}`).join(' · ')} · exit paths captured: {serverExecutor.exitPathCount ?? 0}</span>}
+            </div>
+          </div>
+        );
+      })()}
+
       {serverExecutor?.lastSummary && (
         <div className="text-[11px] text-slate-300 tabular-nums border-t border-slate-800 pt-2">
           Last cycle funnel: scanned {serverExecutor.lastSummary.candidatesScanned ?? '—'} → eligible {serverExecutor.lastSummary.candidatesEligible ?? '—'} → entered {serverExecutor.lastSummary.entriesExecuted ?? '—'} · exits {serverExecutor.lastSummary.exitsTriggered ?? '—'} · trusted quotes {serverExecutor.lastSummary.quotesTrusted ?? '—'}/{serverExecutor.lastSummary.quotesRequested ?? '—'}

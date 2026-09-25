@@ -82,6 +82,10 @@ export interface ServerExecutorStatus {
     exitsTriggered?: number;
     errors?: string[];
   } | null;
+  /** Read-only evidence-gated cohort penalties (INSTRUMENT|DIRECTION|REGIME -> GS delta). */
+  cohortEdgeGates?: Record<string, number> | null;
+  /** Count of captured entry->post-exit price paths (exit counterfactual data). */
+  exitPathCount?: number;
 }
 
 export interface ServerSelectionDecision {
