@@ -28,6 +28,7 @@ import { clearFlatPendingSquareOffs } from '../utils/pendingSquareOffDispatch.js
 import { recordOrderLifecycleDiff } from '../utils/orderLifecycleEvents.js';
 import { mergeLiveOrders } from '../utils/orderHistoryMerge.js';
 import { mergeBrokerSnapshotIntoTracked } from '../utils/closureLifecycle.js';
+import { reconcileBrowserWithServerAuthority, type ServerLiveAuthorityView } from '../utils/liveAuthorityReconciliation.js';
 import { createClientAlertBridge, classifyTransportAlert } from '../utils/clientAlertBridge.js';
 import type { MarketDataTransportStatus } from '../utils/marketDataTransport.js';
 import { emitReconciliationMismatch, emitReconciliationRecovered } from '../utils/alertEmit.js';
@@ -809,6 +810,20 @@ export function useAlpacaHttpSync({
         setReconciliationReport(null);
       }
 
+      // S2/Part 9: the SERVER canonical LIVE book is authoritative. Fetch it so it
+      // can win over the browser's own Alpaca observation (no resurrection, no valid
+      // position loss, no browser-authored truth).
+      let serverLiveBook: ServerLiveAuthorityView | null = null;
+      try {
+        const lb = await fetch('/api/alpaca/live-book', { headers: { ...getTerminalAuthHeaders() } });
+        if (lb.ok) {
+          const data = await lb.json().catch(() => null);
+          if (data?.book && Array.isArray(data.book.positions)) serverLiveBook = data.book as ServerLiveAuthorityView;
+        }
+      } catch {
+        serverLiveBook = null;
+      }
+
       setPositions((prev) => {
         const shadowPositions = prev.filter((p) => isShadowBookPosition(p));
         // Preserve the tracked LIVE position's identity/lineage when a broker
@@ -828,10 +843,12 @@ export function useAlpacaHttpSync({
         const byId = new Map<string, ActivePosition>();
         for (const p of merged) byId.set(p.id, p);
         const deduped = [...byId.values()];
+        // Server canonical LIVE truth wins over the browser merge when available.
+        const authoritative = serverLiveBook ? reconcileBrowserWithServerAuthority(deduped, serverLiveBook).positions : deduped;
         // PERF-005: persistence is owned by App's coalesced writer; writing here too
         // meant a synchronous JSON.stringify inside a (StrictMode double-invoked)
         // state updater.
-        return deduped;
+        return authoritative;
       });
 
       setOrderHistory((prev) => {

@@ -124,6 +124,7 @@ const suites = [
   "test/livePositionReconciler.ts",
   "test/liveBookWiring.ts",
   "test/liveAuthorityReconciliation.ts",
+  "test/liveManagementAuthority.ts",
   "test/serverLiveExecution.ts",
   "test/verifiedIdentity.ts",
   "test/privilegedRouteAuth.ts",

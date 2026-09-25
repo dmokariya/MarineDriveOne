@@ -13,7 +13,6 @@
 import { getAlpacaServerAdapter } from './adapters/alpacaAdapter.js';
 import { fetchServerQuotes } from './serverQuoteProvider.js';
 import { loadLivePositions, saveLivePositions } from './livePositionStore.js';
-import { isLiveArmed } from './liveArmStore.js';
 import { notify } from './alertPipeline.js';
 import { reconcileAlpacaProviderProtection } from './alpacaProviderProtection.js';
 import { submitReduceOnlyExit, type LiveOrderAdapter } from './serverLiveExecution.js';
@@ -68,7 +67,12 @@ export async function runLiveExitMonitorCycle(nowMs: number = Date.now()): Promi
     const adapter = getAlpacaServerAdapter();
     // Live only: paper is not real capital and SHADOW has no broker position.
     if (!adapter.hasCredentials() || adapter.isPaper) return idle;
-    if (!isLiveArmed(nowMs)) return idle;
+    // S4: MANAGEMENT (protection/reduce-only exit) authority is INDEPENDENT of the
+    // ENTRY arm. An expired/never-armed LIVE arm controls NEW exposure only and
+    // must never strand existing exposure. Placement itself stays behind the
+    // explicit ALPACA_SERVER_LIVE_EXITS gate.
+    const managementAuthorized = true;
+    if (!managementAuthorized) return idle;
 
     const positions = await loadLivePositions();
     if (positions.length === 0) return idle;
