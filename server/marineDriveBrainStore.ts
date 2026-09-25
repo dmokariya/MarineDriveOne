@@ -333,7 +333,14 @@ export async function buildBrainSnapshot(nowMs: number = Date.now()): Promise<Br
         entryPrice: Number(p.entryPrice) || 0,
         currentPrice: Number(p.currentPrice) || 0,
         quantity: Number(p.quantity) || 0,
-        openedAtMs: Number(p.openedAtMs) || 0
+        openedAtMs: Number(p.openedAtMs) || 0,
+        stopLossPrice: Number(p.stopLossPrice ?? p.initialStopLossPrice) || 0,
+        targetPrice: Number(p.targetPrice) || 0,
+        mfePct: Number(p.mfePct) || 0,
+        mfeR: Number(p.mfeR) || 0,
+        maePct: Number(p.maePct) || 0,
+        maeR: Number(p.maeR) || 0,
+        quoteSource: p.quoteSource || 'SHADOW_SIMULATED'
       })),
       closed: liteDoc.closed.slice(-50).reverse().map((c) => ({
         id: c.id,
@@ -341,12 +348,18 @@ export async function buildBrainSnapshot(nowMs: number = Date.now()): Promise<Br
         symbol: c.symbol,
         strategyVersion: c.strategyVersion,
         direction: c.direction,
+        entryPrice: Number(c.entryPrice) || 0,
+        exitPrice: Number(c.exitPrice) || 0,
+        quantity: Number(c.quantity) || 0,
+        rMultiple: Number(c.rMultiple) || 0,
         netPnlUSD: c.netPnlUSD,
         grossPnlUSD: c.grossPnlUSD,
         costsUSD: c.costsUSD,
         result: c.result,
         closedAtMs: c.closedAtMs,
-        exitReason: c.exitReason
+        openedAtMs: Number(c.openedAtMs) || 0,
+        exitReason: c.exitReason,
+        quoteSource: c.quoteSource || 'SHADOW_SIMULATED'
       })),
       rejections: liteDoc.rejections,
       buckets: liteDoc.buckets

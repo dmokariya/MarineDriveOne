@@ -43,8 +43,24 @@ test('Brain UI renders the retrospective LITE comparison', () => {
   assert.ok(screen.includes('byLiteStrategy'));
   assert.ok(screen.includes('liteBook'));
   assert.ok(screen.includes('LiteBookPanel'));
-  assert.ok(screen.includes('LITE_V1 live book'));
   assert.ok(screen.includes('retrospective'));
+});
+
+test('LITE book panel shows open positions and exits with recorded detail', () => {
+  const panel = read('src/components/LiteBookPanel.tsx');
+  assert.ok(panel.includes('LITE_V1 — Shadow book (runs alongside FULL)'));
+  assert.ok(panel.includes('Open LITE positions'));
+  assert.ok(panel.includes('Exited LITE trades'));
+  assert.ok(panel.includes('MFE / MAE'));
+  assert.ok(panel.includes('rMultiple'));
+  assert.ok(panel.includes('quoteSource'));
+});
+
+test('Positions Desk surfaces the LITE book next to the FULL Shadow panel', () => {
+  const desk = read('src/screens/PositionsDeskScreen.tsx');
+  assert.ok(desk.includes('LiteBookPanel'));
+  assert.ok(desk.includes('useMarineDriveBrain'));
+  assert.ok(desk.includes('brainSnapshot.liteBook'));
 });
 
 test('Brain UI shows FULL and LITE book run-state together', () => {
@@ -53,7 +69,8 @@ test('Brain UI shows FULL and LITE book run-state together', () => {
   assert.ok(screen.includes("label=\"FULL\"") && screen.includes("label=\"LITE\""), 'both books are labelled');
   assert.ok(screen.includes("'RUNNING'") && screen.includes("'STOPPED'"), 'running/stopped state is rendered');
   assert.ok(screen.includes('no LIVE orders'), 'the strip states LITE never places LIVE orders');
-  assert.ok(screen.includes('runs alongside FULL'), 'the LITE panel says it runs alongside FULL');
+  const panel = read('src/components/LiteBookPanel.tsx');
+  assert.ok(panel.includes('runs alongside FULL'), 'the LITE panel says it runs alongside FULL');
 });
 
 test('Brain UI cannot enable LIVE or start trading', () => {

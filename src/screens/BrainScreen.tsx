@@ -4,6 +4,7 @@ import { useMarineDriveBrain } from '../hooks/useMarineDriveBrain.js';
 import { explainBrainEvent, type BrainEvent, type BrainStrategyEvaluation, type BrainSnapshot } from '../utils/marineDriveBrain.js';
 import type { BrainDiagnostics, BrainDiagVerdict } from '../utils/marineDriveBrainDiagnostics.js';
 import type { LiteComparison } from '../utils/marineDriveLiteComparison.js';
+import { LiteBookPanel } from '../components/LiteBookPanel.js';
 
 function fmtR(n: number | null | undefined): string {
   return n === null || n === undefined || !Number.isFinite(n) ? '—' : `${n >= 0 ? '+' : ''}${n.toFixed(2)}R`;
@@ -231,86 +232,6 @@ const BooksStrip: React.FC<{ books: BooksView }> = ({ books }) => {
   );
 };
 
-type LiteBookView = NonNullable<BrainSnapshot['liteBook']>;
-
-const LiteBookPanel: React.FC<{ book: LiteBookView }> = ({ book }) => {
-  const compareRows: Array<[string, string, string]> = [
-    ['Trades', String(book.fullMetrics.trades), String(book.metrics.trades)],
-    ['Win %', winPct(book.fullMetrics), winPct(book.metrics)],
-    ['Net P&L', fmtUsd(book.fullMetrics.netPnlUSD), fmtUsd(book.metrics.netPnlUSD)],
-    ['Expectancy', fmtUsd(book.fullMetrics.netExpectancyUSD), fmtUsd(book.metrics.netExpectancyUSD)],
-    ['Profit factor', fmtPf(book.fullMetrics.profitFactor), fmtPf(book.metrics.profitFactor)],
-    ['Max drawdown', fmtUsd(book.fullMetrics.maxDrawdownUSD), fmtUsd(book.metrics.maxDrawdownUSD)]
-  ];
-  return (
-    <section className="rounded border border-border bg-surface p-3 space-y-2">
-      <h2 className="text-xs font-extrabold uppercase">LITE_V1 live book (runs alongside FULL)</h2>
-      <p className="text-[10px] text-muted">
-        {book.running ? 'RUNNING' : book.enabled ? 'ENABLED · waiting for FULL' : 'disabled (MARINEDRIVE_LITE_BOOK=0)'} · open {book.openCount} · closed {book.closedCount} · last cycle {book.lastCycleAtMs ? new Date(book.lastCycleAtMs).toISOString().slice(11, 19) : '—'} · RESEARCH ONLY (separate durable doc, never enters FULL learning)
-      </p>
-      <div className="overflow-x-auto">
-        <table className="w-full text-[10px]">
-          <thead>
-            <tr className="text-muted uppercase text-left"><th className="px-1 py-1">Metric</th><th className="px-1 py-1">FULL (evidence)</th><th className="px-1 py-1">LITE (live book)</th></tr>
-          </thead>
-          <tbody>
-            {compareRows.map(([label, f, l]) => (
-              <tr key={label} className="border-t border-border/60"><td className="px-1 py-1 text-muted">{label}</td><td className="px-1 py-1 tabular-nums">{f}</td><td className="px-1 py-1 tabular-nums">{l}</td></tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px]">
-        <div className="border border-border rounded p-1"><span className="text-muted uppercase">Both traded</span><div className="font-bold tabular-nums">{book.buckets.bothTraded}</div></div>
-        <div className="border border-border rounded p-1"><span className="text-muted uppercase">Full only</span><div className="font-bold tabular-nums">{book.buckets.fullOnly}</div></div>
-        <div className="border border-border rounded p-1"><span className="text-muted uppercase">Lite only</span><div className="font-bold tabular-nums">{book.buckets.liteOnly}</div></div>
-        <div className="border border-border rounded p-1"><span className="text-muted uppercase">Both rejected</span><div className="font-bold tabular-nums">{book.buckets.bothRejected}</div></div>
-      </div>
-      {book.positions.length > 0 && (
-        <div className="overflow-x-auto">
-          <div className="text-[10px] font-bold uppercase">Open LITE positions</div>
-          <table className="w-full text-[10px]">
-            <thead><tr className="text-muted uppercase text-left">{['Symbol', 'Strategy', 'Dir', 'Qty', 'Entry', 'Now'].map((h) => <th key={h} className="px-1">{h}</th>)}</tr></thead>
-            <tbody>
-              {book.positions.map((p) => (
-                <tr key={p.id} className="border-t border-border/60"><td className="px-1">{p.symbol}</td><td className="px-1">{p.strategyVersion}</td><td className="px-1">{p.direction}</td><td className="px-1 tabular-nums">{p.quantity}</td><td className="px-1 tabular-nums">{fmtUsd(p.entryPrice)}</td><td className="px-1 tabular-nums">{fmtUsd(p.currentPrice)}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {book.byStrategy.length > 0 && (
-        <div className="overflow-x-auto">
-          <div className="text-[10px] font-bold uppercase">LITE by strategy</div>
-          <table className="w-full text-[10px]">
-            <thead><tr className="text-muted uppercase text-left">{['Strategy', 'Trades', 'Win %', 'Net', 'Expectancy'].map((h) => <th key={h} className="px-1">{h}</th>)}</tr></thead>
-            <tbody>
-              {book.byStrategy.map((r) => (
-                <tr key={r.strategyVersion} className="border-t border-border/60"><td className="px-1">{r.strategyVersion}</td><td className="px-1 tabular-nums">{r.metrics.trades}</td><td className="px-1 tabular-nums">{winPct(r.metrics)}</td><td className="px-1 tabular-nums">{fmtUsd(r.metrics.netPnlUSD)}</td><td className="px-1 tabular-nums">{fmtUsd(r.metrics.netExpectancyUSD)}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {book.closed.length > 0 && (
-        <div className="overflow-x-auto max-h-48">
-          <div className="text-[10px] font-bold uppercase">Recent LITE closes</div>
-          <table className="w-full text-[10px]">
-            <thead><tr className="text-muted uppercase text-left">{['Time', 'Symbol', 'Strategy', 'Net', 'Exit'].map((h) => <th key={h} className="px-1">{h}</th>)}</tr></thead>
-            <tbody>
-              {book.closed.slice(0, 12).map((c) => (
-                <tr key={c.id} className="border-t border-border/60"><td className="px-1 tabular-nums">{new Date(c.closedAtMs).toISOString().slice(11, 19)}</td><td className="px-1">{c.symbol}</td><td className="px-1">{c.strategyVersion}</td><td className="px-1 tabular-nums">{fmtUsd(c.netPnlUSD)}</td><td className="px-1 text-muted">{c.exitReason}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {book.rejections.length > 0 && (
-        <p className="text-[10px] text-muted">Skipped: {book.rejections.slice(0, 6).map((r) => `${r.symbol}:${r.reason}`).join(', ')}{book.rejections.length > 6 ? ' …' : ''}</p>
-      )}
-    </section>
-  );
-};
 
 const VERDICT_TONE: Record<BrainDiagVerdict, string> = {
   YES: 'text-ink',
