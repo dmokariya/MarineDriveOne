@@ -90,6 +90,10 @@ export const TradeAnalyticsReportModal: React.FC<TradeAnalyticsReportModalProps>
 }) => {
   const [timeFilter, setTimeFilter] = useState<'ALL' | 'LAST_24H' | 'LAST_4H' | 'SHADOW' | 'LIVE'>('ALL');
   const [selectedCategory, setSelectedCategory] = useState<ReportAssetCategory | 'ALL'>('ALL');
+  // In-screen subviews: overview vs the long per-trade log. The subview only
+  // changes what is on screen — the time/category filters and the underlying
+  // report data are shared, so a subview can never change what is being reported.
+  const [activeSubview, setActiveSubview] = useState<'OVERVIEW' | 'DETAIL'>('OVERVIEW');
 
   // Normalize all trades from journal & empirical outcomes into a uniform analysis model
   const unifiedTrades = useMemo(() => {
@@ -400,6 +404,31 @@ export const TradeAnalyticsReportModal: React.FC<TradeAnalyticsReportModalProps>
         {/* Modal Scrollable Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5 custom-scrollbar">
 
+          {/* In-screen subview selector — same report, same filters, two views */}
+          <div className="flex items-center gap-1 bg-[#0A0B0E] p-1 rounded-lg border border-gray-800 w-fit" role="tablist" aria-label="Report sections">
+            {([
+              { key: 'OVERVIEW' as const, label: 'Overview', hint: 'Executive insights, metrics and category comparison' },
+              { key: 'DETAIL' as const, label: 'Trade Log', hint: 'Per-trade execution log and quant recommendations' }
+            ]).map((s) => (
+              <button
+                key={s.key}
+                role="tab"
+                aria-selected={activeSubview === s.key}
+                title={s.hint}
+                onClick={() => setActiveSubview(s.key)}
+                className={`px-3.5 py-1.5 rounded-md font-black text-xs uppercase tracking-wider transition-all cursor-pointer ${
+                  activeSubview === s.key
+                    ? 'bg-indigo-600 text-white shadow-lg ring-2 ring-indigo-400'
+                    : 'text-gray-400 hover:text-gray-200'
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+
+          {activeSubview === 'OVERVIEW' && (
+          <>
           {/* Key Executive Insights Banner */}
           {overallSummary.topWinner && (
             <div className="bg-gradient-to-r from-emerald-950/40 via-[#0E1B26] to-[#0F1420] border border-emerald-500/30 rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-lg">
@@ -596,6 +625,11 @@ export const TradeAnalyticsReportModal: React.FC<TradeAnalyticsReportModalProps>
             </div>
           </div>
 
+          </>
+          )}
+
+          {activeSubview === 'DETAIL' && (
+          <>
           {/* Recent Trade History Log */}
           <div className="bg-[#0F1420] border border-gray-800 rounded-xl overflow-hidden shadow-md">
             <div className="px-4 py-3 border-b border-gray-800 bg-[#121826] flex items-center justify-between">
@@ -685,6 +719,8 @@ export const TradeAnalyticsReportModal: React.FC<TradeAnalyticsReportModalProps>
               </li>
             </ul>
           </div>
+          </>
+          )}
 
         </div>
 

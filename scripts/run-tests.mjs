@@ -215,6 +215,7 @@ const suites = [
   "test/marineDriveBrainRoutes.ts",
   "test/marineDriveBrainAllocation.ts",
   "test/brainScreen.tsx",
+  "test/pnlSubviews.tsx",
   "test/evidenceLegacySchemaMigration.ts",
   "test/marineDriveLitePolicy.ts",
   "test/marineDriveLiteComparison.ts",

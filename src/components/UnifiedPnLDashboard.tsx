@@ -42,6 +42,10 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
   serverOpenPositions = []
 }) => {
   const [activeBook, setActiveBook] = useState<'LIVE_REAL' | 'SHADOW_SANDBOX'>('LIVE_REAL');
+  // In-screen subviews so an operator reaches any section without one long scroll.
+  // Both subviews share the SAME book/timeframe/filters — switching subview never
+  // changes what is being reported, only how much of the page is on screen.
+  const [activeSubview, setActiveSubview] = useState<'SUMMARY' | 'TRADES'>('SUMMARY');
   const [timeframeFilter, setTimeframeFilter] = useState<'TODAY' | 'ALL_TIME'>('TODAY');
   const [segmentFilter, setSegmentFilter] = useState<'ALL' | 'SPY' | 'QQQ' | 'EQUITY_STOCKS'>('ALL');
   const [outcomeFilter, setOutcomeFilter] = useState<'ALL' | 'PROFIT' | 'LOSS' | 'BREAKEVEN'>('ALL');
@@ -272,6 +276,31 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
         </div>
       </div>
 
+      {/* 1b. IN-SCREEN SUBVIEW SELECTOR (Summary vs Trades — same data, same filters) */}
+      <div className="flex items-center gap-1 bg-[#0A0B0E] p-1 rounded-lg border border-gray-800 w-fit" role="tablist" aria-label="P&L statement sections">
+        {([
+          { key: 'SUMMARY' as const, label: 'Summary', hint: 'Headline P&L, net realized, win rate' },
+          { key: 'TRADES' as const, label: 'Trades', hint: 'Filter, search and the full fill table' }
+        ]).map((s) => (
+          <button
+            key={s.key}
+            role="tab"
+            aria-selected={activeSubview === s.key}
+            title={s.hint}
+            onClick={() => setActiveSubview(s.key)}
+            className={`px-3.5 py-1.5 rounded-md font-black text-xs uppercase tracking-wider transition-all cursor-pointer ${
+              activeSubview === s.key
+                ? 'bg-emerald-600 text-white shadow-lg ring-2 ring-emerald-400'
+                : 'text-gray-400 hover:text-gray-200'
+            }`}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
+
+      {activeSubview === 'SUMMARY' && (
+      <>
       {/* 2. DUAL-BOOK SUMMARY COMPARISON BANNER */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-[#0A0B0E] p-3 rounded-lg border border-gray-800">
         <div className={`p-3 rounded border flex items-center justify-between ${
@@ -419,6 +448,11 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
         </div>
       </div>
 
+      </>
+      )}
+
+      {activeSubview === 'TRADES' && (
+      <>
       {/* 5. FILTER BAR & SEARCH (Segment, Outcome, Search, Export) */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-[#0B0F19] p-3 rounded-lg border border-gray-800">
         <div className="flex flex-wrap items-center gap-2">
@@ -617,6 +651,8 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
           </tbody>
         </table>
       </div>
+      </>
+      )}
 
     </div>
   );
