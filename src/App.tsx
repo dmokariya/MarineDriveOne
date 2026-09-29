@@ -508,6 +508,19 @@ export default function App() {
     }
   }
   const pendingOrdersCount = orderHistory.filter((o) => o.status === 'PENDING').length;
+  // Nav badge must reflect the WHOLE open book: the browser's positions PLUS the
+  // server executor's SHADOW positions (which never enter the browser list). Any
+  // symbol already owned by the server is excluded from the browser count so a
+  // handoff window cannot double-count it.
+  const totalOpenPositionsCount = React.useMemo(() => {
+    const serverOwned = serverExecutor?.openPositions ?? [];
+    const serverSymbols = new Set(serverOwned.map((p) => String(p.symbol || '').toUpperCase()));
+    const browserOpen = positions.filter((p) =>
+      p.status === 'OPEN' && !serverSymbols.has(String(p.symbol || '').toUpperCase())
+    ).length;
+    const serverOpen = Number(serverExecutor?.openPositionCount);
+    return browserOpen + (Number.isFinite(serverOpen) ? serverOpen : serverOwned.length);
+  }, [positions, serverExecutor]);
   const handleAutoTraderCycle = React.useCallback(
     (info: { cycleAtMs: number; openPositions: number; reconciliationClean: boolean | null; feedAgeMs: number | null }) => {
       sendHeartbeat({ ...info, positions: info.openPositions, pendingOrders: pendingOrdersCount });
@@ -1039,7 +1052,7 @@ export default function App() {
       <WorkspaceNavBar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        openPositionsCount={positions.filter((p) => p.status === 'OPEN').length}
+        openPositionsCount={totalOpenPositionsCount}
         tradingMode={tradingMode}
         brokerIsPaper={brokerIsPaper}
         capacityReport={shadowCapacityReport}

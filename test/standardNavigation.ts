@@ -84,4 +84,12 @@ test('the AutoTrader badge uses SERVER truth, never the browser toggle', () => {
   assert.ok(!/isAutoTrading|onToggleAutoTrading/.test(fn), 'the badge does not read the browser AutoTrader toggle');
 });
 
+test('the nav cockpit count includes server-owned Shadow positions exactly once', () => {
+  const app = read('src/App.tsx');
+  assert.ok(app.includes('openPositionsCount={totalOpenPositionsCount}'), 'nav uses the combined open-position count');
+  assert.ok(/serverExecutor\?\.openPositionCount/.test(app), 'server-owned open count is included');
+  assert.ok(/serverSymbols\.has\(String\(p\.symbol/.test(app), 'browser positions already owned by the server are excluded from the browser count');
+  assert.ok(!app.includes('openPositionsCount={positions.filter((p) => p.status === \'OPEN\').length}'), 'the browser-only count is gone');
+});
+
 console.log('Standard navigation assertions passed.');

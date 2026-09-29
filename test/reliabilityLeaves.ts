@@ -75,6 +75,9 @@ assert.ok(hydrationIdx > -1 && registerAlpacaIdx > -1, 'server.ts must hydrate t
 assert.ok(hydrationIdx < registerAlpacaIdx, 'credential hydration must precede Alpaca route registration');
 assert.ok(listenIdx > -1 && feedProbeIdx > -1, 'server.ts must open the port and run the feed probe');
 assert.ok(listenIdx < feedProbeIdx, 'app.listen must precede the non-critical feed probe (cold-start health)');
+assert.ok(serverSource.includes(".state*.json"), 'Vite watch ignores build state files so tooling writes never full-reload the app');
+assert.ok(serverSource.includes("'**/test/**'"), 'Vite watch ignores test files');
+assert.ok(serverSource.includes("'**/docs/**'"), 'Vite watch ignores docs');
 
 // Lock screen: must not give up after a hardcoded 3 probes, and must run a real
 // bounded retry instead of showing a false failure on a transient restart.

@@ -296,8 +296,23 @@ async function startServer() {
         middlewareMode: true,
         // Runtime state files (data/*.json, *.sqlite) are written by the server
         // every cycle. Vite must NOT watch them, or every write full-reloads the
-        // page (flicker + lost UI state) — see GG-MD-BOOT-003/004.
-        watch: { ignored: ['**/data/**', '**/*.sqlite', '**/*.sqlite-journal'] }
+        // page (flicker + lost UI state) — see GG-MD-BOOT-003/004. The same
+        // applies to build/test state and documentation files, which are written by
+        // tooling while the operator has the app open.
+        watch: {
+          ignored: [
+            '**/data/**',
+            '**/*.sqlite',
+            '**/*.sqlite-journal',
+            '**/.state*.json',
+            '**/PROJECT_LEDGER.md',
+            '**/docs/**',
+            '**/test/**',
+            '**/*.md',
+            '**/dist/**',
+            '**/.git/**'
+          ]
+        }
       },
       appType: "spa",
     });
