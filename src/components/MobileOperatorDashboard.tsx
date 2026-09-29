@@ -19,6 +19,10 @@ import {
 import { getTerminalAuthHeaders, getTerminalIdentityStatus, getOperatorAuthHeaders } from '../utils/authSession';
 import { runEmergencyStopFlow } from '../utils/emergencyStop';
 import { emitKillSwitchActivated } from '../utils/alertEmit.js';
+import { ShadowBookPanel } from './ShadowBookPanel';
+import { LiteBookPanel } from './LiteBookPanel';
+import { useMarineDriveBrain } from '../hooks/useMarineDriveBrain';
+import type { ServerExecutorStatus } from '../hooks/useAutoTraderServerState';
 
 type OpsLevel = 'OK' | 'WARN' | 'FAIL' | 'UNKNOWN';
 
@@ -97,6 +101,8 @@ export const MobileOperatorDashboard: React.FC = () => {
     openPositions: 0
   });
   const [runtime, setRuntime] = useState<any>(null);
+  const [serverExecutor, setServerExecutor] = useState<ServerExecutorStatus | null>(null);
+  const { snapshot: brainSnapshot } = useMarineDriveBrain();
 
   const loadAll = useCallback(async () => {
     try {
@@ -118,6 +124,7 @@ export const MobileOperatorDashboard: React.FC = () => {
       if (atRes.ok) {
         const data = await atRes.json();
         if (data?.status) setAutoTrader(data.status);
+        if (data?.serverExecutor) setServerExecutor(data.serverExecutor);
       }
       if (alertsRes.ok) {
         const data = await alertsRes.json();
@@ -409,6 +416,12 @@ export const MobileOperatorDashboard: React.FC = () => {
       <div className="grid grid-cols-2 gap-2">
         {getOpsCard('positions', 'POSITIONS', Activity)}
         {getOpsCard('pendingOrders', 'PENDING', Activity)}
+      </div>
+
+      {/* FULL Shadow + LITE research books (read-only, same panels as the Positions desk) */}
+      <div className="space-y-3">
+        <ShadowBookPanel serverExecutor={serverExecutor} selectionLedger={null} />
+        {brainSnapshot?.liteBook && <LiteBookPanel book={brainSnapshot.liteBook} />}
       </div>
 
       {/* Learning & Persistence */}

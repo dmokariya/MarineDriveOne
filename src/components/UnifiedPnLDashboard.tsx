@@ -3,6 +3,7 @@ import { ActivePosition, TradeOrder } from '../types';
 import { QuantTradeRecord, getQuantTradeJournal, isTodayTrade } from '../utils/quantMemory';
 import { isShadowBookPosition } from '../utils/positionBook';
 import { fetchServerOutcomeJournal, mergeJournalWithServerOutcomes } from '../utils/serverEvidenceJournal';
+import { useMarineDriveBrain } from '../hooks/useMarineDriveBrain';
 import { 
   TrendingUp, 
   TrendingDown, 
@@ -41,7 +42,7 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
   onTriggerFeedback,
   serverOpenPositions = []
 }) => {
-  const [activeBook, setActiveBook] = useState<'LIVE_REAL' | 'SHADOW_SANDBOX'>('LIVE_REAL');
+  const [activeBook, setActiveBook] = useState<'LIVE_REAL' | 'SHADOW_SANDBOX' | 'LITE_V1'>('LIVE_REAL');
   // In-screen subviews so an operator reaches any section without one long scroll.
   // Both subviews share the SAME book/timeframe/filters — switching subview never
   // changes what is being reported, only how much of the page is on screen.
@@ -68,6 +69,11 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
     return () => { cancelled = true; clearInterval(timer); };
   }, []);
 
+  // LITE_V1 runs as an isolated book (its own durable store, excluded from FULL
+  // learning). Its closed trades arrive via the read-only Brain snapshot so the
+  // P&L statement can show them without pretending they are FULL evidence.
+  const { snapshot: brainSnapshot } = useMarineDriveBrain(true);
+
   // Fetch full verified trade journal, merged with server evidence outcomes.
   const tradeJournal: QuantTradeRecord[] = useMemo(() => {
     return mergeJournalWithServerOutcomes(getQuantTradeJournal(), serverOutcomes);
@@ -82,11 +88,54 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
     return tradeJournal.filter(t => t.tradingMode === 'SHADOW' || !t.tradingMode);
   }, [tradeJournal]);
 
+  const liteTrades = useMemo<QuantTradeRecord[]>(() => {
+    const closed = brainSnapshot?.liteBook?.closed ?? [];
+    return closed.map((c) => {
+      const entryPrice = Number(c.entryPrice) || 0;
+      const quantity = Number(c.quantity) || 0;
+      const net = Number(c.netPnlUSD) || 0;
+      const notional = Math.abs(entryPrice * quantity);
+      const openedAtMs = Number(c.openedAtMs) || 0;
+      const closedAtMs = Number(c.closedAtMs) || 0;
+      return {
+        id: `lite-${c.id}`,
+        tradingMode: 'SHADOW',
+        symbol: c.symbol,
+        category: /\d{6}[CP]\d{8}/.test(c.symbol) ? 'STOCK_FNO' : 'EQUITY_INTRADAY',
+        strategyVersion: c.strategyVersion || 'LITE_V1',
+        direction: c.direction === 'SELL' ? 'SELL' : 'BUY',
+        entryPrice,
+        exitPrice: Number(c.exitPrice) || 0,
+        quantity,
+        grossPnL: Number(c.grossPnlUSD) || 0,
+        transactionCosts: Number(c.costsUSD) || 0,
+        slippageIncurred: 0,
+        realizedPnL: net,
+        realizedPnLPct: notional > 0 ? +((net / notional) * 100).toFixed(2) : 0,
+        result: c.result === 'WIN' || c.result === 'LOSS' || c.result === 'BREAKEVEN' ? c.result : 'BREAKEVEN',
+        exitReason: c.exitReason || 'LITE_EXIT',
+        openedAtTime: openedAtMs ? new Date(openedAtMs).toISOString() : '',
+        closedAtTime: closedAtMs ? new Date(closedAtMs).toISOString() : '',
+        closedAtMs,
+        holdingTimeMins: openedAtMs && closedAtMs > openedAtMs ? Math.round((closedAtMs - openedAtMs) / 60_000) : 0,
+        winProbabilityPctAtEntry: 0,
+        lessonLearned: 'LITE_V1 research book (isolated from FULL learning)',
+        origin: 'AUTO',
+        quoteSource: c.quoteSource,
+        verificationStatus: 'VERIFIED_SHADOW'
+      };
+    });
+  }, [brainSnapshot]);
+
   // Current active dataset
-  const currentBookTrades = activeBook === 'LIVE_REAL' ? realKiteTrades : shadowTrades;
+  const currentBookTrades =
+    activeBook === 'LIVE_REAL' ? realKiteTrades
+    : activeBook === 'SHADOW_SANDBOX' ? shadowTrades
+    : liteTrades;
 
   // Open positions for current book
   const activeOpenPositions = useMemo(() => {
+    if (activeBook === 'LITE_V1') return [];
     return positions.filter(p => {
       if (p.status !== 'OPEN') return false;
       if (activeBook === 'LIVE_REAL') {
@@ -144,7 +193,17 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
       return sum + (String(p.direction).toUpperCase() === 'SELL' ? entry - cur : cur - entry) * qty;
     }, 0);
   }, [serverOpenPositions, activeBook]);
-  const unrealizedPnL = activeOpenPositions.reduce((sum, p) => sum + (p.unrealizedPnL || 0), 0) + serverShadowUnrealized;
+  const liteUnrealized = useMemo(() => {
+    if (activeBook !== 'LITE_V1') return 0;
+    return (brainSnapshot?.liteBook?.positions ?? []).reduce((sum, p) => {
+      const entry = Number(p.entryPrice) || 0;
+      const cur = Number(p.currentPrice) || 0;
+      const qty = Number(p.quantity) || 0;
+      if (!entry || !cur || !qty) return sum;
+      return sum + (String(p.direction).toUpperCase() === 'SELL' ? entry - cur : cur - entry) * qty;
+    }, 0);
+  }, [brainSnapshot, activeBook]);
+  const unrealizedPnL = activeOpenPositions.reduce((sum, p) => sum + (p.unrealizedPnL || 0), 0) + serverShadowUnrealized + liteUnrealized;
 
   const winningTrades = activeDataset.filter(t => t.result === 'WIN' || (t.result !== 'BREAKEVEN' && t.realizedPnL > 10));
   const losingTrades = activeDataset.filter(t => t.result === 'LOSS' || (t.result !== 'BREAKEVEN' && t.realizedPnL < -10));
@@ -154,10 +213,13 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
   // Comparison metrics between books (Today & All-Time)
   const realTodayTrades = realKiteTrades.filter(t => isTodayTrade(t));
   const shadowTodayTrades = shadowTrades.filter(t => isTodayTrade(t));
+  const liteTodayTrades = liteTrades.filter(t => isTodayTrade(t));
   const realTodayPnL = realTodayTrades.reduce((sum, t) => sum + (t.realizedPnL || 0), 0);
   const shadowTodayPnL = shadowTodayTrades.reduce((sum, t) => sum + (t.realizedPnL || 0), 0);
+  const liteTodayPnL = liteTodayTrades.reduce((sum, t) => sum + (t.realizedPnL || 0), 0);
   const realTotalPnL = realKiteTrades.reduce((sum, t) => sum + (t.realizedPnL || 0), 0);
   const shadowTotalPnL = shadowTrades.reduce((sum, t) => sum + (t.realizedPnL || 0), 0);
+  const liteTotalPnL = liteTrades.reduce((sum, t) => sum + (t.realizedPnL || 0), 0);
 
   // CSV / JSON Export handler
   const handleExportPnL = (format: 'JSON' | 'CSV') => {
@@ -273,6 +335,21 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
             <span className="w-2.5 h-2.5 rounded-full bg-purple-300 animate-pulse shrink-0" />
             <span>🟣 Shadow Quant P&L ({shadowTrades.length})</span>
           </button>
+
+          <button
+            onClick={() => {
+              setActiveBook('LITE_V1');
+              if (onTriggerFeedback) onTriggerFeedback('Switched to 🟡 LITE_V1 Isolated Book P&L');
+            }}
+            className={`flex items-center space-x-2 px-3.5 py-2 rounded-md font-black text-xs uppercase tracking-wider transition-all cursor-pointer ${
+              activeBook === 'LITE_V1'
+                ? 'bg-amber-500 text-black shadow-lg ring-2 ring-amber-300'
+                : 'text-gray-400 hover:text-gray-200'
+            }`}
+          >
+            <span className="w-2.5 h-2.5 rounded-full bg-amber-300 animate-pulse shrink-0" />
+            <span>🟡 LITE_V1 P&L ({liteTrades.length})</span>
+          </button>
         </div>
       </div>
 
@@ -302,7 +379,7 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
       {activeSubview === 'SUMMARY' && (
       <>
       {/* 2. DUAL-BOOK SUMMARY COMPARISON BANNER */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-[#0A0B0E] p-3 rounded-lg border border-gray-800">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-[#0A0B0E] p-3 rounded-lg border border-gray-800">
         <div className={`p-3 rounded border flex items-center justify-between ${
           activeBook === 'LIVE_REAL' ? 'bg-rose-950/20 border-rose-500/50 ring-1 ring-rose-500/40' : 'bg-gray-900/40 border-gray-800'
         }`}>
@@ -342,6 +419,26 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
             </span>
           </div>
         </div>
+
+        <div className={`p-3 rounded border flex items-center justify-between ${
+          activeBook === 'LITE_V1' ? 'bg-amber-950/20 border-amber-500/50 ring-1 ring-amber-500/40' : 'bg-gray-900/40 border-gray-800'
+        }`}>
+          <div className="flex items-center space-x-2">
+            <span className="w-3 h-3 rounded-full bg-amber-400 shrink-0" />
+            <div>
+              <span className="text-[10px] text-gray-400 font-bold uppercase block">🟡 LITE_V1 Isolated Book</span>
+              <span className="text-[11px] text-gray-300">{liteTrades.length} Total ({liteTodayTrades.length} Today)</span>
+            </div>
+          </div>
+          <div className="text-right">
+            <span className="text-[10px] text-gray-400 block uppercase">
+              {timeframeFilter === 'TODAY' ? 'Today Realized' : 'Total Simulated'}
+            </span>
+            <span className={`text-sm font-black ${(timeframeFilter === 'TODAY' ? liteTodayPnL : liteTotalPnL) >= 0 ? 'text-amber-300' : 'text-rose-400'}`}>
+              {(timeframeFilter === 'TODAY' ? liteTodayPnL : liteTotalPnL) >= 0 ? '+' : ''}${(timeframeFilter === 'TODAY' ? liteTodayPnL : liteTotalPnL).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </span>
+          </div>
+        </div>
       </div>
 
       {/* 3. TIMEFRAME SELECTOR (TODAY vs ALL TIME) */}
@@ -358,7 +455,7 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
                   : 'text-gray-400 hover:text-white'
               }`}
             >
-              Today ({activeBook === 'LIVE_REAL' ? realTodayTrades.length : shadowTodayTrades.length} Trades)
+              Today ({activeBook === 'LIVE_REAL' ? realTodayTrades.length : activeBook === 'SHADOW_SANDBOX' ? shadowTodayTrades.length : liteTodayTrades.length} Trades)
             </button>
             <button
               onClick={() => setTimeframeFilter('ALL_TIME')}
@@ -430,6 +527,8 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
           <span className="text-[10px] text-gray-400 block mt-0.5">
             {activeBook === 'SHADOW_SANDBOX'
               ? activeOpenPositions.length + serverOpenPositions.length
+              : activeBook === 'LITE_V1'
+              ? (brainSnapshot?.liteBook?.openCount ?? 0)
               : activeOpenPositions.length} Open Positions
           </span>
         </div>
@@ -588,10 +687,10 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
                 <td colSpan={11} className="py-8 text-center text-gray-400">
                   <Activity className="w-6 h-6 mx-auto mb-2 text-gray-600 animate-pulse" />
                   <p className="font-bold text-gray-300">
-                    No trades matching filter in {activeBook === 'LIVE_REAL' ? 'Real Alpaca' : 'Shadow Quant'} Book ({timeframeFilter === 'TODAY' ? 'Today' : 'All-Time'}).
+                    No trades matching filter in {activeBook === 'LIVE_REAL' ? 'Real Alpaca' : activeBook === 'SHADOW_SANDBOX' ? 'Shadow Quant' : 'LITE_V1 Isolated'} Book ({timeframeFilter === 'TODAY' ? 'Today' : 'All-Time'}).
                   </p>
                   <p className="text-[10px] text-gray-400 mt-1">
-                    Execute trades in {activeBook === 'LIVE_REAL' ? '🔴 Live Mode' : '🟣 Shadow Mode'} or adjust filters to view records.
+                    Execute trades in {activeBook === 'LIVE_REAL' ? '🔴 Live Mode' : activeBook === 'SHADOW_SANDBOX' ? '🟣 Shadow Mode' : '🟡 LITE Book (MARINEDRIVE_LITE_BOOK=1)'} or adjust filters to view records.
                   </p>
                 </td>
               </tr>

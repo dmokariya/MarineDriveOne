@@ -89,3 +89,22 @@ test('the analytics takeaways are derived, never hardcoded performance claims', 
   assert.match(report, /overallSummary\.totalCosts/, 'friction takeaway derives from the report data');
   assert.match(report, /No closed trades match the current filter, so no optimization takeaways are claimed\./, 'empty data claims nothing');
 });
+
+test('the P&L statement exposes LITE_V1 as an isolated third book (Today / All-Time)', () => {
+  assert.match(src, /useState<'LIVE_REAL' \| 'SHADOW_SANDBOX' \| 'LITE_V1'>\('LIVE_REAL'\)/, 'LITE is a first-class book');
+  assert.match(src, /setActiveBook\('LITE_V1'\)/, 'LITE has its own selector');
+  assert.match(src, /useMarineDriveBrain\(true\)/, 'LITE closed trades come from the read-only Brain snapshot');
+  assert.match(src, /brainSnapshot\?\.liteBook\?\.closed/, 'LITE data source is explicit');
+  assert.match(src, /liteTodayPnL/, 'LITE today P&L is computed');
+  assert.match(src, /liteTotalPnL/, 'LITE lifetime P&L is computed');
+  assert.match(src, /: liteTrades;/, 'LITE is its own currentBookTrades branch');
+  assert.doesNotMatch(src, /shadowTrades\s*=\s*tradeJournal\.filter\([^)]*LITE/, 'LITE is not merged into the Shadow book');
+});
+
+test('mobile ops surfaces the FULL Shadow and LITE books', () => {
+  const mobile = fs.readFileSync(path.join(process.cwd(), 'src/components/MobileOperatorDashboard.tsx'), 'utf8');
+  assert.match(mobile, /<ShadowBookPanel serverExecutor=\{serverExecutor\}/, 'FULL Shadow panel is rendered on mobile');
+  assert.match(mobile, /brainSnapshot\?\.liteBook && <LiteBookPanel/, 'LITE panel is rendered on mobile');
+  assert.match(mobile, /data\?\.serverExecutor/, 'mobile reads the server executor book from the status payload');
+  assert.match(mobile, /useMarineDriveBrain/, 'mobile obtains the LITE book from the Brain snapshot');
+});
