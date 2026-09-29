@@ -78,8 +78,8 @@ Shadow mode explores every configured instrument, direction, strategy, expiry cl
 
 ## Getting Started / Local Development
 
-1. **Prerequisites**: Node.js ≥ 22 (see `engines` in `package.json`); npm or bun.
-2. **Install**: `npm install` (CI uses `npm ci` against the tracked lockfile).
+1. **Prerequisites**: Node.js ≥ 22 (see `engines` in `package.json`); npm. npm is the canonical package manager.
+2. **Install**: `npm install` (CI uses `npm ci` against the tracked `package-lock.json`). The repository also tracks a legacy `bun.lock` for migration history only — it is not authoritative, so do not `bun install` or regenerate it.
 3. **Configure**: copy `.env.example` to `.env` and set Alpaca paper keys, Google-only auth allowlist, and Firebase project (runtime items for the operator).
 4. **Run dev server**: `npm run dev` → `http://localhost:3002`.
 5. **Build**: `npm run build` → static client in `dist/` + `dist/server.cjs`.

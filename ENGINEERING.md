@@ -130,6 +130,7 @@ Treat these as orchestration or compatibility entry points:
 ## Automatic regression handling
 
 - Preserve the tracked `package-lock.json` in every feature batch; regenerate it only when dependency declarations require it, and keep CI on `npm ci`.
+- **Canonical package manager is npm.** The repository also tracks a legacy `bun.lock` (lockfileVersion 1, stale `react-example` name) for migration history only; it is not authoritative. Never `bun install`, never regenerate or delete `bun.lock` as part of a normal change, and never treat it as the source of reproducible installs — only `package-lock.json` + `npm ci` define the dependency set.
 - Before calling a release ready, confirm the lockfile is included in the commit and run a clean `npm ci` in an isolated checkout; passing tests with existing `node_modules` does not verify reproducible installation. Generated lockfiles are exempt from source-code line limits; never delete or split them to reduce file size.
 - When a local check, deployment smoke test, or GitHub Quality run fails because of the current work, inspect the exact error, record it in `PROJECT_LEDGER.md`, and apply the smallest evidence-backed fix without waiting for a separate “fix it” prompt.
 - Do not guess from a failure notification. Read the failing step, annotation, or log before editing.
