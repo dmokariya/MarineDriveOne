@@ -18,6 +18,7 @@ import {
   saveLiteBook
 } from '../server/marineDriveLiteStore.js';
 import { emptyDispositionFunnel } from '../src/utils/autoTraderDisposition.js';
+import { LITE_MAX_POSITIONS } from '../src/utils/marineDriveLiteBook.js';
 
 test('LITE book is opt-in (default OFF) and enabled only by MARINEDRIVE_LITE_BOOK=1', () => {
   assert.equal(isLiteBookEnabled({}), false, 'unset means OFF');
@@ -54,10 +55,11 @@ test('overlap buckets accumulate from the shared candidate set', async () => {
 });
 
 test('LITE max positions is env-bounded to [1, cap]', () => {
-  assert.equal(liteMaxPositionsFromEnv({} as any), 5);
+  assert.equal(LITE_MAX_POSITIONS, 100, 'LITE capacity default raised to 100 for broad Shadow learning');
+  assert.equal(liteMaxPositionsFromEnv({} as any), LITE_MAX_POSITIONS);
   assert.equal(liteMaxPositionsFromEnv({ MARINEDRIVE_LITE_MAX_POSITIONS: '2' } as any), 2);
-  assert.equal(liteMaxPositionsFromEnv({ MARINEDRIVE_LITE_MAX_POSITIONS: '999' } as any), 5);
-  assert.equal(liteMaxPositionsFromEnv({ MARINEDRIVE_LITE_MAX_POSITIONS: '0' } as any), 5);
+  assert.equal(liteMaxPositionsFromEnv({ MARINEDRIVE_LITE_MAX_POSITIONS: '999' } as any), LITE_MAX_POSITIONS);
+  assert.equal(liteMaxPositionsFromEnv({ MARINEDRIVE_LITE_MAX_POSITIONS: '0' } as any), LITE_MAX_POSITIONS);
 });
 
 test('LITE state round-trips through its own durable doc', async () => {

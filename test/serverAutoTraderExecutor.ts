@@ -180,6 +180,66 @@ test('server executor: a hydrated Shadow position exits on target with one verif
   assert.ok(match.isExecutionVerified, 'outcome must be execution-verified (VERIFIED_SHADOW)');
 });
 
+test('server executor: an open position with no trusted quote is surfaced as an exit block', async () => {
+  resetAutoTraderState();
+  resetServerExecutorForTests();
+  disarmLive();
+  setDesiredState({ running: true, mode: 'SHADOW' });
+
+  assert.equal(getServerExecutorStatus().maxConcurrentPositions, 100, 'FULL default capacity raised to 100');
+
+  const now = Date.now();
+  const symbol = 'SPY270116C00590000';
+  const position = {
+    id: 'POS_SHD_SRV_NOQUOTE',
+    orderId: 'SHD_NOQUOTE',
+    symbol,
+    tradingsymbol: symbol,
+    exchange: 'NFO',
+    direction: 'BUY',
+    quantity: 1,
+    lotSizeAtEntry: 1,
+    entryPrice: 5.0,
+    currentPrice: 5.0,
+    highestPriceReached: 5.0,
+    lowestPriceReached: 5.0,
+    stopLossPrice: 4.5,
+    initialStopLossPrice: 4.5,
+    targetPrice: 5.1,
+    trailingStopLossPrice: 4.5,
+    status: 'OPEN',
+    mode: 'SHADOW',
+    origin: 'AUTO',
+    quoteSource: 'ALPACA_LIVE',
+    instrumentToken: symbol,
+    openedAtMs: now - 60_000,
+    strategyVersion: 'SHADOW_EXPLORATION_V1',
+    maxAllowedMins: 12
+  };
+  fs.writeFileSync(STATE_FILE, JSON.stringify({
+    version: 1,
+    savedAtMs: now,
+    sessionDateET: etDateKey(now),
+    sessionTradesCount: 0,
+    openPositions: [position],
+    recentlyExited: []
+  }), 'utf-8');
+  hydrateServerExecutorState(now);
+  assert.equal(getServerExecutorStatus().openPositionCount, 1);
+
+  // No quote for the held symbol: the fail-closed freeze is correct, but it must
+  // be visible as an exit block rather than silently skipped.
+  setServerQuoteFetcherForTests(async () => emptyBundle());
+  const summary = await runServerExecutionCycle();
+  assert.equal(summary.exitsTriggered, 0);
+  assert.equal(getServerExecutorStatus().openPositionCount, 1);
+  const blocks = getServerExecutorStatus().exitBlocks || [];
+  assert.ok(
+    blocks.some((b: any) => b.symbol === symbol && /QUOTE_UNAVAILABLE_OR_UNTRUSTED/.test(b.reason)),
+    'untrusted/missing quote must be surfaced as an exit block'
+  );
+});
+
 test('server executor: the session quota resets when the ET trading date rolls over', async () => {
   resetServerExecutorForTests();
   const now = Date.now();

@@ -96,7 +96,9 @@ const SYMBOL_COOLDOWN_MS = 5 * 60 * 1000;
 const MAX_RECENTLY_EXITED = 200;
 const MAX_OPEN_POSITIONS = 120;
 const MAX_BATCH_PER_CYCLE = 2;
-const DEFAULT_MAX_CONCURRENT = 3;
+// Shadow exploration default: broad capacity so the FULL book gathers diverse
+// evidence per session. Bounded by MAX_OPEN_POSITIONS and the free-tier guard.
+const DEFAULT_MAX_CONCURRENT = 100;
 /**
  * Phase 3: when the first hydration finds no usable checkpoint yet (e.g. the
  * durable doc has not propagated on a cold instance), retry a bounded number of
@@ -155,6 +157,8 @@ export interface ServerExecutorStatus {
   brain?: { health: string; healthReason: string | null; lastEvaluatedAtMs: number; trustedOutcomes: number } | null;
   /** S1: distributed executor ownership (LEADER / FOLLOWER / UNAVAILABLE). */
   ownership?: ExecutorLeaseStatus;
+  /** Observability: per-position reasons exits are currently blocked (bounded). */
+  exitBlocks?: ExitBlock[];
 }
 
 export interface ServerHydrationRecovery {
@@ -175,6 +179,16 @@ interface RecentlyExited {
   exitPrice: number;
   reason: string;
   exitedAtMs: number;
+}
+
+/**
+ * Observability only: why an OPEN position could not be evaluated for exit this
+ * cycle (untrusted/missing quote) or why its triggered exit was deferred
+ * (no verified executable exit evidence). Never changes exit behavior.
+ */
+export interface ExitBlock {
+  symbol: string;
+  reason: string;
 }
 
 interface PersistedExecutorState {
@@ -227,6 +241,9 @@ let targetSessionTrades: number | null = null;
 let maxConcurrentPositions = DEFAULT_MAX_CONCURRENT;
 let strategyFilter = 'ALL';
 let lastSummary: ServerCycleSummary | null = null;
+/** Most recent per-position exit block reasons (bounded, single-slot). */
+let lastExitBlocks: ExitBlock[] = [];
+let lastExitBlockLogSignature = '';
 /** Phase 1: most recent FULL-book disposition funnel (bounded, single-slot). */
 let lastDisposition: DispositionFunnel | null = null;
 /** Phase 3: last hydration/recovery outcome (bounded, single-slot). */
@@ -518,7 +535,8 @@ export function getServerExecutorStatus(): ServerExecutorStatus {
     lastDisposition,
     lastHydration: lastHydrationRecovery,
     brain: getCachedBrainHealth(),
-    ownership: getExecutorLease().getStatus()
+    ownership: getExecutorLease().getStatus(),
+    exitBlocks: lastExitBlocks
   };
 }
 
@@ -1055,19 +1073,25 @@ function recordClosedOutcome(position: ActivePosition, exitPrice: number, exitRe
   return recorded.success;
 }
 
-function runServerExitCycle(quotes: Record<string, any>, nowMs: number): { exitsTriggered: number; errors: string[] } {
+function runServerExitCycle(quotes: Record<string, any>, nowMs: number): { exitsTriggered: number; errors: string[]; blocks: ExitBlock[] } {
   const errors: string[] = [];
+  const blocks: ExitBlock[] = [];
   cleanExpiredExits();
 
   const positions = openList();
-  if (positions.length === 0) return { exitsTriggered: 0, errors: [] };
+  if (positions.length === 0) return { exitsTriggered: 0, errors: [], blocks: [] };
 
   // Accumulate lifecycle excursions (MFE/MAE) for every open server position from
   // the trusted quote, so a closed server SHADOW outcome carries the SAME
   // measurement a browser trade would. Measurement only — never changes exits.
   for (const pos of positions) {
     const q = lookupLiveQuote(pos.symbol, pos.tradingsymbol, quotes);
-    if (!q || typeof q.lastPrice !== 'number' || q.lastPrice <= 0 || q.isLtpAvailable === false) continue;
+    if (!q || typeof q.lastPrice !== 'number' || q.lastPrice <= 0 || q.isLtpAvailable === false) {
+      // Fail-closed freeze is correct, but it must be visible: a position whose
+      // quote is untrusted can never be evaluated for an exit this cycle.
+      blocks.push({ symbol: pos.symbol, reason: 'QUOTE_UNAVAILABLE_OR_UNTRUSTED' });
+      continue;
+    }
     const metrics = calculateDynamicShadowMetrics(
       {
         direction: pos.direction,
@@ -1121,7 +1145,9 @@ function runServerExitCycle(quotes: Record<string, any>, nowMs: number): { exits
     const quote = lookupLiveQuote(pos.symbol, pos.tradingsymbol, quotes);
     const prepExit = prepareShadowPositionExit(pos, quote, exit.exitReason, nowMs);
     if (!prepExit.approved || !prepExit.hasVerifiedExitEvidence) {
-      errors.push(`Exit deferred for ${pos.symbol}: ${prepExit.blockReason || 'no verified executable exit quote'}`);
+      const blockReason = prepExit.blockReason || 'no verified executable exit quote';
+      errors.push(`Exit deferred for ${pos.symbol}: ${blockReason}`);
+      blocks.push({ symbol: pos.symbol, reason: `EXIT_DEFERRED: ${blockReason}` });
       continue;
     }
 
@@ -1164,7 +1190,24 @@ function runServerExitCycle(quotes: Record<string, any>, nowMs: number): { exits
     }
   }
 
-  return { exitsTriggered, errors };
+  return { exitsTriggered, errors, blocks };
+}
+
+/**
+ * Log the current set of exit blocks once per distinct set (deduped) so a
+ * prolonged quote/depth freeze on an open position is visible in the runtime log
+ * instead of being silently swallowed. Observability only.
+ */
+function logExitBlocks(blocks: ExitBlock[]): void {
+  if (blocks.length === 0) {
+    lastExitBlockLogSignature = '';
+    return;
+  }
+  const signature = blocks.map((b) => `${b.symbol}:${b.reason}`).sort().join('|');
+  if (signature === lastExitBlockLogSignature) return;
+  lastExitBlockLogSignature = signature;
+  const shown = blocks.slice(0, 8).map((b) => `${b.symbol}=${b.reason}`);
+  console.warn(`[Server Executor] ${blocks.length} exit block(s): ${shown.join(', ')}${blocks.length > 8 ? ` …(+${blocks.length - 8})` : ''}`);
 }
 
 // ─── Cycle ───────────────────────────────────────────────────────────────────
@@ -1479,6 +1522,8 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
     // Exit monitoring for server-owned Shadow positions.
     const exitResult = runServerExitCycle(quotes, nowMs);
     errors.push(...exitResult.errors);
+    lastExitBlocks = exitResult.blocks;
+    logExitBlocks(exitResult.blocks);
     // MD-EXITPATH-01: continue sampling post-exit price paths (observational).
     observePostExit(quotes, nowMs);
 
@@ -1602,6 +1647,8 @@ export function resetServerExecutorForTests(): void {
   targetSessionTrades = null;
   maxConcurrentPositions = DEFAULT_MAX_CONCURRENT;
   lastSummary = null;
+  lastExitBlocks = [];
+  lastExitBlockLogSignature = '';
   lastDisposition = null;
   lastHydrationRecovery = null;
   hydrationRetryCount = 0;

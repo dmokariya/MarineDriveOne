@@ -26,6 +26,7 @@ data/price_feed_errors.json
 data/ai_market_briefing.md
 data/ai_reports/
 data/regression_errors.jsonl
+data/runtime_crashes.jsonl
 data/eod_archive_*.json
 data/eod_learning_digest.json
 docs/EOD_LEARNING_DIGEST.md

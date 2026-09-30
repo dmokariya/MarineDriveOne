@@ -36,7 +36,9 @@ import {
 
 export const LITE_BOOK_VERSION = 'MD_LITE_BOOK_V1';
 export const LITE_ID_PREFIX = 'POS_LITE_';
-export const LITE_MAX_POSITIONS = 5;
+// Shadow-only LITE book capacity. Raised to match FULL so LITE also gathers
+// broad evidence; bounded by the same free-tier guard.
+export const LITE_MAX_POSITIONS = 100;
 export const LITE_MAX_CLOSED = 500;
 
 export interface LiteOutcomeRecord {

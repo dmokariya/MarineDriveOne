@@ -1,5 +1,6 @@
 import type { QuoteDepth } from './executionModel';
 import { depthFill } from './depthFill.js';
+import { US_OPTION_LOT_SIZE } from './occOptionParser.js';
 import { ABSOLUTE_MAX_BID_ASK_SPREAD_PCT, SHADOW_MAX_BID_ASK_SPREAD_PCT } from '../config/riskPolicy';
 
 export interface ExecutionQuoteInput {
@@ -36,16 +37,28 @@ export function evaluateExecutionQuoteEligibility(params: {
   const quantity = Number(params.quantity);
   const nowMs = params.nowMs ?? Date.now();
   const maxQuoteAgeMs = params.maxQuoteAgeMs ?? 10_000;
-  const bestBid = Number(quote?.depth?.buy?.[0]?.price) || 0;
-  const bestAsk = Number(quote?.depth?.sell?.[0]?.price) || 0;
-  const bidDepth = (quote?.depth?.buy || []).slice(0, 5).reduce((sum, level) => sum + Math.max(0, Number(level.quantity) || 0), 0);
-  const askDepth = (quote?.depth?.sell || []).slice(0, 5).reduce((sum, level) => sum + Math.max(0, Number(level.quantity) || 0), 0);
+  const lotSize = Number(quote?.lotSize) || 0;
+  // Alpaca US option bid/ask sizes (`bs`/`as`) are in CONTRACTS, while `quantity`
+  // is canonical SHARES (100 per US option contract). Scale option depth levels
+  // into shares so the executable-depth check and depthFill compare like-for-like
+  // units. Only the US option lot (100) is scaled; equities (lot 1) are unchanged.
+  const lotMultiplier = lotSize === US_OPTION_LOT_SIZE ? US_OPTION_LOT_SIZE : 1;
+  const scaleLevels = (levels: unknown): Array<{ price: number; quantity: number }> =>
+    (Array.isArray(levels) ? levels : []).slice(0, 5).map((level: any) => ({
+      price: Number(level?.price),
+      quantity: Math.max(0, Number(level?.quantity) || 0) * lotMultiplier
+    }));
+  const buyLevels = scaleLevels(quote?.depth?.buy);
+  const sellLevels = scaleLevels(quote?.depth?.sell);
+  const bestBid = buyLevels[0]?.price || 0;
+  const bestAsk = sellLevels[0]?.price || 0;
+  const bidDepth = buyLevels.reduce((sum, level) => sum + level.quantity, 0);
+  const askDepth = sellLevels.reduce((sum, level) => sum + level.quantity, 0);
   const executableDepth = direction === 'BUY' ? askDepth : bidDepth;
   const timestampMs = Number(quote?.timestampMs) || 0;
   const quoteAgeMs = nowMs - timestampMs;
   const volume = Number(quote?.volume) || 0;
   const oi = Number(quote?.oi) || 0;
-  const lotSize = Number(quote?.lotSize) || 0;
 
   const reject = (reason: string): ExecutionQuoteEligibility => ({
     approved: false,
@@ -77,7 +90,7 @@ export function evaluateExecutionQuoteEligibility(params: {
     return reject(`Spread ${spreadPct}% exceeds ${tradingMode} limit of ${maxSpreadPct}% (P1 data gate).`);
   }
 
-  const fillPrice = depthFill(direction === 'BUY' ? quote?.depth?.sell : quote?.depth?.buy, quantity, direction);
+  const fillPrice = depthFill(direction === 'BUY' ? sellLevels : buyLevels, quantity, direction);
   if (fillPrice === null) return reject('No full-quantity fill in verified depth.');
 
   return {

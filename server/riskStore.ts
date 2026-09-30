@@ -23,7 +23,9 @@ export interface PersistentRiskState {
   riskPerTradePct: number; // default 0.5%
   slippageTolerancePct: number; // default 1.5%
   staleThresholdMs: number; // default 3000ms
-  lastResetDateIST: string; // YYYY-MM-DD in IST
+  // YYYY-MM-DD in US/Eastern (ET). Name retained for persisted-schema
+  // compatibility; `getTodayISTDateString` is an alias of `getTodayETDateString`.
+  lastResetDateIST: string;
   lastTradeTimestamp: number;
   totalOrdersPlacedToday: number;
   updatedAt: string;
@@ -196,16 +198,18 @@ export function initRiskStore(): PersistentRiskState {
 }
 
 /**
- * Check if the trading day in IST has changed for a user, and reset daily stats if so
+ * Check if the trading day in US/Eastern (ET) has changed for a user, and reset
+ * daily stats if so. ET is the correct US-session boundary; an IST/UTC boundary
+ * would reset the daily loss limit mid-session.
  */
 function checkUserDailyRollover(state: PersistentRiskState): boolean {
-  const todayIST = getTodayISTDateString();
-  if (state.lastResetDateIST !== todayIST) {
-    console.log(`[Risk Store] New trading day detected in IST for user ${state.userId || 'default'} (${todayIST} vs previous ${state.lastResetDateIST}). Resetting daily stats.`);
+  const todayET = getTodayISTDateString();
+  if (state.lastResetDateIST !== todayET) {
+    console.log(`[Risk Store] New trading day detected in ET for user ${state.userId || 'default'} (${todayET} vs previous ${state.lastResetDateIST}). Resetting daily stats.`);
     state.dailyRealizedPnlUSD = 0;
     state.consecutiveLossCount = 0;
     state.totalOrdersPlacedToday = 0;
-    state.lastResetDateIST = todayIST;
+    state.lastResetDateIST = todayET;
     state.updatedAt = new Date().toISOString();
     return true;
   }

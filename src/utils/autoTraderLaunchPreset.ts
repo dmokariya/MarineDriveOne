@@ -13,9 +13,13 @@ export interface AutoTraderLaunchPreset {
 
 const STORAGE_KEY = 'marinedrive_autotrader_launch_preset';
 
+// Shadow-first default: broad concurrency so the launch prefill matches the
+// executor's broad-exploration default. Bounded by the executor/server clamps.
+export const DEFAULT_MAX_CONCURRENT = 100;
+
 export const DEFAULT_AUTOTRADER_PRESET: AutoTraderLaunchPreset = {
   mode: 'SHADOW',
-  maxConcurrent: 10,
+  maxConcurrent: DEFAULT_MAX_CONCURRENT,
   strategy: 'ALL',
   targetSessionTrades: 20,
   expressStartEnabled: true
@@ -29,7 +33,7 @@ export function getAutoTraderLaunchPreset(): AutoTraderLaunchPreset {
     const parsed = JSON.parse(raw);
     return {
       mode: parsed.mode === 'LIVE' ? 'LIVE' : 'SHADOW',
-      maxConcurrent: typeof parsed.maxConcurrent === 'number' && parsed.maxConcurrent > 0 ? parsed.maxConcurrent : 10,
+      maxConcurrent: typeof parsed.maxConcurrent === 'number' && parsed.maxConcurrent > 0 ? parsed.maxConcurrent : DEFAULT_MAX_CONCURRENT,
       strategy: typeof parsed.strategy === 'string' ? parsed.strategy : 'ALL',
       targetSessionTrades: parsed.targetSessionTrades === null || typeof parsed.targetSessionTrades === 'number' ? parsed.targetSessionTrades : 20,
       expressStartEnabled: parsed.expressStartEnabled !== false
