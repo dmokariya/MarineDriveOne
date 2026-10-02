@@ -13,6 +13,14 @@ import type { CapitalProductivityMetrics } from '../src/utils/capitalProductivit
 import { resolveStrategyVersion } from '../src/utils/strategyAttribution.js';
 import { nonForwardProvenanceReason } from '../src/utils/forwardEvidenceGuard.js';
 
+/**
+ * Owner id stamped on outcomes recorded by the server-owned AutoTrader executor,
+ * which runs without a request/operator context. Reporting that is scoped to a
+ * signed-in operator must explicitly include these server-owned rows, otherwise
+ * server SHADOW evidence is invisible to the operator's EOD learning counters.
+ */
+export const SERVER_OWNED_USER_ID = 'default_user';
+
 export interface DbEmpiricalOutcome {
   id: string;
   userId?: string;
@@ -867,7 +875,7 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
       console.warn(`[Trade Evidence SQLite] LITE-book evidence stored as research only, never trusted FULL learning (${outcome.symbol}).`);
     }
 
-    const targetUserId = (outcome.userId && outcome.userId.trim()) ? outcome.userId.trim() : 'default_user';
+    const targetUserId = (outcome.userId && outcome.userId.trim()) ? outcome.userId.trim() : SERVER_OWNED_USER_ID;
 
     stmt.run([
       outcome.id || `trade-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,

@@ -148,7 +148,7 @@ export function evaluateContractQuantMetrics(
 
     if (candles && candles.length >= 25 && tech.candleStatus === 'VALID') {
       const rvol = liveQuote?.volume ? +(liveQuote.volume / 25000).toFixed(1) : 1.5;
-      const best = selectBestQualifiedStrategy(candles, currentPrice, rvol, false, direction, strategyPreference);
+      const best = selectBestQualifiedStrategy(candles, currentPrice, rvol, false, direction, strategyPreference, { depth: liveQuote?.depth });
       if (best) {
         qualifiedStrategyVersion = best.version;
         isStrategyQualified = true;
@@ -508,7 +508,7 @@ export function evaluateContractQuantMetrics(
   if (candles && candles.length >= 25 && tech.candleStatus === 'VALID') {
     const rvol = liveQuote?.volume ? +(liveQuote.volume / 20000).toFixed(1) : 1.5;
     const targetDirection: 'BUY' | 'SELL' = isCE ? 'BUY' : 'SELL';
-    const best = selectBestQualifiedStrategy(candles, spotPrice, rvol, true, targetDirection, strategyPreference);
+    const best = selectBestQualifiedStrategy(candles, spotPrice, rvol, true, targetDirection, strategyPreference, { depth: liveQuote?.depth });
     if (best) {
       qualifiedStrategyVersion = best.version;
       isStrategyQualified = true;

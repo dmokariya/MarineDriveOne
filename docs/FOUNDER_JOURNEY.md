@@ -201,3 +201,13 @@ The crucial product decision and principle:
 - Instead, the implementation must explicitly identify what is irrelevant to MarineDrive, filter it out, and focus purely on US Equities/Options, Alpaca integrations, USD accounting, and US market structure.
 - Universal structural fixes (such as ErrorBoundaries, storage quota management, safe async boundaries, rate limiters, and clean state separation) should be adopted, while broker/market-specific details must be adapted for Alpaca.
 
+## 2026-10-02 — First Honest Look At The Post-Reset Shadow Record
+
+Dinesh asked a simple, important question: since we started learning after the reset, what did each day actually do — did we make or lose money, did the app change itself, and is any strategy winning yet?
+
+What the evidence showed (from the real outcomes database, not a dashboard): across the five sessions from 2026-09-25 to 2026-10-01 the Shadow book lost about $2,658 in total, with only the first partial day positive. Roughly two-thirds of all trades ended near flat ("breakeven"), one day (09-30) produced 64% of the whole sample, and no strategy had a positive edge that could be trusted — the few small winners had tiny samples, while a handful of strategies (VWAP pullback, Keltner mean-reversion, hammer) carried most of the losses.
+
+Two reporting problems were making the picture confusing: the EOD evidence report said "0 trusted outcomes" while the Brain had actually learned from 595, and the EOD learning digest was still using an India/IST day boundary that mixed the prior US evening into the wrong day. Both were honesty bugs in the reporting layer, not a broken learning gate. Dinesh decided to fix the reporting so the numbers can be trusted, and to archive two leftover India (NIFTY/BANKNIFTY) test records that did not belong in the US evidence.
+
+What changed: the EOD report now includes the server-owned evidence, the digest keys on the US/Eastern trading day, and the leftover India rows are archived. What remains uncertain: the 66% breakeven rate and the one-day concentration are not yet explained, and until exit behaviour is diagnosed and a genuinely representative sample exists, the app is not remotely live-ready. Learning itself is alive and bounded — it only adjusts SHADOW ranking hints, never strategy math or real-money behaviour.
+

@@ -7,6 +7,7 @@
 import fs from 'fs';
 import path from 'path';
 import { DbEmpiricalOutcome, getOutcomesFromDb } from './tradeEvidenceStore.js';
+import { etDateKey } from '../src/utils/etClock.js';
 
 export type SampleTier = 'INSUFFICIENT' | 'PRELIMINARY' | 'EMERGING' | 'ELIGIBLE';
 
@@ -117,14 +118,16 @@ export interface EodLearningDigestReport {
 }
 
 export function synthesizeEodLearningDigest(customDate?: string): EodLearningDigestReport {
-  const sessionDate = customDate || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  // US session boundary: EOD must key on the ET trading day, never an India/IST
+  // date. An IST boundary straddles the US session and double-counts the prior
+  // evening's outcomes into the wrong digest.
+  const sessionDate = customDate || etDateKey();
   const allOutcomes = getOutcomesFromDb({ limit: 1000 });
 
-  // Filter outcomes for the specific date or all available recent evidence if no date match
+  // Filter outcomes for the specific ET date or all available recent evidence if no date match
   let targetOutcomes = allOutcomes.filter((o) => {
     if (!o.timestampMs) return false;
-    const tradeDate = new Date(o.timestampMs).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-    return tradeDate === sessionDate;
+    return etDateKey(o.timestampMs) === sessionDate;
   });
 
   // If no trades specifically for customDate, synthesize all available empirical outcomes for a complete digest

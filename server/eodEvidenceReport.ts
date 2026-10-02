@@ -22,7 +22,7 @@ import path from 'node:path';
 import { computeShadowSampleProgress, buildExclusionBreakdown } from '../src/utils/shadowSampleProgress.js';
 import type { EmpiricalTradeOutcome } from '../src/utils/probabilityCalibrator.js';
 import { etDateKey, etMinutesOfDay } from '../src/utils/etClock.js';
-import { getOutcomesFromDb, type DbEmpiricalOutcome } from './tradeEvidenceStore.js';
+import { getOutcomesFromDb, SERVER_OWNED_USER_ID, type DbEmpiricalOutcome } from './tradeEvidenceStore.js';
 import { getRegressionErrors, type RegressionErrorRecord } from './regressionErrorStore.js';
 
 export type EodEvidenceStatus = 'SAVED' | 'PARTIAL' | 'FAILED';
@@ -325,6 +325,24 @@ export function getEodDutyStatus(dateMs = Date.now()): EodDutyStatus {
   return 'SAVED';
 }
 
+/**
+ * Collect the outcomes that belong in an operator's EOD report. The server-owned
+ * executor records under SERVER_OWNED_USER_ID (it has no operator context), so an
+ * operator-scoped report must union its own rows with the server-owned rows —
+ * otherwise server SHADOW evidence is invisible and the trusted counter reads 0.
+ * Deduped by outcome id; a matching operator scope is returned as-is.
+ */
+function collectOutcomesForReport(userId: string): DbEmpiricalOutcome[] {
+  const userScoped = getOutcomesFromDb({ userId });
+  if (userId === SERVER_OWNED_USER_ID) return userScoped;
+  const byId = new Map<string, DbEmpiricalOutcome>();
+  for (const o of userScoped) if (o?.id) byId.set(o.id, o);
+  for (const o of getOutcomesFromDb({ userId: SERVER_OWNED_USER_ID })) {
+    if (o?.id && !byId.has(o.id)) byId.set(o.id, o);
+  }
+  return [...byId.values()];
+}
+
 /** Assemble the canonical report INPUT from server-side authoritative sources. */
 export function buildEodEvidenceInput(
   opts: {
@@ -335,7 +353,7 @@ export function buildEodEvidenceInput(
     regressionErrorsOverride?: RegressionErrorRecord[];
   }
 ): EodEvidenceReportInput {
-  const allOutcomes = (opts.outcomesOverride ?? getOutcomesFromDb({ userId: opts.userId })) as unknown as EmpiricalTradeOutcome[];
+  const allOutcomes = (opts.outcomesOverride ?? collectOutcomesForReport(opts.userId)) as unknown as EmpiricalTradeOutcome[];
   const sessionOutcomes = filterOutcomesBySessionDateET(allOutcomes, opts.sessionDate);
   const regressionErrors = opts.regressionErrorsOverride ?? getRegressionErrors(50);
   return {

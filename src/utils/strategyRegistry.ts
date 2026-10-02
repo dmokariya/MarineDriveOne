@@ -5,14 +5,15 @@
 import { CandleData } from '../types';
 import { evaluateCandleIndicators, calculateEMA, calculateRSI } from './technicalIndicators';
 import { etDateKey, etMinutesOfDay } from './etClock';
-import type { StrategyVersion, StrategySignalResult, DefinedStrategyRule } from './strategyTypes';
+import type { StrategyVersion, StrategySignalResult, DefinedStrategyRule, StrategyMarketContext } from './strategyTypes';
 import { trendMomentumStrategies } from './strategies/trendMomentum';
 import { channelBreakoutStrategies } from './strategies/channelBreakout';
 import { oscillatorReversionStrategies } from './strategies/oscillatorReversion';
 import { volumePatternStrategies } from './strategies/volumePattern';
 import { levelReversionStrategies } from './strategies/levelReversion';
+import { smartMoneyStrategies } from './strategies/smartMoney';
 
-export type { StrategyVersion, StrategySignalResult, DefinedStrategyRule } from './strategyTypes';
+export type { StrategyVersion, StrategySignalResult, DefinedStrategyRule, StrategyMarketContext } from './strategyTypes';
 
 export const STRATEGY_REGISTRY: Record<string, DefinedStrategyRule> = {
   ORB_BREAKOUT_V1: {
@@ -587,7 +588,8 @@ export const STRATEGY_REGISTRY: Record<string, DefinedStrategyRule> = {
   ...channelBreakoutStrategies,
   ...oscillatorReversionStrategies,
   ...volumePatternStrategies,
-  ...levelReversionStrategies
+  ...levelReversionStrategies,
+  ...smartMoneyStrategies
 };
 
 /**
@@ -598,11 +600,12 @@ export function evaluateAllStrategies(
   candles: CandleData[],
   currentLtp: number,
   rvol: number,
-  isOption: boolean
+  isOption: boolean,
+  context?: StrategyMarketContext
 ): Array<{ version: StrategyVersion; signal: StrategySignalResult }> {
   return (Object.keys(STRATEGY_REGISTRY) as StrategyVersion[]).map((version) => ({
     version,
-    signal: STRATEGY_REGISTRY[version].evaluateSignal(candles, currentLtp, rvol, isOption)
+    signal: STRATEGY_REGISTRY[version].evaluateSignal(candles, currentLtp, rvol, isOption, context)
   }));
 }
 
@@ -617,9 +620,10 @@ export function selectBestQualifiedStrategy(
   rvol: number,
   isOption: boolean,
   targetDirection: 'BUY' | 'SELL',
-  preferVersions?: ReadonlySet<string>
+  preferVersions?: ReadonlySet<string>,
+  context?: StrategyMarketContext
 ): { version: StrategyVersion; signal: StrategySignalResult } | null {
-  const candidates = evaluateAllStrategies(candles, currentLtp, rvol, isOption)
+  const candidates = evaluateAllStrategies(candles, currentLtp, rvol, isOption, context)
     .filter((e) => e.signal.isQualified && e.signal.direction === targetDirection);
   if (candidates.length === 0) return null;
   candidates.sort((a, b) => b.signal.modelScore - a.signal.modelScore);
