@@ -44,7 +44,8 @@ export interface AlpacaConnectionStateData {
     optionsEntitled: boolean | null;
   };
   stream: { status: string; transportUp: boolean; phase: string; lastDataAgeMs: number | null };
-  market: { status: string };
+  /** `state` is the regular-session bucket: only 'OPEN' means 09:30–16:00 ET. */
+  market: { status: string; state?: string };
   executionReady: boolean;
   liveTradingReady: boolean;
   reasons: string[];
@@ -74,6 +75,24 @@ export function buildCanonicalConnectionDisplay(state: AlpacaConnectionStateData
     : 'not connected';
   const reason = state.reasons.length > 0 ? state.reasons.join(' · ') : 'Connection healthy.';
   const base = { reason, streamLabel, streamDetail };
+
+  // Off-hours honesty: an extended/closed session with a quiet stream is not a
+  // fault. When REST + account are healthy but the regular session is not open,
+  // report connected/idle instead of a scary DEGRADED/stream fault. Only applies
+  // when the server actually told us the regular-session state.
+  const marketStateKnown = typeof state.market?.state === 'string';
+  if (marketStateKnown && state.market.state !== 'OPEN' && state.account.restReady && state.account.status === 'ACTIVE') {
+    const offHoursStream = state.stream.transportUp
+      ? { streamLabel: 'STREAM: IDLE', streamDetail: 'market closed' }
+      : { streamLabel: 'STREAM: OFF', streamDetail: 'market closed' };
+    return {
+      label: `ALPACA: ${env} CONNECTED`,
+      detail: 'market closed · REST verified',
+      tone: 'idle',
+      reason,
+      ...offHoursStream
+    };
+  }
 
   switch (state.phase) {
     case 'READY':

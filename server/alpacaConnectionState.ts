@@ -57,7 +57,9 @@ export interface AlpacaConnectionStateInput {
     phase: string;
     lastDataAgeMs: number | null;
   };
-  market: { status: string };
+  /** `status` is extended-session-aware ('OPEN' during pre/post); `state` is the
+   *  authoritative bucket where only 'OPEN' means the regular 09:30–16:00 ET session. */
+  market: { status: string; state?: string };
   liveArmed: boolean;
 }
 
@@ -78,7 +80,7 @@ export interface AlpacaConnectionState {
     optionsEntitled: boolean | null;
   };
   stream: AlpacaConnectionStateInput['stream'];
-  market: { status: string };
+  market: { status: string; state?: string };
   /** REST + account are usable (sufficient for SHADOW/PAPER execution). */
   executionReady: boolean;
   /** Never true unless credentials are LIVE AND the operator explicitly armed. */
@@ -201,7 +203,7 @@ export interface BuildAlpacaConnectionStateDeps {
   adapter: AlpacaConnectionStateAdapter;
   heartbeat: AlpacaConnectionStateHeartbeat;
   stream: AlpacaConnectionStateInput['stream'];
-  market: { status: string };
+  market: { status: string; state?: string };
   liveArmed: boolean;
   durable: boolean;
   nowMs?: number;
@@ -270,7 +272,7 @@ export async function assembleAlpacaConnectionState(): Promise<AlpacaConnectionS
       phase: snap?.phase ?? 'CLOSED',
       lastDataAgeMs: snap?.lastDataAgeMs ?? null
     },
-    market: { status: session.status },
+    market: { status: session.status, state: session.state },
     liveArmed: isLiveArmed(),
     durable: getAlpacaCredentialStore().durable
   });

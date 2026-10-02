@@ -152,6 +152,7 @@ const suites = [
   "test/alpacaEquityShadowLearning.ts",
   "test/alpacaOptionOpenInterest.ts",
   "test/marketSessionDisplay.ts",
+  "test/connectionSessionHonesty.ts",
   "test/marketCalendar.ts",
   "test/microstructureTruthfulness.ts",
   "test/combinedStrangleNetPnl.ts",

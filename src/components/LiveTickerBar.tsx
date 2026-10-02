@@ -69,7 +69,11 @@ const LiveTickerBarBase: React.FC<LiveTickerBarProps> = ({
   // Holiday-aware server session: the client helper is weekend-only, so the
   // ticker used to disagree with the header on US market holidays.
   const connectionState = useAlpacaConnectionState();
-  const serverMarketOpen = connectionState ? connectionState.market.status === 'OPEN' : null;
+  // The server's `status` is extended-session aware ('OPEN' during pre/post).
+  // Only the regular 09:30–16:00 ET session may read as "US MARKET: OPEN".
+  const serverMarketOpen = connectionState && connectionState.market.state
+    ? connectionState.market.state === 'OPEN'
+    : null;
   const effectiveMarketOpen = serverMarketOpen ?? sessionInfo.isOpen;
   const scanAgeMs = serverExecutor?.lastCycleAtMs ? Date.now() - serverExecutor.lastCycleAtMs : null;
   // A session-quota-reached executor is intentionally idle, not stalled: it stops
