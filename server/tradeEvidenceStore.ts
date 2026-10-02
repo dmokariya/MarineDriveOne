@@ -6,7 +6,8 @@ import fs from 'fs';
 import path from 'path';
 import initSqlJs from 'sql.js';
 import type { Database } from 'sql.js';
-import { depthFill } from '../src/utils/depthFill.js';
+import { depthFill, type FillLevel } from '../src/utils/depthFill.js';
+import { US_OPTION_LOT_SIZE } from '../src/utils/occOptionParser.js';
 import { istDateKey as getIstDateKey } from '../src/utils/istClock.js';
 import { EVIDENCE_CONFIG_FREEZE_VERSION } from '../src/utils/outcomeProvenance.js';
 import type { CapitalProductivityMetrics } from '../src/utils/capitalProductivityMetrics.js';
@@ -793,8 +794,21 @@ export function validateShadowEvidenceProof(outcome: DbEmpiricalOutcome): boolea
   const isFreshAt = (timestamp: number, reference: number) =>
     Number.isFinite(timestamp) && Number.isFinite(reference) &&
     timestamp <= reference && reference - timestamp <= 10_000;
-  const expectedEntry = proof.entryDepth ? depthFill(proof.entryDepth, outcome.quantity, proof.direction) : proof.direction === 'BUY' ? Number(proof.askPriceAtEntry) : Number(proof.bidPriceAtEntry);
-  const expectedExit = proof.exitDepth ? depthFill(proof.exitDepth, outcome.quantity, proof.direction === 'BUY' ? 'SELL' : 'BUY') : proof.direction === 'BUY' ? Number(proof.bidPriceAtExit) : Number(proof.askPriceAtExit);
+  // Alpaca US option bid/ask sizes are in CONTRACTS while `quantity` is canonical
+  // SHARES (100 per contract). Scale option depth into shares before depthFill so
+  // the executable-depth proof compares like-for-like units. Without this a
+  // genuinely-filled 1-contract (100-share) order on a 73-contract book fails
+  // verification and is silently excluded from trusted learning. Equities
+  // (lot 1) are unchanged.
+  const depthLotMultiplier = Number(proof.lotSizeAtEntry) === US_OPTION_LOT_SIZE ? US_OPTION_LOT_SIZE : 1;
+  const scaleDepth = (levels: FillLevel[] | undefined): FillLevel[] | undefined =>
+    Array.isArray(levels)
+      ? levels.map((l) => ({ price: Number(l.price), quantity: Math.max(0, Number(l.quantity) || 0) * depthLotMultiplier }))
+      : levels;
+  const scaledEntryDepth = scaleDepth(proof.entryDepth);
+  const scaledExitDepth = scaleDepth(proof.exitDepth);
+  const expectedEntry = scaledEntryDepth ? depthFill(scaledEntryDepth, outcome.quantity, proof.direction) : proof.direction === 'BUY' ? Number(proof.askPriceAtEntry) : Number(proof.bidPriceAtEntry);
+  const expectedExit = scaledExitDepth ? depthFill(scaledExitDepth, outcome.quantity, proof.direction === 'BUY' ? 'SELL' : 'BUY') : proof.direction === 'BUY' ? Number(proof.bidPriceAtExit) : Number(proof.askPriceAtExit);
   return (proof.direction === 'BUY' || proof.direction === 'SELL') &&
     expectedEntry !== null && expectedExit !== null &&
     Number(proof.openedAtMs) > 0 &&
