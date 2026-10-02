@@ -59,6 +59,12 @@ export interface ShadowResearchContext {
    * Bounded to <=0, SHADOW-only, never blocks a candidate and never affects LIVE.
    */
   cohortEdgeGates?: ReadonlyMap<string, number>;
+  /**
+   * Read-only count of entries made today per underlying. A bounded SHADOW
+   * diversification penalty discourages piling many entries into one underlying
+   * (e.g. SPY/QQQ/IWM). It never eliminates a candidate and never affects LIVE.
+   */
+  entriesTodayByUnderlying?: ReadonlyMap<string, number>;
 }
 
 /**
@@ -169,6 +175,15 @@ function candidateRank(
     if (cohortEdge !== 0) {
       adjGS += Math.max(-5, Math.min(0, cohortEdge * damping));
     }
+    // Anti-concentration: bounded SHADOW-only diversification penalty. The more
+    // entries already made today on this underlying, the lower it ranks, so
+    // entries spread across the universe instead of piling into SPY/QQQ/IWM.
+    // Bounded to [-8, 0] so it only breaks ties within the same coverage/EV/RR
+    // tier and can never silence a candidate; LIVE never reaches this block.
+    const entriesToday = research.entriesTodayByUnderlying?.get(inferUnderlying(signal)) ?? 0;
+    if (entriesToday > 0) {
+      adjGS += Math.max(-8, -2 * entriesToday);
+    }
   }
 
   // Broad-exploration strategy coverage: in SHADOW mode with a coverage map,
@@ -191,13 +206,18 @@ function compareSignals(a: LiveTradeSignal, b: LiveTradeSignal, shadowMode: bool
   return a.symbol.localeCompare(b.symbol);
 }
 
-function inferUnderlying(signal: LiveTradeSignal): string {
-  const explicit = signal.underlyingSymbol || signal.assetName || signal.symbol;
+/** Shared underlying key so open-position counts and candidates never disagree. */
+export function underlyingKey(symbol: string, underlyingSymbol?: string): string {
+  const explicit = underlyingSymbol || symbol;
   const normalized = explicit.toUpperCase().replace(/[^A-Z0-9]/g, '');
   for (const root of ['BANKNIFTY', 'MIDCPNIFTY', 'FINNIFTY', 'SENSEX', 'BANKEX', 'NIFTY']) {
     if (normalized.includes(root)) return root;
   }
   return normalized.replace(/\d.*$/, '') || 'UNKNOWN';
+}
+
+function inferUnderlying(signal: LiveTradeSignal): string {
+  return underlyingKey(signal.symbol, signal.underlyingSymbol || signal.assetName);
 }
 
 function inferExpiryBucket(signal: LiveTradeSignal): string {

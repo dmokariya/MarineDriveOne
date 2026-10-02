@@ -12,6 +12,7 @@ const suites = [
   "test/executionReliability.ts",
   "test/optionDepthUnits.ts",
   "test/optionDepthEvidence.ts",
+  "test/exitReasonEvidence.ts",
   "test/evidenceIntegrity.ts",
   "test/capitalProductivityLearning.ts",
   "test/tradingPhilosophyGovernance.ts",

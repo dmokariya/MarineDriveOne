@@ -60,6 +60,9 @@ export interface DbEmpiricalOutcome {
   legRoleTag?: string;
   comboGroupId?: string;
   entryOrderId?: string;
+  /** Observational: why the position was closed (e.g. TARGET_HIT, STOP_LOSS_HIT,
+   *  TRAILING_STOP_HIT, TIME_STOP_EXPIRED). Never affects learning eligibility. */
+  exitReason?: string;
   createdAt?: string;
   evidenceProof?: {
     entryDepth?: import('../src/utils/depthFill').FillLevel[];
@@ -185,6 +188,7 @@ export async function initTradeEvidenceStore(): Promise<Database> {
       book TEXT DEFAULT 'FULL',
       evidence_proof TEXT,
       capital_productivity_metrics TEXT,
+      exit_reason TEXT,
       created_at TEXT NOT NULL,
       archived INTEGER DEFAULT 0,
       archived_at_ms INTEGER
@@ -239,6 +243,7 @@ export async function initTradeEvidenceStore(): Promise<Database> {
       { name: 'entry_order_id', type: 'TEXT', defaultVal: 'NULL' },
       { name: 'evidence_proof', type: 'TEXT', defaultVal: 'NULL' },
       { name: 'capital_productivity_metrics', type: 'TEXT', defaultVal: 'NULL' },
+      { name: 'exit_reason', type: 'TEXT', defaultVal: 'NULL' },
       { name: 'created_at', type: 'TEXT', defaultVal: "''" },
       { name: 'archived', type: 'INTEGER', defaultVal: '0' },
       { name: 'archived_at_ms', type: 'INTEGER', defaultVal: 'NULL' },
@@ -859,8 +864,8 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
         entry_price, exit_price, quantity, gross_pnl_usd, net_pnl_usd,
         r_multiple, costs_usd, result, timestamp_ms, broker_order_id,
         broker_exit_id, origin, book, signal_id, decision_id, execution_strategy_tag,
-        leg_role_tag, combo_group_id, entry_order_id, evidence_proof, capital_productivity_metrics, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        leg_role_tag, combo_group_id, entry_order_id, evidence_proof, capital_productivity_metrics, exit_reason, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const requestedVerified = outcome.isExecutionVerified === true || (outcome.isExecutionVerified as any) === 1 || String(outcome.isExecutionVerified) === '1' || String(outcome.isExecutionVerified) === 'true';
@@ -930,6 +935,7 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
       outcome.entryOrderId || null,
       outcome.evidenceProof ? JSON.stringify(outcome.evidenceProof) : null,
       outcome.capitalProductivityMetrics ? JSON.stringify(outcome.capitalProductivityMetrics) : null,
+      outcome.exitReason || null,
       outcome.createdAt || new Date().toISOString()
     ]);
     stmt.free();
@@ -1094,6 +1100,7 @@ export function getOutcomesFromDb(filters?: {
         legRoleTag: row.leg_role_tag ? String(row.leg_role_tag) : undefined,
         comboGroupId: row.combo_group_id ? String(row.combo_group_id) : undefined,
         entryOrderId: row.entry_order_id ? String(row.entry_order_id) : undefined,
+        exitReason: row.exit_reason ? String(row.exit_reason) : undefined,
         evidenceProof: row.evidence_proof ? tryParseJson(String(row.evidence_proof)) : undefined,
         capitalProductivityMetrics: row.capital_productivity_metrics ? tryParseJson(String(row.capital_productivity_metrics)) : undefined,
         createdAt: row.created_at as string

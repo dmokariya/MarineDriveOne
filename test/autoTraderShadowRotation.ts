@@ -64,3 +64,16 @@ test('Live auto-trader keeps strict global EV ranking', () => {
 
   assert.deepEqual(ranked.map(s => s.symbol), ['BANKNIFTY26SEP52000CE', 'BANKNIFTY26SEP52100PE']);
 });
+
+test('Shadow ranking spreads entries away from an already-crowded underlying', () => {
+  const crowded = signal({ symbol: 'SPY261030C00770000', underlyingSymbol: 'SPY', goldenGateScore: 60, netExpectedValueUSD: 500 });
+  const fresh = signal({ symbol: 'AAPL261030C00200000', underlyingSymbol: 'AAPL', goldenGateScore: 60, netExpectedValueUSD: 500 });
+  const ranked = rankAutoTraderCandidates([crowded, fresh], 'SHADOW', 2, {
+    entriesTodayByUnderlying: new Map([['SPY', 4]])
+  });
+  assert.equal(ranked[0].symbol, 'AAPL261030C00200000', 'an equal-score candidate on a less-concentrated underlying ranks first');
+
+  // Without the concentration context the tie falls back to deterministic order.
+  const noCtx = rankAutoTraderCandidates([crowded, fresh], 'SHADOW', 2);
+  assert.equal(noCtx.length, 2);
+});

@@ -32,7 +32,7 @@ import {
   isAutoTraderSignalLifecycleEligible
 } from '../src/utils/autoTraderCandidatePolicy.js';
 import { availableAutoSlots } from '../src/utils/autoTraderCapacity.js';
-import { rankAutoTraderCandidates } from '../src/utils/autoTraderShadowRotation.js';
+import { rankAutoTraderCandidates, underlyingKey } from '../src/utils/autoTraderShadowRotation.js';
 import { ensureBrainEvaluated, getCachedBrainCohortDeltas, getCachedBrainFilterDamping, getCachedCohortEdgeGates, getCachedBrainHealth } from './marineDriveBrainStore.js';
 import { runLiteBookCycle, isLiteBookEnabled } from './marineDriveLiteStore.js';
 import { recordSelectionCycle } from './marineDriveSelectionStore.js';
@@ -236,6 +236,8 @@ let loopHandle: ReturnType<typeof setInterval> | null = null;
 let lastCycleAtMs: number | null = null;
 let cycleCount = 0;
 let sessionTradesCount = 0;
+/** Per-underlying ENTRIES made today (ET), for the SHADOW anti-concentration nudge. */
+let sessionEntriesByUnderlying = new Map<string, number>();
 let sessionDateET = '';
 let targetSessionTrades: number | null = null;
 let maxConcurrentPositions = DEFAULT_MAX_CONCURRENT;
@@ -292,6 +294,7 @@ function ensureSessionDate(nowMs: number = Date.now()): boolean {
   sessionDateET = today;
   if (hadTrades) {
     sessionTradesCount = 0;
+    sessionEntriesByUnderlying = new Map();
     persistExecutorState();
   }
   return hadTrades;
@@ -1044,6 +1047,7 @@ function recordClosedOutcome(position: ActivePosition, exitPrice: number, exitRe
     legRoleTag: position.legRoleTag,
     comboGroupId: position.comboGroupId,
     entryOrderId: position.orderId,
+    exitReason,
     capitalProductivityMetrics,
     evidenceConfigVersion: EVIDENCE_CONFIG_FREEZE_VERSION,
     evidenceProof: {
@@ -1400,7 +1404,10 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
           brainStatuses: new Map(Object.entries(brainStatuses)),
           brainCohortDeltas: new Map(Object.entries(getCachedBrainCohortDeltas())),
           brainFilterDamping: getCachedBrainFilterDamping(),
-          cohortEdgeGates: new Map(Object.entries(getCachedCohortEdgeGates()))
+          cohortEdgeGates: new Map(Object.entries(getCachedCohortEdgeGates())),
+          // Anti-concentration: penalize underlyings already heavily traded today
+          // so entries spread instead of piling into SPY/QQQ/IWM.
+          entriesTodayByUnderlying: sessionEntriesByUnderlying
         });
         selectedCount = batch.length;
         const batchKeys = new Set(batch.map((s) => s.symbol.toUpperCase()));
@@ -1436,6 +1443,8 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
             if (result.position || result.disposition === 'OPENED') {
               entriesExecuted += 1;
               sessionTradesCount += 1;
+              const uk = underlyingKey(signal.symbol, signal.underlyingSymbol);
+              sessionEntriesByUnderlying.set(uk, (sessionEntriesByUnderlying.get(uk) || 0) + 1);
               recordStrategyExecution(signal.strategyVersion);
               if (!liveMode) fullOpenedTheses.push(candidateThesisKey(signal));
               entry.disposition = 'OPENED';
