@@ -7,6 +7,7 @@ import {
 } from '../types.js';
 import { getQuantTradeJournal } from '../utils/quantMemory.js';
 import { getStoredEmpiricalOutcomes } from '../utils/probabilityCalibrator.js';
+import { getAutoTraderLaunchPreset } from '../utils/autoTraderLaunchPreset.js';
 import { ToastNotification } from './ToastContainer.js';
 import type { ReconciliationReport } from '../utils/brokerReconciliation.js';
 import type { ShadowCapacityReport } from '../utils/autoTraderCapacityReport.js';
@@ -198,7 +199,7 @@ export function TerminalModalHost({
               }
               setIsAutoTrading(true);
               const isLive = mode === 'LIVE';
-              const targetTrades = isLive ? 3 : (maxTrades || 10);
+              const targetTrades = isLive ? 3 : (maxTrades || getAutoTraderLaunchPreset().maxConcurrent);
               setMaxConcurrentTrades(targetTrades);
               if (stratFilter) {
                 setShadowStrategyFilter(stratFilter);

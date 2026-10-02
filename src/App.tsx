@@ -13,6 +13,7 @@ import { syncEmpiricalOutcomesFromServer, hydrateEmpiricalOutcomesFromDurableSou
 import { getTerminalAuthHeaders, getOperatorAuthHeaders } from './utils/authSession';
 import { runEmergencyStopFlow } from './utils/emergencyStop';
 import { sanitizeTerminalLogMessage } from './utils/securitySanitizer';
+import { getAutoTraderLaunchPreset } from './utils/autoTraderLaunchPreset';
 import { AlpacaConnectionHeader } from './components/AlpacaConnectionHeader';
 import { LazyLoadingFallback } from './components/LazyLoadingFallback';
 import { LiveTickerBar } from './components/LiveTickerBar';
@@ -282,11 +283,12 @@ export default function App() {
   // Scanner Universe Filter
   const [scannerFilter, setScannerFilter] = useState<'ALL' | 'ALPHA_PICK' | 'TOP_3' | 'TOP_12' | 'SPY' | 'QQQ' | 'STOCKS'>('ALL');
 
-  // Auto-Trading Concurrent Positions Limit
-  const [maxConcurrentTrades, setMaxConcurrentTrades] = useState<number>(10);
+  // Auto-Trading Concurrent Positions Limit. Prefilled from the saved launch
+  // preset (broad-exploration default 100) instead of a stale hard-coded 10.
+  const [maxConcurrentTrades, setMaxConcurrentTrades] = useState<number>(() => getAutoTraderLaunchPreset().maxConcurrent);
 
   // Target Session Trade Limit (Quota: 5, 10, 20, 40, 60, 100, or null/unlimited) & Counter
-  const [targetSessionTrades, setTargetSessionTrades] = useState<number | null>(20);
+  const [targetSessionTrades, setTargetSessionTrades] = useState<number | null>(() => getAutoTraderLaunchPreset().targetSessionTrades);
   const [sessionTradesCount, setSessionTradesCount] = useState<number>(0);
 
   // Single-Strategy Initial Shadow Mode Constraint

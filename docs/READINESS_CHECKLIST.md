@@ -57,6 +57,12 @@ Every runtime check record must capture: deployment version/commit · Paper vs L
 - [ ] Confirm risk state survives a Cloud Run restart and does not diverge across instances.
 - [ ] Confirm one 15:30 IST EOD snapshot is produced and remains idempotent across refresh/restart.
 - [ ] Confirm logs, collections and exports remain within retention limits.
+- [ ] **REQUIRED when deploying to Cloud Run: run `--min-instances=1` with CPU always allocated (no scale-to-zero, no CPU throttling).** The server-owned AutoTrader executor runs inside the server process; scale-to-zero or a throttled CPU silently stops server-side cycles with the browser closed (verified failure mode 2026-09-30: cycles stopped, no new outcomes). The browser being open does NOT keep the executor alive.
+
+## Local always-on (macOS)
+
+- [x] Local run kept alive by a launchd agent `com.marinedrive.terminal` (KeepAlive, `RunAtLoad`, `ThrottleInterval 10s`) wrapping the server in `caffeinate -s -i` so idle system sleep cannot suspend the executor. Logs: `~/Library/Logs/MarineDrive/terminal.{out,err}.log`. Verified 2026-10-02: killing the node child respawned it healthy on `:3002`; `pmset -g assertions` shows `caffeinate` holding `PreventSystemSleep`/`PreventUserIdleSystemSleep`.
+- [ ] Local reliability caveat: the agent survives crashes and idle sleep, but a full reboot requires the user to be logged in (LaunchAgents run per-user, not at the login window). `caffeinate -s` immunity depends on AC power.
 
 ## Before any Live autotrading
 

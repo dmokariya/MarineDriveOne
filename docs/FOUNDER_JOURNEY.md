@@ -211,3 +211,11 @@ Two reporting problems were making the picture confusing: the EOD evidence repor
 
 What changed: the EOD report now includes the server-owned evidence, the digest keys on the US/Eastern trading day, and the leftover India rows are archived. What remains uncertain: the 66% breakeven rate and the one-day concentration are not yet explained, and until exit behaviour is diagnosed and a genuinely representative sample exists, the app is not remotely live-ready. Learning itself is alive and bounded — it only adjusts SHADOW ranking hints, never strategy math or real-money behaviour.
 
+## 2026-10-02 — The App Was Off, Not Sitting Out
+
+Dinesh noticed there were no trades for a day or two and asked why. The answer was not a strategy decision: the app runs as a server process on his Mac, and when the machine went down/slept on Oct 1 the process died. An open browser tab showing "connected" does not keep the server alive — only a running server process hosts the API and runs the server-owned AutoTrader.
+
+Decision: for now Dinesh wants to keep running locally, but wants it stable so the server does not die. So the local run was put under a macOS launchd agent (`com.marinedrive.terminal`) that auto-restarts it and wraps it in `caffeinate` so idle sleep cannot suspend it. Also recorded for later: if we deploy to Cloud Run, we must set `--min-instances=1` with CPU always allocated, because scale-to-zero or a throttled CPU silently stops the server-side cycles even when nobody closed anything.
+
+What remains uncertain: the 69 stale open positions from Oct 1 still fill the local capacity, so even with the server back up it will spend the next session unwinding rather than taking new trades.
+

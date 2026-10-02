@@ -47,7 +47,7 @@ export const AutoTraderConfirmModal: React.FC<AutoTraderConfirmModalProps> = ({
   quotesCount = 0,
   initialMaxTrades = 5,
   initialStrategyFilter = 'ALL',
-  initialTargetSessionTrades = 20,
+  initialTargetSessionTrades = 100,
   localLivePositionsCount
 }) => {
   const [selectedExecutionMode, setSelectedExecutionMode] = useState<'LIVE' | 'SHADOW'>('SHADOW');
