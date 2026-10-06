@@ -431,7 +431,11 @@ export class AlpacaStreamHub {
 
   private setStatus(status: AlpacaHubStatus): void {
     if (this.status === status) return;
+    const previous = this.status;
     this.status = status;
+    // Bounded observability: one line per real transition (not per heartbeat), so
+    // an upstream reconnect/close loop is diagnosable from the runtime log.
+    console.log(`[AlpacaStream] status ${previous} -> ${status}${this.lastError ? ` (lastError=${this.lastError})` : ''} attempts=${this.attempts} clients=${this.clients.size} phase=${this.phase}`);
     this.broadcastStatus(null);
   }
 
@@ -545,6 +549,7 @@ export class AlpacaStreamHub {
     this.sawDataSinceConnect = false;
     this.lastInboundMs = Date.now();
     this.phase = 'AUTH_SENT';
+    console.log(`[AlpacaStream] upstream open url=${this.adapter.wsUrl} feed=${this.adapter.dataFeed} requested=${this.unionSymbols().length}`);
     this.socket?.send(JSON.stringify(buildAuthMessage(this.adapter.apiKey, this.adapter.apiSecret)));
     void this.adapter.getEntitlements().then((ent) => {
       this.optionEntitled = ent?.options === true;
