@@ -21,6 +21,7 @@ import {
 import { brainFilterDamping, brainRankDeltas, computeBrainDiagnostics } from '../src/utils/marineDriveBrainDiagnostics.js';
 import { computeCohortEdgeGates, type CohortEdgeRow } from '../src/utils/cohortEdgeGate.js';
 import { computeLiteComparison } from '../src/utils/marineDriveLiteComparison.js';
+import { buildBrainCrossSectionalResearch } from './crossSectionalResearchStore.js';
 import { policyMetricsFromClosed, type PolicyClosedOutcome } from '../src/utils/marineDriveLitePolicy.js';
 import type { LiteOutcomeRecord } from '../src/utils/marineDriveLiteBook.js';
 import { getCachedLiteBook, isLiteBookEnabled, loadLiteBook } from './marineDriveLiteStore.js';
@@ -319,6 +320,7 @@ export async function buildBrainSnapshot(nowMs: number = Date.now()): Promise<Br
   });
   const liteClosed = liteDoc.closed.map(toPolicyClosed);
   const liteComparison = computeLiteComparison(records);
+  const crossSectionalResearch = buildBrainCrossSectionalResearch(admitted.outcomes, nowMs);
   const selectionDecisions = await getSelectionFilterDecisions();
   const liteByStrategy = [...new Set(liteDoc.closed.map((c) => c.strategyVersion))].sort().map((v) => ({
     strategyVersion: v,
@@ -345,6 +347,12 @@ export async function buildBrainSnapshot(nowMs: number = Date.now()): Promise<Br
     forbidden: evaluated.forbidden,
     diagnostics: computeBrainDiagnostics(records, selectionDecisions),
     liteComparison,
+    crossSectional: {
+      trusted: crossSectionalResearch.trusted,
+      counterfactual: crossSectionalResearch.counterfactual,
+      observation: crossSectionalResearch.observation,
+      summary: crossSectionalResearch.summary
+    },
     books: {
       full: { running: fullRunning, mode: autoStatus.effectiveMode },
       lite: { enabled: liteEnabled, running: liteRunning }

@@ -513,6 +513,24 @@ export interface BrainSnapshot {
     full: { running: boolean; mode: 'SHADOW' | 'LIVE' };
     lite: { enabled: boolean; running: boolean };
   };
+  /**
+   * Read-only cross-sectional peer-ranking research (CROSS_SECTIONAL_RESEARCH_V1).
+   * Advisory only: `observation.mayAlterTrading` is always false. Brain OBSERVES
+   * this; it never feeds LIVE admission, ranking, or sizing.
+   */
+  crossSectional?: {
+    trusted: import('./crossSectionalResearch.js').CrossSectionalResearchSection | null;
+    counterfactual: import('./crossSectionalResearch.js').CrossSectionalResearchSection | null;
+    observation: import('./crossSectionalResearch.js').CrossSectionalBrainObservation;
+    summary: {
+      trustedObserved: number;
+      trustedSkippedNoDecisionTime: number;
+      counterfactualObserved: number;
+      counterfactualResolved: number;
+      windowMs: number;
+      asOfMs: number;
+    };
+  };
   liteBook?: {
     enabled: boolean;
     running: boolean;

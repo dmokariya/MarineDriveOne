@@ -205,6 +205,7 @@ const suites = [
   "test/edgeMeasurement.ts",
   "test/exitPathAndCohort.ts",
   "test/alphaBetaAnalysis.ts",
+  "test/crossSectionalResearch.ts",
   "test/historicalResearch.ts",
   "test/strategyAttributionFixes.ts",
   "test/technicalIndicatorsExpanded.ts",
