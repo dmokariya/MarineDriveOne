@@ -23,7 +23,6 @@ import { toNormalizedQuote, AlpacaStreamQuote } from '../utils/alpacaStreamManag
 import { listAlpacaPositions, listAlpacaOrders } from '../utils/alpacaOrderApi.js';
 import { mapAlpacaPosition, mapAlpacaOrder } from '../utils/alpacaReconciliation.js';
 import { isShadowBookPosition } from '../utils/positionBook.js';
-import { isOptionSymbol } from '../utils/occOptionParser.js';
 import { clearFlatPendingSquareOffs } from '../utils/pendingSquareOffDispatch.js';
 import { recordOrderLifecycleDiff } from '../utils/orderLifecycleEvents.js';
 import { mergeLiveOrders } from '../utils/orderHistoryMerge.js';
@@ -243,21 +242,15 @@ export function useAlpacaHttpSync({
     });
   }, [setPositions, setOrderHistory]);
 
-  // Stream subscription is deliberately STABLE: core spots + open positions only.
-  // Signals and order history churn every few seconds; because the SSE symbol set
-  // is fixed at connect time, including them forced a reconnect (and a full
-  // upstream WS restart) on every change — the visible CONNECTED<->CONNECTING
-  // flicker. Those symbols are still covered by the 3s HTTP poll below.
-  const streamProbeSymbols = [
-    'SPY', 'QQQ', 'DIA', 'IWM', 'XLK', 'XLF', 'VIX'
-  ].concat(
-    positions.filter((p) => p.status === 'OPEN').flatMap((p) => [p.tradingsymbol, p.symbol])
-  )
-    .filter(Boolean)
-    // FEED-9: the equity socket cannot stream options, and the server discards
-    // them — filtering here prevents option symbols consuming the client cap.
-    .filter((s) => !isOptionSymbol(String(s)))
-    .slice(0, 250);
+  // Stream subscription is deliberately a FIXED set of core benchmarks only.
+  // The SSE symbol set is fixed at connect time, so ANY change forces a full
+  // client restart (disconnect -> reconnect -> upstream WS restart). Open
+  // positions churn constantly while the AutoTrader trades, and including them
+  // made the browser detach/re-attach every few seconds — the visible
+  // "Stream Disconnected" flicker. Position and signal symbols are still fully
+  // covered by the 3s HTTP poll below, and the server executor (the authority
+  // during SHADOW/LIVE) uses REST quotes regardless.
+  const streamProbeSymbols = ['SPY', 'QQQ', 'DIA', 'IWM', 'XLK', 'XLF', 'VIX'];
 
   const { streamStatus } = useAlpacaStreamSync({
     enabled: autoSyncQuotes,
