@@ -57,7 +57,7 @@ import {
 } from '../src/utils/autoTraderDisposition.js';
 import { getExecutedTodayByStrategy, recordStrategyExecution, underQuotaStrategyVersions } from '../src/utils/strategyCoverage.js';
 import { getStrategyMaxHoldingMins } from '../src/utils/strategyRegistry.js';
-import { prepareShadowPositionEntry, prepareShadowPositionExit } from '../src/utils/shadowExecutionPreparation.js';
+import { prepareShadowPositionEntry, prepareShadowPositionExit, type PreparedShadowExit } from '../src/utils/shadowExecutionPreparation.js';
 import { evaluatePortfolioRiskGovernor } from '../src/utils/portfolioRiskGovernor.js';
 import { evaluateAllOpenPositionsRisk } from '../src/utils/positionRiskGuardian.js';
 import { normalizeQuantityToLot } from '../src/utils/shadowEvidence.js';
@@ -255,6 +255,9 @@ let lastSummary: ServerCycleSummary | null = null;
 /** Most recent per-position exit block reasons (bounded, single-slot). */
 let lastExitBlocks: ExitBlock[] = [];
 let lastExitBlockLogSignature = '';
+/** Time throttle for exit-block logging so a long freezes does not flood the log. */
+let lastExitBlockLogAtMs = 0;
+const EXIT_BLOCK_LOG_INTERVAL_MS = 5 * 60_000;
 /** Phase 1: most recent FULL-book disposition funnel (bounded, single-slot). */
 let lastDisposition: DispositionFunnel | null = null;
 /** Phase 3: last hydration/recovery outcome (bounded, single-slot). */
@@ -1119,6 +1122,43 @@ function recordClosedOutcome(position: ActivePosition, exitPrice: number, exitRe
   return recorded.success;
 }
 
+/**
+ * Apply a verified shadow exit to a position and persist the outcome. Shared by
+ * the normal exit cycle and the operator force-square-off. Returns false (and
+ * leaves the position OPEN) when the outcome cannot be persisted, so no close is
+ * ever silently dropped.
+ */
+function applyShadowExit(pos: ActivePosition, quote: any, prepExit: PreparedShadowExit, nowMs: number, quotes: Record<string, any>): boolean {
+  pos.currentPrice = prepExit.executableExitPrice;
+  pos.exitInstrumentToken = prepExit.exitInstrumentToken;
+  pos.bidPriceAtExit = prepExit.bidPriceAtExit;
+  pos.askPriceAtExit = prepExit.askPriceAtExit;
+  pos.executableDepthAtExit = prepExit.executableDepthAtExit;
+  pos.exitDepth = (pos.direction === 'BUY' ? quote?.depth?.buy : quote?.depth?.sell)?.slice(0, 5)
+    .map((l: { price?: number; quantity?: number }) => ({ price: Number(l.price), quantity: Number(l.quantity) }));
+  pos.exitQuoteTimestampMs = prepExit.exitQuoteTimestampMs;
+  pos.status = 'CLOSED';
+  pos.exitReason = prepExit.exitReason;
+  // MD-ALPHABETA-01: capture the underlying spot at exit (observational).
+  const underlyingSym = pos.underlyingSymbol || pos.symbol;
+  pos.underlyingExitPrice = Number(lookupLiveQuote(underlyingSym, underlyingSym, quotes)?.lastPrice) || pos.underlyingExitPrice;
+  // The exit quote may have been fetched a moment AFTER the cycle's `nowMs`
+  // (fresh NBBO can be 1–3s newer), and the proof gate requires the exit quote
+  // time to be <= the outcome time. Record at or after the exit-quote instant so
+  // genuine fresh-quote exits are not rejected by that ordering check.
+  const recordMs = Math.max(nowMs, Number(prepExit.exitQuoteTimestampMs) || 0);
+  const recorded = recordClosedOutcome(pos, prepExit.executableExitPrice, prepExit.exitReason, recordMs);
+  if (!recorded) {
+    pos.status = 'OPEN';
+    return false;
+  }
+  openPositions.delete(pos.id);
+  recordRecentlyExited(pos.symbol, prepExit.executableExitPrice, prepExit.exitReason);
+  notePositionClose(pos, prepExit.executableExitPrice, prepExit.exitReason, nowMs);
+  persistExecutorState();
+  return true;
+}
+
 function runServerExitCycle(quotes: Record<string, any>, nowMs: number): { exitsTriggered: number; errors: string[]; blocks: ExitBlock[] } {
   const errors: string[] = [];
   const blocks: ExitBlock[] = [];
@@ -1130,13 +1170,35 @@ function runServerExitCycle(quotes: Record<string, any>, nowMs: number): { exits
   // Accumulate lifecycle excursions (MFE/MAE) for every open server position from
   // the trusted quote, so a closed server SHADOW outcome carries the SAME
   // measurement a browser trade would. Measurement only — never changes exits.
+  // MD-XSECT-EXIT-01: for an illiquid option with a fresh two-sided NBBO but a
+  // stale last trade, the executable exit mark is the side the position must
+  // cross (sell a long at the bid, buy back a short at the ask). This is genuine
+  // fresh market data and is used for EXIT evaluation only.
+  const nbboExitMark = (pos: ActivePosition, q: any): number => {
+    const level = pos.direction === 'BUY' ? q?.depth?.buy?.[0] : q?.depth?.sell?.[0];
+    return Number(level?.price) || 0;
+  };
+
+  // Exit-evaluation quote map: NBBO-only positions get a usable mark so the risk
+  // guardian can trigger stop/target/time exits; entries are untouched (this map
+  // is local to the exit cycle).
+  const exitQuotes: Record<string, any> = { ...quotes };
+
   for (const pos of positions) {
     const q = lookupLiveQuote(pos.symbol, pos.tradingsymbol, quotes);
-    if (!q || typeof q.lastPrice !== 'number' || q.lastPrice <= 0 || q.isLtpAvailable === false) {
+    const ltpUsable = !!q && typeof q.lastPrice === 'number' && q.lastPrice > 0 && q.isLtpAvailable !== false;
+    const nbboUsable = !!q && q.nbboTrusted === true && nbboExitMark(pos, q) > 0;
+    if (!ltpUsable && !nbboUsable) {
       // Fail-closed freeze is correct, but it must be visible: a position whose
       // quote is untrusted can never be evaluated for an exit this cycle.
       blocks.push({ symbol: pos.symbol, reason: 'QUOTE_UNAVAILABLE_OR_UNTRUSTED' });
       continue;
+    }
+    const markPrice = ltpUsable ? q.lastPrice : nbboExitMark(pos, q);
+    const markTs = ltpUsable ? (Number(q.timestampMs) || Date.now()) : (Number(q.nbboTimestampMs) || Date.now());
+    if (!ltpUsable && nbboUsable) {
+      exitQuotes[pos.symbol] = { ...q, lastPrice: markPrice, isLtpAvailable: true };
+      if (pos.tradingsymbol) exitQuotes[pos.tradingsymbol] = exitQuotes[pos.symbol];
     }
     const metrics = calculateDynamicShadowMetrics(
       {
@@ -1149,10 +1211,10 @@ function runServerExitCycle(quotes: Record<string, any>, nowMs: number): { exits
         lowestPriceReached: pos.lowestPriceReached,
         openedAtMs: pos.openedAtMs
       },
-      q.lastPrice,
-      Number(q.timestampMs) || Date.now()
+      markPrice,
+      markTs
     );
-    pos.currentPrice = q.lastPrice;
+    pos.currentPrice = markPrice;
     pos.highestPriceReached = metrics.highestPriceReached;
     pos.lowestPriceReached = metrics.lowestPriceReached;
     pos.mfe = metrics.mfe;
@@ -1162,13 +1224,13 @@ function runServerExitCycle(quotes: Record<string, any>, nowMs: number): { exits
     pos.mfeR = metrics.mfeR;
     pos.maeR = metrics.maeR;
     // MD-EXITPATH-01: observational path capture (never affects exits).
-    noteOpenTick(pos, q.lastPrice, Number(q.timestampMs) || Date.now());
+    noteOpenTick(pos, markPrice, markTs);
   }
 
   const openIds = new Set(positions.map((p) => p.id));
   for (const [id] of exitsInFlight) if (!openIds.has(id)) exitsInFlight.delete(id);
 
-  const { updatedPositions, triggeredExits } = evaluateAllOpenPositionsRisk(positions, quotes);
+  const { updatedPositions, triggeredExits } = evaluateAllOpenPositionsRisk(positions, exitQuotes);
 
   if (updatedPositions && updatedPositions.length > 0) {
     const updateMap = new Map(updatedPositions.map((u) => [u.id, u]));
@@ -1189,7 +1251,9 @@ function runServerExitCycle(quotes: Record<string, any>, nowMs: number): { exits
     if (isExitReserved(pos.id)) continue;
 
     const quote = lookupLiveQuote(pos.symbol, pos.tradingsymbol, quotes);
-    const prepExit = prepareShadowPositionExit(pos, quote, exit.exitReason, nowMs);
+    // MD-XSECT-EXIT-01: allow a fresh two-sided OPRA NBBO as exit evidence when
+    // the last trade is stale (illiquid options). Entry trust is unaffected.
+    const prepExit = prepareShadowPositionExit(pos, quote, exit.exitReason, nowMs, { allowNbboExit: true });
     if (!prepExit.approved || !prepExit.hasVerifiedExitEvidence) {
       const blockReason = prepExit.blockReason || 'no verified executable exit quote';
       errors.push(`Exit deferred for ${pos.symbol}: ${blockReason}`);
@@ -1199,36 +1263,14 @@ function runServerExitCycle(quotes: Record<string, any>, nowMs: number): { exits
 
     reserveExit(pos.id);
     try {
-      pos.currentPrice = prepExit.executableExitPrice;
-      pos.exitInstrumentToken = prepExit.exitInstrumentToken;
-      pos.bidPriceAtExit = prepExit.bidPriceAtExit;
-      pos.askPriceAtExit = prepExit.askPriceAtExit;
-      pos.executableDepthAtExit = prepExit.executableDepthAtExit;
-      pos.exitDepth = (pos.direction === 'BUY' ? quote?.depth?.buy : quote?.depth?.sell)?.slice(0, 5)
-        .map((l: { price?: number; quantity?: number }) => ({ price: Number(l.price), quantity: Number(l.quantity) }));
-      pos.exitQuoteTimestampMs = prepExit.exitQuoteTimestampMs;
-      pos.status = 'CLOSED';
-      pos.exitReason = prepExit.exitReason;
-      // MD-ALPHABETA-01: capture the underlying spot at exit (observational).
-      const underlyingSym = pos.underlyingSymbol || pos.symbol;
-      pos.underlyingExitPrice = Number(lookupLiveQuote(underlyingSym, underlyingSym, quotes)?.lastPrice) || pos.underlyingExitPrice;
-
-      const recorded = recordClosedOutcome(pos, prepExit.executableExitPrice, prepExit.exitReason, nowMs);
-      if (!recorded) {
-        // Fail-closed: keep the position open and retry; never silently drop evidence.
-        pos.status = 'OPEN';
-        errors.push(`Outcome persistence failed for ${pos.symbol}; position kept OPEN for retry.`);
-        continue;
-      }
-      openPositions.delete(pos.id);
-      recordRecentlyExited(pos.symbol, prepExit.executableExitPrice, prepExit.exitReason);
-      // MD-EXITPATH-01: keep observing this symbol post-exit for the counterfactual.
-      notePositionClose(pos, prepExit.executableExitPrice, prepExit.exitReason, nowMs);
-      exitsTriggered += 1;
       // B3-4: persist IMMEDIATELY on close. The end-of-cycle persist left a crash
       // window where a position deleted here could be rehydrated as OPEN on the
       // next boot (the prior persisted payload still listed it).
-      persistExecutorState();
+      if (!applyShadowExit(pos, quote, prepExit, nowMs, quotes)) {
+        errors.push(`Outcome persistence failed for ${pos.symbol}; position kept OPEN for retry.`);
+        continue;
+      }
+      exitsTriggered += 1;
     } catch (err: unknown) {
       errors.push(`Exit ${pos.symbol}: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
@@ -1237,6 +1279,47 @@ function runServerExitCycle(quotes: Record<string, any>, nowMs: number): { exits
   }
 
   return { exitsTriggered, errors, blocks };
+}
+
+/**
+ * MD-XSECT-EXIT-01: operator-initiated force square-off of the FULL SHADOW book.
+ * Closes every open SHADOW position that has a verified executable exit quote —
+ * a fresh trusted trade, or (when the trade is stale) a fresh two-sided OPRA
+ * NBBO. It never fabricates a price: a position with no genuine quote stays OPEN
+ * and is reported in `blocked`. LIVE positions are never touched (SHADOW only).
+ */
+export async function forceSquareOffShadowBook(nowMs: number = Date.now()): Promise<{
+  closed: number;
+  blocked: Array<{ symbol: string; reason: string }>;
+  errors: string[];
+}> {
+  const positions = openList().filter((p) => p.status === 'OPEN' && p.mode !== 'LIVE');
+  if (positions.length === 0) return { closed: 0, blocked: [], errors: [] };
+  const symbols = [...new Set(positions.map((p) => p.symbol))];
+  const bundle = await serverQuoteFetcher(symbols);
+  const quotes = bundle.quotes;
+  const blocked: Array<{ symbol: string; reason: string }> = [];
+  const errors: string[] = [...bundle.errors];
+  let closed = 0;
+  for (const pos of positions) {
+    if (isExitReserved(pos.id)) { blocked.push({ symbol: pos.symbol, reason: 'EXIT_IN_FLIGHT' }); continue; }
+    const quote = lookupLiveQuote(pos.symbol, pos.tradingsymbol, quotes);
+    const prepExit = prepareShadowPositionExit(pos, quote, 'ADMIN_FORCE_SQUAREOFF', nowMs, { allowNbboExit: true });
+    if (!prepExit.approved || !prepExit.hasVerifiedExitEvidence) {
+      blocked.push({ symbol: pos.symbol, reason: prepExit.blockReason || 'no verified executable exit quote' });
+      continue;
+    }
+    reserveExit(pos.id);
+    try {
+      if (applyShadowExit(pos, quote, prepExit, nowMs, quotes)) closed += 1;
+      else errors.push(`Outcome persistence failed for ${pos.symbol}; position kept OPEN.`);
+    } catch (err: unknown) {
+      errors.push(`Force exit ${pos.symbol}: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      releaseExit(pos.id);
+    }
+  }
+  return { closed, blocked, errors };
 }
 
 /**
@@ -1249,9 +1332,17 @@ function logExitBlocks(blocks: ExitBlock[]): void {
     lastExitBlockLogSignature = '';
     return;
   }
+  // The blocked set churns every cycle (positions open/close), so an exact
+  // signature comparison logged on nearly every cycle and flooded the runtime
+  // log. Emit once when a freeze (re)appears, then at most once per
+  // EXIT_BLOCK_LOG_INTERVAL_MS while it persists. Visibility is preserved; only
+  // the repetition is removed.
   const signature = blocks.map((b) => `${b.symbol}:${b.reason}`).sort().join('|');
-  if (signature === lastExitBlockLogSignature) return;
+  const now = Date.now();
+  const firstAfterClear = lastExitBlockLogSignature === '';
   lastExitBlockLogSignature = signature;
+  if (!firstAfterClear && now - lastExitBlockLogAtMs < EXIT_BLOCK_LOG_INTERVAL_MS) return;
+  lastExitBlockLogAtMs = now;
   const shown = blocks.slice(0, 8).map((b) => `${b.symbol}=${b.reason}`);
   console.warn(`[Server Executor] ${blocks.length} exit block(s): ${shown.join(', ')}${blocks.length > 8 ? ` …(+${blocks.length - 8})` : ''}`);
 }
@@ -1606,6 +1697,24 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
     errors.push(...exitResult.errors);
     lastExitBlocks = exitResult.blocks;
     logExitBlocks(exitResult.blocks);
+    // MD-XSECT-EXIT-01: one-shot operator force square-off of the FULL SHADOW
+    // book, triggered by a local sentinel file so a local operator can flatten
+    // without a browser session. Consumed exactly once; SHADOW-only; never
+    // fabricates a price (a position with no genuine quote stays OPEN).
+    try {
+      const forceRequestPath = path.join(DATA_DIR, 'flatten_shadow.request');
+      if (fs.existsSync(forceRequestPath)) {
+        fs.unlinkSync(forceRequestPath);
+        const forced = await forceSquareOffShadowBook(nowMs);
+        console.log(`[Server Executor] Operator force square-off: closed=${forced.closed} blocked=${forced.blocked.length}`);
+        errors.push(...forced.errors);
+        if (forced.blocked.length > 0) {
+          lastExitBlocks = forced.blocked.map((b) => ({ symbol: b.symbol, reason: `FORCE_BLOCKED: ${b.reason}` }));
+        }
+      }
+    } catch (forceErr: unknown) {
+      errors.push(`Force square-off failed: ${forceErr instanceof Error ? forceErr.message : String(forceErr)}`);
+    }
     // MD-EXITPATH-01: continue sampling post-exit price paths (observational).
     observePostExit(quotes, nowMs);
 

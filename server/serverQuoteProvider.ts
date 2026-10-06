@@ -73,6 +73,10 @@ function toNormalizedQuote(raw: AlpacaQuoteOut | AlpacaOptionSnapshotOut): Norma
     timestampMs: raw.timestampMs ?? (raw.timestamp ? Date.parse(raw.timestamp) : undefined),
     isLtpAvailable: raw.source === 'ALPACA_LIVE' && raw.lastPrice > 0,
     isStale: raw.isStale === true,
+    // MD-XSECT-EXIT-01: fresh two-sided NBBO marker (options only). Used solely as
+    // EXIT evidence; entry eligibility still requires `source === 'ALPACA_LIVE'`.
+    nbboTrusted: optionRaw.nbboTrusted === true,
+    nbboTimestampMs: typeof optionRaw.nbboTimestampMs === 'number' ? optionRaw.nbboTimestampMs : undefined,
     ohlc: { open: raw.open, high: raw.high, low: raw.low, close: raw.close },
     depth: {
       buy: raw.bid !== null && raw.bid !== undefined

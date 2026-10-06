@@ -2,7 +2,10 @@ import { ActivePosition, LiveTradeSignal } from '../types.js';
 import { normalizeQuantityToLot } from './shadowEvidence.js';
 import { evaluateExecutionQuoteEligibility } from './executionEligibility.js';
 import { validEntryLevels } from './signalActionLevels.js';
-import { parseOCCSymbol } from './occOptionParser.js';
+import { parseOCCSymbol, US_OPTION_LOT_SIZE } from './occOptionParser.js';
+
+/** MD-XSECT-EXIT-01: NBBO exit evidence must be at most this old. */
+const NBBO_EXIT_MAX_AGE_MS = 10_000;
 
 /**
  * US option detection (GGMD-05): OCC parser first, CE/PE suffix as a legacy
@@ -123,17 +126,20 @@ export interface PreparedShadowExit {
   askPriceAtExit?: number;
   executableDepthAtExit: number;
   exitQuoteTimestampMs: number;
+  /** MD-XSECT-EXIT-01: which quote class verified the exit (observability). */
+  exitQuoteProvenance?: 'TRADE' | 'NBBO';
 }
 
 export function prepareShadowPositionExit(
   pos: ActivePosition,
   quote: any,
   customReasonText?: string,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  opts: { allowNbboExit?: boolean } = {}
 ): PreparedShadowExit {
   const bestBid = quote?.depth?.buy?.[0]?.price;
   const bestAsk = quote?.depth?.sell?.[0]?.price;
-  const exitQuoteTimestampMs = Number(quote?.timestampMs) || 0;
+  let exitQuoteTimestampMs = Number(quote?.timestampMs) || 0;
   const exitInstrumentToken = quote?.instrumentToken;
   const exitDirection = pos.direction === 'BUY' ? 'SELL' : 'BUY';
   const isOption = isOptionSymbolLabel(pos.tradingsymbol || pos.symbol);
@@ -151,7 +157,31 @@ export function prepareShadowPositionExit(
     Boolean(exitInstrumentToken) &&
     String(exitInstrumentToken) === String(pos.instrumentToken);
 
-  const hasVerifiedExitEvidence = exitEligibility.approved && tokenMatches;
+  let verifiedByNbbo = false;
+  let nbboExitPrice = 0;
+  let nbboExitDepth = 0;
+
+  // MD-XSECT-EXIT-01: an illiquid option often has a fresh, two-sided, size-backed
+  // OPRA NBBO while its last trade is stale, so the trade-based gate blocks an
+  // exit forever. When the caller explicitly allows it, a fresh NBBO may serve as
+  // EXIT evidence: the position is closed at the executable side (sell a long at
+  // the bid, buy back a short at the ask) and the exit is stamped with the NBBO
+  // timestamp so it can be verified. Entry trust is untouched.
+  if (!exitEligibility.approved && opts.allowNbboExit === true && quote?.nbboTrusted === true && tokenMatches) {
+    const level = exitDirection === 'SELL' ? quote?.depth?.buy?.[0] : quote?.depth?.sell?.[0];
+    const lotMultiplier = isOption && Number(quote?.lotSize) === US_OPTION_LOT_SIZE ? US_OPTION_LOT_SIZE : 1;
+    const levelPrice = Number(level?.price) || 0;
+    const levelDepth = (Number(level?.quantity) || 0) * lotMultiplier;
+    const nbboTs = Number(quote?.nbboTimestampMs) || Number(quote?.timestampMs) || 0;
+    if (levelPrice > 0 && levelDepth >= pos.quantity && nbboTs > 0 && nowMs - nbboTs <= NBBO_EXIT_MAX_AGE_MS) {
+      verifiedByNbbo = true;
+      nbboExitPrice = levelPrice;
+      nbboExitDepth = levelDepth;
+      exitQuoteTimestampMs = nbboTs;
+    }
+  }
+
+  const hasVerifiedExitEvidence = (exitEligibility.approved || verifiedByNbbo) && tokenMatches;
   const resolvedReason = customReasonText || 'MANUAL_SQUAREOFF';
 
   // GGMD-05: an unverified exit is a blocked/deferred exit, NOT a fallback
@@ -178,12 +208,13 @@ export function prepareShadowPositionExit(
   return {
     approved: true,
     hasVerifiedExitEvidence: true,
-    executableExitPrice: exitEligibility.fillPrice,
+    executableExitPrice: verifiedByNbbo ? nbboExitPrice : exitEligibility.fillPrice,
     exitReason: resolvedReason,
     exitInstrumentToken,
     bidPriceAtExit: Number(bestBid) > 0 ? Number(bestBid) : undefined,
     askPriceAtExit: Number(bestAsk) > 0 ? Number(bestAsk) : undefined,
-    executableDepthAtExit: exitEligibility.executableDepth,
-    exitQuoteTimestampMs
+    executableDepthAtExit: verifiedByNbbo ? nbboExitDepth : exitEligibility.executableDepth,
+    exitQuoteTimestampMs,
+    exitQuoteProvenance: verifiedByNbbo ? 'NBBO' : 'TRADE'
   };
 }

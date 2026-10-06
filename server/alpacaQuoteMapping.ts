@@ -62,6 +62,14 @@ export interface AlpacaOptionSnapshotOut {
   feedProvenance: 'OPRA' | 'INDICATIVE' | 'NONE';
   isStale: boolean;
   source: 'ALPACA_LIVE' | 'UNAVAILABLE';
+  /**
+   * MD-XSECT-EXIT-01: a FRESH, two-sided, size-backed OPRA NBBO exists even
+   * though the last trade is stale. Genuine and executable; used only as EXIT
+   * evidence (never to relax entry trust or `source`).
+   */
+  nbboTrusted: boolean;
+  /** Timestamp (ms) of the NBBO quote backing `nbboTrusted` (null when absent). */
+  nbboTimestampMs: number | null;
   lotSize: number;
   oi?: number;
   greeks?: {
@@ -207,6 +215,15 @@ export function mapAlpacaOptionSnapshot(symbol: string, data: unknown, feed: 'IE
   const isStale = timestampMs === null || (Date.now() - timestampMs) > QUOTE_STALE_MS;
   const bid = typeof latestQuote.bp === 'number' && Number.isFinite(latestQuote.bp) ? latestQuote.bp : null;
   const ask = typeof latestQuote.ap === 'number' && Number.isFinite(latestQuote.ap) ? latestQuote.ap : null;
+  const bidSize = typeof latestQuote.bs === 'number' && Number.isFinite(latestQuote.bs) ? latestQuote.bs as number : null;
+  const askSize = typeof latestQuote.as === 'number' && Number.isFinite(latestQuote.as) ? latestQuote.as as number : null;
+  // MD-XSECT-EXIT-01: fresh, size-backed, entitled two-sided NBBO. Independent of
+  // the (possibly stale) last trade. `source` is deliberately NOT changed.
+  const { ms: quoteTsMs } = parseAlpacaTimestamp(latestQuote.t);
+  const quoteFresh = quoteTsMs !== null && (Date.now() - quoteTsMs) <= QUOTE_STALE_MS;
+  const nbboTrusted = optionEntitlement && quoteFresh &&
+    bid !== null && ask !== null && bid > 0 && ask > 0 && ask >= bid &&
+    bidSize !== null && bidSize > 0 && askSize !== null && askSize > 0;
 
   return {
     symbol,
@@ -224,8 +241,8 @@ export function mapAlpacaOptionSnapshot(symbol: string, data: unknown, feed: 'IE
     timestampMs,
     bid,
     ask,
-    bidSize: typeof latestQuote.bs === 'number' && Number.isFinite(latestQuote.bs) ? latestQuote.bs as number : null,
-    askSize: typeof latestQuote.as === 'number' && Number.isFinite(latestQuote.as) ? latestQuote.as as number : null,
+    bidSize,
+    askSize,
     conditions: Array.isArray(latestQuote.c) ? latestQuote.c as string[] : null,
     provenance,
     feed,
@@ -236,6 +253,8 @@ export function mapAlpacaOptionSnapshot(symbol: string, data: unknown, feed: 'IE
       : 'INDICATIVE',
     isStale,
     source: (provenance === 'TRADE' && !isStale && bid !== null && ask !== null && bid > 0 && ask > 0 && ask >= bid && optionEntitlement) ? 'ALPACA_LIVE' : 'UNAVAILABLE',
+    nbboTrusted,
+    nbboTimestampMs: quoteTsMs,
     lotSize: US_OPTION_LOT_SIZE,
     oi: typeof openInterest === 'number' && Number.isFinite(openInterest) ? openInterest : undefined,
     greeks: {

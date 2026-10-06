@@ -24,6 +24,14 @@ export interface NormalizedQuote {
   timestampMs?: number;
   isLtpAvailable?: boolean;
   isStale?: boolean;
+  /**
+   * MD-XSECT-EXIT-01: true when an entitled option has a FRESH, two-sided OPRA
+   * NBBO (both sides positive size) even though the last trade is stale. This is
+   * genuine, fresh, executable market data and may be used as EXIT evidence for
+   * an already-open position. It never changes the `source`/entry trust rule.
+   */
+  nbboTrusted?: boolean;
+  nbboTimestampMs?: number;
   ohlc?: { open: number; high: number; low: number; close: number };
   depth?: { buy?: { price?: number; quantity?: number; orders?: number }[]; sell?: { price?: number; quantity?: number; orders?: number }[] };
 }

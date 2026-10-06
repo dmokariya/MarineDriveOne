@@ -11,6 +11,7 @@ import {
   type AutoTraderMode
 } from '../autoTraderState.js';
 import {
+  forceSquareOffShadowBook,
   getServerExecutorStatus,
   runServerExecutionCycle,
   setServerExecutorConfig
@@ -157,6 +158,27 @@ export function registerAutoTraderRoutes(app: Express, requireTerminalAuth: Requ
       });
     }
     res.json({ success: true, status });
+  });
+
+  // MD-XSECT-EXIT-01: operator-gated force square-off of the FULL SHADOW book.
+  // Closes open SHADOW positions at verified executable quotes (fresh trade or
+  // fresh two-sided OPRA NBBO); never fabricates a price and never touches LIVE.
+  // Requires a verified Google/Firebase operator because it changes many positions.
+  app.post('/api/autotrader/flatten-shadow', requireTerminalAuth, async (req, res) => {
+    const identity = await resolveVerifiedOperator(req).catch(() => null);
+    if (!identity || !isOperatorAllowed(identity.email)) {
+      return res.status(403).json({
+        success: false,
+        errorType: 'OPERATOR_IDENTITY_REQUIRED',
+        message: 'Force square-off requires a verified Google/Firebase operator (x-google-id-token).'
+      });
+    }
+    try {
+      const result = await forceSquareOffShadowBook();
+      res.json({ success: true, operator: identity.email, ...result });
+    } catch (err: unknown) {
+      res.status(500).json({ success: false, message: err instanceof Error ? err.message : 'force square-off failed' });
+    }
   });
 
   app.post('/api/autotrader/heartbeat', requireTerminalAuth, (req, res) => {
