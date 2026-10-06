@@ -104,8 +104,16 @@ export function createClientAlertBridge(options: AlertBridgeOptions = {}): Alert
   return { emit, pendingCount, reset };
 }
 
-/** Classify a transport status string into a connection alert kind. */
-export function classifyTransportAlert(status: string): AlertEvent | null {
+/**
+ * Classify a transport status string into a connection alert kind. When the
+ * WebSocket is down but REST quotes are still landing (`httpFallbackHealthy`),
+ * a `DISCONNECTED` status is honestly an HTTP fallback, not an evidence outage —
+ * so it is reported as such instead of a false ERROR.
+ */
+export function classifyTransportAlert(status: string, opts: { httpFallbackHealthy?: boolean } = {}): AlertEvent | null {
+  if (status === 'DISCONNECTED' && opts.httpFallbackHealthy === true) {
+    return classifyTransportAlert('HTTP_FALLBACK');
+  }
   switch (status) {
     case 'WS_CONNECTED':
       return { kind: 'CONNECTION', severity: 'INFO', title: 'Stream Connected', message: 'Alpaca stream connected.' };

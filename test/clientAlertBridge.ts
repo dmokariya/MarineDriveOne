@@ -57,3 +57,10 @@ assert.equal(classifyTransportAlert('WS_DEGRADED')?.severity, 'WARNING');
 assert.equal(classifyTransportAlert('HTTP_FALLBACK')?.severity, 'WARNING');
 assert.equal(classifyTransportAlert('DISCONNECTED')?.severity, 'ERROR');
 assert.equal(classifyTransportAlert('GARBAGE'), null);
+
+// 8. A dropped WS with healthy REST fallback is an HTTP fallback (WARNING), not
+//    a false "evidence unavailable" ERROR; an unhealthy fallback stays ERROR.
+const fallback = classifyTransportAlert('DISCONNECTED', { httpFallbackHealthy: true });
+assert.equal(fallback?.severity, 'WARNING');
+assert.equal(fallback?.title, 'HTTP Fallback');
+assert.equal(classifyTransportAlert('DISCONNECTED', { httpFallbackHealthy: false })?.severity, 'ERROR');

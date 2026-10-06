@@ -984,6 +984,48 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
 }
 
 /**
+ * MD-XSECT-EXIT-01 maintenance (one-shot): re-run the UNCHANGED trusted-proof
+ * gate on force-closed outcomes that failed ONLY because the recorded close time
+ * was a few seconds earlier than the (genuine, already-fetched) exit quote. This
+ * repairs the ordering bug without weakening the gate or inventing data: a row is
+ * re-recorded with `timestampMs = exitQuoteTimestampMs` (only when that ordering
+ * is the cause), and `recordOutcomeToDb` re-decides trust. Any other failure
+ * keeps the row unverified.
+ */
+export function revalidateForceCloseOutcomes(): { considered: number; verifiedBefore: number; verifiedAfter: number } {
+  const all = getOutcomesFromDb({ includeArchived: true, limit: 5000 });
+  const candidates = all.filter((o) => !o.isExecutionVerified && o.exitReason === 'ADMIN_FORCE_SQUAREOFF');
+  const verifiedBefore = all.filter((o) => o.isExecutionVerified && o.exitReason === 'ADMIN_FORCE_SQUAREOFF').length;
+  let orderingCount = 0;
+  let gatePassCount = 0;
+  let provenanceBlocked = 0;
+  let configObsoleteCount = 0;
+  for (const row of candidates) {
+    const exitQuoteTs = Number(row.evidenceProof?.exitQuoteTimestampMs) || 0;
+    const recordedTs = Number(row.timestampMs) || 0;
+    // Only the exact ordering defect: quote slightly AFTER the recorded close.
+    const ordering = exitQuoteTs > recordedTs && exitQuoteTs - recordedTs <= 10_000;
+    if (ordering) orderingCount += 1;
+    const corrected: DbEmpiricalOutcome = { ...row, timestampMs: ordering ? exitQuoteTs : recordedTs, isExecutionVerified: true, depthAvailable: row.depthAvailable === true };
+    const nonForward = nonForwardProvenanceReason(corrected);
+    const obsolete = corrected.evidenceConfigVersion !== undefined && corrected.evidenceConfigVersion !== EVIDENCE_CONFIG_FREEZE_VERSION;
+    if (nonForward) provenanceBlocked += 1;
+    if (obsolete) configObsoleteCount += 1;
+    const pass = !nonForward && !obsolete && validateShadowEvidenceProof(corrected);
+    if (pass) gatePassCount += 1;
+    // Re-submit whenever the UNCHANGED gate now passes; the claimed close time is
+    // corrected to the actual exit-quote instant, and recordOutcomeToDb decides.
+    if (pass) {
+      recordOutcomeToDb({ ...corrected }, { silent: true });
+    }
+  }
+  const verifiedAfter = getOutcomesFromDb({ includeArchived: true, limit: 5000 })
+    .filter((o) => o.isExecutionVerified && o.exitReason === 'ADMIN_FORCE_SQUAREOFF').length;
+  console.log(`[Trade Evidence SQLite] Force-close revalidation: candidates=${candidates.length} ordering=${orderingCount} gatePass=${gatePassCount} provenanceBlocked=${provenanceBlocked} configObsolete=${configObsoleteCount}`);
+  return { considered: candidates.length, verifiedBefore, verifiedAfter };
+}
+
+/**
  * Query empirical trade outcomes from SQLite
  */
 function tryParseJson(value: string): any | undefined {

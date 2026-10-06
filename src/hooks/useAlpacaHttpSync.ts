@@ -37,6 +37,10 @@ import { emitReconciliationMismatch, emitReconciliationRecovered } from '../util
 // quotes; a "connected" but silent stream must never suppress the REST fallback
 // that actually populates quotes for symbols the feed cannot stream (GG-MD-WS-002).
 const STREAM_FRESH_MS = 5_000;
+// If the WebSocket is down but REST quotes landed within this window, live quote
+// evidence IS available via HTTP fallback — report that honestly (WARNING) rather
+// than a false "disconnected / evidence unavailable" ERROR.
+const HTTP_FALLBACK_FRESH_MS = 15_000;
 
 export interface UseAlpacaHttpSyncProps {
   tradingMode: 'SHADOW' | 'LIVE';
@@ -277,7 +281,11 @@ export function useAlpacaHttpSync({
   useEffect(() => {
     if (streamStatus === lastStreamStatusRef.current) return;
     lastStreamStatusRef.current = streamStatus;
-    const alert = classifyTransportAlert(streamStatus);
+    // Honesty: a dropped WS while REST quotes are still landing is an HTTP
+    // fallback, not an evidence outage. Report it as such so a transient stream
+    // reconnect does not raise a false "live quote evidence unavailable" ERROR.
+    const httpFallbackHealthy = Date.now() - lastHttpQuoteFetchMsRef.current < HTTP_FALLBACK_FRESH_MS;
+    const alert = classifyTransportAlert(streamStatus, { httpFallbackHealthy });
     if (alert) alertBridgeRef.current?.emit(alert);
   }, [streamStatus]);
 

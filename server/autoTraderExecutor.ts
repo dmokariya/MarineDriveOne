@@ -76,7 +76,7 @@ import { assertNewExposureAuthority, getLiveControl, type NewExposureAuthority }
 import { buildLiveEntryIntentKey, claimLiveEntryIntent, updateLiveEntryIntent, releaseLiveEntryIntent } from './liveEntryIntentStore.js';
 import { upsertLivePositionMeta } from './livePositionStore.js';
 import { parseOCCSymbol } from '../src/utils/occOptionParser.js';
-import { recordOutcomeToDb, hasOutcomeById, type DbEmpiricalOutcome } from './tradeEvidenceStore.js';
+import { recordOutcomeToDb, hasOutcomeById, revalidateForceCloseOutcomes, type DbEmpiricalOutcome } from './tradeEvidenceStore.js';
 import { getAutoTraderStatus, recordHeartbeat, markServerExecutorInactive } from './autoTraderState.js';
 import { evaluateAutomaticEntryAdmission } from './entryAdmissionGate.js';
 import { getExecutorLease, resetExecutorLeaseForTests, type ExecutorLeaseStatus } from './executorLease.js';
@@ -1714,6 +1714,19 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
       }
     } catch (forceErr: unknown) {
       errors.push(`Force square-off failed: ${forceErr instanceof Error ? forceErr.message : String(forceErr)}`);
+    }
+
+    // MD-XSECT-EXIT-01: one-shot maintenance — re-run the unchanged proof gate on
+    // force-closed rows that failed only by the close-time/quote-time ordering bug.
+    try {
+      const revalidatePath = path.join(DATA_DIR, 'revalidate_force_closes.request');
+      if (fs.existsSync(revalidatePath)) {
+        fs.unlinkSync(revalidatePath);
+        const r = revalidateForceCloseOutcomes();
+        console.log(`[Server Executor] Revalidated force closes: considered=${r.considered} verifiedBefore=${r.verifiedBefore} verifiedAfter=${r.verifiedAfter}`);
+      }
+    } catch (revalErr: unknown) {
+      errors.push(`Force-close revalidation failed: ${revalErr instanceof Error ? revalErr.message : String(revalErr)}`);
     }
     // MD-EXITPATH-01: continue sampling post-exit price paths (observational).
     observePostExit(quotes, nowMs);
