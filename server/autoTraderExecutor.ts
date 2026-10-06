@@ -33,7 +33,16 @@ import {
 } from '../src/utils/autoTraderCandidatePolicy.js';
 import { availableAutoSlots } from '../src/utils/autoTraderCapacity.js';
 import { rankAutoTraderCandidates, underlyingKey } from '../src/utils/autoTraderShadowRotation.js';
-import { ensureBrainEvaluated, getCachedBrainCohortDeltas, getCachedBrainFilterDamping, getCachedCohortEdgeGates, getCachedBrainHealth } from './marineDriveBrainStore.js';
+import { ensureBrainEvaluated, getCachedBrainCohortDeltas, getCachedBrainFilterDamping, getCachedCohortEdgeGates, getCachedBrainHealth, getCachedCrossSectionalOos } from './marineDriveBrainStore.js';
+import {
+  buildCrossSectionalSnapshot,
+  buildCrossSectionalPersistedContext,
+  buildCrossSectionalPriority,
+  type CrossSectionalObservation,
+  type CrossSectionalOosVerdict,
+  type CrossSectionalPersistedContext
+} from '../src/utils/crossSectionalResearch.js';
+import { getUsSessionBucket } from '../src/utils/decisionTimeSnapshot.js';
 import { runLiteBookCycle, isLiteBookEnabled } from './marineDriveLiteStore.js';
 import { recordSelectionCycle } from './marineDriveSelectionStore.js';
 import { candidateThesisKey } from '../src/utils/marineDriveLitePolicy.js';
@@ -647,10 +656,41 @@ function classifyPolicyDisposition(
   }
 }
 
+/**
+ * MD-XSECT-RESEARCH-01: build a point-in-time cross-sectional observation from
+ * a candidate at the decision instant. Only genuinely available fields are set;
+ * a missing benchmark/beta stays absent so it is marked UNKNOWN, never guessed.
+ */
+function signalToCrossSectionalObservation(signal: LiveTradeSignal, nowMs: number): CrossSectionalObservation {
+  const entryPrice = Number(signal.entryPrice) || 0;
+  const atr = Number(signal.atr);
+  const atrPct = entryPrice > 0 && Number.isFinite(atr) && atr > 0 ? +((atr / entryPrice) * 100).toFixed(4) : undefined;
+  const rvol = Number(signal.priceAction?.rvol);
+  const spreadPct = Number(signal.spreadPct);
+  const score = Number(signal.goldenGateScore);
+  const rel = Number(signal.relativeStrengthRatio);
+  return {
+    candidateId: signal.id || `${signal.symbol}-${nowMs}`,
+    symbol: signal.symbol,
+    side: signal.direction === 'SELL' ? 'SHORT' : 'LONG',
+    capturedAtMs: nowMs,
+    strategyVersion: signal.strategyVersion,
+    category: signal.category,
+    marketRegime: signal.marketRegime,
+    sessionBucket: getUsSessionBucket(nowMs),
+    score: Number.isFinite(score) ? score : undefined,
+    rvol: Number.isFinite(rvol) ? rvol : undefined,
+    spreadPct: Number.isFinite(spreadPct) ? spreadPct : undefined,
+    benchmarkRelativeReturnPct: Number.isFinite(rel) ? rel : undefined,
+    atrPct
+  };
+}
+
 function executeServerShadowEntry(
   signal: LiveTradeSignal,
   quotes: Record<string, any>,
-  nowMs: number
+  nowMs: number,
+  crossSectionalContext?: CrossSectionalPersistedContext
 ): { position: ActivePosition | null; disposition: AutoTraderDisposition; reason: string } {
   const q = lookupLiveQuote(signal.symbol, signal.zerodhaPayload?.tradingsymbol, quotes);
   if (!q) return { position: null, disposition: 'REJECTED_QUOTE', reason: 'No live quote available for entry.' };
@@ -763,6 +803,7 @@ function executeServerShadowEntry(
       goldenGateScore: signal.goldenGateScore,
       confidenceLevel: signal.confidenceLevel,
       keyMarketLevels: signal.keyMarketLevels,
+      ...(crossSectionalContext ? { crossSectional: crossSectionalContext } : {}),
       portfolioRiskGovernor: {
         decision: riskResult.decision,
         portfolioHeatPctAfter: riskResult.portfolioHeatPctAfter,
@@ -1049,6 +1090,7 @@ function recordClosedOutcome(position: ActivePosition, exitPrice: number, exitRe
     entryOrderId: position.orderId,
     exitReason,
     capitalProductivityMetrics,
+    crossSectionalContext: position.entryTimeContext?.crossSectional,
     evidenceConfigVersion: EVIDENCE_CONFIG_FREEZE_VERSION,
     evidenceProof: {
       entryDepth: position.entryDepth,
@@ -1381,6 +1423,33 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
       const execMode: 'SHADOW' | 'LIVE' = liveMode ? 'LIVE' : 'SHADOW';
       const { eligible, rejections } = selectEligibleCandidates(signals, quotes, nowMs, execMode);
       candidatesEligible = eligible.length;
+      // MD-XSECT-RESEARCH-01: freeze the point-in-time cross-sectional result for
+      // THIS decision instant over the otherwise-eligible peers. Each opened
+      // candidate persists its own frozen entry with its outcome (Gap 1), so a
+      // historical rank can never be recomputed against later peers. Ranking
+      // influence is OOS-gated (Gap 2) and SHADOW-only.
+      const xsecContextBySymbol = new Map<string, CrossSectionalPersistedContext>();
+      let xsecVerdict: CrossSectionalOosVerdict | undefined;
+      let xsecPriority: Map<string, number> | undefined;
+      try {
+        const xsecSnapshot = buildCrossSectionalSnapshot(
+          eligible.map((s) => signalToCrossSectionalObservation(s, nowMs)),
+          { asOfMs: nowMs }
+        );
+        for (const entry of xsecSnapshot.entries) {
+          if (!xsecContextBySymbol.has(entry.symbol)) {
+            xsecContextBySymbol.set(entry.symbol, buildCrossSectionalPersistedContext(entry, xsecSnapshot));
+          }
+        }
+        const xsecOos = getCachedCrossSectionalOos();
+        xsecVerdict = xsecOos?.verdict;
+        xsecPriority = xsecVerdict === 'SUPPORTED_OOS'
+          ? buildCrossSectionalPriority(xsecSnapshot, 'SUPPORTED_OOS')
+          : undefined;
+      } catch (xsecErr: unknown) {
+        // Advisory research only: a failure must never block entries.
+        errors.push(`Cross-sectional research unavailable (entries unaffected): ${xsecErr instanceof Error ? xsecErr.message : String(xsecErr)}`);
+      }
       const dispositions: DispositionEntry[] = [...rejections];
       let selectedCount = 0;
       let attemptedCount = 0;
@@ -1407,7 +1476,11 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
           cohortEdgeGates: new Map(Object.entries(getCachedCohortEdgeGates())),
           // Anti-concentration: penalize underlyings already heavily traded today
           // so entries spread instead of piling into SPY/QQQ/IWM.
-          entriesTodayByUnderlying: sessionEntriesByUnderlying
+          entriesTodayByUnderlying: sessionEntriesByUnderlying,
+          // MD-XSECT-RESEARCH-01: OOS-qualified cross-sectional reordering of
+          // already-eligible candidates only. `undefined` verdict ⇒ unchanged.
+          crossSectionalVerdict: xsecVerdict,
+          crossSectionalPriority: xsecPriority
         });
         selectedCount = batch.length;
         const batchKeys = new Set(batch.map((s) => s.symbol.toUpperCase()));
@@ -1439,7 +1512,7 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
           try {
             const result = liveMode
               ? await executeServerLiveEntry(signal, quotes, nowMs)
-              : executeServerShadowEntry(signal, quotes, nowMs);
+              : executeServerShadowEntry(signal, quotes, nowMs, xsecContextBySymbol.get(signal.symbol));
             if (result.position || result.disposition === 'OPENED') {
               entriesExecuted += 1;
               sessionTradesCount += 1;

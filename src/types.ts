@@ -753,6 +753,12 @@ export interface ActivePosition {
       reasonCodes: string[];
       learningOverrideAllowed: false;
     };
+    /**
+     * MD-XSECT-RESEARCH-01: immutable cross-sectional decision-time context
+     * frozen at entry (rank/percentile/decile/cohort/components). Persisted with
+     * the outcome; absent on legacy positions (stays UNRANKED).
+     */
+    crossSectional?: import('./utils/crossSectionalResearch').CrossSectionalPersistedContext;
     keyMarketLevels?: {
       status: 'VERIFIED' | 'UNVERIFIED';
       reason: string;

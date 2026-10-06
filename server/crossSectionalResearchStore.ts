@@ -3,14 +3,17 @@
 // cross-sectional research module so the Brain can OBSERVE peer-relative
 // candidate ranking without acting on it.
 //
-// Two deliberately separate populations:
-//   - TRUSTED: closed outcomes that carry a genuine decision-time snapshot.
-//   - COUNTERFACTUAL: rejected candidates (the rejection logbook), which carry
-//     decision-time score/rvol/delta plus a later "would have" outcome.
+// TRUSTED population (Gap 1): each outcome carries its OWN immutable
+// decision-time cross-sectional context, frozen at entry. Ranking is read from
+// that context — never recomputed against later peers. Legacy outcomes without
+// it stay UNRANKED and are never backfilled.
 //
-// Counterfactual rows are never merged into trusted evidence; the pure module
-// stamps each section with its evidence class. This module places no orders,
-// changes no eligibility, and imports no execution code.
+// COUNTERFACTUAL population: rejected candidates (rejection logbook), which
+// carry decision-time score/rvol/delta plus a later "would have" outcome. They
+// are held in a separate evidence class and never become provider evidence.
+//
+// Gap 2: a genuine time-split OOS verdict is produced from the persisted trusted
+// contexts. Only SUPPORTED_OOS may influence candidate priority.
 
 import { getStoredRejectedTrades, type StoredRejectedTradeRecord } from './dataFileLogger.js';
 import type { DbEmpiricalOutcome } from './tradeEvidenceStore.js';
@@ -19,10 +22,15 @@ import {
   buildCrossSectionalBrainObservation,
   buildCrossSectionalSnapshot,
   evaluateCrossSectionalCohorts,
+  evaluateCrossSectionalOos,
+  evaluatePersistedCrossSectional,
   DEFAULT_WINDOW_MS,
   type CrossSectionalBrainObservation,
   type CrossSectionalObservation,
   type CrossSectionalOutcome,
+  type CrossSectionalOosResult,
+  type CrossSectionalOosRow,
+  type CrossSectionalPersistedContext,
   type CrossSectionalResearchSection
 } from '../src/utils/crossSectionalResearch.js';
 
@@ -31,10 +39,12 @@ const MAX_REJECTED_SCAN = 1000;
 export interface BrainCrossSectionalResearch {
   trusted: CrossSectionalResearchSection | null;
   counterfactual: CrossSectionalResearchSection | null;
+  oos: CrossSectionalOosResult | null;
   observation: CrossSectionalBrainObservation;
   summary: {
     trustedObserved: number;
-    trustedSkippedNoDecisionTime: number;
+    /** Trusted outcomes with no persisted decision-time context (legacy/unranked). */
+    trustedLegacyUnranked: number;
     counterfactualObserved: number;
     counterfactualResolved: number;
     windowMs: number;
@@ -42,7 +52,12 @@ export interface BrainCrossSectionalResearch {
   };
 }
 
-interface AdapterRecord {
+interface PersistedTrustedRow {
+  context: CrossSectionalPersistedContext;
+  outcome: CrossSectionalOutcome;
+}
+
+interface CounterfactualRecord {
   observation: CrossSectionalObservation;
   outcome: CrossSectionalOutcome | null;
 }
@@ -59,44 +74,26 @@ function asNumber(value: unknown): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
-function trustedRecord(record: unknown): AdapterRecord | null {
+function trustedRow(record: unknown): PersistedTrustedRow | null {
   if (!record || typeof record !== 'object') return null;
-  const r = record as DbEmpiricalOutcome & {
-    decisionTimeSnapshot?: {
-      capturedAtMs?: number;
-      volatilityContext?: { rvol?: number; atr?: number };
-    };
-    relativeStrengthRatio?: number;
+  const r = record as DbEmpiricalOutcome;
+  const context = r.crossSectionalContext;
+  // No persisted decision-time context ⇒ legacy/UNAVAILABLE. Never reconstruct
+  // from the close-time record: that would be lookahead, not what was known.
+  if (!context || typeof context !== 'object') return null;
+  return {
+    context,
+    outcome: {
+      kind: 'TRUSTED',
+      netPnlUSD: asNumber(r.netPnlUSD),
+      rMultiple: asNumber(r.rMultiple),
+      result: r.result,
+      costsUSD: asNumber(r.costsUSD)
+    }
   };
-  const snapshot = r.decisionTimeSnapshot;
-  const capturedAtMs = asNumber(snapshot?.capturedAtMs);
-  // Without a genuine decision-time stamp we cannot place the candidate in time
-  // point-in-time; it is skipped rather than approximated from the close time.
-  if (capturedAtMs === undefined) return null;
-  const observation: CrossSectionalObservation = {
-    candidateId: r.decisionId || r.id,
-    symbol: r.symbol,
-    side: sideFrom(r.positionSide),
-    capturedAtMs,
-    strategyVersion: r.strategyVersion,
-    category: r.instrumentType,
-    marketRegime: r.marketRegime,
-    sessionBucket: r.timeBucket,
-    rvol: asNumber(snapshot?.volatilityContext?.rvol),
-    benchmarkRelativeReturnPct: asNumber(r.relativeStrengthRatio),
-    atrPct: asNumber(snapshot?.volatilityContext?.atr)
-  };
-  const outcome: CrossSectionalOutcome = {
-    kind: 'TRUSTED',
-    netPnlUSD: asNumber(r.netPnlUSD),
-    rMultiple: asNumber(r.rMultiple),
-    result: r.result,
-    costsUSD: asNumber(r.costsUSD)
-  };
-  return { observation, outcome };
 }
 
-function counterfactualRecord(r: StoredRejectedTradeRecord): AdapterRecord {
+function counterfactualRecord(r: StoredRejectedTradeRecord): CounterfactualRecord {
   const resolved = r.simulatedOutcomeStatus === 'WOULD_HAVE_WON' || r.simulatedOutcomeStatus === 'WOULD_HAVE_LOST';
   return {
     observation: {
@@ -130,28 +127,34 @@ export function buildBrainCrossSectionalResearch(
   const windowMs = DEFAULT_WINDOW_MS;
   let trusted: CrossSectionalResearchSection | null = null;
   let counterfactual: CrossSectionalResearchSection | null = null;
+  let oos: CrossSectionalOosResult | null = null;
   let trustedObserved = 0;
-  let trustedSkippedNoDecisionTime = 0;
+  let trustedLegacyUnranked = 0;
   let counterfactualObserved = 0;
   let counterfactualResolved = 0;
   try {
-    const trustedRecords: AdapterRecord[] = [];
+    const trustedRows: PersistedTrustedRow[] = [];
     for (const record of (records || []).slice(0, MAX_REJECTED_SCAN)) {
-      const adapted = trustedRecord(record);
-      if (adapted) trustedRecords.push(adapted);
-      else if (record && typeof record === 'object') trustedSkippedNoDecisionTime += 1;
+      const row = trustedRow(record);
+      if (row) trustedRows.push(row);
+      else if (record && typeof record === 'object') trustedLegacyUnranked += 1;
     }
-    trustedObserved = trustedRecords.length;
-    if (trustedRecords.length > 0) {
-      const snapshot = buildCrossSectionalSnapshot(trustedRecords.map((r) => r.observation), { windowMs, asOfMs: nowMs });
-      const outcomeMap: Record<string, CrossSectionalOutcome> = {};
-      for (const r of trustedRecords) if (r.outcome) outcomeMap[r.observation.candidateId] = r.outcome;
-      trusted = evaluateCrossSectionalCohorts({
+    trustedObserved = trustedRows.length;
+    if (trustedRows.length > 0) {
+      trusted = evaluatePersistedCrossSectional({
         label: 'trusted_outcomes',
         evidenceClass: 'TRUSTED',
-        snapshot,
-        results: attachCrossSectionalOutcomes(snapshot, outcomeMap)
+        rows: trustedRows
       });
+      const oosRows: CrossSectionalOosRow[] = trustedRows
+        .filter((row) => row.context.rank !== null && (row.context.cohort === 'TOP_DECILE' || row.context.cohort === 'BOTTOM_DECILE'))
+        .filter((row) => Number.isFinite(row.outcome.rMultiple))
+        .map((row) => ({
+          capturedAtMs: row.context.capturedAtMs,
+          cohort: row.context.cohort,
+          metric: Number(row.outcome.rMultiple)
+        }));
+      if (oosRows.length > 0) oos = evaluateCrossSectionalOos(oosRows);
     }
 
     const rejected = getStoredRejectedTrades().slice(0, MAX_REJECTED_SCAN).map(counterfactualRecord);
@@ -176,10 +179,11 @@ export function buildBrainCrossSectionalResearch(
   return {
     trusted,
     counterfactual,
-    observation: buildCrossSectionalBrainObservation({ trusted, counterfactual }),
+    oos,
+    observation: buildCrossSectionalBrainObservation({ trusted, counterfactual, oos }),
     summary: {
       trustedObserved,
-      trustedSkippedNoDecisionTime,
+      trustedLegacyUnranked,
       counterfactualObserved,
       counterfactualResolved,
       windowMs,

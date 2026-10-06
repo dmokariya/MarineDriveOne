@@ -45,6 +45,33 @@ function mean(values: readonly number[]): number {
   return values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
 }
 
+export interface TimeSplit<T> {
+  train: T[];
+  test: T[];
+  /** Timestamp of the first test row (the out-of-sample boundary), or 0 when empty. */
+  testStartMs: number;
+}
+
+/**
+ * Canonical read-only train/test split by TIME (train is strictly earlier than
+ * test). Shared walk-forward discipline for any evidence-based OOS check so
+ * every module splits identically. Never mutates the input.
+ */
+export function splitByTime<T>(
+  rows: readonly T[],
+  opts: { trainFraction?: number; timeOf: (row: T) => number }
+): TimeSplit<T> {
+  const trainFraction = Math.min(0.9, Math.max(0.5, opts.trainFraction ?? 0.7));
+  const sorted = [...rows].sort((a, b) => opts.timeOf(a) - opts.timeOf(b));
+  const cut = Math.floor(sorted.length * trainFraction);
+  const test = sorted.slice(cut);
+  return {
+    train: sorted.slice(0, cut),
+    test,
+    testStartMs: test.length > 0 ? opts.timeOf(test[0]) : 0
+  };
+}
+
 export function evaluateWalkForward(
   rows: readonly WalkForwardRow[],
   opts: { trainFraction?: number; minTrainN?: number; minTestN?: number } = {}

@@ -2,12 +2,23 @@ import assert from 'node:assert/strict';
 import {
   attachCrossSectionalOutcomes,
   buildCrossSectionalBrainObservation,
+  buildCrossSectionalPersistedContext,
+  buildCrossSectionalPriority,
   buildCrossSectionalSnapshot,
+  crossSectionalPriorityNudge,
   directionalRelativeStrength,
   evaluateCrossSectionalCohorts,
+  evaluateCrossSectionalOos,
+  evaluatePersistedCrossSectional,
+  CROSS_SECTIONAL_PRIORITY_MAX,
   type CrossSectionalObservation,
-  type CrossSectionalOutcome
+  type CrossSectionalOutcome,
+  type CrossSectionalOosRow,
+  type CrossSectionalPersistedContext
 } from '../src/utils/crossSectionalResearch.js';
+import { rankAutoTraderCandidates } from '../src/utils/autoTraderShadowRotation.js';
+import { splitByTime } from '../src/utils/evidenceWalkForward.js';
+import type { LiveTradeSignal } from '../src/types.js';
 
 const WINDOW_MS = 60_000;
 
@@ -222,6 +233,186 @@ function testResearchOutputsCannotChangeLiveSelection() {
   assert.equal(brainObs.counterfactualVerdict, 'NO_DATA');
 }
 
+function testPersistedContextFreezesRankAndMissingDimensions() {
+  const snapshot = buildCrossSectionalSnapshot([
+    obs({ candidateId: 'a', symbol: 'AAA', rvol: 1 }),
+    obs({ candidateId: 'b', symbol: 'BBB', rvol: 3 }),
+    obs({ candidateId: 'c', symbol: 'CCC', rvol: 2 })
+  ], { windowMs: WINDOW_MS, asOfMs: 2_000_000, minWindowSize: 3 });
+  const entry = snapshot.entries.find((e) => e.candidateId === 'b') as (typeof snapshot.entries)[number];
+  const context = buildCrossSectionalPersistedContext(entry, snapshot);
+  assert.equal(context.rank, 1);
+  assert.equal(context.cohort, 'TOP_DECILE');
+  assert.equal(context.peerCount, 3);
+  assert.ok(context.missingDimensions.includes('relativeStrength'), 'absent benchmark is recorded as missing, not guessed');
+  assert.ok(context.missingDimensions.includes('liquidity'));
+
+  const section = evaluatePersistedCrossSectional({
+    label: 'trusted',
+    evidenceClass: 'TRUSTED',
+    rows: [{ context, outcome: { kind: 'TRUSTED', rMultiple: 2, netPnlUSD: 10, result: 'WIN' } }]
+  });
+  assert.equal(section.ranked, 1);
+  assert.equal(section.groups.find((g) => g.cohort === 'TOP_DECILE')?.n, 1);
+}
+
+function testFrozenRankNotRerankedByLaterPeers() {
+  // A persisted context with rank=1 stays TOP even though its current-looking
+  // features are weak; the store must trust what was frozen at decision time.
+  const frozen: CrossSectionalPersistedContext = {
+    version: 'CROSS_SECTIONAL_RESEARCH_V1',
+    candidateId: 'legacy-strong',
+    symbol: 'AAA',
+    capturedAtMs: 1_000_000,
+    windowStartMs: 960_000,
+    peerCount: 40,
+    composite: 0.9,
+    rank: 1,
+    percentile: 1,
+    decile: 10,
+    cohort: 'TOP_DECILE',
+    components: {} as CrossSectionalPersistedContext['components'],
+    availableComponents: [],
+    missingDimensions: ['relativeStrength'],
+    side: 'LONG'
+  };
+  const section = evaluatePersistedCrossSectional({
+    label: 'trusted',
+    evidenceClass: 'TRUSTED',
+    rows: [{ context: frozen, outcome: { kind: 'TRUSTED', rMultiple: -1, netPnlUSD: -5, result: 'LOSS' } }]
+  });
+  assert.equal(section.groups.find((g) => g.cohort === 'TOP_DECILE')?.n, 1, 'frozen rank is used verbatim');
+}
+
+function buildOosRows(opts: {
+  trainTop: number; trainBottom: number; testTop: number; testBottom: number;
+  trainTopR: number; trainBottomR: number; testTopR: number; testBottomR: number;
+}): CrossSectionalOosRow[] {
+  const rows: CrossSectionalOosRow[] = [];
+  const push = (startMs: number, cohort: 'TOP_DECILE' | 'BOTTOM_DECILE', n: number, metric: number) => {
+    for (let i = 0; i < n; i++) rows.push({ capturedAtMs: startMs + i * 1000, cohort, metric });
+  };
+  push(1_000_000, 'TOP_DECILE', opts.trainTop, opts.trainTopR);
+  push(1_000_000, 'BOTTOM_DECILE', opts.trainBottom, opts.trainBottomR);
+  push(9_000_000, 'TOP_DECILE', opts.testTop, opts.testTopR);
+  push(9_000_000, 'BOTTOM_DECILE', opts.testBottom, opts.testBottomR);
+  return rows;
+}
+
+function testOosQualificationStates() {
+  const insufficient = evaluateCrossSectionalOos(
+    buildOosRows({ trainTop: 5, trainBottom: 5, testTop: 5, testBottom: 5, trainTopR: 2, trainBottomR: -2, testTopR: 2, testBottomR: -2 }),
+    { trainFraction: 0.5 }
+  );
+  assert.equal(insufficient.verdict, 'INSUFFICIENT');
+
+  const weak = evaluateCrossSectionalOos(
+    buildOosRows({ trainTop: 22, trainBottom: 22, testTop: 9, testBottom: 9, trainTopR: 2, trainBottomR: -2, testTopR: 2, testBottomR: -2 }),
+    { trainFraction: 0.71 }
+  );
+  assert.equal(weak.verdict, 'WEAK', 'in-sample separation alone is not OOS proof');
+
+  const supported = evaluateCrossSectionalOos(
+    buildOosRows({ trainTop: 30, trainBottom: 30, testTop: 30, testBottom: 30, trainTopR: 2, trainBottomR: -2, testTopR: 2, testBottomR: -2 }),
+    { trainFraction: 0.5 }
+  );
+  assert.equal(supported.verdict, 'SUPPORTED_OOS');
+
+  const reversed = evaluateCrossSectionalOos(
+    buildOosRows({ trainTop: 30, trainBottom: 30, testTop: 30, testBottom: 30, trainTopR: 2, trainBottomR: -2, testTopR: -2, testBottomR: 2 }),
+    { trainFraction: 0.5 }
+  );
+  assert.equal(reversed.verdict, 'NOT_SUPPORTED', 'a test-split reversal removes the preference');
+
+  const onlyInSample = evaluateCrossSectionalOos(
+    buildOosRows({ trainTop: 30, trainBottom: 30, testTop: 2, testBottom: 2, trainTopR: 2, trainBottomR: -2, testTopR: 2, testBottomR: -2 }),
+    { trainFraction: 0.9 }
+  );
+  assert.equal(onlyInSample.verdict, 'WEAK');
+}
+
+function testPriorityGateAndBounds() {
+  assert.equal(crossSectionalPriorityNudge(1), CROSS_SECTIONAL_PRIORITY_MAX);
+  assert.equal(crossSectionalPriorityNudge(0), -CROSS_SECTIONAL_PRIORITY_MAX);
+  assert.equal(crossSectionalPriorityNudge(0.5), 0);
+  assert.equal(crossSectionalPriorityNudge(null), 0);
+
+  const snapshot = buildCrossSectionalSnapshot([
+    obs({ candidateId: 'a', symbol: 'AAA', rvol: 1 }),
+    obs({ candidateId: 'b', symbol: 'BBB', rvol: 3 }),
+    obs({ candidateId: 'c', symbol: 'CCC', rvol: 2 })
+  ], { windowMs: WINDOW_MS, asOfMs: 2_000_000, minWindowSize: 3 });
+
+  assert.equal(buildCrossSectionalPriority(snapshot, 'INSUFFICIENT').size, 0);
+  assert.equal(buildCrossSectionalPriority(snapshot, 'WEAK').size, 0);
+  assert.equal(buildCrossSectionalPriority(snapshot, 'NOT_SUPPORTED').size, 0);
+  const supported = buildCrossSectionalPriority(snapshot, 'SUPPORTED_OOS');
+  assert.ok(supported.size > 0);
+  for (const value of supported.values()) {
+    assert.ok(Math.abs(value) <= CROSS_SECTIONAL_PRIORITY_MAX, 'priority nudge is bounded');
+  }
+}
+
+function signal(symbol: string, goldenGateScore = 50): LiveTradeSignal {
+  return {
+    id: symbol,
+    symbol,
+    category: 'EQUITY_INTRADAY',
+    assetName: symbol,
+    direction: 'BUY',
+    timeframe: '5m',
+    entryPrice: 100,
+    targetPrice: 105,
+    stopLossPrice: 98,
+    winProbabilityPct: 50,
+    riskRewardRatio: 1,
+    confidenceLevel: 'MEDIUM',
+    indicatorConfluence: [],
+    timestamp: '10:00:00',
+    source: 'ALPACA_LIVE',
+    status: 'ACTIVE',
+    dataTimestampMs: Date.now(),
+    spotPriceUsed: 100,
+    underlyingSymbol: symbol,
+    goldenGateScore,
+    netExpectedValueUSD: 100,
+    expectedTimeHorizon: '15m',
+    likelihoodCalculation: { expectedValueUSD: 100 } as never,
+    zerodhaPayload: { tradingsymbol: symbol, exchange: 'NSE', transaction_type: 'BUY', quantity: 1, order_type: 'LIMIT', product: 'MIS', price: 100 },
+    marketRegime: 'BULLISH_TREND',
+    strategyVersion: 'ORB_BREAKOUT_V1'
+  } as unknown as LiveTradeSignal;
+}
+
+function testRankingInfluenceIsOosGatedAndBounded() {
+  const bbb = signal('BBB');
+  const aaa = signal('AAA');
+  const priority = new Map([['BBB', 3], ['AAA', -3]]);
+
+  const inSample = rankAutoTraderCandidates([bbb, aaa], 'SHADOW', 2, { crossSectionalVerdict: 'INSUFFICIENT', crossSectionalPriority: priority });
+  assert.deepEqual(inSample.map((s) => s.symbol), ['AAA', 'BBB'], 'INSUFFICIENT leaves order unchanged');
+
+  const weak = rankAutoTraderCandidates([bbb, aaa], 'SHADOW', 2, { crossSectionalVerdict: 'WEAK', crossSectionalPriority: priority });
+  assert.deepEqual(weak.map((s) => s.symbol), ['AAA', 'BBB'], 'WEAK leaves order unchanged');
+
+  const supported = rankAutoTraderCandidates([bbb, aaa], 'SHADOW', 2, { crossSectionalVerdict: 'SUPPORTED_OOS', crossSectionalPriority: priority });
+  assert.deepEqual(supported.map((s) => s.symbol), ['BBB', 'AAA'], 'only SUPPORTED_OOS reorders candidates');
+
+  const live = rankAutoTraderCandidates([bbb, aaa], 'LIVE', 2, { crossSectionalVerdict: 'SUPPORTED_OOS', crossSectionalPriority: priority });
+  assert.deepEqual(live.map((s) => s.symbol), ['AAA', 'BBB'], 'LIVE ranking is untouched by cross-sectional priority');
+
+  // A high rank cannot create a trade: output is always a subset of the input.
+  const subset = rankAutoTraderCandidates([bbb], 'SHADOW', 5, { crossSectionalVerdict: 'SUPPORTED_OOS', crossSectionalPriority: priority });
+  assert.deepEqual(subset.map((s) => s.symbol), ['BBB']);
+}
+
+function testSplitByTimeDiscipline() {
+  const rows = [{ t: 3 }, { t: 1 }, { t: 2 }, { t: 4 }];
+  const split = splitByTime(rows, { trainFraction: 0.5, timeOf: (r) => r.t });
+  assert.deepEqual(split.train.map((r) => r.t), [1, 2]);
+  assert.deepEqual(split.test.map((r) => r.t), [3, 4]);
+}
+
 testPointInTimeRankingWithinWindow();
 testDeterministicRankingAndTieBreak();
 testNoFutureInputsAndNoLookaheadAcrossWindows();
@@ -231,5 +422,11 @@ testCohortsDistinguishableAndFrozen();
 testTinyWindowStaysUnranked();
 testTrustedAndCounterfactualNeverConflated();
 testResearchOutputsCannotChangeLiveSelection();
+testPersistedContextFreezesRankAndMissingDimensions();
+testFrozenRankNotRerankedByLaterPeers();
+testOosQualificationStates();
+testPriorityGateAndBounds();
+testRankingInfluenceIsOosGatedAndBounded();
+testSplitByTimeDiscipline();
 
 console.log('crossSectionalResearch tests passed');

@@ -24,6 +24,23 @@
 
 import { bootstrapMeanCI, type MeanCI } from './tradeEdgeAnalysis.js';
 import { calculateWilsonScoreInterval } from './probabilityCalibrator.js';
+import type { CrossSectionalOosResult, CrossSectionalOosVerdict } from './crossSectionalOos.js';
+
+// Forward/OOS qualification + priority nudges live in a focused sibling module
+// (Gap 2). Re-exported here to preserve the public surface of this module.
+export {
+  buildCrossSectionalPriority,
+  crossSectionalPriorityNudge,
+  evaluateCrossSectionalOos,
+  CROSS_SECTIONAL_PRIORITY_MAX,
+  CROSS_SECTIONAL_OOS_MIN_TRAIN_N,
+  CROSS_SECTIONAL_OOS_MIN_TEST_N
+} from './crossSectionalOos.js';
+export type {
+  CrossSectionalOosRow,
+  CrossSectionalOosResult,
+  CrossSectionalOosVerdict
+} from './crossSectionalOos.js';
 
 export const CROSS_SECTIONAL_RESEARCH_VERSION = 'CROSS_SECTIONAL_RESEARCH_V1';
 
@@ -187,6 +204,10 @@ export interface CrossSectionalBrainObservation {
   advisoryOnly: true;
   trustedVerdict: CrossSectionalResearchSection['edgeVerdict'] | 'NO_DATA';
   counterfactualVerdict: CrossSectionalResearchSection['edgeVerdict'] | 'NO_DATA';
+  /** Genuine forward/OOS verdict. Only SUPPORTED_OOS may influence priority. */
+  oosVerdict: CrossSectionalOosVerdict | 'NO_DATA';
+  /** True only when OOS-qualified evidence exists; the sole gate for ranking influence. */
+  priorityEligible: boolean;
   closedLoopReady: boolean;
   note: string;
 }
@@ -580,15 +601,135 @@ export function evaluateCrossSectionalCohorts(input: {
   };
 }
 
+/**
+ * Immutable decision-time cross-sectional result persisted WITH the trusted
+ * outcome (Gap 1). It records exactly what MarineDrive knew and ranked at the
+ * decision instant; a legacy outcome without it stays UNRANKED/UNKNOWN and is
+ * never backfilled from later market data.
+ */
+export interface CrossSectionalPersistedContext {
+  version: string;
+  candidateId: string;
+  symbol: string;
+  capturedAtMs: number;
+  windowStartMs: number;
+  /** Contemporaneous eligible peers ranked in the same decision window. */
+  peerCount: number;
+  composite: number | null;
+  rank: number | null;
+  percentile: number | null;
+  decile: number | null;
+  cohort: CrossSectionalCohort;
+  components: Record<CrossSectionalComponentKey, CrossSectionalComponentValue>;
+  availableComponents: CrossSectionalComponentKey[];
+  /** Dimensions that were genuinely absent at decision time (never guessed). */
+  missingDimensions: CrossSectionalComponentKey[];
+  side: CrossSectionalDirection;
+  marketRegime?: string;
+  sessionBucket?: string;
+  strategyVersion?: string;
+  category?: string;
+}
+
+/** Freeze one snapshot entry into the durable context persisted with the outcome. */
+export function buildCrossSectionalPersistedContext(
+  entry: CrossSectionalSnapshotEntry,
+  snapshot: CrossSectionalSnapshot
+): CrossSectionalPersistedContext {
+  const peerCount = snapshot.entries.filter((e) => e.windowStartMs === entry.windowStartMs).length;
+  const missingDimensions = CROSS_SECTIONAL_COMPONENT_KEYS.filter((k) => entry.components[k].raw === null);
+  return deepFreeze({
+    version: CROSS_SECTIONAL_RESEARCH_VERSION,
+    candidateId: entry.candidateId,
+    symbol: entry.symbol,
+    capturedAtMs: entry.capturedAtMs,
+    windowStartMs: entry.windowStartMs,
+    peerCount,
+    composite: entry.composite,
+    rank: entry.rank,
+    percentile: entry.percentile,
+    decile: entry.decile,
+    cohort: entry.cohort,
+    components: entry.components,
+    availableComponents: entry.availableComponents,
+    missingDimensions,
+    side: entry.side,
+    marketRegime: entry.marketRegime,
+    sessionBucket: entry.sessionBucket,
+    strategyVersion: entry.strategyVersion,
+    category: entry.category
+  });
+}
+
+function contextToEntry(context: CrossSectionalPersistedContext): CrossSectionalSnapshotEntry {
+  return {
+    candidateId: context.candidateId,
+    symbol: context.symbol,
+    side: context.side,
+    capturedAtMs: context.capturedAtMs,
+    windowStartMs: context.windowStartMs,
+    components: context.components,
+    availableComponents: context.availableComponents,
+    composite: context.composite,
+    percentile: context.percentile,
+    decile: context.decile,
+    rank: context.rank,
+    cohort: context.cohort,
+    strategyVersion: context.strategyVersion,
+    category: context.category,
+    marketRegime: context.marketRegime,
+    sessionBucket: context.sessionBucket
+  };
+}
+
+/**
+ * Evaluate cohort metrics from PERSISTED decision-time contexts (Gap 1). Rank
+ * and cohort come from what was frozen at decision time; the outcome is the
+ * value that was unknown then. No reranking against later peers occurs.
+ */
+export function evaluatePersistedCrossSectional(input: {
+  label: string;
+  evidenceClass: CrossSectionalEvidenceClass;
+  rows: readonly { context: CrossSectionalPersistedContext; outcome: CrossSectionalOutcome }[];
+}): CrossSectionalResearchSection {
+  const entries = input.rows.map((r) => contextToEntry(r.context));
+  const results: CrossSectionalObservationResult[] = input.rows.map((r, i) => ({ entry: entries[i], outcome: r.outcome }));
+  const ranked = entries.filter((e) => e.rank !== null).length;
+  const snapshot: CrossSectionalSnapshot = {
+    version: CROSS_SECTIONAL_RESEARCH_VERSION,
+    asOfMs: 0,
+    windowMs: DEFAULT_WINDOW_MS,
+    windowCount: new Set(entries.map((e) => e.windowStartMs)).size,
+    entries,
+    ranked,
+    unranked: entries.length - ranked,
+    rejectedFutureInputs: 0,
+    rejectedMalformedInputs: 0,
+    unavailableDimensions: [],
+    researchOnly: true,
+    mayAlterTrading: false,
+    frozen: true
+  };
+  return evaluateCrossSectionalCohorts({
+    label: input.label,
+    evidenceClass: input.evidenceClass,
+    snapshot,
+    results
+  });
+}
+
 /** A tiny read-only summary the Brain can surface without acting on it. */
 export function buildCrossSectionalBrainObservation(input: {
   trusted?: CrossSectionalResearchSection | null;
   counterfactual?: CrossSectionalResearchSection | null;
+  oos?: CrossSectionalOosResult | null;
 }): CrossSectionalBrainObservation {
   const trusted = input.trusted ?? null;
   const counterfactual = input.counterfactual ?? null;
+  const oos = input.oos ?? null;
   const trustedHasData = !!trusted && trusted.ranked > 0;
   const cfHasData = !!counterfactual && counterfactual.ranked > 0;
+  const priorityEligible = oos?.verdict === 'SUPPORTED_OOS';
   return {
     version: CROSS_SECTIONAL_RESEARCH_VERSION,
     researchOnly: true,
@@ -596,10 +737,14 @@ export function buildCrossSectionalBrainObservation(input: {
     advisoryOnly: true,
     trustedVerdict: trusted ? trusted.edgeVerdict : 'NO_DATA',
     counterfactualVerdict: counterfactual ? counterfactual.edgeVerdict : 'NO_DATA',
-    closedLoopReady: trustedHasData && cfHasData,
-    note: trustedHasData
-      ? 'Cross-sectional ranking observed on trusted outcomes; advisory only — fails closed to no LIVE effect.'
-      : 'No decision-time cross-sectional features are persisted on trusted outcomes yet; ranking remains advisory and cannot demonstrate edge. Counterfactual (rejected-candidate) research may still be available.'
+    oosVerdict: oos ? oos.verdict : 'NO_DATA',
+    priorityEligible,
+    closedLoopReady: trustedHasData && cfHasData && priorityEligible,
+    note: priorityEligible
+      ? 'OOS-qualified cross-sectional evidence may reorder otherwise-qualified candidates (bounded, SHADOW-only). It cannot create or rescue a trade.'
+      : trustedHasData
+        ? `Ranking observed on trusted outcomes but OOS verdict is ${oos ? oos.verdict : 'NO_DATA'}; candidate order is unchanged.`
+        : 'No decision-time cross-sectional contexts are persisted on trusted outcomes yet; ranking remains advisory and cannot demonstrate edge. Counterfactual (rejected-candidate) research may still be available.'
   };
 }
 

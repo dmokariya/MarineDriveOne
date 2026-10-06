@@ -521,10 +521,11 @@ export interface BrainSnapshot {
   crossSectional?: {
     trusted: import('./crossSectionalResearch.js').CrossSectionalResearchSection | null;
     counterfactual: import('./crossSectionalResearch.js').CrossSectionalResearchSection | null;
+    oos: import('./crossSectionalResearch.js').CrossSectionalOosResult | null;
     observation: import('./crossSectionalResearch.js').CrossSectionalBrainObservation;
     summary: {
       trustedObserved: number;
-      trustedSkippedNoDecisionTime: number;
+      trustedLegacyUnranked: number;
       counterfactualObserved: number;
       counterfactualResolved: number;
       windowMs: number;

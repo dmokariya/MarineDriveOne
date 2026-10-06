@@ -65,6 +65,20 @@ export interface ShadowResearchContext {
    * (e.g. SPY/QQQ/IWM). It never eliminates a candidate and never affects LIVE.
    */
   entriesTodayByUnderlying?: ReadonlyMap<string, number>;
+  /**
+   * MD-XSECT-RESEARCH-01: genuine forward/OOS cross-sectional verdict. Only
+   * `SUPPORTED_OOS` unlocks any priority change; in-sample/insufficient/
+   * deteriorating verdicts are byte-identical to today. SHADOW-only.
+   */
+  crossSectionalVerdict?: import('./crossSectionalResearch.js').CrossSectionalOosVerdict;
+  /**
+   * Read-only bounded per-symbol priority nudges for the current decision cycle
+   * (`buildCrossSectionalPriority`). Applied only when the verdict is
+   * `SUPPORTED_OOS`. Never eliminates a candidate, never rescues an ineligible
+   * one (this function only receives already-eligible candidates), LIVE
+   * unaffected.
+   */
+  crossSectionalPriority?: ReadonlyMap<string, number>;
 }
 
 /**
@@ -183,6 +197,13 @@ function candidateRank(
     const entriesToday = research.entriesTodayByUnderlying?.get(inferUnderlying(signal)) ?? 0;
     if (entriesToday > 0) {
       adjGS += Math.max(-8, -2 * entriesToday);
+    }
+    // MD-XSECT-RESEARCH-01: OOS-qualified cross-sectional priority. Strictly
+    // gated on SUPPORTED_OOS; bounded to ±3 GS so it only breaks ties within the
+    // eligible set. It can neither eliminate a candidate nor create one.
+    if (research.crossSectionalVerdict === 'SUPPORTED_OOS' && research.crossSectionalPriority) {
+      const nudge = research.crossSectionalPriority.get(signal.symbol) ?? 0;
+      if (nudge !== 0) adjGS += Math.max(-3, Math.min(3, nudge));
     }
   }
 

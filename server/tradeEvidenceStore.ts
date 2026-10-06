@@ -88,6 +88,12 @@ export interface DbEmpiricalOutcome {
   capitalProductivityMetrics?: CapitalProductivityMetrics;
   /** Evidence-config generation the outcome was produced under (stamped at creation). */
   evidenceConfigVersion?: string;
+  /**
+   * MD-XSECT-RESEARCH-01: immutable cross-sectional decision-time context frozen
+   * at entry (rank/percentile/decile/cohort/components). Absent on legacy
+   * outcomes, which stay UNRANKED — never backfilled from later market data.
+   */
+  crossSectionalContext?: import('../src/utils/crossSectionalResearch.js').CrossSectionalPersistedContext;
 }
 
 export function isLegacySyntheticSeedOutcome(outcome: Pick<DbEmpiricalOutcome, 'id' | 'brokerOrderId'>): boolean {
@@ -188,6 +194,7 @@ export async function initTradeEvidenceStore(): Promise<Database> {
       book TEXT DEFAULT 'FULL',
       evidence_proof TEXT,
       capital_productivity_metrics TEXT,
+      cross_sectional_context TEXT,
       exit_reason TEXT,
       created_at TEXT NOT NULL,
       archived INTEGER DEFAULT 0,
@@ -243,6 +250,7 @@ export async function initTradeEvidenceStore(): Promise<Database> {
       { name: 'entry_order_id', type: 'TEXT', defaultVal: 'NULL' },
       { name: 'evidence_proof', type: 'TEXT', defaultVal: 'NULL' },
       { name: 'capital_productivity_metrics', type: 'TEXT', defaultVal: 'NULL' },
+      { name: 'cross_sectional_context', type: 'TEXT', defaultVal: 'NULL' },
       { name: 'exit_reason', type: 'TEXT', defaultVal: 'NULL' },
       { name: 'created_at', type: 'TEXT', defaultVal: "''" },
       { name: 'archived', type: 'INTEGER', defaultVal: '0' },
@@ -864,8 +872,8 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
         entry_price, exit_price, quantity, gross_pnl_usd, net_pnl_usd,
         r_multiple, costs_usd, result, timestamp_ms, broker_order_id,
         broker_exit_id, origin, book, signal_id, decision_id, execution_strategy_tag,
-        leg_role_tag, combo_group_id, entry_order_id, evidence_proof, capital_productivity_metrics, exit_reason, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        leg_role_tag, combo_group_id, entry_order_id, evidence_proof, capital_productivity_metrics, cross_sectional_context, exit_reason, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const requestedVerified = outcome.isExecutionVerified === true || (outcome.isExecutionVerified as any) === 1 || String(outcome.isExecutionVerified) === '1' || String(outcome.isExecutionVerified) === 'true';
@@ -935,6 +943,7 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
       outcome.entryOrderId || null,
       outcome.evidenceProof ? JSON.stringify(outcome.evidenceProof) : null,
       outcome.capitalProductivityMetrics ? JSON.stringify(outcome.capitalProductivityMetrics) : null,
+      outcome.crossSectionalContext ? JSON.stringify(outcome.crossSectionalContext) : null,
       outcome.exitReason || null,
       outcome.createdAt || new Date().toISOString()
     ]);
@@ -1103,6 +1112,7 @@ export function getOutcomesFromDb(filters?: {
         exitReason: row.exit_reason ? String(row.exit_reason) : undefined,
         evidenceProof: row.evidence_proof ? tryParseJson(String(row.evidence_proof)) : undefined,
         capitalProductivityMetrics: row.capital_productivity_metrics ? tryParseJson(String(row.capital_productivity_metrics)) : undefined,
+        crossSectionalContext: row.cross_sectional_context ? tryParseJson(String(row.cross_sectional_context)) : undefined,
         createdAt: row.created_at as string
       });
     }

@@ -22,6 +22,7 @@ import { brainFilterDamping, brainRankDeltas, computeBrainDiagnostics } from '..
 import { computeCohortEdgeGates, type CohortEdgeRow } from '../src/utils/cohortEdgeGate.js';
 import { computeLiteComparison } from '../src/utils/marineDriveLiteComparison.js';
 import { buildBrainCrossSectionalResearch } from './crossSectionalResearchStore.js';
+import type { CrossSectionalOosResult } from '../src/utils/crossSectionalResearch.js';
 import { policyMetricsFromClosed, type PolicyClosedOutcome } from '../src/utils/marineDriveLitePolicy.js';
 import type { LiteOutcomeRecord } from '../src/utils/marineDriveLiteBook.js';
 import { getCachedLiteBook, isLiteBookEnabled, loadLiteBook } from './marineDriveLiteStore.js';
@@ -55,6 +56,12 @@ export interface BrainPersistedState {
 }
 
 let cache: BrainPersistedState | null = null;
+/**
+ * In-process cache of the latest genuine OOS cross-sectional verdict. Only a
+ * `SUPPORTED_OOS` verdict unlocks a (bounded, SHADOW-only) ranking nudge in the
+ * executor. It is re-derived on each Brain evaluation; absence fails closed.
+ */
+let crossSectionalOosCache: CrossSectionalOosResult | null = null;
 
 export function emptyBrainState(): BrainPersistedState {
   return {
@@ -246,6 +253,14 @@ export async function evaluateAndCommitBrain(nowMs: number = Date.now()): Promis
     nowMs,
     integrityOk: admitted.integrityOk
   });
+  // MD-XSECT-RESEARCH-01: read-only cross-sectional OOS verdict. Derived from
+  // persisted decision-time contexts; cached so the executor can consult it
+  // without recomputing. A failure here never blocks the lifecycle evaluation.
+  try {
+    crossSectionalOosCache = buildBrainCrossSectionalResearch(admitted.outcomes, nowMs).oos;
+  } catch {
+    crossSectionalOosCache = null;
+  }
   const next: BrainPersistedState = {
     statuses: result.statuses,
     cohortDeltas: Object.fromEntries(brainRankDeltas(records)),
@@ -265,6 +280,15 @@ export async function evaluateAndCommitBrain(nowMs: number = Date.now()): Promis
 
 export function getCachedBrainCohortDeltas(): Record<string, number> {
   return cache?.cohortDeltas ?? {};
+}
+
+/** Latest OOS cross-sectional verdict, or null when none is available (fails closed). */
+export function getCachedCrossSectionalOos(): CrossSectionalOosResult | null {
+  return crossSectionalOosCache;
+}
+
+export function resetCrossSectionalOosForTests(): void {
+  crossSectionalOosCache = null;
 }
 
 export function getCachedBrainFilterDamping(): number {
@@ -321,6 +345,7 @@ export async function buildBrainSnapshot(nowMs: number = Date.now()): Promise<Br
   const liteClosed = liteDoc.closed.map(toPolicyClosed);
   const liteComparison = computeLiteComparison(records);
   const crossSectionalResearch = buildBrainCrossSectionalResearch(admitted.outcomes, nowMs);
+  crossSectionalOosCache = crossSectionalResearch.oos;
   const selectionDecisions = await getSelectionFilterDecisions();
   const liteByStrategy = [...new Set(liteDoc.closed.map((c) => c.strategyVersion))].sort().map((v) => ({
     strategyVersion: v,
@@ -350,6 +375,7 @@ export async function buildBrainSnapshot(nowMs: number = Date.now()): Promise<Br
     crossSectional: {
       trusted: crossSectionalResearch.trusted,
       counterfactual: crossSectionalResearch.counterfactual,
+      oos: crossSectionalResearch.oos,
       observation: crossSectionalResearch.observation,
       summary: crossSectionalResearch.summary
     },
