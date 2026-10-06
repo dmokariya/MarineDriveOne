@@ -1,6 +1,7 @@
 import { ActivePosition } from '../types';
 import type { EmpiricalTradeOutcome } from './probabilityCalibrator';
-import { depthFill } from './depthFill.js';
+import { depthFill, type FillLevel } from './depthFill.js';
+import { US_OPTION_LOT_SIZE } from './occOptionParser.js';
 import { isAfterLearningEpoch } from './learningEpoch.js';
 
 export const SHADOW_QUOTE_MAX_AGE_MS = 10_000;
@@ -61,8 +62,18 @@ export function hasCompleteShadowEvidenceProof(outcome: EmpiricalTradeOutcome): 
   const proof = outcome.evidenceProof;
   if (!proof) return false;
   const referenceMs = Number(outcome.timestampMs);
-  const expectedEntryPrice = proof.entryDepth ? depthFill(proof.entryDepth, outcome.quantity, proof.direction) : proof.direction === 'BUY' ? Number(proof.askPriceAtEntry) : Number(proof.bidPriceAtEntry);
-  const expectedExitPrice = proof.exitDepth ? depthFill(proof.exitDepth, outcome.quantity, proof.direction === 'BUY' ? 'SELL' : 'BUY') : proof.direction === 'BUY' ? Number(proof.bidPriceAtExit) : Number(proof.askPriceAtExit);
+  // Alpaca US option bid/ask sizes are in CONTRACTS while `quantity` is canonical
+  // SHARES (100 per contract). Scale option depth into shares before depthFill so
+  // the learning gate compares like-for-like units. Without this a genuinely-filled
+  // 1-contract (100-share) order on a thin book is wrongly excluded from learning.
+  // Equities (lot 1) are unchanged.
+  const depthLotMultiplier = Number(proof.lotSizeAtEntry) === US_OPTION_LOT_SIZE ? US_OPTION_LOT_SIZE : 1;
+  const scaleDepth = (levels: FillLevel[] | undefined): FillLevel[] | undefined =>
+    Array.isArray(levels)
+      ? levels.map((l) => ({ price: Number(l.price), quantity: Math.max(0, Number(l.quantity) || 0) * depthLotMultiplier }))
+      : levels;
+  const expectedEntryPrice = proof.entryDepth ? depthFill(scaleDepth(proof.entryDepth), outcome.quantity, proof.direction) : proof.direction === 'BUY' ? Number(proof.askPriceAtEntry) : Number(proof.bidPriceAtEntry);
+  const expectedExitPrice = proof.exitDepth ? depthFill(scaleDepth(proof.exitDepth), outcome.quantity, proof.direction === 'BUY' ? 'SELL' : 'BUY') : proof.direction === 'BUY' ? Number(proof.bidPriceAtExit) : Number(proof.askPriceAtExit);
   return (proof.direction === 'BUY' || proof.direction === 'SELL') &&
     expectedEntryPrice !== null && expectedExitPrice !== null &&
     Number(proof.openedAtMs) > 0 &&
