@@ -1285,10 +1285,15 @@ export function registerAlpacaRoutes(
       const contracts: AlpacaOptionContractOut[] = result.contracts.map(c => mapOptionContract(c, optionEntitled));
       const calls = contracts.filter(c => c.optionType === 'call').sort((a, b) => a.strikePrice - b.strikePrice);
       const puts = contracts.filter(c => c.optionType === 'put').sort((a, b) => a.strikePrice - b.strikePrice);
+      // Bounded diagnostic (one line per request) so a chain that renders empty
+      // is diagnosable from the runtime log without a browser network capture.
+      const expirations = new Set(contracts.map((c) => c.expirationDate).filter(Boolean)).size;
+      console.log(`[OptionChain] underlying=${underlying} entitled=${optionEntitled} contracts=${contracts.length} calls=${calls.length} puts=${puts.length} expirations=${expirations}`);
 
       res.json({ ok: true, underlying, expiration, calls, puts });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Option chain fetch failed';
+      console.warn(`[OptionChain] underlying=${String(req.query.underlying || '')} failed: ${msg}`);
       res.status(502).json({ ok: false, error: msg });
     }
   });

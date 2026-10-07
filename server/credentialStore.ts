@@ -63,6 +63,11 @@ export function localCredentialFilePath(): string {
  * production durability.
  */
 export function isLocalFileStoreAllowed(): boolean {
+  // Explicit LOCAL_SINGLE_INSTANCE profile: a continuously-running local laptop
+  // deployment has no Secret Manager / encrypted vault, so the local file IS its
+  // durable store. This is an explicit operator opt-in (never a silent default),
+  // exactly like ALPACA_ALLOW_LOCAL_FILE.
+  if (process.env.MARINEDRIVE_LOCAL_SINGLE_INSTANCE === 'true') return true;
   if (process.env.NODE_ENV === 'production') {
     return process.env.ALPACA_ALLOW_LOCAL_FILE === 'true';
   }

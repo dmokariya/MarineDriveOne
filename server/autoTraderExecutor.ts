@@ -78,6 +78,7 @@ import { upsertLivePositionMeta } from './livePositionStore.js';
 import { parseOCCSymbol } from '../src/utils/occOptionParser.js';
 import { recordOutcomeToDb, hasOutcomeById, revalidateForceCloseOutcomes, type DbEmpiricalOutcome } from './tradeEvidenceStore.js';
 import { getAutoTraderStatus, recordHeartbeat, markServerExecutorInactive } from './autoTraderState.js';
+import { recordCycleTiming, getCycleTimingSnapshot, resetCycleTimingsForTests } from './cycleTimings.js';
 import { evaluateAutomaticEntryAdmission } from './entryAdmissionGate.js';
 import { getExecutorLease, resetExecutorLeaseForTests, type ExecutorLeaseStatus } from './executorLease.js';
 import { resolveStrategyVersion } from '../src/utils/strategyAttribution.js';
@@ -192,6 +193,14 @@ export interface ServerExecutorStatus {
   ownership?: ExecutorLeaseStatus;
   /** Observability: per-position reasons exits are currently blocked (bounded). */
   exitBlocks?: ExitBlock[];
+  /**
+   * Local single-instance: sleep/blackout recovery state. When `pending`, NEW
+   * autonomous exposure is paused until fresh market truth is re-established;
+   * exits/protection/reconciliation are unaffected.
+   */
+  wakeRecovery?: { pending: boolean; detectedAtMs: number | null; gapMs: number | null };
+  /** Local perf diagnostics: bounded p50/p95/max cycle-stage durations (ms). */
+  timings?: import('./cycleTimings.js').CycleTimingSnapshot;
 }
 
 export interface ServerHydrationRecovery {
@@ -283,6 +292,24 @@ let lastExitBlockLogAtMs = 0;
 const EXIT_BLOCK_LOG_INTERVAL_MS = 5 * 60_000;
 /** Signature of the last attribution summary logged (change-gated, bounded). */
 let lastAttributionLogSignature = '';
+/**
+ * Laptop sleep / long blackout detection. The loop runs every ~3s, so a gap far
+ * larger than ordinary timer jitter means the process was suspended (or the
+ * machine slept). New autonomous exposure pauses until fresh market truth is
+ * re-established on a later cycle; existing-position exits, protection and
+ * reconciliation are NEVER paused by this.
+ */
+export const WAKE_GAP_MS = 60_000;
+let wakeBlackoutPending = false;
+let wakeBlackout: { detectedAtMs: number; gapMs: number } | null = null;
+
+/**
+ * Pure sleep/blackout decision: a gap far above the normal cadence (3s) means the
+ * process was suspended. Small timer jitter must NOT be treated as a sleep.
+ */
+export function isWakeBlackout(prevCycleAtMs: number | null, nowMs: number, gapMs: number = WAKE_GAP_MS): boolean {
+  return prevCycleAtMs != null && nowMs - prevCycleAtMs > gapMs;
+}
 /** Phase 1: most recent FULL-book disposition funnel (bounded, single-slot). */
 let lastDisposition: DispositionFunnel | null = null;
 /** Phase 3: last hydration/recovery outcome (bounded, single-slot). */
@@ -576,7 +603,11 @@ export function getServerExecutorStatus(): ServerExecutorStatus {
     lastHydration: lastHydrationRecovery,
     brain: getCachedBrainHealth(),
     ownership: getExecutorLease().getStatus(),
-    exitBlocks: lastExitBlocks
+    exitBlocks: lastExitBlocks,
+    wakeRecovery: wakeBlackoutPending
+      ? { pending: true, detectedAtMs: wakeBlackout?.detectedAtMs ?? null, gapMs: wakeBlackout?.gapMs ?? null }
+      : { pending: false, detectedAtMs: null, gapMs: null },
+    timings: getCycleTimingSnapshot()
   };
 }
 
@@ -1405,6 +1436,18 @@ export async function runServerExecutionCycle(): Promise<ServerCycleSummary> {
 async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
   const startedAtMs = Date.now();
   const errors: string[] = [];
+  // Bounded stage timings (local perf diagnostics); not part of any decision.
+  const stage = { quotes: startedAtMs, scan: startedAtMs };
+  let exitsMs = 0;
+
+  // Sleep/blackout detection: a gap far above the 3s cadence means suspend/resume.
+  if (isWakeBlackout(lastCycleAtMs, startedAtMs)) {
+    const gapMs = startedAtMs - lastCycleAtMs;
+    wakeBlackoutPending = true;
+    wakeBlackout = { detectedAtMs: startedAtMs, gapMs };
+    errors.push(`WAKE/BLACKOUT: ${Math.round(gapMs / 1000)}s since last cycle; new entries paused until market truth is re-established (exits/reconciliation continue).`);
+    console.warn(`[Server Executor] Wake/blackout detected (${Math.round(gapMs / 1000)}s gap); pausing NEW entries until fresh quotes/reconciliation are re-established.`);
+  }
 
   try {
     ensureSessionDate(startedAtMs);
@@ -1457,6 +1500,7 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
 
     const bundle: ServerQuoteBundle = await serverQuoteFetcher(assetFiltered);
     const quotes = bundle.quotes;
+    stage.quotes = Date.now();
     errors.push(...bundle.errors);
 
     // Option entitlement: without OPRA the option quotes stay INDICATIVE and can
@@ -1523,6 +1567,10 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
       errors.push(`Automatic entry blocked [${entryAdmission.code}]: ${entryAdmission.reason}`);
     } else if (!cycleAuthority.allowed) {
       errors.push(`New exposure blocked [${cycleAuthority.code}]: ${cycleAuthority.reason} Exits/reconciliation continue.`);
+    } else if (wakeBlackoutPending) {
+      // Post-sleep/blackout: do NOT open new exposure until a later cycle has
+      // re-read fresh market truth. Exits/reconciliation still run below.
+      errors.push('WAKE_RECOVERY: new entries paused (post-sleep); awaiting fresh market truth. Exits/reconciliation continue.');
     } else {
     try {
       const scan = scanGoldenFunnelUniverse(quotes, spotIndices, candleCache, coveragePreference);
@@ -1674,6 +1722,7 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
         entries: dispositions
       });
       lastDisposition = cycleDisposition;
+      stage.scan = Date.now();
 
       // MD-LITE-02: isolated LITE_V1 book runs ALONGSIDE FULL whenever SHADOW/Paper
       // evidence collection is running (this branch is reached only when automatic
@@ -1725,7 +1774,9 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
     }
 
     // Exit monitoring for server-owned Shadow positions.
+    const exitT0 = Date.now();
     const exitResult = runServerExitCycle(quotes, nowMs);
+    exitsMs = Date.now() - exitT0;
     errors.push(...exitResult.errors);
     lastExitBlocks = exitResult.blocks;
     logExitBlocks(exitResult.blocks);
@@ -1763,6 +1814,14 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
     // MD-EXITPATH-01: continue sampling post-exit price paths (observational).
     observePostExit(quotes, nowMs);
 
+    // Wake recovery: once a cycle has re-established fresh trusted quotes, clear
+    // the pause so the NEXT cycle may open new exposure again.
+    if (wakeBlackoutPending && bundle.trusted > 0) {
+      wakeBlackoutPending = false;
+      wakeBlackout = null;
+      console.log('[Server Executor] Wake recovery: fresh market truth re-established; new entries resume next cycle.');
+    }
+
     lastCycleAtMs = Date.now();
     cycleCount += 1;
 
@@ -1782,6 +1841,15 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
       feedAgeMs: newestTickMs > 0 ? Date.now() - newestTickMs : null,
       note: `server-executor cycle ${cycleCount}`,
       executor: 'server'
+    });
+
+    recordCycleTiming({
+      quotes: stage.quotes - startedAtMs,
+      scan: stage.scan - stage.quotes,
+      admissions: 0,
+      exits: exitsMs,
+      persistence: 0,
+      total: Date.now() - startedAtMs
     });
 
     lastSummary = buildSummary(startedAtMs, {
@@ -1887,6 +1955,9 @@ export function resetServerExecutorForTests(): void {
   lastExitBlockLogAtMs = 0;
   lastAttributionLogSignature = '';
   focusStrategiesCache = null;
+  wakeBlackoutPending = false;
+  wakeBlackout = null;
+  resetCycleTimingsForTests();
   lastDisposition = null;
   lastHydrationRecovery = null;
   hydrationRetryCount = 0;

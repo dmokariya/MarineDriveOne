@@ -64,9 +64,12 @@ const appSource = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8
 const logbookSource = readFileSync(new URL('../src/components/DataFilesLogbook.tsx', import.meta.url), 'utf8');
 
 assert.match(appSource, /openPositionsCount=/);
-assert.match(appSource, /onOpenEmergencyStop=/);
-assert.match(appSource, /onOpenJournalModal=/);
-assert.match(appSource, /onOpenDataLogbook=/);
+// Nav callbacks are now defined once (stable identities for the memoized nav)
+// and spread into <WorkspaceNavBar {...navHandlers} />.
+assert.match(appSource, /onOpenEmergencyStop:/);
+assert.match(appSource, /onOpenJournalModal:/);
+assert.match(appSource, /onOpenDataLogbook:/);
+assert.match(appSource, /\.\.\.navHandlers/);
 assert.match(logbookSource, /activeTab === 'READINESS_TREE'/);
 assert.match(logbookSource, /<SystemReadinessTree/);
 

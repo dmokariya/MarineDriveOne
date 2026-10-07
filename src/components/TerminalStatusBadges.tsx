@@ -129,7 +129,7 @@ export interface TerminalStatusBadgesProps {
   signals?: TerminalStatusSignals | null;
 }
 
-export const TerminalStatusBadges: React.FC<TerminalStatusBadgesProps> = ({
+const TerminalStatusBadgesComponent: React.FC<TerminalStatusBadgesProps> = ({
   tradingMode,
   brokerIsPaper,
   serverAutoTrader,
@@ -180,4 +180,5 @@ export const TerminalStatusBadges: React.FC<TerminalStatusBadgesProps> = ({
   );
 };
 
+export const TerminalStatusBadges = React.memo(TerminalStatusBadgesComponent);
 export default TerminalStatusBadges;

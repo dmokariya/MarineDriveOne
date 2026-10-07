@@ -136,7 +136,7 @@ interface WorkspaceNavBarProps {
   onKillSwitchRefresh?: () => Promise<void> | void;
 }
 
-export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
+const WorkspaceNavBarComponent: React.FC<WorkspaceNavBarProps> = ({
   activeTab,
   setActiveTab,
   openPositionsCount,
@@ -444,3 +444,5 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
     </div>
   );
 };
+
+export const WorkspaceNavBar = React.memo(WorkspaceNavBarComponent);

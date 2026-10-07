@@ -72,13 +72,17 @@ export function resetServerCandleCacheForTests(): void {
   candleCache.clear();
 }
 
+// A failed REFRESH must not blank the strategy stack: serve the last-known 5m
+// bars for qualification purposes up to this bound (they are never used for
+// execution or evidence — only for whether a strategy qualifies this cycle).
+const STALE_MAX_MS = 30 * 60_000;
+
 function cacheHit(symbol: string, nowMs: number): CandleData[] | undefined {
   const entry = candleCache.get(symbol);
   if (!entry) return undefined;
-  if (nowMs - entry.atMs > CANDLE_TTL_MS) {
-    candleCache.delete(symbol);
-    return undefined;
-  }
+  // Do NOT delete on expiry: a later failed refetch may still serve it within
+  // STALE_MAX_MS. Freshness is checked by the caller via `atMs`.
+  if (nowMs - entry.atMs > CANDLE_TTL_MS) return undefined;
   return entry.candles;
 }
 
@@ -117,9 +121,18 @@ export async function fetchServerCandles(
         if (candles.length >= 25) {
           candleCache.set(symbol, { atMs: nowMs, candles });
           result[symbol] = candles;
+        } else {
+          // Provider returned too few bars (transient/partial): fall back to the
+          // last-known candles within STALE_MAX_MS rather than blanking the stack.
+          const entry = candleCache.get(symbol);
+          if (entry && nowMs - entry.atMs <= STALE_MAX_MS) result[symbol] = entry.candles;
         }
       } catch {
-        // Fail-soft: skip this symbol's candles for this cycle.
+        // Fail-soft: a failed refresh falls back to the last-known candles (within
+        // STALE_MAX_MS) so a transient provider error does not blank strategy
+        // qualification for every symbol at once.
+        const entry = candleCache.get(symbol);
+        if (entry && nowMs - entry.atMs <= STALE_MAX_MS) result[symbol] = entry.candles;
       }
     }));
   }

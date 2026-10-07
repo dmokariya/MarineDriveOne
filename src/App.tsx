@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   ZerodhaApiCredentials,
   LiveTradeSignal,
@@ -116,26 +116,26 @@ export default function App() {
   // early by the oldest clock; and every call leaked an uncancellable timer.
   const toastTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
-  const clearToastTimer = (groupKey: string) => {
+  const clearToastTimer = useCallback((groupKey: string) => {
     const timer = toastTimersRef.current.get(groupKey);
     if (timer) {
       clearTimeout(timer);
       toastTimersRef.current.delete(groupKey);
     }
-  };
+  }, []);
 
-  const clearAllToastTimers = () => {
+  const clearAllToastTimers = useCallback(() => {
     toastTimersRef.current.forEach((timer) => clearTimeout(timer));
     toastTimersRef.current.clear();
-  };
+  }, []);
 
-  const dismissToast = (id: string) => {
+  const dismissToast = useCallback((id: string) => {
     const target = toasts.find((t) => t.id === id);
     if (target) clearToastTimer(toastGroupKey(target.title, target.message));
     setToasts((prev) => prev.filter((t) => t.id !== id));
-  };
+  }, [toasts, clearToastTimer]);
 
-  const addToast = (type: 'SUCCESS' | 'ERROR' | 'INFO' | 'WARNING', title: string, message: string) => {
+  const addToast = useCallback((type: 'SUCCESS' | 'ERROR' | 'INFO' | 'WARNING', title: string, message: string) => {
     // Grouped + bounded tray: repeated same-title+message toasts increment a count
     // instead of stacking; the tray width is bounded (free-tier / spam safety).
     setToasts((prev) => reduceToastGrouped(prev, { type, title, message }));
@@ -152,13 +152,13 @@ export default function App() {
         setToasts((curr) => curr.filter((t) => !(t.title === title && t.message === message)));
       }, ttlMs)
     );
-  };
+  }, [clearToastTimer]);
 
-  useEffect(() => clearAllToastTimers, []);
+  useEffect(() => clearAllToastTimers, [clearAllToastTimers]);
 
-  const triggerUserFeedback = (msg: string, isError: boolean = false) => {
+  const triggerUserFeedback = useCallback((msg: string, isError: boolean = false) => {
     addToast(isError ? 'ERROR' : 'SUCCESS', isError ? 'Status Alert' : 'Action Performed', msg);
-  };
+  }, [addToast]);
 
   // Selected Option Strike & Contract Catalog State
   const [selectedContractSymbol, setSelectedContractSymbol] = useState<string>('');
@@ -353,7 +353,9 @@ export default function App() {
 
   // Read-only Shadow capacity model shared by the navbar panel and the
   // Settings Shadow tab (surfaces the exact capacity issue, never raises caps).
-  const shadowCapacityReport: ShadowCapacityReport = buildShadowCapacityReport({
+  // Memoized so a quote-only re-render does not rebuild this (and so the memoized
+  // nav chrome does not re-render every tick).
+  const shadowCapacityReport: ShadowCapacityReport = useMemo(() => buildShadowCapacityReport({
     mode: tradingMode,
     openPositions: positions,
     configuredCapacity: maxConcurrentTrades,
@@ -362,9 +364,11 @@ export default function App() {
     heatPct: null,
     softHeatPct: 5.0,
     maxHeatPct: 8.0
-  });
+  }), [tradingMode, positions, maxConcurrentTrades, sessionTradesCount, targetSessionTrades]);
 
-  const addLog = (type: LogType, message: string, symbol?: string) => {
+
+
+  const addLog = useCallback((type: LogType, message: string, symbol?: string) => {
     const newLog: ExecutionLogItem = {
       id: Math.random().toString(36).substring(2, 9),
       timestamp: new Date().toLocaleTimeString('en-US', { hour12: false }),
@@ -374,7 +378,31 @@ export default function App() {
       symbol
     };
     setLogs((prev) => [newLog, ...prev.slice(0, 99)]);
-  };
+  }, []);
+
+  // Stable nav callbacks so the memoized navigation chrome does not re-render on
+  // every 3s quote tick (only when its real inputs change).
+  const navHandlers = useMemo(() => ({
+    onOpenJournalModal: () => { triggerUserFeedback('Opened Trade Audit Journal.'); setIsJournalModalOpen(true); },
+    onOpenDataLogbook: () => { triggerUserFeedback('Opened Persistent Storage Files Modal.'); setIsDataFilesModalOpen(true); },
+    onOpenBasketModal: () => { triggerUserFeedback('Opened Multi-Strike Option Basket Builder.'); setIsBasketModalOpen(true); },
+    onOpenAnalyticsReport: () => { triggerUserFeedback('Opened Quant Diagnostics & Readiness Report.'); setIsAnalyticsReportOpen(true); },
+    onChangeTargetSessionTrades: (val: number | null) => {
+      setTargetSessionTrades(val);
+      triggerUserFeedback(`🎯 Auto-Trader Quota updated: ${val ? `${val} Trades Limit` : 'Unlimited (Continuous)'}`);
+      addToast('INFO', 'Trade Quota Updated', `Auto-Trader target quota set to ${val ? `${val} trades` : 'Unlimited'}.`);
+    },
+    onToggleAutoTrading: () => {
+      if (!isAutoTrading) {
+        setIsAutoTraderConfirmOpen(true);
+      } else {
+        setIsAutoTrading(false);
+        addLog('SYSTEM', 'Autonomous Auto-Trader deactivated by user.');
+        triggerUserFeedback('Auto-Trader Deactivated.');
+      }
+    },
+    onOpenEmergencyStop: () => setIsEmergencyStopOpen(true)
+  }), [triggerUserFeedback, addToast, isAutoTrading, addLog]);
 
   // Discard and Re-generate a Fresh Trade Setup
   const handleDiscardAndRefreshTrade = async (signalId: string, symbol: string) => {
@@ -1058,42 +1086,12 @@ export default function App() {
         tradingMode={tradingMode}
         brokerIsPaper={brokerIsPaper}
         capacityReport={shadowCapacityReport}
-        onOpenJournalModal={() => {
-          triggerUserFeedback('Opened Trade Audit Journal.');
-          setIsJournalModalOpen(true);
-        }}
-        onOpenDataLogbook={() => {
-          triggerUserFeedback('Opened Persistent Storage Files Modal.');
-          setIsDataFilesModalOpen(true);
-        }}
-        onOpenBasketModal={() => {
-          triggerUserFeedback('Opened Multi-Strike Option Basket Builder.');
-          setIsBasketModalOpen(true);
-        }}
-        onOpenAnalyticsReport={() => {
-          triggerUserFeedback('Opened Quant Diagnostics & Readiness Report.');
-          setIsAnalyticsReportOpen(true);
-        }}
+        {...navHandlers}
         showCapacityPanel={uiFlags.showAutoTraderPanel}
         showCapacityReport={uiFlags.showCapacityReport}
         isAutoTrading={isAutoTrading}
         targetSessionTrades={targetSessionTrades}
         sessionTradesCount={sessionTradesCount}
-        onChangeTargetSessionTrades={(val) => {
-          setTargetSessionTrades(val);
-          triggerUserFeedback(`🎯 Auto-Trader Quota updated: ${val ? `${val} Trades Limit` : 'Unlimited (Continuous)'}`);
-          addToast('INFO', 'Trade Quota Updated', `Auto-Trader target quota set to ${val ? `${val} trades` : 'Unlimited'}.`);
-        }}
-        onToggleAutoTrading={() => {
-          if (!isAutoTrading) {
-            setIsAutoTraderConfirmOpen(true);
-          } else {
-            setIsAutoTrading(false);
-            addLog('SYSTEM', 'Autonomous Auto-Trader deactivated by user.');
-            triggerUserFeedback('Auto-Trader Deactivated.');
-          }
-        }}
-        onOpenEmergencyStop={() => setIsEmergencyStopOpen(true)}
         serverAutoTrader={serverAutoTrader}
         serverExecutor={serverExecutor}
         killSwitchActive={killSwitchActive}
