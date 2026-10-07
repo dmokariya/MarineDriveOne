@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fetchHistoricalBarsForSymbol } from '../server/historicalBarsProvider.js';
 import { runHistoricalExitStudy, HIST_EXIT_POLICIES, type ExitPolicyName } from '../src/utils/historicalExitPolicyStudy.js';
-import { screenStrategiesHistorically } from '../src/utils/historicalStrategyScreener.js';
+import { screenStrategiesHistorically, screenStrategiesWalkForward } from '../src/utils/historicalStrategyScreener.js';
 import { TOP_LIQUID_EQUITIES } from '../src/data/contracts.js';
 
 const DATA = process.env.MARINEDRIVE_DATA_DIR || process.env.GOLDENGATE_DATA_DIR || path.join(process.cwd(), 'data');
@@ -24,6 +24,7 @@ async function main(): Promise<void> {
   const exitAgg = new Map<ExitPolicyName, { n: number; totalR: number; wins: number }>();
   for (const p of HIST_EXIT_POLICIES) exitAgg.set(p, { n: 0, totalR: 0, wins: 0 });
   const stratAgg = new Map<string, { n: number; totalR: number; wins: number }>();
+  const wfAgg = new Map<string, { trainN: number; trainR: number; testN: number; testR: number }>();
   const perSymbol: Array<{ symbol: string; bars: number; entries: number; verdict: string; bestPolicy: string | null }> = [];
 
   for (const symbol of SYMBOLS) {
@@ -49,7 +50,18 @@ async function main(): Promise<void> {
       a.wins += Math.round((row.winRatePct / 100) * row.n);
       stratAgg.set(row.strategyVersion, a);
     }
-    console.log(`  ${symbol.padEnd(6)} bars=${String(bars.length).padEnd(5)} exitEntries=${String(study.entries).padEnd(4)} exit=${study.verdict} screener=${screen.strategies.length} strategies`);
+
+    // Real-data walk-forward (in-sample vs unseen out-of-sample split).
+    const wf = screenStrategiesWalkForward(symbol, bars);
+    for (const row of wf.strategies) {
+      const a = wfAgg.get(row.strategyVersion) ?? { trainN: 0, trainR: 0, testN: 0, testR: 0 };
+      a.trainN += row.trainN;
+      a.trainR += row.trainExpectancyR * row.trainN;
+      a.testN += row.testN;
+      a.testR += row.testExpectancyR * row.testN;
+      wfAgg.set(row.strategyVersion, a);
+    }
+    console.log(`  ${symbol.padEnd(6)} bars=${String(bars.length).padEnd(5)} exitEntries=${String(study.entries).padEnd(4)} exit=${study.verdict} screener=${screen.strategies.length} strategies OOSsurvivors=${wf.survivors.length}`);
   }
 
   const exitPolicies = [...exitAgg.entries()].map(([policy, a]) => ({
@@ -68,15 +80,28 @@ async function main(): Promise<void> {
     totalR: +a.totalR.toFixed(3)
   })).sort((x, y) => y.expectancyR - x.expectancyR);
 
+  const walkForward = [...wfAgg.entries()].map(([strategyVersion, a]) => {
+    const trainExpectancyR = a.trainN ? +(a.trainR / a.trainN).toFixed(4) : 0;
+    const testExpectancyR = a.testN ? +(a.testR / a.testN).toFixed(4) : 0;
+    let verdict: 'SURVIVOR' | 'OVERFIT' | 'NO_EDGE' | 'INSUFFICIENT' = 'INSUFFICIENT';
+    if (a.trainN >= 10 && a.testN >= 5) {
+      if (trainExpectancyR > 0 && testExpectancyR > 0) verdict = 'SURVIVOR';
+      else if (trainExpectancyR > 0) verdict = 'OVERFIT';
+      else verdict = 'NO_EDGE';
+    }
+    return { strategyVersion, trainN: a.trainN, testN: a.testN, trainExpectancyR, testExpectancyR, verdict };
+  }).sort((x, y) => y.testExpectancyR - x.testExpectancyR);
+
   const report = {
-    version: 'HIST_RESEARCH_V1',
+    version: 'HIST_RESEARCH_V2',
     researchOnly: true,
     generatedAtMs: Date.now(),
     days: DAYS,
     symbols: SYMBOLS,
     perSymbol,
     exitPolicies,
-    strategies
+    strategies,
+    walkForward
   };
 
   const outFile = path.join(DATA, 'historical_research.json');
@@ -92,6 +117,19 @@ async function main(): Promise<void> {
   for (const s of ranked.slice(0, 15)) {
     console.log(`  ${s.strategyVersion.padEnd(26)} n=${String(s.n).padEnd(5)} E(R)=${s.expectancyR} win=${s.winRatePct}%`);
   }
+  console.log('\n--- Walk-forward OOS survival (train vs unseen test split) ---');
+  const survivors = walkForward.filter((s) => s.verdict === 'SURVIVOR');
+  const overfit = walkForward.filter((s) => s.verdict === 'OVERFIT');
+  const noEdge = walkForward.filter((s) => s.verdict === 'NO_EDGE');
+  const insufficient = walkForward.filter((s) => s.verdict === 'INSUFFICIENT');
+  console.log(`  survivors=${survivors.length} overfit=${overfit.length} no_edge=${noEdge.length} insufficient=${insufficient.length}`);
+  for (const s of survivors.slice(0, 15)) {
+    console.log(`  ✅ ${s.strategyVersion.padEnd(26)} trainE(R)=${s.trainExpectancyR} testE(R)=${s.testExpectancyR} (n=${s.trainN}/${s.testN})`);
+  }
+  for (const s of overfit.slice(0, 8)) {
+    console.log(`  ⚠️  ${s.strategyVersion.padEnd(26)} trainE(R)=${s.trainExpectancyR} testE(R)=${s.testExpectancyR} (OVERFIT: failed OOS)`);
+  }
+
   console.log(`\nwrote ${outFile}`);
 }
 

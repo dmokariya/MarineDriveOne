@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runHistoricalExitStudy, HIST_EXIT_POLICIES } from '../src/utils/historicalExitPolicyStudy.js';
-import { screenStrategiesHistorically } from '../src/utils/historicalStrategyScreener.js';
+import { screenStrategiesHistorically, screenStrategiesWalkForward } from '../src/utils/historicalStrategyScreener.js';
 import type { CandleData } from '../src/types.js';
 
 function mk(ts: number, o: number, h: number, l: number, c: number, v = 1000): CandleData {
@@ -45,6 +45,30 @@ test('strategy screener runs over history without throwing and returns rows', ()
     assert.ok(s.n > 0);
     assert.ok(Number.isFinite(s.expectancyR));
   }
+});
+
+test('walk-forward splits by time, conserves samples, and reports honest verdicts', () => {
+  const bars = trend(100, 0.2, 240);
+  const all = screenStrategiesHistorically('SPY', bars, { step: 3 });
+  const totalAll = all.strategies.reduce((a, s) => a + s.n, 0);
+  const wf = screenStrategiesWalkForward('SPY', bars, { step: 3 });
+  assert.equal(wf.trainSamples + wf.testSamples, totalAll, 'every simulated sample is assigned to exactly one split');
+  assert.ok(wf.testStartMs >= wf.trainEndMs, 'the out-of-sample window starts at/after the in-sample window');
+  for (const s of wf.strategies) {
+    assert.ok(Number.isFinite(s.trainExpectancyR) && Number.isFinite(s.testExpectancyR));
+    assert.ok(['SURVIVOR', 'OVERFIT', 'NO_EDGE', 'INSUFFICIENT'].includes(s.verdict));
+    assert.equal(s.heldUp, s.verdict === 'SURVIVOR');
+  }
+  for (const v of wf.survivors) {
+    assert.equal(wf.strategies.find((s) => s.strategyVersion === v)?.heldUp, true);
+  }
+});
+
+test('walk-forward is INSUFFICIENT when a split has too few samples', () => {
+  const bars = trend(100, 0.2, 60);
+  const wf = screenStrategiesWalkForward('SPY', bars, { step: 5, minTrainN: 1000, minTestN: 1000 });
+  assert.ok(wf.strategies.every((s) => s.verdict === 'INSUFFICIENT'));
+  assert.equal(wf.survivors.length, 0);
 });
 
 console.log('Historical research: exit-policy study and strategy screener verified.');
