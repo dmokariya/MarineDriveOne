@@ -313,7 +313,12 @@ async function startServer() {
             '**/test/**',
             '**/*.md',
             '**/dist/**',
-            '**/.git/**'
+            '**/.git/**',
+            // Server-only code is not in the client module graph; watching it made
+            // Vite full-reload the browser on every server edit, which dropped the
+            // SSE stream and raised spurious "Stream Disconnected" alerts.
+            '**/server/**',
+            '**/server.ts'
           ]
         }
       },

@@ -270,7 +270,10 @@ export function useAlpacaHttpSync({
       sink: (event) => addToast(event.severity === 'ERROR' ? 'ERROR' : event.severity === 'WARNING' ? 'WARNING' : 'INFO', event.title, event.message)
     });
   }
-  const lastStreamStatusRef = useRef<string | null>(null);
+  // Seed with the CURRENT initial status so a fresh page load (state starts
+  // DISCONNECTED before the stream connects) does not raise a spurious
+  // "Stream Disconnected" alert. Only genuine transitions after connect alert.
+  const lastStreamStatusRef = useRef<string | null>(streamStatus);
   useEffect(() => {
     if (streamStatus === lastStreamStatusRef.current) return;
     lastStreamStatusRef.current = streamStatus;
