@@ -9,7 +9,11 @@
 import { etDateKey } from './etClock';
 import { STRATEGY_REGISTRY } from './strategyRegistry';
 
-export const DAILY_STRATEGY_COVERAGE_QUOTA = 2;
+// Broad-exploration coverage quota per strategy per ET day. Raised 2 -> 4 so
+// under-covered strategies stay "under quota" longer and therefore keep ranking
+// ahead of the few permissive strategies (VWAP/ORB) that otherwise dominate the
+// sample. Still a soft priority: an over-quota strategy is never blocked.
+export const DAILY_STRATEGY_COVERAGE_QUOTA = 4;
 
 const STORAGE_KEY = 'marinedrive_strategy_coverage_v1';
 const UNSTRATEGIZED = new Set(['', 'SHADOW_EXPLORATION_V1']);

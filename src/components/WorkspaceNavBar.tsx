@@ -79,6 +79,33 @@ export const DEFAULT_TAB_FOR_DESTINATION: Record<PrimaryDestination, TerminalAct
   SYSTEM: 'JOURNAL_LOGS'
 };
 
+const DESTINATION_TABS: Record<PrimaryDestination, Array<{ tab: TerminalActiveTab; label: string; short: string }>> = {
+  TRADE: [
+    { tab: 'SNIPER_HUB', label: '🎯 SCANNER & SIGNALS', short: '🎯 SCANNER' },
+    { tab: 'OPTION_CHAIN', label: '⛓️ OPTION CHAIN', short: '⛓️ CHAIN' },
+    { tab: 'TECHNICAL_CHART', label: '📉 TECHNICAL CHART', short: '📉 CHART' },
+    { tab: 'ROLLING_STRANGLE', label: '⚡ ROLLING STRANGLE', short: '⚡ ROLL' },
+    { tab: 'DUAL_STRANGLE', label: '🔗 DUAL STRANGLE', short: '🔗 DUAL' }
+  ],
+  POSITIONS: [
+    { tab: 'POSITIONS_ORDERS', label: '🤖 AUTOTRADER COCKPIT', short: '🤖 AUTO' },
+    { tab: 'PNL_STATEMENT', label: '📊 VERIFIED P&L', short: '📊 P&L' }
+  ],
+  BRAIN: [
+    { tab: 'BRAIN', label: '🧠 BRAIN', short: '🧠 BRAIN' },
+    { tab: 'QUANT_LEARNING', label: '🧠 LEARNING DASHBOARD', short: '🧠 LEARN' },
+    { tab: 'EVIDENCE_LAB', label: '🧾 EVIDENCE LAB', short: '🧾 EVIDENCE' },
+    { tab: 'REGIME_DISCOVERY', label: '🧭 REGIME DISCOVERY', short: '🧭 REGIME' },
+    { tab: 'OPPORTUNITY_REPLAY', label: '⏪ OPPORTUNITY REPLAY', short: '⏪ REPLAY' },
+    { tab: 'QUANT_LAB', label: '🧪 STRATEGY RESEARCH', short: '🧪 LAB' },
+    { tab: 'SWING_LAB', label: '📈 SWING LAB', short: '📈 SWING' }
+  ],
+  SYSTEM: [
+    { tab: 'JOURNAL_LOGS', label: '📜 AUDIT & JOURNAL LOGS', short: '📜 LOGS' },
+    { tab: 'MICROSTRUCTURE', label: '⚙️ MICROSTRUCTURE', short: '⚙️ MICRO' }
+  ]
+};
+
 export function primaryDestinationForTab(tab: TerminalActiveTab): PrimaryDestination {
   return PRIMARY_DESTINATION_FOR_TAB[tab] ?? 'TRADE';
 }
@@ -141,12 +168,8 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
   const displayIsAutoTrading = effectiveIsAutoTrading || isAutoTrading;
   const isStalled = serverActual === 'STALLED';
   const isStarting = serverActual === 'STARTING' || serverActual === 'AWAITING_EXECUTOR';
-  const [isResearchMenuOpen, setIsResearchMenuOpen] = useState(false);
   const [storageUsageKB, setStorageUsageKB] = useState<number>(() => getLocalStorageUsageKB());
   const [pruneToast, setPruneToast] = useState<string | null>(null);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-  const researchButtonRef = useRef<HTMLButtonElement>(null);
-  const [researchMenuPosition, setResearchMenuPosition] = useState({ top: 0, left: 8 });
   // ONE shared bounded poll for the LEARNING/BRAIN badges. Mounted once here (the
   // strip is above the screen tabs) so no screen adds another poller.
   const signals = useTerminalStatusSignals();
@@ -160,63 +183,10 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
     setTimeout(() => setPruneToast(null), 3500);
   };
 
-  const positionResearchMenu = () => {
-    const rect = researchButtonRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const menuWidth = 256;
-    setResearchMenuPosition({
-      top: rect.bottom + 6,
-      left: Math.max(8, Math.min(rect.left, window.innerWidth - menuWidth - 8))
-    });
-  };
 
-  // Close dropdown on outside click
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsResearchMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
 
-  const isResearchActive = [
-    'OPTION_CHAIN',
-    'TECHNICAL_CHART',
-    'REGIME_DISCOVERY',
-    'MICROSTRUCTURE',
-    'OPPORTUNITY_REPLAY',
-    'QUANT_LAB',
-    'ROLLING_STRANGLE',
-    'DUAL_STRANGLE',
-    'SWING_LAB'
-  ].includes(activeTab);
 
-  const getActiveResearchLabel = () => {
-    switch (activeTab) {
-      case 'OPTION_CHAIN':
-        return '⛓️ OPTION CHAIN';
-      case 'TECHNICAL_CHART':
-        return '📉 TECHNICAL CHART';
-      case 'REGIME_DISCOVERY':
-        return '🧭 REGIME DISCOVERY';
-      case 'MICROSTRUCTURE':
-        return '⚙️ MICROSTRUCTURE';
-      case 'OPPORTUNITY_REPLAY':
-        return '⏪ OPPORTUNITY REPLAY';
-      case 'QUANT_LAB':
-        return '🧪 QUANT STRATEGY LAB';
-      case 'ROLLING_STRANGLE':
-        return '⚡ ROLLING STRANGLE';
-      case 'DUAL_STRANGLE':
-        return '🔗 DUAL STRANGLE';
-      case 'SWING_LAB':
-        return '📈 SWING LAB';
-      default:
-        return '🔬 Research & Quant Hub';
-    }
-  };
+  const activeDestination = primaryDestinationForTab(activeTab);
 
   return (
     <div className="bg-[#0B0F19] border-b border-[#1E293B] flex flex-col font-mono text-xs">
@@ -261,304 +231,32 @@ export const WorkspaceNavBar: React.FC<WorkspaceNavBarProps> = ({
         signals={signals}
       />
 
-      {/* ── ROW 1: PRIMARY WORKSPACE SCREENS (Tabs) ── */}
+            {/* ── ROW 1: PRIMARY WORKSPACE SCREENS (Tabs) ── */}
+      {/* Contextual sub-tabs for the ACTIVE destination only (no cross-row
+          duplication): TRADE | POSITIONS | BRAIN | SYSTEM each own their screens. */}
       <div className="px-2 sm:px-6 py-2 flex items-center justify-between border-b border-[#1E293B]/70 overflow-x-auto no-scrollbar">
         <div className="flex items-center space-x-1.5 sm:space-x-2 text-xs font-black uppercase shrink-0">
-          
-          {/* TAB 1: Core Live Trading Desk */}
-          <button
-            id="tab-sniper-hub"
-            onClick={() => setActiveTab('SNIPER_HUB')}
-            className={`px-3 sm:px-4 py-2 rounded-md transition-colors flex items-center space-x-1.5 sm:space-x-2 whitespace-nowrap ${
-              activeTab === 'SNIPER_HUB'
-                ? 'bg-cyan-500 text-slate-950 shadow-lg font-black'
-                : 'bg-slate-900 text-slate-300 hover:text-white hover:bg-slate-800'
-            }`}
-          >
-            <Zap className="w-4 h-4 shrink-0" />
-            <span className="hidden sm:inline">🎯 SCANNER & SIGNALS</span>
-            <span className="sm:hidden">🎯 SCANNER</span>
-          </button>
-
-          {/* TAB 2: Positions & Orders */}
-          <button
-            id="tab-positions-orders"
-            onClick={() => setActiveTab('POSITIONS_ORDERS')}
-            className={`px-3 sm:px-4 py-2 rounded-md transition-colors flex items-center space-x-1.5 sm:space-x-2 whitespace-nowrap ${
-              activeTab === 'POSITIONS_ORDERS'
-                ? 'bg-blue-600 text-white shadow-lg font-black'
-                : 'bg-gray-900 text-gray-300 hover:text-white hover:bg-gray-800'
-            }`}
-          >
-            <Layers className="w-4 h-4 shrink-0" />
-            <span className="hidden sm:inline">🤖 AUTOTRADER COCKPIT ({openPositionsCount})</span>
-            <span className="sm:hidden">🤖 AUTOTRADER ({openPositionsCount})</span>
-          </button>
-
-          {/* TAB 3: Verified P&L Statement */}
-          <button
-            id="tab-pnl-statement"
-            onClick={() => setActiveTab('PNL_STATEMENT')}
-            className={`px-3 sm:px-4 py-2 rounded-md transition-colors flex items-center space-x-1.5 sm:space-x-2 whitespace-nowrap ${
-              activeTab === 'PNL_STATEMENT'
-                ? 'bg-emerald-600 text-white shadow-lg font-black ring-1 ring-emerald-400'
-                : 'bg-gray-900 text-emerald-400 hover:text-white hover:bg-gray-800'
-            }`}
-          >
-            <BarChart2 className="w-4 h-4 shrink-0" />
-            <span className="hidden sm:inline">📊 VERIFIED P&L</span>
-            <span className="sm:hidden">📊 P&L</span>
-          </button>
-
-          {/* TAB 4: Consolidated Quant Research & Analytics Dropdown Hub */}
-          <div className="relative" ref={dropdownRef}>
-            <button
-              id="btn-research-hub-dropdown"
-              ref={researchButtonRef}
-              onClick={() => {
-                positionResearchMenu();
-                setIsResearchMenuOpen(!isResearchMenuOpen);
-              }}
-              className={`px-3 sm:px-4 py-2 rounded-md transition-colors flex items-center space-x-1.5 sm:space-x-2 whitespace-nowrap ${
-                isResearchActive
-                  ? 'bg-purple-700 text-white shadow-lg font-black ring-1 ring-purple-400'
-                  : 'bg-gray-900 text-purple-300 hover:text-white hover:bg-gray-800 border border-purple-900/40'
-              }`}
-            >
-              <FlaskConical className="w-4 h-4 shrink-0 text-purple-300" />
-              <span>{isResearchActive ? getActiveResearchLabel() : '🔬 RESEARCH & QUANT LABS'}</span>
-              <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isResearchMenuOpen ? 'rotate-180' : ''}`} />
-            </button>
-
-            {isResearchMenuOpen && (
-              <div
-                className="fixed w-64 max-h-[calc(100vh-1rem)] overflow-y-auto bg-[#0E131F] border border-purple-500/40 rounded-xl shadow-2xl z-[100] p-1.5 space-y-1 animate-in fade-in zoom-in-95 duration-150"
-                style={{ top: researchMenuPosition.top, left: researchMenuPosition.left }}
+          {DESTINATION_TABS[activeDestination].map(({ tab, label, short }) => {
+            const active = activeTab === tab;
+            const longText = tab === 'POSITIONS_ORDERS' ? `${label} (${openPositionsCount})` : label;
+            const shortText = tab === 'POSITIONS_ORDERS' ? `${short} (${openPositionsCount})` : short;
+            return (
+              <button
+                key={tab}
+                id={`tab-${tab.toLowerCase().replace(/_/g, '-')}`}
+                onClick={() => setActiveTab(tab)}
+                aria-selected={active}
+                className={`px-3 sm:px-4 py-2 rounded-md transition-colors flex items-center whitespace-nowrap ${
+                  active
+                    ? 'bg-cyan-500 text-slate-950 shadow-lg font-black'
+                    : 'bg-slate-900 text-slate-300 hover:text-white hover:bg-slate-800'
+                }`}
               >
-                <button
-                  onClick={() => {
-                    setActiveTab('OPTION_CHAIN');
-                    setIsResearchMenuOpen(false);
-                  }}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold flex items-center space-x-2.5 transition-colors ${
-                    activeTab === 'OPTION_CHAIN'
-                      ? 'bg-purple-900/80 text-white border border-purple-400/50'
-                      : 'text-gray-300 hover:bg-gray-800 hover:text-purple-300'
-                  }`}
-                >
-                  <Layers className="w-4 h-4 text-purple-400 shrink-0" />
-                  <div>
-                    <div className="font-extrabold text-white">Option Chain Matrix</div>
-                    <div className="text-[10px] text-gray-400">Live Greeks &Delta;, &Theta;, PCR & Max Pain</div>
-                  </div>
-                </button>
-
-                <button
-                  onClick={() => {
-                    setActiveTab('TECHNICAL_CHART');
-                    setIsResearchMenuOpen(false);
-                  }}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold flex items-center space-x-2.5 transition-colors ${
-                    activeTab === 'TECHNICAL_CHART'
-                      ? 'bg-sky-900/80 text-white border border-sky-400/50'
-                      : 'text-gray-300 hover:bg-gray-800 hover:text-sky-300'
-                  }`}
-                >
-                  <BarChart2 className="w-4 h-4 text-sky-400 shrink-0" />
-                  <div>
-                    <div className="font-extrabold text-white">Technical Candle Chart</div>
-                    <div className="text-[10px] text-gray-400">Live Alpaca Bars · EMA / VWAP / RSI</div>
-                  </div>
-                </button>
-
-                <button
-                  onClick={() => {
-                    setActiveTab('REGIME_DISCOVERY');
-                    setIsResearchMenuOpen(false);
-                  }}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold flex items-center space-x-2.5 transition-colors ${
-                    activeTab === 'REGIME_DISCOVERY'
-                      ? 'bg-teal-900/80 text-white border border-teal-400/50'
-                      : 'text-gray-300 hover:bg-gray-800 hover:text-teal-300'
-                  }`}
-                >
-                  <Compass className="w-4 h-4 text-teal-400 shrink-0" />
-                  <div>
-                    <div className="font-extrabold text-white">Regime Discovery Matrix</div>
-                    <div className="text-[10px] text-gray-400">Empirical Setup &times; Regime Win Rates</div>
-                  </div>
-                </button>
-
-                <button
-                  onClick={() => {
-                    setActiveTab('MICROSTRUCTURE');
-                    setIsResearchMenuOpen(false);
-                  }}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold flex items-center space-x-2.5 transition-colors ${
-                    activeTab === 'MICROSTRUCTURE'
-                      ? 'bg-indigo-900/80 text-white border border-indigo-400/50'
-                      : 'text-gray-300 hover:bg-gray-800 hover:text-indigo-300'
-                  }`}
-                >
-                  <Cpu className="w-4 h-4 text-indigo-400 shrink-0" />
-                  <div>
-                    <div className="font-extrabold text-white">Microstructure & Slippage</div>
-                    <div className="text-[10px] text-gray-400">Bid/Ask Spreads, Latency & EV Friction</div>
-                  </div>
-                </button>
-
-                <button
-                  onClick={() => {
-                    setActiveTab('OPPORTUNITY_REPLAY');
-                    setIsResearchMenuOpen(false);
-                  }}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold flex items-center space-x-2.5 transition-colors ${
-                    activeTab === 'OPPORTUNITY_REPLAY'
-                      ? 'bg-cyan-900/80 text-white border border-cyan-400/50'
-                      : 'text-gray-300 hover:text-gray-800 hover:text-cyan-300'
-                  }`}
-                >
-                  <History className="w-4 h-4 text-cyan-400 shrink-0" />
-                  <div>
-                    <div className="font-extrabold text-white">Replay & Counterfactual</div>
-                    <div className="text-[10px] text-gray-400">Filtered Trades & Alternative Exits</div>
-                  </div>
-                </button>
-
-                <button
-                  onClick={() => {
-                    setActiveTab('QUANT_LAB');
-                    setIsResearchMenuOpen(false);
-                  }}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold flex items-center space-x-2.5 transition-colors ${
-                    activeTab === 'QUANT_LAB'
-                      ? 'bg-indigo-900/80 text-white border border-indigo-400/50'
-                      : 'text-gray-300 hover:bg-gray-800 hover:text-indigo-300'
-                  }`}
-                >
-                  <FlaskConical className="w-4 h-4 text-indigo-400 shrink-0" />
-                  <div>
-                    <div className="font-extrabold text-white">Strategy Research & Factors</div>
-                    <div className="text-[10px] text-gray-400">Monte Carlo, Factor Attribution & Confluence</div>
-                  </div>
-                </button>
-
-                <button
-                  onClick={() => {
-                    setActiveTab('ROLLING_STRANGLE');
-                    setIsResearchMenuOpen(false);
-                  }}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold flex items-center space-x-2.5 transition-colors ${
-                    activeTab === 'ROLLING_STRANGLE'
-                      ? 'bg-yellow-900/80 text-white border border-yellow-400/50'
-                      : 'text-gray-300 hover:bg-gray-800 hover:text-yellow-300'
-                  }`}
-                >
-                  <Zap className="w-4 h-4 text-yellow-400 shrink-0" />
-                  <div>
-                    <div className="font-extrabold text-white">Rolling Strangle Station</div>
-                    <div className="text-[10px] text-gray-400">Delta-Neutral Skew Mgmt & Auto-Roll</div>
-                  </div>
-                </button>
-
-                <button
-                  onClick={() => {
-                    setActiveTab('DUAL_STRANGLE');
-                    setIsResearchMenuOpen(false);
-                  }}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold flex items-center space-x-2.5 transition-colors ${
-                    activeTab === 'DUAL_STRANGLE'
-                      ? 'bg-purple-900/80 text-white border border-purple-400/50'
-                      : 'text-gray-300 hover:bg-gray-800 hover:text-purple-300'
-                  }`}
-                >
-                  <Link className="w-4 h-4 text-purple-400 shrink-0" />
-                  <div>
-                    <div className="font-extrabold text-white">Dual Strangle Station</div>
-                    <div className="text-[10px] text-gray-400">Weekly/Monthly Multi-Expiry Deployment</div>
-                  </div>
-                </button>
-
-                <button
-                  onClick={() => {
-                    setActiveTab('SWING_LAB');
-                    setIsResearchMenuOpen(false);
-                  }}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold flex items-center space-x-2.5 transition-colors ${
-                    activeTab === 'SWING_LAB'
-                      ? 'bg-sky-900/80 text-white border border-sky-400/50'
-                      : 'text-gray-300 hover:bg-gray-800 hover:text-sky-300'
-                  }`}
-                >
-                  <TrendingUp className="w-4 h-4 text-sky-400 shrink-0" />
-                  <div>
-                    <div className="font-extrabold text-white">Swing Lab</div>
-                    <div className="text-[10px] text-gray-400">5–10 Day Prospective Selection & Measurement (Research)</div>
-                  </div>
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* TAB 5: Evidence & Exit Research */}
-          <button
-            id="tab-evidence-lab"
-            onClick={() => setActiveTab('EVIDENCE_LAB')}
-            className={`px-3 sm:px-4 py-2 rounded-md transition-colors flex items-center space-x-1.5 sm:space-x-2 whitespace-nowrap ${
-              activeTab === 'EVIDENCE_LAB'
-                ? 'bg-cyan-600 text-white shadow-lg font-black ring-1 ring-cyan-400'
-                : 'bg-gray-900 text-cyan-300 hover:text-white hover:bg-gray-800 border border-cyan-900/40'
-            }`}
-          >
-            <Database className="w-4 h-4 shrink-0" />
-            <span className="hidden sm:inline">🧾 EVIDENCE LAB</span>
-            <span className="sm:hidden">🧾 EVIDENCE</span>
-          </button>
-
-          {/* TAB 6: Learning Dashboard */}
-          <button
-            id="tab-learning-dashboard"
-            onClick={() => setActiveTab('QUANT_LEARNING')}
-            className={`px-3 sm:px-4 py-2 rounded-md transition-colors flex items-center space-x-1.5 sm:space-x-2 whitespace-nowrap ${
-              activeTab === 'QUANT_LEARNING'
-                ? 'bg-emerald-600 text-white shadow-lg font-black ring-1 ring-emerald-400'
-                : 'bg-gray-900 text-emerald-300 hover:text-white hover:bg-gray-800 border border-emerald-900/40'
-            }`}
-          >
-            <Brain className="w-4 h-4 shrink-0" />
-            <span className="hidden sm:inline">🧠 LEARNING DASHBOARD</span>
-            <span className="sm:hidden">🧠 LEARNING</span>
-          </button>
-
-          {/* TAB 7: Brain */}
-          <button
-            id="tab-brain"
-            onClick={() => setActiveTab('BRAIN')}
-            className={`px-3 sm:px-4 py-2 rounded-md transition-colors flex items-center space-x-1.5 sm:space-x-2 whitespace-nowrap ${
-              activeTab === 'BRAIN'
-                ? 'bg-fuchsia-600 text-white shadow-lg font-black ring-1 ring-fuchsia-400'
-                : 'bg-gray-900 text-fuchsia-300 hover:text-white hover:bg-gray-800 border border-fuchsia-900/40'
-            }`}
-          >
-            <Brain className="w-4 h-4 shrink-0" />
-            <span className="hidden sm:inline">🧠 BRAIN</span>
-            <span className="sm:hidden">🧠 BRAIN</span>
-          </button>
-
-          {/* TAB 8: Audit & Journal Logs */}
-          <button
-            id="tab-audit-journal"
-            onClick={() => setActiveTab('JOURNAL_LOGS')}
-            className={`px-3 sm:px-4 py-2 rounded-md transition-colors flex items-center space-x-1.5 sm:space-x-2 whitespace-nowrap ${
-              activeTab === 'JOURNAL_LOGS'
-                ? 'bg-teal-600 text-white shadow-lg font-black'
-                : 'bg-gray-900 text-gray-300 hover:text-white hover:bg-gray-800'
-            }`}
-          >
-            <Brain className="w-4 h-4 shrink-0" />
-            <span className="hidden sm:inline">📜 AUDIT & JOURNAL LOGS</span>
-            <span className="sm:hidden">📜 LOGS</span>
-          </button>
+                <span className="hidden sm:inline">{longText}</span>
+                <span className="sm:hidden">{shortText}</span>
+              </button>
+            );
+          })}
         </div>
 
         <div className="hidden lg:flex items-center space-x-2 text-[11px] text-slate-400 pl-2 shrink-0">

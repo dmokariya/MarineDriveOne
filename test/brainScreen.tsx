@@ -8,7 +8,9 @@ const read = (p: string) => fs.readFileSync(path.join(process.cwd(), p), 'utf8')
 test('the BRAIN tab exists in navigation and is rendered by the research screen', () => {
   const nav = read('src/components/WorkspaceNavBar.tsx');
   assert.ok(nav.includes("| 'BRAIN'"));
-  assert.ok(nav.includes("setActiveTab('BRAIN')"));
+  // BRAIN is reachable as a Row-1 sub-tab of the BRAIN destination.
+  assert.ok(nav.includes("tab: 'BRAIN'"));
+  assert.ok(nav.includes('setActiveTab(tab)'));
   const screen = read('src/screens/QuantResearchScreen.tsx');
   assert.ok(screen.includes('BrainScreen'));
   assert.ok(screen.includes("activeTab === 'BRAIN'"));

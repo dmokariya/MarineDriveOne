@@ -487,9 +487,12 @@ async function runAllTests() {
     ['Learning Health', 'Missing dimensions', 'UNCALIBRATED', 'PRELIMINARY', 'VALIDATED'].every(label => regimeUiSource.includes(label)),
     'Learning health UI exposes usable evidence, exclusion reasons, and calibration stages'
   );
+  // Standard nav: the research screens are contextual Row-1 sub-tabs of the
+  // active primary destination (DESTINATION_TABS) — there is no floating
+  // dropdown to be clipped by the horizontal-scroll boundary anymore.
   assert(
-    workspaceNavSource.includes('getBoundingClientRect()') && workspaceNavSource.includes('className="fixed w-64'),
-    'Workspace research menu escapes the horizontally scrolling navigation clipping boundary'
+    workspaceNavSource.includes('DESTINATION_TABS') && !workspaceNavSource.includes('className="fixed w-64'),
+    'Workspace screens render as inline sub-tabs (no clipped research dropdown)'
   );
 
   // Phase 2 & Phase 6: Market Data Fail-Closed & Champion Promotion Gate Tests
