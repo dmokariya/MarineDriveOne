@@ -49,3 +49,27 @@ Do not change evidence eligibility or learning gates.
 Reproduce: `npm run backup` → `npm run restore -- --restore-latest --data-dir <temp>` →
 `sqlite3 <temp>/trade_evidence.sqlite "select count(*) from empirical_trade_outcomes;"`
 vs count of `<temp>/empirical_outcomes_durable_mirror.json`.
+
+## Fix (implemented) and verification
+
+`countForwardOutcomesFromDb()` / `countArchivedOutcomesFromDb()` added; the guard now
+hydrates when there is no genuine forward evidence AND no archived history, so legacy
+rows no longer block restoration and a reset is not undone. `test/evidenceDurableHydration.ts`
+proves both. Full suite 255/255, tsc 0, build green. Commit `6944d8b`.
+
+## Live runtime observation after the fix (needs operator decision)
+
+On restart the guard now runs hydration, but the **hydration source is itself wrong**:
+
+- `data/trade_evidence_snapshot.json` (the REF hydration reads) = **1419 bytes / 2 rows**
+  (the legacy `TRADE_A_001`/`TRADE_B_001`), freshly re-written by `mirrorEvidenceToDurable()`
+  from the 2-row SQLite. Boot log: `Hydrated 2 outcomes from durable store (total now: 2)`.
+- `data/empirical_outcomes_durable_mirror.json` (a **different** file, written by the
+  `recordOutcomeToDb` mirror cache) = **1000 genuine `ALPACA_LIVE` rows**, never loaded
+  into the live SQLite.
+
+So the genuine 1000 are orphaned and the snapshot has been overwritten with the legacy
+2. **Decision required:** are the 1000 rows wanted history (restore/reconcile from the
+mirror into the active store) or intentionally-reset stale data (leave)? Do not
+auto-restore them; the two durable files must be reconciled deliberately, and
+`mirrorEvidenceToDurable()` should not overwrite a good snapshot with a legacy-only store.
