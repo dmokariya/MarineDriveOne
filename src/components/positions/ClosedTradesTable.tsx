@@ -2,6 +2,7 @@ import React from 'react';
 import { QuantTradeRecord } from '../../utils/quantMemory';
 import { computeProfitCaptureRatioPct } from '../../utils/exitRetentionStudy';
 import { deriveClosedTradeBadges, TradeBadges } from './TradeBadges';
+import { getStoredEmpiricalOutcomes } from '../../utils/probabilityCalibrator';
 import { CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react';
 
 /** N/A for missing/legacy excursion data — never fabricate a value. */
@@ -33,6 +34,7 @@ const ClosedTradesTableBase: React.FC<ClosedTradesTableProps> = ({
   setShowClosedToday,
   bookFilter
 }) => {
+  const outcomesById = new Map(getStoredEmpiricalOutcomes().slice(0, 3000).map((o) => [o.id, o]));
   const returnOnCapitalPct = totalCapitalInvestedToday > 0 ? (totalRealizedPnL / totalCapitalInvestedToday) * 100 : 0;
   return (
     <div className="bg-[#0A0B0E] border border-gray-800 rounded p-3 space-y-2 mt-4">
@@ -93,7 +95,7 @@ const ClosedTradesTableBase: React.FC<ClosedTradesTableProps> = ({
                 <tbody className="divide-y divide-gray-800/60 font-mono">
                   {todayTradesForBook.map((t, idx) => {
                     const isWin = t.realizedPnL >= 0;
-                    const badges = deriveClosedTradeBadges(t);
+                    const badges = deriveClosedTradeBadges(t, outcomesById.get(t.id));
                     const isBrokerVerified = Boolean(
                       t.brokerOrderId &&
                       t.fillPrice &&

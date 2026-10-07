@@ -6,7 +6,7 @@ import fs from 'fs';
 import path from 'path';
 import initSqlJs from 'sql.js';
 import type { Database } from 'sql.js';
-import { hasCompleteShadowEvidenceProof } from '../src/utils/shadowEvidence.js';
+import { hasCompleteShadowEvidenceProof, isTrustedLearningOutcome } from '../src/utils/shadowEvidence.js';
 import { istDateKey as getIstDateKey } from '../src/utils/istClock.js';
 import { EVIDENCE_CONFIG_FREEZE_VERSION } from '../src/utils/outcomeProvenance.js';
 import type { CapitalProductivityMetrics } from '../src/utils/capitalProductivityMetrics.js';
@@ -1091,6 +1091,7 @@ export function getOutcomesFromDb(filters?: {
   verifiedOnly?: boolean;
   includeArchived?: boolean;
   limit?: number;
+  offset?: number;
 }): DbEmpiricalOutcome[] {
   if (!dbInstance) return [];
 
@@ -1135,6 +1136,10 @@ export function getOutcomesFromDb(filters?: {
     const effectiveLimit = filters?.limit && filters.limit > 0 ? filters.limit : 1000;
     query += ` LIMIT ?`;
     params.push(effectiveLimit);
+    if (filters?.offset && filters.offset > 0) {
+      query += ` OFFSET ?`;
+      params.push(Math.floor(filters.offset));
+    }
 
     const stmt = dbInstance.prepare(query);
     stmt.bind(params);
@@ -1202,6 +1207,87 @@ export function getOutcomesFromDb(filters?: {
  * `getOutcomesFromDb()` row fetch, so callers that need a TRUE total must use this
  * COUNT query rather than `getOutcomesFromDb().length`.
  */
+export function getEvidenceStorageCounts(): { totalRows: number; executionVerifiedRows: number } | null {
+  if (!dbInstance) return null;
+  try {
+    const result = dbInstance.exec('SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN is_execution_verified = 1 THEN 1 ELSE 0 END), 0) AS verified FROM empirical_trade_outcomes WHERE archived = 0');
+    const row = result[0]?.values?.[0];
+    return row ? { totalRows: Number(row[0]), executionVerifiedRows: Number(row[1]) } : null;
+  } catch { return null; }
+}
+
+export interface LearningEvidenceWindow {
+  rows: DbEmpiricalOutcome[];
+  newestRows: number;
+  olderTrustedRows: number;
+  pagesScanned: number;
+  scannedRows: number;
+  capped: boolean;
+  measuredReadMs: number;
+}
+
+/**
+ * W8 (elevated): bounded REPRESENTATIVE evidence window. The default
+ * `getOutcomesFromDb()` returns the latest 1000 rows by timestamp, so once the
+ * store exceeds that, recent unverified/other-mode rows can crowd out older
+ * canonically-trusted samples. This returns the newest `newestLimit` rows PLUS up
+ * to `maxOlderTrusted` OLDER rows that pass the canonical gate, so trusted history
+ * is not displaced. Bounded by `maxPages`; eligibility is unchanged (the same
+ * canonical gate `isTrustedLearningOutcome` is applied, not the stored flag).
+ * Research/reporting callers only — no protected consumer math is altered.
+ */
+export function getLearningEvidenceWindow(opts: {
+  newestLimit?: number;
+  pageSize?: number;
+  maxOlderTrusted?: number;
+  maxPages?: number;
+} = {}): LearningEvidenceWindow {
+  const started = Date.now();
+  const newestLimit = Math.max(1, Math.floor(opts.newestLimit ?? 1000));
+  const pageSize = Math.max(1, Math.floor(opts.pageSize ?? 1000));
+  const maxOlderTrusted = Math.max(0, Math.floor(opts.maxOlderTrusted ?? 1000));
+  const maxPages = Math.max(0, Math.floor(opts.maxPages ?? 10));
+
+  const newest = getOutcomesFromDb({ limit: newestLimit });
+  const seen = new Set<string>(newest.map((o) => String(o.id)));
+  const olderTrusted: DbEmpiricalOutcome[] = [];
+  let pagesScanned = 0;
+  let scannedRows = newest.length;
+  let offset = newest.length;
+  let capped = false;
+
+  if (newest.length === newestLimit && maxOlderTrusted > 0) {
+    for (let p = 0; p < maxPages; p++) {
+      const page = getOutcomesFromDb({ limit: pageSize, offset });
+      if (page.length === 0) break;
+      pagesScanned += 1;
+      scannedRows += page.length;
+      for (const o of page) {
+        const id = String(o.id);
+        if (seen.has(id)) continue;
+        if (isTrustedLearningOutcome(o as unknown as Parameters<typeof isTrustedLearningOutcome>[0])) {
+          seen.add(id);
+          olderTrusted.push(o);
+          if (olderTrusted.length >= maxOlderTrusted) { capped = true; break; }
+        }
+      }
+      if (olderTrusted.length >= maxOlderTrusted) break;
+      if (page.length < pageSize) break;
+      offset += pageSize;
+    }
+  }
+
+  return {
+    rows: [...newest, ...olderTrusted],
+    newestRows: newest.length,
+    olderTrustedRows: olderTrusted.length,
+    pagesScanned,
+    scannedRows,
+    capped,
+    measuredReadMs: Date.now() - started
+  };
+}
+
 export function countOutcomesFromDb(options?: { includeArchived?: boolean }): number {
   if (!dbInstance) return 0;
   try {

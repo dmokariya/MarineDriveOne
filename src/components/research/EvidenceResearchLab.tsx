@@ -13,7 +13,8 @@ import { classifyLegacyRegime } from '../../utils/marketRegimeClassifier';
 import { createBenchmarkKeepalive } from '../../utils/benchmarkKeepalive';
 import { compareExitPolicies, type ReplayTrade } from '../../utils/entryExitReplay';
 import { evaluateCounterfactualExitBenchmarks, type BenchmarkTick } from '../../utils/counterfactualExitBenchmarks';
-import { getOpportunityReplays, getCounterfactualExits } from '../../utils/opportunityReplay';
+import { getOpportunityReplays, getCounterfactualExits, type OpportunityReplayObservation, type CounterfactualExitObservation } from '../../utils/opportunityReplay';
+import { matchCounterfactualRiskBasis, type TradeRiskBasis } from '../../utils/counterfactualRiskBasis';
 import { EdgeResearchSection } from './EdgeResearchSection';
 import { etDateKey } from '../../utils/etClock';
 
@@ -53,6 +54,13 @@ interface BenchmarkSnapshot {
   capturedAtMs: number;
 }
 
+interface EvidenceWindowSummary {
+  available: boolean; storedRows: number | null; scannedRows: number;
+  canonicalTrustedInWindow: number; excludedInWindow: number;
+  executionVerifiedOutsideWindow: number | null;
+  trustedStrategyCount: number; trustedSessionCount: number;
+}
+
 const statusColor = (s: string) =>
   s === 'PASS' ? 'text-emerald-400' : s === 'FAIL' ? 'text-rose-400' : s === 'WARN' ? 'text-amber-400' : 'text-slate-400';
 
@@ -78,6 +86,10 @@ export const EvidenceResearchLab: React.FC<EvidenceResearchLabProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
+  const [serverPaths, setServerPaths] = useState<{
+    replays: OpportunityReplayObservation[]; counterfactualExits: CounterfactualExitObservation[];
+    riskBases: TradeRiskBasis[]; status: string; evidenceWindow?: EvidenceWindowSummary;
+  }>({ replays: [], counterfactualExits: [], riskBases: [], status: 'Loading path evidence' });
 
   useEffect(() => {
     let cancelled = false;
@@ -94,6 +106,21 @@ export const EvidenceResearchLab: React.FC<EvidenceResearchLabProps> = ({
         const data = await res.json();
         if (cancelled) return;
         setOutcomes(Array.isArray(data?.outcomes) ? data.outcomes : []);
+        try {
+          const response = await fetch('/api/evidence/exit-research-inputs', {
+            headers: getTerminalAuthHeaders(), signal: controller.signal
+          });
+          if (!response.ok) throw new Error('Path evidence unavailable');
+          const paths = await response.json();
+          if (!cancelled) setServerPaths({
+            replays: Array.isArray(paths.replays) ? paths.replays.slice(0, 20) : [],
+            counterfactualExits: Array.isArray(paths.counterfactualExits) ? paths.counterfactualExits.slice(0, 20) : [],
+            riskBases: Array.isArray(paths.riskBases) ? paths.riskBases.slice(0, 20) : [],
+            status: paths.status || 'Path evidence unavailable', evidenceWindow: paths.evidenceWindow
+          });
+        } catch {
+          if (!cancelled) setServerPaths({ replays: [], counterfactualExits: [], riskBases: [], status: 'Path evidence unavailable' });
+        }
       } catch (err: any) {
         if (cancelled || err?.name === 'AbortError') return;
         setError(err?.message || 'Failed to load outcomes');
@@ -195,12 +222,12 @@ export const EvidenceResearchLab: React.FC<EvidenceResearchLabProps> = ({
     } catch {
       return [];
     }
-  }, []);
+  }, [nonce]);
 
   // Same-entry exit-policy replay over REAL observed tick paths (research-only).
   const exitReplay = useMemo(() => {
     try {
-      return getOpportunityReplays()
+      return [...serverPaths.replays, ...getOpportunityReplays()]
         .filter((r) => r.observedTicks && r.observedTicks.length >= 2 && Number.isFinite(r.entryPrice) && Number.isFinite(r.stopLoss))
         .slice(0, 10)
         .map((r) => {
@@ -217,23 +244,26 @@ export const EvidenceResearchLab: React.FC<EvidenceResearchLabProps> = ({
     } catch {
       return [];
     }
-  }, []);
+  }, [nonce, serverPaths]);
 
   // Post-exit counterfactual benchmarks over REAL post-exit tick paths.
   const counterfactualBenchmarks = useMemo(() => {
     try {
       const replays = getOpportunityReplays();
-      return getCounterfactualExits()
+      return [...serverPaths.counterfactualExits, ...getCounterfactualExits()]
         .filter((c) => c.postExitPrices && c.postExitPrices.length >= 1)
         .slice(0, 10)
         .map((c) => {
-          const stopSource = replays.find((r) => r.symbol === c.symbol && Number.isFinite(r.stopLoss));
+          const stopSource = matchCounterfactualRiskBasis(c, [...serverPaths.riskBases, ...replays.map((r) => ({
+            tradeId: r.id, symbol: r.symbol, direction: r.direction,
+            entryPrice: r.entryPrice, initialStopLossPrice: r.stopLoss
+          }))]);
           const ticks: BenchmarkTick[] = c.postExitPrices.map((p) => ({ timestampMs: p.timestampMs, price: p.price }));
           const benchmarks = evaluateCounterfactualExitBenchmarks(
             {
               entryPrice: c.actualEntryPrice,
               direction: (c.direction || 'BUY') as 'BUY' | 'SELL',
-              initialStopLossPrice: stopSource?.stopLoss
+              initialStopLossPrice: stopSource?.initialStopLossPrice
             },
             ticks
           );
@@ -242,7 +272,7 @@ export const EvidenceResearchLab: React.FC<EvidenceResearchLabProps> = ({
     } catch {
       return [];
     }
-  }, []);
+  }, [nonce, serverPaths]);
 
   // Bounded keepalive so research benchmarks survive a browser reload (cap 30).
   const benchmarkQueue = useMemo(
@@ -292,6 +322,15 @@ export const EvidenceResearchLab: React.FC<EvidenceResearchLabProps> = ({
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>Refresh</span>
         </button>
+      </div>
+
+      <div className="text-[11px] text-slate-400 space-y-1">
+        <div>Exit path evidence: {serverPaths.status}</div>
+        {serverPaths.evidenceWindow?.available && <>
+          <div>Stored: {serverPaths.evidenceWindow.storedRows} · Scanned: {serverPaths.evidenceWindow.scannedRows} · Trusted in sample: {serverPaths.evidenceWindow.canonicalTrustedInWindow} · Excluded: {serverPaths.evidenceWindow.excludedInWindow}</div>
+          <div>Trusted coverage: {serverPaths.evidenceWindow.trustedStrategyCount} strategies · {serverPaths.evidenceWindow.trustedSessionCount} US sessions</div>
+          <div>Execution-verified records outside sample: {serverPaths.evidenceWindow.executionVerifiedOutsideWindow}. Their canonical learning eligibility has not been scanned.</div>
+        </>}
       </div>
 
       {error && (

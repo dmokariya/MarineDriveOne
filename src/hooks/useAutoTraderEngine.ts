@@ -19,7 +19,7 @@ import { ReconciliationReport } from '../utils/brokerReconciliation.js';
 import { evaluateAutoTraderCandidatePolicy, isAutoTraderSignalLifecycleEligible } from '../utils/autoTraderCandidatePolicy.js';
 import { rankAutoTraderCandidates } from '../utils/autoTraderShadowRotation.js';
 import { getExecutedTodayByStrategy, recordStrategyExecution, underQuotaStrategyVersions } from '../utils/strategyCoverage.js';
-import { evaluateCasClosingFlowPortfolio } from '../utils/casStrategy.js';
+import { produceCasCandidates } from '../utils/casCandidateProducer.js';
 import { validateTradeCountObjective } from '../config/tradingPhilosophy.js';
 import {
   buildAutoTraderDiagnostics,
@@ -229,32 +229,7 @@ export function useAutoTraderEngine({
           // executionEligibility / candidatePolicy / rotation path. Never affects LIVE.
           if (tradingMode === 'SHADOW' && mergedSignals.length > 0) {
             try {
-              const casResult = evaluateCasClosingFlowPortfolio(
-                mergedSignals.map((sig) => ({
-                  symbol: sig.symbol,
-                  tradingsymbol: sig.zerodhaPayload?.tradingsymbol || sig.symbol,
-                  underlyingSymbol: sig.underlyingSymbol || sig.symbol,
-                  isOption: isOptionSymbol(sig.zerodhaPayload?.tradingsymbol || sig.symbol),
-                  optionStyle: sig.optionStyle,
-                  quantity: Number(sig.zerodhaPayload?.quantity) || 1,
-                  instrumentToken: sig.instrumentToken,
-                  pcr: undefined
-                })),
-                (symbol) => {
-                  const q = lookupLiveQuote(symbol, symbol, quotes) as any;
-                  const depth = (q && q.depth && (q.depth.buy?.length || q.depth.sell?.length)) ? q.depth : undefined;
-                  return {
-                    candles: candlesCache[symbol] as CandleData[] | undefined,
-                    levels: (q as any)?.keyMarketLevels,
-                    lastPrice: Number((q as any)?.lastPrice) || 0,
-                    bid: (q as any)?.depth?.buy?.[0]?.price,
-                    ask: (q as any)?.depth?.sell?.[0]?.price,
-                    depth,
-                    nowMs: now
-                  };
-                },
-                now
-              );
+              const casResult = produceCasCandidates(mergedSignals, quotes, candlesCache, now);
               if (casResult.signals.length > 0) {
                 mergedSignals.push(...casResult.signals);
               }

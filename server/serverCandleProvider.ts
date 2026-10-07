@@ -117,7 +117,8 @@ export async function fetchServerCandles(
     await Promise.all(chunk.map(async (symbol) => {
       try {
         const bars = await adapter.getHistoricalBarsRange(symbol, '5Min', startISO, endISO);
-        const candles = mapAlpacaBarsToCandles(Array.isArray(bars) ? bars : []);
+        const candles = mapAlpacaBarsToCandles(Array.isArray(bars) ? bars : [])
+          .map((candle) => ({ ...candle, datasetTier: 'DATASET_LIVE_BROKER' as const }));
         if (candles.length >= 25) {
           candleCache.set(symbol, { atMs: nowMs, candles });
           result[symbol] = candles;

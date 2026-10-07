@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import { buildEvidenceWindowDiagnostics } from '../server/evidenceWindowDiagnostics.js';
+import type { EmpiricalTradeOutcome } from '../src/utils/probabilityCalibrator.js';
+const rows = Array.from({ length: 1000 }, (_, i) => ({ id: String(i), isExecutionVerified: i < 10, origin: 'AUTO' } as EmpiricalTradeOutcome));
+const result = buildEvidenceWindowDiagnostics(rows, { totalRows: 1500, executionVerifiedRows: 300 });
+assert.equal(result.scannedRows, 1000);
+assert.equal(result.rowsOutsideWindow, 500);
+assert.equal(result.executionVerifiedOutsideWindow, 290);
+assert.equal(result.canonicalTrustedInWindow, 0, 'stored flags alone cannot prove canonical trust');
+assert.equal(result.canonicalTrustOutsideWindow, 'NOT_SCANNED');
+assert.equal(result.excludedInWindow, 1000);
+assert.equal(buildEvidenceWindowDiagnostics(rows, null).available, false);
+assert.equal(buildEvidenceWindowDiagnostics([...rows, ...rows], null).scannedRows, 1000);
+console.log('evidenceWindowDiagnostics: bounded scan, displacement measurement, and honest unknown trust passed');

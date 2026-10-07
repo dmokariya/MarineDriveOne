@@ -28,6 +28,7 @@ import { recordOrderLifecycleDiff } from '../utils/orderLifecycleEvents.js';
 import { mergeLiveOrders } from '../utils/orderHistoryMerge.js';
 import { mergeBrokerSnapshotIntoTracked } from '../utils/closureLifecycle.js';
 import { reconcileBrowserWithServerAuthority, type ServerLiveAuthorityView } from '../utils/liveAuthorityReconciliation.js';
+import { mergeAutomaticLiveSnapshot, readServerLiveAuthority } from '../utils/liveAuthoritySync.js';
 import { createClientAlertBridge, classifyTransportAlert } from '../utils/clientAlertBridge.js';
 import type { MarketDataTransportStatus } from '../utils/marketDataTransport.js';
 import { emitReconciliationMismatch, emitReconciliationRecovered } from '../utils/alertEmit.js';
@@ -695,9 +696,10 @@ export function useAlpacaHttpSync({
         // GG-MD-ORD-003: the periodic reconcile used to fetch positions only, so
         // broker orders never appeared until the manual Sync button. Fetch both and
         // merge orders additively (never drops a locally-finalized order).
-        const [res, rawOrders] = await Promise.all([
+        const [res, rawOrders, authority] = await Promise.all([
           listAlpacaPositions(),
-          listAlpacaOrders('all', 100)
+          listAlpacaOrders('all', 100),
+          readServerLiveAuthority()
         ]);
         const broker = res.positions
           .map((p) => mapAlpacaPosition(p, res.environment))
@@ -710,34 +712,8 @@ export function useAlpacaHttpSync({
         const localLive = marketStateRef.current.positions.filter((p) => p.status === 'OPEN' && !isShadowBookPosition(p));
         setReconciliationReport(buildReconciliationReport(localLive, broker, []));
 
-        // M10: broker truth is authoritative on the quiet cycle too, not only on
-        // manual Sync. Drop a local LIVE position the broker no longer holds so a
-        // stale phantom cannot later fire a spurious exit order. Only drop when the
-        // broker responded authoritatively (res.ok), never on a transient fetch error.
         if (res.ok) {
-          const brokerSymbols = new Set(broker.map((p) => p.symbol.toUpperCase()));
-          const phantomIds = localLive
-            .filter((p) => !brokerSymbols.has(p.symbol.toUpperCase()))
-            .map((p) => p.id);
-          if (phantomIds.length > 0) {
-            setPositions((prev) => prev.filter((p) => !phantomIds.includes(p.id)));
-            addLog('SYSTEM', `[RECONCILIATION] ${phantomIds.length} local LIVE position(s) no longer held at Alpaca; dropped from active book (no closure journaled).`, '');
-          }
-
-          // B3-5: broker truth also RECOVERS. A position the broker holds but the
-          // terminal is not tracking (crash/restart/storage wipe) is re-imported as
-          // an UNMANAGED position — recovery reconstructs an existing trade, it
-          // never creates a new economic one (no order is placed here).
-          const localSymbols = new Set(localLive.map((p) => p.symbol.toUpperCase()));
-          const orphans = broker.filter((p) => !localSymbols.has(p.symbol.toUpperCase()));
-          if (orphans.length > 0) {
-            setPositions((prev) => {
-              const existingIds = new Set(prev.map((p) => p.id));
-              const add = orphans.filter((o) => !existingIds.has(o.id));
-              return add.length > 0 ? [...prev, ...add] : prev;
-            });
-            addLog('SYSTEM', `[RECOVERY] ${orphans.length} broker position(s) not tracked locally were reconstructed as unmanaged (auto risk controls disabled).`, '');
-          }
+          setPositions((prev) => mergeAutomaticLiveSnapshot(prev, broker, authority));
         }
 
         // F-08 prerequisite: push LIVE position metadata to the server so it can

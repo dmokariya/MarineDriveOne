@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { deriveActivePositionBadges, deriveClosedTradeBadges } from '../src/components/positions/TradeBadges';
 import type { ActivePosition } from '../src/types';
+import { setLearningEpochForTests, resetLearningEpochForTests } from '../src/utils/learningEpoch';
+import type { EmpiricalTradeOutcome } from '../src/utils/probabilityCalibrator';
 import type { QuantTradeRecord } from '../src/utils/quantMemory';
 
 let passed = 0;
@@ -11,7 +13,8 @@ function check(name: string, fn: () => void) {
   void name;
 }
 
-const NOW = 1_000_000_000;
+const NOW = Date.now();
+setLearningEpochForTests(NOW - 60_000);
 
 const verifiedShadowPos = {
   mode: 'SHADOW',
@@ -34,7 +37,8 @@ const verifiedShadowPos = {
 check('open verified shadow AUTO with known regime is learning-eligible', () => {
   const badges = deriveActivePositionBadges(verifiedShadowPos, NOW);
   assert.equal(badges.verifiedShadow, true);
-  assert.equal(badges.learningEligible, true);
+  assert.equal(badges.learningEligible, false);
+  assert.equal(badges.learningStatus, 'PENDING');
   assert.equal(badges.marketRegime, 'BULLISH_TREND');
 });
 
@@ -62,20 +66,32 @@ check('verified MANUAL shadow is still learning-eligible', () => {
     { ...verifiedShadowPos, origin: 'MANUAL' } as unknown as ActivePosition,
     NOW
   );
-  assert.equal(badges.learningEligible, true);
+  assert.equal(badges.learningEligible, false);
+  assert.equal(badges.learningStatus, 'PENDING');
 });
 
 const verifiedClosedTrade = {
+  id: 'journal-1',
   tradingMode: 'SHADOW',
   verificationStatus: 'VERIFIED_SHADOW',
   origin: 'AUTO',
   entryTimeContext: { marketRegime: 'BEARISH_TREND' }
 } as unknown as QuantTradeRecord;
 
-check('closed VERIFIED_SHADOW AUTO trade is learning-eligible', () => {
-  const badges = deriveClosedTradeBadges(verifiedClosedTrade);
+const outcome = {
+  id: 'journal-1', tradingMode: 'SHADOW', isExecutionVerified: true,
+  executionQuality: 'VERIFIED_SHADOW', quoteSource: 'ALPACA_LIVE', origin: 'AUTO',
+  timestampMs: NOW, marketRegime: 'BEARISH_TREND', quantity: 10, entryPrice: 100, exitPrice: 101,
+  evidenceProof: { direction: 'BUY', instrumentToken: 'tok-1', exitInstrumentToken: 'tok-1',
+    lotSizeAtEntry: 1, openedAtMs: NOW - 2000, entryQuoteTimestampMs: NOW - 3000,
+    exitQuoteTimestampMs: NOW - 1000, bidPriceAtEntry: 99.5, askPriceAtEntry: 100,
+    bidPriceAtExit: 101, askPriceAtExit: 101.5, executableDepthAtEntry: 50, executableDepthAtExit: 50 }
+} as EmpiricalTradeOutcome;
+check('closed canonical trusted AUTO trade is learning-eligible', () => {
+  const badges = deriveClosedTradeBadges(verifiedClosedTrade, outcome);
   assert.equal(badges.verifiedShadow, true);
   assert.equal(badges.learningEligible, true);
+  assert.equal(badges.learningStatus, 'ELIGIBLE');
   assert.equal(badges.marketRegime, 'BEARISH_TREND');
 });
 
@@ -104,4 +120,16 @@ check('ClosedTradesTable renders TradeBadges', () => {
   assert.match(closedTable, /<TradeBadges model=\{badges\}/);
 });
 
+check('legacy, missing proof, LITE and mismatched outcome IDs fail closed', () => {
+  for (const rejected of [
+    { ...outcome, timestampMs: NOW - 100_000 },
+    { ...outcome, evidenceProof: undefined },
+    { ...outcome, book: 'LITE' },
+    { ...outcome, marketRegime: 'UNKNOWN' },
+    { ...outcome, executionQuality: 'OFF_HOURS_EXCLUDED' }
+  ]) assert.equal(deriveClosedTradeBadges(verifiedClosedTrade, rejected as EmpiricalTradeOutcome).learningStatus, 'EXCLUDED');
+  assert.equal(deriveClosedTradeBadges(verifiedClosedTrade).learningStatus, 'UNKNOWN');
+  assert.equal(deriveClosedTradeBadges(verifiedClosedTrade, { ...outcome, id: 'another-trade' }).learningStatus, 'UNKNOWN');
+});
+resetLearningEpochForTests();
 console.log(`Trade badges: ${passed} tests passed, 0 failed, 0 skipped.`);

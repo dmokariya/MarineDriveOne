@@ -68,15 +68,16 @@ test('exit / reconciliation / risk-reducing modules never import Brain or learni
   }
 });
 
-test('executor treats Brain as advisory: defensive try/catch and health surface', () => {
+test('executor treats Brain as deferred advisory with error handling and health surface', () => {
   const executor = source('server/autoTraderExecutor.ts');
+  const advisory = source('server/executorAdvisory.ts');
   assert.ok(/getCachedBrainHealth/.test(executor), 'executor exposes Brain health in status');
-  assert.ok(/advisory ranking hints skipped/.test(executor), 'executor degrades gracefully when Brain evaluation fails');
-  // The advisory evaluation must sit inside a try/catch, not on the critical path.
-  const idx = executor.indexOf('await ensureBrainEvaluated');
-  assert.ok(idx > 0, 'executor calls ensureBrainEvaluated');
-  const window = executor.slice(Math.max(0, idx - 400), idx + 200);
-  assert.ok(/try\s*{/.test(window) && /catch/.test(window), 'ensureBrainEvaluated is wrapped defensively');
+  assert.ok(/scheduleExecutorAdvisory\('brain', \(\) => ensureBrainEvaluated/.test(executor),
+    'executor schedules Brain evaluation outside the awaited execution path');
+  assert.ok(!/await ensureBrainEvaluated/.test(executor), 'execution never waits on Brain evaluation');
+  assert.ok(/\.catch\(\(error\) => onError\(kind, error\)\)/.test(advisory),
+    'deferred advisory failures have an explicit error boundary');
+  assert.ok(/execution continues/.test(advisory), 'advisory failures are reported');
 });
 
 console.log('MarineDrive Brain responsibility (Phase 6) assertions passed.');

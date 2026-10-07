@@ -1,9 +1,12 @@
 import type { Express, RequestHandler } from 'express';
-import { getOutcomesFromDb } from '../tradeEvidenceStore.js';
+import { getLearningEvidenceWindow } from '../tradeEvidenceStore.js';
 import { buildCapitalAllocationResearchReport } from '../../src/utils/capitalAllocationResearch.js';
 import { buildExitLearningResearch } from '../../src/utils/exitLearningResearch.js';
 import { buildShadowExplorationBuckets } from '../../src/utils/shadowExplorationBuckets.js';
 import { buildLearningPipelineReport } from '../../src/utils/learningPipelineOrchestrator.js';
+import { getExitPathRecords } from '../exitPathStore.js';
+import { buildExitResearchInputs } from '../exitResearchInputs.js';
+import { readEvidenceWindowDiagnostics, readRepresentativeWindowDiagnostics } from '../evidenceWindowDiagnostics.js';
 
 let lastRunMs: number | null = null;
 const THROTTLE_MS = 5 * 60 * 1000;
@@ -19,6 +22,12 @@ const THROTTLE_MS = 5 * 60 * 1000;
  * Requires terminal authentication, mirroring the regime-matrix evidence route.
  */
 export function registerLearningPipelineRoutes(app: Express, requireTerminalAuth: RequestHandler): void {
+  app.get('/api/evidence/exit-research-inputs', requireTerminalAuth, (_req, res) => {
+    try {
+      const inputs = buildExitResearchInputs(getLearningEvidenceWindow().rows as any, getExitPathRecords().slice(-20));
+      res.json({ success: true, ...inputs, evidenceWindow: readEvidenceWindowDiagnostics(), representativeWindow: readRepresentativeWindowDiagnostics() });
+    } catch { res.status(500).json({ success: false, message: 'Exit research inputs unavailable.' }); }
+  });
   app.get('/api/evidence/learning-pipeline', requireTerminalAuth, (_req, res) => {
     try {
       const nowMs = Date.now();
@@ -31,11 +40,13 @@ export function registerLearningPipelineRoutes(app: Express, requireTerminalAuth
         });
         return;
       }
-      const outcomes = getOutcomesFromDb() as any;
+      const outcomes = getLearningEvidenceWindow().rows as any;
+      const pathInputs = buildExitResearchInputs(outcomes, getExitPathRecords());
       const pipelines = {
         capitalAllocation: buildCapitalAllocationResearchReport(outcomes),
         exitLearning: buildExitLearningResearch({
-          counterfactualExits: [],
+          counterfactualExits: pathInputs.counterfactualExits,
+          replays: pathInputs.replays,
           trustedOutcomes: outcomes
         }),
         shadowBuckets: buildShadowExplorationBuckets({
@@ -47,6 +58,7 @@ export function registerLearningPipelineRoutes(app: Express, requireTerminalAuth
       res.json({
         success: true,
         report,
+        pathEvidence: { status: pathInputs.status, usable: pathInputs.counterfactualExits.length, excluded: pathInputs.excludedPaths },
         recordedOutcomesTotal: outcomes.length
       });
     } catch (err: any) {

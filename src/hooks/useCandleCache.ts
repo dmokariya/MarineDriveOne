@@ -15,7 +15,7 @@ import { TOP_LIQUID_EQUITIES } from '../data/contracts.js';
 const CORE_ETFS = ['SPY', 'QQQ', 'DIA', 'IWM', 'XLK', 'XLF'];
 const REFRESH_MS = 120_000;
 const MAX_UNDERLYINGS = 19;
-const BARS_LIMIT = 60;
+const BARS_LIMIT = 250; // Previous-session + current opening-range context, bounded.
 
 export function useCandleCache(cacheRef: { current: Record<string, any> }): void {
   const inFlight = useRef(false);
@@ -36,7 +36,8 @@ export function useCandleCache(cacheRef: { current: Record<string, any> }): void
             });
             if (!res.ok) continue;
             const data = await res.json();
-            const candles = mapAlpacaBarsToCandles(Array.isArray(data?.candles) ? data.candles : []);
+            const candles = mapAlpacaBarsToCandles(Array.isArray(data?.candles) ? data.candles : [])
+              .map((candle) => ({ ...candle, datasetTier: 'DATASET_LIVE_BROKER' as const }));
             if (candles.length >= 25) cacheRef.current[sym] = candles;
           } catch {
             // Fail-soft: skip this underlying; the scanner leaves it unqualified.

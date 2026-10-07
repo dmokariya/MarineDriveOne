@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { reconcileBrowserWithServerAuthority, type ServerLiveAuthorityView } from '../src/utils/liveAuthorityReconciliation.js';
+import { mergeAutomaticLiveSnapshot } from '../src/utils/liveAuthoritySync.js';
 import type { ActivePosition } from '../src/types.js';
 
 // S2/Part 9: the server canonical LIVE book wins; the browser cannot become truth.
@@ -76,3 +77,17 @@ test('a VERIFIED flat server book still closes the browser position', () => {
 });
 
 console.log('Live authority reconciliation (S2/Part 9) assertions passed.');
+
+test('automatic sync updates partial closes and direction changes while retaining lineage', () => {
+  const tracked = { ...live('AAPL'), quantity: 10, orderId: 'original-entry' };
+  const partial = { ...live('AAPL'), quantity: 4, entryPrice: 100, currentPrice: 101 };
+  const first = mergeAutomaticLiveSnapshot([tracked, shadow('SPY')], [partial], null);
+  assert.equal(first.find((p) => p.mode === 'LIVE')?.quantity, 4);
+  assert.equal(first.find((p) => p.mode === 'LIVE')?.orderId, 'original-entry');
+  assert.ok(first.some((p) => p.mode === 'SHADOW'));
+  const flipped = reconcileBrowserWithServerAuthority(first, serverBook([
+    { id: 'server-AAPL', symbol: 'AAPL', quantity: 2, direction: 'SELL', entryPrice: 102 }
+  ]));
+  assert.equal(flipped.positions.find((p) => p.mode === 'LIVE')?.quantity, 2);
+  assert.equal(flipped.positions.find((p) => p.mode === 'LIVE')?.direction, 'SELL');
+});

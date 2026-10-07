@@ -33,7 +33,9 @@ import {
 } from '../src/utils/autoTraderCandidatePolicy.js';
 import { availableAutoSlots } from '../src/utils/autoTraderCapacity.js';
 import { rankAutoTraderCandidates, underlyingKey } from '../src/utils/autoTraderShadowRotation.js';
-import { ensureBrainEvaluated, getCachedBrainCohortDeltas, getCachedBrainFilterDamping, getCachedCohortEdgeGates, getCachedBrainHealth, getCachedCrossSectionalOos } from './marineDriveBrainStore.js';
+import { ensureBrainEvaluated, getCachedBrainStatuses, getCachedBrainCohortDeltas, getCachedBrainFilterDamping, getCachedCohortEdgeGates, getCachedBrainHealth, getCachedCrossSectionalOos } from './marineDriveBrainStore.js';
+import { scheduleExecutorAdvisory } from './executorAdvisory.js';
+import { produceCasCandidates } from '../src/utils/casCandidateProducer.js';
 import {
   buildCrossSectionalSnapshot,
   buildCrossSectionalPersistedContext,
@@ -1293,7 +1295,7 @@ function runServerExitCycle(quotes: Record<string, any>, nowMs: number): { exits
     pos.mfeR = metrics.mfeR;
     pos.maeR = metrics.maeR;
     // MD-EXITPATH-01: observational path capture (never affects exits).
-    noteOpenTick(pos, markPrice, markTs);
+    noteOpenTick(pos, markPrice, markTs, q);
   }
 
   const openIds = new Set(positions.map((p) => p.id));
@@ -1516,6 +1518,15 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
     stage.quotes = Date.now();
     errors.push(...bundle.errors);
 
+    // Manage existing Shadow exposure before entry-only data/advisory work.
+    // Exits remain independent of ownership, Brain, and reporting persistence.
+    const exitT0 = Date.now();
+    const exitResult = runServerExitCycle(quotes, exitT0);
+    exitsMs = Date.now() - exitT0;
+    errors.push(...exitResult.errors);
+    lastExitBlocks = exitResult.blocks;
+    logExitBlocks(exitResult.blocks);
+
     // Option entitlement: without OPRA the option quotes stay INDICATIVE and can
     // never become ALPACA_LIVE, so surface it honestly instead of silently not
     // trading options.
@@ -1600,6 +1611,12 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
         }
       }
       const signals: LiveTradeSignal[] = Array.isArray(scan?.rankedSignals) ? scan.rankedSignals : [];
+      if (!liveMode) {
+        const cas = produceCasCandidates(signals, quotes, candleCache, nowMs);
+        signals.push(...cas.signals);
+        const blocked = cas.diagnostics.find((d) => d.stoppedReason);
+        if (blocked) errors.push(blocked.rationale);
+      }
       candidatesScanned = signals.length;
       const execMode: 'SHADOW' | 'LIVE' = liveMode ? 'LIVE' : 'SHADOW';
       const { eligible, rejections } = selectEligibleCandidates(signals, quotes, nowMs, execMode);
@@ -1643,12 +1660,8 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
         // MD-BRAIN-01: bounded, SHADOW-only lifecycle nudge. Never blocks a
         // strategy (coverage ordering still dominates) and never affects LIVE.
         // Phase 6: advisory only — a Brain failure must never abort the entry scan.
-        let brainStatuses: Awaited<ReturnType<typeof ensureBrainEvaluated>> = {};
-        try {
-          brainStatuses = await ensureBrainEvaluated(nowMs);
-        } catch (brainErr: unknown) {
-          errors.push(`Brain evaluation unavailable (advisory ranking hints skipped): ${brainErr instanceof Error ? brainErr.message : String(brainErr)}`);
-        }
+        const brainStatuses = getCachedBrainStatuses();
+        if (!liveMode) scheduleExecutorAdvisory('brain', () => ensureBrainEvaluated(Date.now()));
         const batch = rankAutoTraderCandidates(eligible, execMode, batchLimit, liveMode ? undefined : {
           executedTodayByStrategy: getExecutedTodayByStrategy(),
           brainStatuses: new Map(Object.entries(brainStatuses)),
@@ -1779,7 +1792,9 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
             horizonMs: getStrategyMaxHoldingMins(sig.strategyVersion) * 60000
           });
         });
-        await recordSelectionCycle(decisions, quotes, nowMs);
+        if (!scheduleExecutorAdvisory('selection', () => recordSelectionCycle(decisions, quotes, nowMs))) {
+          errors.push('Selection reporting capacity reached; this observation was not recorded. Execution continues.');
+        }
       } catch (ledgerErr: unknown) {
         errors.push(`Selection ledger: ${ledgerErr instanceof Error ? ledgerErr.message : String(ledgerErr)}`);
       }
@@ -1792,12 +1807,6 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
     // Exit monitoring for server-owned Shadow positions. Management/reduce-only
     // exits deliberately NEVER consult the ownership gate (documented invariant:
     // existing exposure is never stranded), so this runs on every instance.
-    const exitT0 = Date.now();
-    const exitResult = runServerExitCycle(quotes, nowMs);
-    exitsMs = Date.now() - exitT0;
-    errors.push(...exitResult.errors);
-    lastExitBlocks = exitResult.blocks;
-    logExitBlocks(exitResult.blocks);
     // MD-XSECT-EXIT-01: one-shot operator force square-off of the FULL SHADOW
     // book, triggered by a local sentinel file so a local operator can flatten
     // without a browser session. Consumed exactly once; SHADOW-only; never

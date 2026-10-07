@@ -15,6 +15,18 @@ const weakCandidate = {
   winProbabilityPct: 5
 };
 
+test('Shadow explores opening/closing regimes while LIVE timing and data gates remain enforced', () => {
+  for (const etMinutes of [570, 580, 930, 945, 955, 959]) {
+    const input = { ...weakCandidate, strategyVersion: 'CAS_CLOSE_FLOW_V1', etMinutes };
+    assert.equal(evaluateAutoTraderCandidatePolicy({ ...input, mode: 'SHADOW' }).qualified, true);
+    assert.equal(evaluateAutoTraderCandidatePolicy({ ...input, mode: 'LIVE' }).rejectionCategory, 'SESSION_TIMING');
+    assert.equal(evaluateAutoTraderCandidatePolicy({ ...input, mode: 'SHADOW', executionQuoteApproved: false }).qualified, false);
+  }
+  for (const etMinutes of [569, 960]) {
+    assert.equal(evaluateAutoTraderCandidatePolicy({ ...weakCandidate, mode: 'SHADOW', etMinutes }).qualified, false);
+  }
+});
+
 test('Shadow explores low-score, low-delta, negative-EV candidates when execution evidence is valid', () => {
   assert.equal(evaluateAutoTraderCandidatePolicy({ ...weakCandidate, mode: 'SHADOW' }).qualified, true);
 });

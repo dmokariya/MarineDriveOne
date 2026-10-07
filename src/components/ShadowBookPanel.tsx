@@ -6,13 +6,16 @@
 import React, { useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
 import { getTerminalAuthHeaders } from '../utils/authSession.js';
-import { getISTDateStr } from '../utils/quantMemory.js';
+import { getISTDateStr, type QuantTradeRecord } from '../utils/quantMemory.js';
 import { buildTradeEvidenceCsv } from '../utils/serverEvidenceJournal.js';
-import { TradeBadges, deriveActivePositionBadges, type TradeBadgeModel } from './positions/TradeBadges.js';
+import { TradeBadges, deriveActivePositionBadges, deriveClosedTradeBadges } from './positions/TradeBadges.js';
 import type { ServerExecutorStatus, ServerSelectionLedger } from '../hooks/useAutoTraderServerState.js';
 import { formatDispositionFunnelLine } from '../utils/autoTraderDisposition.js';
 
+import type { EmpiricalTradeOutcome } from '../utils/probabilityCalibrator.js';
+
 interface ClosedShadowRow {
+  outcome: EmpiricalTradeOutcome;
   id: string;
   symbol: string;
   strategyVersion: string;
@@ -39,21 +42,6 @@ interface ClosedShadowRow {
 function numOrNull(v: unknown): number | null {
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
-}
-
-// Mirrors deriveActivePositionBadges / originCanLearn: verified SHADOW proof,
-// learning-eligible origin, and a known regime.
-function serverRowLearningEligible(row: {
-  executionQuality: string;
-  quoteSource: string;
-  origin: string;
-  marketRegime: string;
-}): boolean {
-  const verified = row.executionQuality === 'VERIFIED_SHADOW' && row.quoteSource === 'ALPACA_LIVE';
-  const regime = String(row.marketRegime || '').toUpperCase();
-  const knownRegime = regime !== '' && regime !== 'UNKNOWN';
-  const originOk = row.origin === 'AUTO' || row.origin === 'MANUAL';
-  return verified && originOk && knownRegime;
 }
 
 function fmtDuration(ms: number | null): string {
@@ -101,6 +89,7 @@ export const ShadowBookPanel: React.FC<{
               : {};
             const openedAtMs = numOrNull(o.evidenceProof?.openedAtMs ?? o.openedAtMs);
             return {
+              outcome: o as EmpiricalTradeOutcome,
               id: String(o.id || ''),
               symbol: String(o.symbol || ''),
               strategyVersion: String(o.strategyVersion || ''),
@@ -267,11 +256,11 @@ export const ShadowBookPanel: React.FC<{
               <tbody>
                 {closed.map((r) => {
                   const held = r.openedAtMs !== null && r.timestampMs > r.openedAtMs ? fmtDuration(r.timestampMs - r.openedAtMs) : '—';
-                  const badgeModel: TradeBadgeModel = {
-                    verifiedShadow: r.executionQuality === 'VERIFIED_SHADOW' && r.quoteSource === 'ALPACA_LIVE',
-                    learningEligible: serverRowLearningEligible(r),
-                    marketRegime: r.marketRegime && r.marketRegime.toUpperCase() !== 'UNKNOWN' ? r.marketRegime : undefined
-                  };
+                  const badgeModel = deriveClosedTradeBadges({
+                    id: r.id, tradingMode: 'SHADOW',
+                    verificationStatus: r.executionQuality === 'VERIFIED_SHADOW' ? 'VERIFIED_SHADOW' : 'ESTIMATED',
+                    entryTimeContext: { marketRegime: r.marketRegime }
+                  } as QuantTradeRecord, r.outcome);
                   return (
                     <tr key={r.id} className="border-t border-slate-800">
                       <td className="px-2 py-1 tabular-nums text-slate-400">{new Date(r.timestampMs).toISOString().slice(11, 19)}</td>

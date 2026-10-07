@@ -4,6 +4,11 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 const suites = [
+  "test/executorAdvisory.ts",
+  "test/counterfactualRiskBasis.ts",
+  "test/casCandidateProducer.ts",
+  "test/exitResearchInputs.ts",
+  "test/evidenceWindowDiagnostics.ts",
   "test/auditPhaseReliability.ts",
   "test/automationTickReliability.ts",
   "test/preLiveHardening.ts",
@@ -38,6 +43,7 @@ const suites = [
   "test/labelingAndCostsCleanup.ts",
   "test/quoteObservationPersistence.ts",
   "test/auditFollowupFixes.ts",
+  "test/learningEvidenceWindow.ts",
   "test/openTelemetryObservability.ts",
   "test/telemetryAuth.ts",
   "test/quantConfluenceAndRisk.ts",

@@ -85,7 +85,7 @@ export function evaluateAutoTraderCandidatePolicy(
 
     // Opening 15-minute discovery window (09:30–09:45 ET = 570..584)
     // Only ORB breakout and initial range monitoring are permitted. Non-ORB strategies wait for 09:45 ET.
-    if (input.etMinutes >= 570 && input.etMinutes < 585) {
+    if (input.mode === 'LIVE' && input.etMinutes >= 570 && input.etMinutes < 585) {
       const strat = input.strategyVersion;
       const isOrb = strat && strat.startsWith('ORB_');
       const isExploration = strat === 'SHADOW_EXPLORATION_V1';
@@ -100,7 +100,7 @@ export function evaluateAutoTraderCandidatePolicy(
 
     // Closing rotation window (15:30–16:00 ET = 930..959)
     // Square-off starts at 15:45 ET; new entries within 30m of close carry adverse closing friction.
-    if (input.etMinutes >= 930 && input.etMinutes < 960) {
+    if (input.mode === 'LIVE' && input.etMinutes >= 930 && input.etMinutes < 960) {
       return {
         qualified: false,
         reason: 'Market closing rotation window (15:30–16:00 ET): new intraday entries blocked.',

@@ -79,7 +79,17 @@ export function reconcileBrowserWithServerAuthority(
   for (const p of local) {
     if (!isBrowserLive(p)) { out.push(p); continue; }
     const sym = p.symbol.toUpperCase();
-    if (serverOpenSymbols.has(sym)) { out.push(p); continue; }
+    if (serverOpenSymbols.has(sym)) {
+      const source = server.positions.find((sp) => sp.symbol.toUpperCase() === sym)!;
+      out.push({ ...p,
+        direction: source.direction ? (source.direction === 'SELL' || source.direction.toUpperCase() === 'SHORT' ? 'SELL' : 'BUY') : p.direction,
+        quantity: source.quantity ?? p.quantity,
+        entryPrice: source.entryPrice ?? p.entryPrice,
+        currentPrice: source.currentPrice ?? p.currentPrice,
+        unrealizedPnL: source.unrealizedPnL ?? p.unrealizedPnL
+      });
+      continue;
+    }
     // Server does not report this LIVE position open → it is closed/unknown at
     // the broker. Do not resurrect it from browser state.
     removedIds.push(p.id);

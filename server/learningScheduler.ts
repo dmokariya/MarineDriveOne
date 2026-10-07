@@ -8,9 +8,11 @@ import { buildCapitalAllocationResearchReport } from '../src/utils/capitalAlloca
 import { buildExitLearningResearch } from '../src/utils/exitLearningResearch.js';
 import { buildShadowExplorationBuckets } from '../src/utils/shadowExplorationBuckets.js';
 import { buildLearningPipelineReport } from '../src/utils/learningPipelineOrchestrator.js';
-import { getOutcomesFromDb } from './tradeEvidenceStore.js';
+import { getLearningEvidenceWindow } from './tradeEvidenceStore.js';
 import { mirrorEvidenceToDurable } from './evidenceDurableMirror.js';
 import { notify } from './alertPipeline.js';
+import { getExitPathRecords } from './exitPathStore.js';
+import { buildExitResearchInputs } from './exitResearchInputs.js';
 
 const LEARNING_SCHEDULE_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes
 const MARKET_HOURS_ONLY = true;
@@ -32,16 +34,21 @@ export function runLearningPipelineOnce(): { success: boolean; outcomesCount: nu
       }
     }
 
-    const outcomes = getOutcomesFromDb() as any;
+    // W8: representative window rather than latest-1000 so older trusted evidence
+    // is not crowded out by recent unverified rows.
+    const outcomes = getLearningEvidenceWindow().rows as any;
+    const pathInputs = buildExitResearchInputs(outcomes, getExitPathRecords());
     const pipelines = {
       capitalAllocation: buildCapitalAllocationResearchReport(outcomes),
       exitLearning: buildExitLearningResearch({
-        counterfactualExits: [],
+        counterfactualExits: pathInputs.counterfactualExits,
+        replays: pathInputs.replays,
         trustedOutcomes: outcomes
       }),
       shadowBuckets: buildShadowExplorationBuckets({ outcomes })
     };
     const report = buildLearningPipelineReport(pipelines);
+    console.log(`[LearningScheduler] Exit research: paths=${pathInputs.counterfactualExits.length}, excluded=${pathInputs.excludedPaths}, status=${pathInputs.status}`);
     lastRunMs = Date.now();
     lastRunResult = { success: true, outcomesCount: outcomes.length, timestamp: lastRunMs };
     // Backup the evidence store to the durable backend (throttled, capped) so

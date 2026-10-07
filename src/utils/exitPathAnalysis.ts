@@ -23,6 +23,7 @@ export interface ExitPathTick {
 }
 
 export interface ExitPathRecord {
+  quoteEvidenceVersion?: 'BROKER_OBSERVED_PATH_V1';
   id: string;
   symbol: string;
   direction: 'BUY' | 'SELL';

@@ -6,7 +6,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { DbEmpiricalOutcome, getOutcomesFromDb } from './tradeEvidenceStore.js';
+import { getLearningEvidenceWindow } from './tradeEvidenceStore.js';
 import { etDateKey } from '../src/utils/etClock.js';
 
 export type SampleTier = 'INSUFFICIENT' | 'PRELIMINARY' | 'EMERGING' | 'ELIGIBLE';
@@ -122,7 +122,7 @@ export function synthesizeEodLearningDigest(customDate?: string): EodLearningDig
   // date. An IST boundary straddles the US session and double-counts the prior
   // evening's outcomes into the wrong digest.
   const sessionDate = customDate || etDateKey();
-  const allOutcomes = getOutcomesFromDb({ limit: 1000 });
+  const allOutcomes = getLearningEvidenceWindow().rows;
 
   // Filter outcomes for the specific ET date or all available recent evidence if no date match
   let targetOutcomes = allOutcomes.filter((o) => {

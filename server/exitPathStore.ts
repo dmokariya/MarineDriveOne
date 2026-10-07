@@ -15,6 +15,7 @@ import { saveDurableJson, loadDurableJson, type DurableDocRef } from './durableS
 import { lookupLiveQuote } from '../src/utils/quoteLookup.js';
 import type { ExitPathRecord, ExitPathTick } from '../src/utils/exitPathAnalysis.js';
 import type { ActivePosition } from '../src/types.js';
+import { isFreshQuote } from '../src/utils/shadowEvidence.js';
 
 const REF: DurableDocRef = {
   collection: 'marinedrive_server_state',
@@ -107,11 +108,20 @@ function finalize(t: TrackedPath): void {
 }
 
 /** Append a tick for an OPEN position (called from the executor's quote loop). */
-export function noteOpenTick(pos: ActivePosition, price: unknown, tsMs: number): void {
+export function noteOpenTick(pos: ActivePosition, price: unknown, tsMs: number, quote?: any): void {
   try {
     const p = finitePrice(price);
     if (p === null) return;
-    appendTick(ensureTracking(pos), p, tsMs);
+    const ltpVerified = quote?.source === 'ALPACA_LIVE' && quote?.isLtpAvailable !== false &&
+      p === Number(quote?.lastPrice) && tsMs === Number(quote?.timestampMs);
+    const nbboVerified = quote?.nbboTrusted === true && tsMs === Number(quote?.nbboTimestampMs) &&
+      [quote?.depth?.buy?.[0]?.price, quote?.depth?.sell?.[0]?.price].some((v) => Number(v) === p);
+    const verified = (ltpVerified || nbboVerified) && isFreshQuote(tsMs, Date.now());
+    if (quote && !verified) return;
+    const tracker = ensureTracking(pos);
+    if (tracker.record.ticks.length === 0 && verified) tracker.record.quoteEvidenceVersion = 'BROKER_OBSERVED_PATH_V1';
+    if (!verified) delete tracker.record.quoteEvidenceVersion;
+    appendTick(tracker, p, tsMs);
   } catch { /* observational — never throw into the cycle */ }
 }
 
@@ -138,7 +148,9 @@ export function observePostExit(quotes: Record<string, unknown>, nowMs: number):
       const rec = t.record;
       const q = lookupLiveQuote(rec.symbol, rec.symbol, quotes as Record<string, any>);
       const price = finitePrice(q?.lastPrice);
-      if (price !== null) appendTick(t, price, Number(q?.timestampMs) || nowMs);
+      if (price !== null && q?.source === 'ALPACA_LIVE' && q?.isLtpAvailable !== false && isFreshQuote(q?.timestampMs, nowMs)) {
+        appendTick(t, price, Number(q.timestampMs));
+      }
       const horizonReached = t.closed && nowMs - rec.closedAtMs >= EXIT_PATH_POST_HORIZON_MS;
       const tickCapReached = rec.ticks.length >= EXIT_PATH_MAX_TICKS;
       const stale = t.closed && nowMs - rec.closedAtMs > 4 * 60 * 60_000; // safety bound
