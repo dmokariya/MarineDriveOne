@@ -35,6 +35,7 @@ const suites = [
   "test/quantConfluenceAndRisk.ts",
   "test/uiSafety.ts",
   "test/reactComponentInfrastructure.ts",
+  "test/automationHealthPanel.ts",
   "test/dataFileLoggerStore.ts",
   "test/eodAutomation.ts",
   "test/collectionRetention.ts",
