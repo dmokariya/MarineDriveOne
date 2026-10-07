@@ -6,7 +6,14 @@
 // document write, capped at the most recent 1000 outcomes).
 
 import { saveDurableJson, loadDurableJson } from './durableServerState.js';
-import { getOutcomesFromDb, countOutcomesFromDb, hydrateOutcomesFromDurableList, type DbEmpiricalOutcome } from './tradeEvidenceStore.js';
+import {
+  getOutcomesFromDb,
+  countOutcomesFromDb,
+  countForwardOutcomesFromDb,
+  countArchivedOutcomesFromDb,
+  hydrateOutcomesFromDurableList,
+  type DbEmpiricalOutcome
+} from './tradeEvidenceStore.js';
 
 const REF = {
   collection: 'marinedrive_server_state',
@@ -102,7 +109,12 @@ export function mirrorEvidenceToDurable(): void {
  */
 export async function hydrateEvidenceFromDurableIfEmpty(): Promise<number> {
   try {
-    if (getOutcomesFromDb({ limit: 1 }).length > 0) return 0;
+    // E1: hydrate when there is NO genuine forward evidence AND no reset history.
+    // - Quarantined-legacy rows (quote_source != ALPACA_LIVE) must NOT block
+    //   restoring genuine evidence (previously a single legacy row skipped hydration).
+    // - If ANY archived row exists, a non-destructive reset has occurred, so do NOT
+    //   re-hydrate (hydration uses INSERT OR REPLACE, which would un-archive it).
+    if (countForwardOutcomesFromDb() > 0 || countArchivedOutcomesFromDb() > 0) return 0;
   } catch {
     return 0;
   }

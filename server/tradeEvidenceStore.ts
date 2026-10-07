@@ -1216,6 +1216,29 @@ export function getEvidenceStorageCounts(): { totalRows: number; executionVerifi
   } catch { return null; }
 }
 
+/**
+ * E1: count ACTIVE genuine-forward outcomes (canonical broker-source evidence).
+ * Quarantined-legacy rows (quote_source != ALPACA_LIVE, e.g. the pre-rename
+ * `TRADE_A_001`/`TRADE_B_001` fixtures) are NOT genuine evidence and must not be
+ * treated as "the store already has data" by the durable-hydration guard.
+ */
+export function countForwardOutcomesFromDb(): number {
+  if (!dbInstance) return 0;
+  try {
+    const r = dbInstance.exec("SELECT COUNT(*) FROM empirical_trade_outcomes WHERE archived = 0 AND quote_source = 'ALPACA_LIVE'");
+    return Number(r[0]?.values?.[0]?.[0] ?? 0);
+  } catch { return 0; }
+}
+
+/** E1: count archived (non-destructively reset) rows so hydration cannot resurrect them. */
+export function countArchivedOutcomesFromDb(): number {
+  if (!dbInstance) return 0;
+  try {
+    const r = dbInstance.exec('SELECT COUNT(*) FROM empirical_trade_outcomes WHERE archived = 1');
+    return Number(r[0]?.values?.[0]?.[0] ?? 0);
+  } catch { return 0; }
+}
+
 export interface LearningEvidenceWindow {
   rows: DbEmpiricalOutcome[];
   newestRows: number;
