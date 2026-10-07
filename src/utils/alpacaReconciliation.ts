@@ -40,7 +40,14 @@ export function mapAlpacaPosition(
     symbol,
     tradingsymbol: symbol,
     exchange: mapAlpacaExchange(symbol, String(p.exchange ?? '')),
-    direction: String(p.side ?? '').toLowerCase() === 'short' ? 'SELL' : 'BUY',
+    // Prefer the broker `side`; when it is absent, use the signed qty (Alpaca
+    // reports short positions with negative qty) instead of silently assuming long.
+    direction: (() => {
+      const sideStr = String(p.side ?? '').toLowerCase();
+      if (sideStr === 'short') return 'SELL';
+      if (sideStr === 'long') return 'BUY';
+      return qty < 0 ? 'SELL' : 'BUY';
+    })(),
     quantity,
     lotSizeAtEntry: isOption ? 100 : 1,
     entryPrice: avgP,

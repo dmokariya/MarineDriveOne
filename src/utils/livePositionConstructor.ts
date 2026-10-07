@@ -2,6 +2,7 @@ import { ActivePosition, LiveTradeSignal } from '../types.js';
 import { buildExceptionalManagementPolicy, classifyOpportunity } from './exceptionalOpportunity.js';
 import { buildDecisionTimeSnapshot } from './decisionTimeSnapshot.js';
 import { resolveStrategyVersion } from './strategyAttribution.js';
+import { isOptionSymbol } from './occOptionParser.js';
 
 export interface ConstructLivePositionParams {
   orderId: string;
@@ -33,7 +34,8 @@ export function constructLivePosition({
   // Canonical quantity unit is SHARES: Alpaca reports option fills in contracts
   // (1 contract = 100 shares), so normalize to shares here for consistent risk/P&L
   // math across the whole stack.
-  const isOption = signal.optionStyle === 'CALL' || signal.optionStyle === 'PUT';
+  const isOption = signal.optionStyle === 'CALL' || signal.optionStyle === 'PUT'
+    || isOptionSymbol(tradingsymbol || signal.symbol);
   const normalizedQty = isOption ? filledQty * 100 : filledQty;
   const opportunityClassification = classifyOpportunity({
     rvol: signal.priceAction?.rvol,

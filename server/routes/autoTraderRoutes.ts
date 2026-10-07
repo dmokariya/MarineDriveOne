@@ -189,7 +189,10 @@ export function registerAutoTraderRoutes(app: Express, requireTerminalAuth: Requ
       pendingOrders: Number(body.pendingOrders),
       reconciliationClean: typeof body.reconciliationClean === 'boolean' ? body.reconciliationClean : null,
       feedAgeMs: Number(body.feedAgeMs),
-      note: typeof body.note === 'string' ? body.note : undefined
+      note: typeof body.note === 'string' ? body.note : undefined,
+      // Preserve executor provenance so a server-tagged heartbeat is not
+      // misclassified as a browser heartbeat (which would mask server liveness).
+      executor: body.executor === 'server' ? 'server' : 'browser'
     });
     res.json({ success: true, status });
   });

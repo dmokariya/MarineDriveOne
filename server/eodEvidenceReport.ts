@@ -146,7 +146,7 @@ ${report.clientState
 }
 
 const numberReasonKeys = [
-  'trusted', 'offHours', 'unknownRegime', 'manualOrigin',
+  'trusted', 'preEpoch', 'offHours', 'unknownRegime', 'manualOrigin',
   'unverifiedQuoteSource', 'incompleteEvidenceProof', 'unverifiedExecutionQuality', 'unknown'
 ];
 
@@ -162,6 +162,7 @@ export function buildEodEvidenceReport(input: EodEvidenceReportInput): EodEviden
   const exclusionBreakdown = buildExclusionBreakdown(outcomes);
 
   const excludedBuckets = [
+    exclusionBreakdown.preEpoch,
     exclusionBreakdown.offHours,
     exclusionBreakdown.unknownRegime,
     exclusionBreakdown.manualOrigin,
@@ -173,6 +174,7 @@ export function buildEodEvidenceReport(input: EodEvidenceReportInput): EodEviden
 
   const cumulativeExclusion = buildExclusionBreakdown(cumulative);
   const cumulativeExcludedCount = [
+    cumulativeExclusion.preEpoch,
     cumulativeExclusion.offHours,
     cumulativeExclusion.unknownRegime,
     cumulativeExclusion.manualOrigin,
@@ -183,6 +185,7 @@ export function buildEodEvidenceReport(input: EodEvidenceReportInput): EodEviden
   ].reduce((a, b) => a + b, 0);
 
   const exclusionReasons: Record<string, number> = {
+    PRE_EPOCH: exclusionBreakdown.preEpoch,
     OFF_HOURS: exclusionBreakdown.offHours,
     UNKNOWN_REGIME: exclusionBreakdown.unknownRegime,
     MANUAL_ORIGIN: exclusionBreakdown.manualOrigin,

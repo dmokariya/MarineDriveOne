@@ -92,6 +92,9 @@ export function hasCompleteShadowEvidenceProof(outcome: EmpiricalTradeOutcome): 
 }
 
 export function isTrustedLearningOutcome(outcome: EmpiricalTradeOutcome): boolean {
+  // Fail closed at the gate itself: LITE-book evidence is research-only and must
+  // never enter FULL trusted learning, even if it somehow carries verified fields.
+  if ((outcome as { book?: string }).book === 'LITE') return false;
   if (!isAfterLearningEpoch(outcome.timestampMs)) return false;
   if (outcome.executionQuality?.includes('OFF_HOURS')) return false;
   if (outcome.marketRegime === 'UNKNOWN') return false;

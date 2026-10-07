@@ -24,6 +24,7 @@ import {
   type OutcomeExclusionReason
 } from '../src/utils/shadowSampleProgress';
 import { isTrustedLearningOutcome } from '../src/utils/shadowEvidence';
+import { setLearningEpochForTests, resetLearningEpochForTests } from '../src/utils/learningEpoch';
 import type { EmpiricalTradeOutcome } from '../src/utils/probabilityCalibrator';
 
 const BASE_MS = Date.now() - 60_000;
@@ -112,7 +113,7 @@ const allSources: EmpiricalTradeOutcome[] = [
 ];
 const breakdown = buildExclusionBreakdown(allSources);
 const bucketSum =
-  breakdown.trusted + breakdown.offHours + breakdown.unknownRegime + breakdown.manualOrigin +
+  breakdown.trusted + breakdown.preEpoch + breakdown.offHours + breakdown.unknownRegime + breakdown.manualOrigin +
   breakdown.unverifiedQuoteSource + breakdown.incompleteEvidenceProof +
   breakdown.unverifiedExecutionQuality + breakdown.unknown;
 assert.equal(bucketSum, allSources.length, 'every outcome must be in exactly one bucket');
@@ -133,6 +134,14 @@ assert.equal(classifyOutcomeExclusionReason(allSources[4]), 'UNVERIFIED_QUOTE_SO
 assert.equal(classifyOutcomeExclusionReason(allSources[5]), 'UNVERIFIED_EXECUTION_QUALITY');
 // incomplete evidence proof (stale exit quote)
 assert.equal(classifyOutcomeExclusionReason(allSources[8]), 'INCOMPLETE_EVIDENCE_PROOF');
+// pre-learning-epoch (legacy/audit) outcome: the classifier must agree with the
+// canonical gate, which rejects pre-epoch timestamps first. Pinned via the test
+// epoch override so the assertion is independent of the suite's epoch env.
+setLearningEpochForTests(Date.parse('2026-09-25T15:40:00.000Z'));
+const preEpochOutcome = makeOutcome({ timestampMs: Date.parse('2026-01-01T00:00:00Z') });
+assert.equal(isTrustedLearningOutcome(preEpochOutcome), false, 'pre-epoch outcome is not trusted');
+assert.equal(classifyOutcomeExclusionReason(preEpochOutcome), 'PRE_EPOCH', 'pre-epoch is classified, never reported as trusted');
+resetLearningEpochForTests();
 
 // ---- 3. Classifier reconciles with the canonical gate for AUTO outcomes ----
 const randomPool = Array.from({ length: 200 }, (_, i) => makeOutcome({

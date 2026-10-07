@@ -173,3 +173,19 @@ export function occOptionChar(symbol?: string): 'C' | 'P' | undefined {
   const m = s.match(OCC_SYMBOL_REGEX);
   return m ? (m[3] as 'C' | 'P') : undefined;
 }
+
+/**
+ * Canonical option style of a symbol: CALL / PUT for a US OCC option or a legacy
+ * CE/PE symbol, otherwise EQUITY. Use this instead of `symbol.includes('CE'/'PE')`,
+ * which misclassifies every OCC option as equity.
+ */
+export function optionStyleOfSymbol(symbol?: string): 'CALL' | 'PUT' | 'EQUITY' {
+  const s = String(symbol || '').trim().toUpperCase();
+  if (!s) return 'EQUITY';
+  const occ = occOptionChar(s);
+  if (occ === 'C') return 'CALL';
+  if (occ === 'P') return 'PUT';
+  if (/(?:CE)$/i.test(s)) return 'CALL';
+  if (/(?:PE)$/i.test(s)) return 'PUT';
+  return 'EQUITY';
+}

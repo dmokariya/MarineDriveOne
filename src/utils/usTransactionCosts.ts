@@ -90,7 +90,11 @@ export function calculateNetPnLUSD(
     ? (exitPrice - entryPrice) * quantity
     : (entryPrice - exitPrice) * quantity;
 
-  const costs = calculateUSFnoTransactionCosts(entryPrice, exitPrice, quantity, segment, exchange);
+  // SEC §31 / TAF apply to the SALE leg. For a long that is the exit; for a short
+  // the sale is the ENTRY, so pass the legs in sale/buy order to the fee model.
+  const salePrice = direction === 'BUY' ? exitPrice : entryPrice;
+  const buyPrice = direction === 'BUY' ? entryPrice : exitPrice;
+  const costs = calculateUSFnoTransactionCosts(buyPrice, salePrice, quantity, segment, exchange);
   const netPnLUSD = +(grossPnLUSD - costs.totalCostUSD).toFixed(4);
 
   return { grossPnLUSD, netPnLUSD, costsUSD: costs };

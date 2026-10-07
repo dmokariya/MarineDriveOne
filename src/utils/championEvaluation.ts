@@ -83,6 +83,8 @@ export interface ChallengerPromotionDecision {
   learningEligibility: LearningEligibility;
   approvalState: ApprovalState;
   explicitApprovalRequired: true;
+  researchOnly: true;
+  mayAlterTrading: false;
   wouldReplaceChampion: boolean;
   lifecycleStage: ChallengerLifecycleStage;
   version: string;
@@ -254,6 +256,8 @@ export function evaluateChallengerPromotion(
     learningEligibility,
     approvalState: 'NOT_SUBMITTED',
     explicitApprovalRequired: true,
+    researchOnly: true,
+    mayAlterTrading: false,
     wouldReplaceChampion: false,
     lifecycleStage: stageChallenger(evidence, overallEligibleForApproval).stage,
     version: CHALLENGER_EVALUATION_VERSION

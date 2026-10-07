@@ -76,3 +76,11 @@
   font-size: 92%;
 }
 
+/* Mobile-only compact mode: applies below the app's lg breakpoint (1024px), so
+   enabling it never compacts the desktop layout. */
+@media (max-width: 1023.98px) {
+  .gg-compact-mobile {
+    font-size: 92%;
+  }
+}
+

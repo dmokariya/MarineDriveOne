@@ -1,4 +1,6 @@
 // src/utils/strangle/strangleLiveDeploy.ts
+// @deprecated (MD-EDGE-AUDIT-2026-10-08) UNWIRED — zero importers. Quarantined:
+// see docs/DEAD_CODE_QUARANTINE.md. Do not delete or wire without a decision.
 // Preflight verification for dual-leg strangle deployment
 
 import { evaluateExecutionQuoteEligibility } from '../executionEligibility';

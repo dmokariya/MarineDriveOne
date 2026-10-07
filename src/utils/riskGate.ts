@@ -12,6 +12,7 @@ import {
 } from '../types';
 import { evaluateMarketCalendar } from './marketCalendar';
 import { evaluateDteRegime, calculatePortfolioGreeks, calculateVolatilityAdjustedStop } from './optionEngine';
+import { optionStyleOfSymbol } from './occOptionParser';
 import { ABSOLUTE_MAX_BID_ASK_SPREAD_PCT, LIVE_DAILY_LOSS_LIMIT_PCT } from '../config/riskPolicy';
 
 /**
@@ -528,8 +529,11 @@ export function evaluatePreTradeRiskGate(params: RiskGateValidationParams): PreT
 
   let concurrentDirectionalCount = 0;
   for (const pos of openPositions) {
-    const isPosBullish = (pos.tradingsymbol.includes('CE') || (!pos.tradingsymbol.includes('PE') && pos.direction === 'BUY'));
-    const isPosBearish = pos.tradingsymbol.includes('PE');
+    // OCC-aware: `includes('CE'/'PE')` misclassified every US OCC option as a
+    // bullish equity, so put exposure was never counted as bearish.
+    const posStyle = optionStyleOfSymbol(pos.tradingsymbol || pos.symbol);
+    const isPosBullish = posStyle === 'CALL' || (posStyle === 'EQUITY' && pos.direction === 'BUY');
+    const isPosBearish = posStyle === 'PUT';
     if (isBullishSignal && isPosBullish) concurrentDirectionalCount++;
     if (isBearishSignal && isPosBearish) concurrentDirectionalCount++;
   }

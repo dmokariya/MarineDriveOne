@@ -75,7 +75,8 @@ import { submitEconomicOrder, deriveEconomicIntentId, type LiveOrderAdapter } fr
 import { assertNewExposureAuthority, getLiveControl, type NewExposureAuthority } from './liveControlState.js';
 import { buildLiveEntryIntentKey, claimLiveEntryIntent, updateLiveEntryIntent, releaseLiveEntryIntent } from './liveEntryIntentStore.js';
 import { upsertLivePositionMeta } from './livePositionStore.js';
-import { parseOCCSymbol } from '../src/utils/occOptionParser.js';
+import { parseOCCSymbol, isOptionSymbol, US_OPTION_LOT_SIZE } from '../src/utils/occOptionParser.js';
+import { mapAlpacaExchange } from '../src/utils/alpacaReconciliation.js';
 import { recordOutcomeToDb, hasOutcomeById, revalidateForceCloseOutcomes, type DbEmpiricalOutcome } from './tradeEvidenceStore.js';
 import { getAutoTraderStatus, recordHeartbeat, markServerExecutorInactive } from './autoTraderState.js';
 import { recordCycleTiming, getCycleTimingSnapshot, resetCycleTimingsForTests } from './cycleTimings.js';
@@ -376,7 +377,9 @@ function persistExecutorState(): void {
   }
   // Durable copy (Firestore when configured). Fire-and-forget: execution never
   // waits on persistence, and a failure is recorded by the durable store.
-  void saveDurableJson(EXECUTOR_STATE_REF, payload).catch(() => {});
+  // `onlyIfNewerField` stops a stale follower snapshot from clobbering the lease
+  // leader's book on a multi-instance deployment.
+  void saveDurableJson(EXECUTOR_STATE_REF, payload, { onlyIfNewerField: 'savedAtMs' }).catch(() => {});
 }
 
 /**
@@ -797,7 +800,7 @@ function executeServerShadowEntry(
     orderId: shadowOrderId,
     symbol: signal.symbol,
     tradingsymbol: signal.zerodhaPayload?.tradingsymbol || signal.symbol,
-    exchange: (q.exchange || signal.zerodhaPayload?.exchange || 'NSE') as ActivePosition['exchange'],
+    exchange: mapAlpacaExchange(signal.zerodhaPayload?.tradingsymbol || signal.symbol, q.exchange || signal.zerodhaPayload?.exchange),
     direction: signal.direction,
     quantity: executionQuantity,
     lotSizeAtEntry: prep.resolvedLotSize,
@@ -975,13 +978,24 @@ export async function executeServerLiveEntry(
     return { position: null, disposition: 'REJECTED_EXECUTION', reason: prep.blockReason || 'LIVE entry preparation not approved.' };
   }
   const side: 'buy' | 'sell' = signal.direction === 'BUY' ? 'buy' : 'sell';
+  // US OPTION SIZING: `prep.quantity` is canonical SHARES (100/contract). Alpaca
+  // option `qty` is in CONTRACTS, so submit the broker-native quantity or the
+  // order is 100x oversized. Mirrors the browser path (alpacaEntryExecution.ts).
+  const resolvedLot = Number(prep.resolvedLotSize) || Number(q?.lotSize) || 1;
+  const isOptionEntry = resolvedLot === US_OPTION_LOT_SIZE
+    || signal.optionStyle === 'CALL' || signal.optionStyle === 'PUT'
+    || Boolean(isOptionSymbol(signal.symbol));
+  const effectiveLot = isOptionEntry ? (resolvedLot > 1 ? resolvedLot : US_OPTION_LOT_SIZE) : 1;
+  const brokerQuantity = isOptionEntry
+    ? Math.max(1, Math.round(prep.quantity / effectiveLot))
+    : prep.quantity;
   const strategyVersion = signal.strategyVersion || 'SHADOW_EXPLORATION_V1';
   const sessionKey = etDateKey(nowMs);
   const intent = {
     action: 'ENTRY' as const,
     symbol: signal.symbol,
     side,
-    quantity: prep.quantity,
+    quantity: brokerQuantity,
     strategyVersion,
     sessionKey
   };
@@ -1000,7 +1014,7 @@ export async function executeServerLiveEntry(
     clientOrderId: deriveEconomicIntentId(intent),
     symbol: signal.symbol,
     direction: signal.direction,
-    quantity: prep.quantity,
+    quantity: brokerQuantity,
     strategyVersion,
     sessionKey,
     stopLossPrice: Number(signal.stopLossPrice) || null,
@@ -1027,7 +1041,7 @@ export async function executeServerLiveEntry(
     }
     const res = await submitEconomicOrder(adapter, intent, {
       symbol: signal.symbol,
-      qty: prep.quantity,
+      qty: brokerQuantity,
       side,
       type: 'market',
       time_in_force: 'day'
@@ -1040,7 +1054,7 @@ export async function executeServerLiveEntry(
       await upsertLivePositionMeta({
         symbol: signal.symbol.toUpperCase(),
         direction: signal.direction,
-        quantity: prep.quantity,
+        quantity: brokerQuantity,
         stopLossPrice: Number(signal.stopLossPrice) || null,
         targetPrice: Number(signal.targetPrice) || null,
         orderId: res.orderId || res.clientOrderId,
@@ -1092,8 +1106,7 @@ function recordClosedOutcome(position: ActivePosition, exitPrice: number, exitRe
 
   const priceDiff = position.direction === 'BUY' ? exitPrice - entryPrice : entryPrice - exitPrice;
   const grossPnl = +(priceDiff * quantity).toFixed(2);
-  const isOption = position.symbol.includes('CE') || position.symbol.includes('PE') ||
-    (position.instrumentToken !== undefined && /^[A-Z]{1,6}\d{6}[CP]\d{8}$/.test(String(position.instrumentToken)));
+  const isOption = isOptionSymbol(String(position.instrumentToken || position.symbol));
   const costSegment: 'OPTION' | 'EQUITY_INTRADAY' = isOption ? 'OPTION' : 'EQUITY_INTRADAY';
   const costs = +calculateTransactionCosts(entryPrice, exitPrice, quantity, costSegment, 'OPRA').totalCostUSD.toFixed(2);
   const netPnl = +(grossPnl - costs).toFixed(2);
@@ -1723,13 +1736,16 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
       });
       lastDisposition = cycleDisposition;
       stage.scan = Date.now();
+      // Shrink the crash window: persist as soon as entries exist instead of only
+      // at cycle end, so a crash after an open cannot lose a server SHADOW position.
+      if (entriesExecuted > 0) persistExecutorState();
 
       // MD-LITE-02: isolated LITE_V1 book runs ALONGSIDE FULL whenever SHADOW/Paper
       // evidence collection is running (this branch is reached only when automatic
       // SHADOW entry admission is allowed). Same market snapshot (signals+quotes),
       // same canonical gates, its own bounded state + durable evidence store. It
       // never touches FULL positions, LIVE, or the SQLite learning store, and it
-      // never places LIVE orders. Operator opt-out: MARINEDRIVE_LITE_BOOK=0.
+      // never places LIVE orders. Operator opt-in: MARINEDRIVE_LITE_BOOK=1.
       if (!liveMode && isLiteBookEnabled()) {
         try {
           const lite = await runLiteBookCycle(signals, quotes, nowMs, fullOpenedTheses);
@@ -1773,7 +1789,9 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
     }
     }
 
-    // Exit monitoring for server-owned Shadow positions.
+    // Exit monitoring for server-owned Shadow positions. Management/reduce-only
+    // exits deliberately NEVER consult the ownership gate (documented invariant:
+    // existing exposure is never stranded), so this runs on every instance.
     const exitT0 = Date.now();
     const exitResult = runServerExitCycle(quotes, nowMs);
     exitsMs = Date.now() - exitT0;

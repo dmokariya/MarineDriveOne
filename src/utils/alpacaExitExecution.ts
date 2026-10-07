@@ -5,13 +5,27 @@
 
 import type { Dispatch, SetStateAction } from 'react';
 import type { ActivePosition, TradeOrder, LogType } from '../types';
-import { placeAlpacaOrder, listAlpacaOrders, normalizeAlpacaOrderStatus, toAlpacaSide } from './alpacaOrderApi';
+import { placeAlpacaOrder, listAlpacaOrders, normalizeAlpacaOrderStatus, toAlpacaSide, cancelAlpacaOrder } from './alpacaOrderApi';
 import { isOptionSymbol } from './occOptionParser';
 import { emitEvidenceSafely } from './executionBoundary';
 import { recordClosedTradeToJournal, getQuantTradeJournal } from './quantMemory';
 import { findExistingClosureRecord } from './closureLifecycle';
 import { resolveLiveExitOutcome } from './liveExitResolution';
 import { getTerminalAuthHeaders } from './authSession';
+
+/**
+ * The executable-side limit price for a LIVE exit: a long is sold at the BID, a
+ * short is bought back at the ASK. Pricing an option exit at the last trade can
+ * leave it unfilled. Pure; returns undefined when no fresh two-sided depth exists.
+ */
+export function executableExitLimitPrice(
+  positionDirection: 'BUY' | 'SELL',
+  depth: { buy?: Array<{ price?: number }>; sell?: Array<{ price?: number }> } | undefined
+): number | undefined {
+  const levels = positionDirection === 'BUY' ? depth?.buy : depth?.sell;
+  const price = Number(levels?.[0]?.price);
+  return Number.isFinite(price) && price > 0 ? price : undefined;
+}
 
 export interface AlpacaExitExecutionContext {
   setPositions: Dispatch<SetStateAction<ActivePosition[]>>;
@@ -23,6 +37,11 @@ export interface AlpacaExitExecutionContext {
   triggerLinkedExits: (pos: ActivePosition, exitReason: string) => void;
   /** Release the per-position exit reservation so the guardian can retry. */
   releaseExitReservation?: (positionId: string) => void;
+  /**
+   * Fresh executable-side limit price for the closing order (bid for a long exit,
+   * ask for a short). Falls back to the last mark when absent.
+   */
+  getExecutableExitLimitPrice?: (pos: ActivePosition) => number | undefined;
 }
 
 export async function executeAlpacaLiveExit(
@@ -43,6 +62,12 @@ export async function executeAlpacaLiveExit(
     // reject and leave the position open).
     const exitAttemptKey = (globalThis.crypto as { randomUUID?: () => string } | undefined)?.randomUUID?.()
       || `exit-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    // Price the option exit at the executable side (bid to sell a long, ask to buy
+    // back a short) rather than the last trade, which can sit unfilled.
+    const executableLimit = ctx.getExecutableExitLimitPrice?.(pos);
+    const limitPrice = typeof executableLimit === 'number' && Number.isFinite(executableLimit) && executableLimit > 0
+      ? executableLimit
+      : pos.currentPrice;
     const placed = await placeAlpacaOrder({
       symbol: orderSymbol,
       // Canonical internal quantity is shares; Alpaca order qty for options is
@@ -52,7 +77,7 @@ export async function executeAlpacaLiveExit(
       type: isOption ? 'limit' : 'market',
       time_in_force: 'day',
       attemptKey: exitAttemptKey,
-      ...(isOption ? { limit_price: pos.currentPrice } : {}),
+      ...(isOption ? { limit_price: limitPrice } : {}),
     });
 
     if (!placed.ok || !placed.orderId) {
@@ -64,6 +89,7 @@ export async function executeAlpacaLiveExit(
     const exitOrderId = placed.orderId;
     let exitPollCount = 0;
     let holdRetries = 0;
+    let cancelFinalized = false;
     const maxExitPolls = 8;
     const MAX_HOLD_RETRIES = 2;
 
@@ -179,8 +205,17 @@ export async function executeAlpacaLiveExit(
             holdRetries++;
             ctx.addLog('SYSTEM', `[LIVE EXIT] ${pos.symbol}: exit order ${exitOrderId} still working after ${exitPollCount} polls — re-verifying (${holdRetries}/${MAX_HOLD_RETRIES}) before any retry.`, pos.symbol);
             setTimeout(() => { void verifyExitFill(); }, 15_000);
+          } else if (!cancelFinalized) {
+            // The order may still be working. CANCEL it (so a later retry cannot
+            // submit a SECOND closing order = over-exit), then take ONE final poll
+            // so a cancellation that finalized a partial fill is booked rather than
+            // dropped. A no-fill cancellation releases for retry.
+            cancelFinalized = true;
+            const cancelled = await cancelAlpacaOrder(exitOrderId).catch(() => false);
+            ctx.addLog('SYSTEM', `[LIVE EXIT] ${pos.symbol}: exit order ${exitOrderId} still working after bounded re-checks — ${cancelled ? 'cancel sent; finalizing any partial fill' : 'cancel unconfirmed'}; one final broker check before release.`, pos.symbol);
+            setTimeout(() => { void verifyExitFill(); }, 1_500);
           } else {
-            ctx.addLog('SYSTEM', `[LIVE EXIT] ${pos.symbol}: exit order ${exitOrderId} still working after bounded re-checks — releasing reservation for reconciliation-driven retry.`, pos.symbol);
+            ctx.addLog('SYSTEM', `[LIVE EXIT] ${pos.symbol}: exit order ${exitOrderId} still working/unresolved after cancellation — releasing reservation for reconciliation-driven retry.`, pos.symbol);
             ctx.addToast('WARNING', 'Exit Still Working', `${pos.symbol}: square-off not confirmed; released for retry after reconciliation.`);
             ctx.releaseExitReservation?.(pos.id);
           }

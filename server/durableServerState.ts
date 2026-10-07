@@ -167,11 +167,22 @@ export async function loadDurableJson<T>(ref: DurableDocRef): Promise<T | null> 
   }
 }
 
+/**
+ * True when an incoming snapshot's monotonic field is OLDER than the stored one,
+ * so writing it would clobber newer shared state. Pure; used by the monotonic
+ * compare-and-set in `saveDurableJson`.
+ */
+export function isStaleSnapshot(existingFieldValue: unknown, incomingFieldValue: unknown): boolean {
+  const existing = Number(existingFieldValue);
+  const incoming = Number(incomingFieldValue);
+  return Number.isFinite(existing) && Number.isFinite(incoming) && existing > incoming;
+}
+
 /** Save a durable document. Returns false (never throws) on failure. */
 export async function saveDurableJson(
   ref: DurableDocRef,
   value: unknown,
-  opts?: { forceFirestore?: boolean; minIntervalMs?: number }
+  opts?: { forceFirestore?: boolean; minIntervalMs?: number; onlyIfNewerField?: string }
 ): Promise<boolean> {
   const db = getAdminFirestore();
   if (!db || isQuotaCircuitBreakerActive()) return writeFileJson(ref.fileName, value);
@@ -184,6 +195,41 @@ export async function saveDurableJson(
   if (!opts?.forceFirestore && minInterval > 0 && now - lastWrite < minInterval) {
     // Throttled: persist to local file mirror without burning Firestore quota
     return writeFileJson(ref.fileName, value);
+  }
+
+  // Monotonic guard: when a document carries a monotonic timestamp field, never
+  // overwrite a NEWER shared snapshot with an older one (e.g. a stale multi-instance
+  // follower erasing the lease leader's executor book). Done in a transaction so the
+  // compare-and-set is atomic across instances.
+  const newerField = opts?.onlyIfNewerField;
+  if (newerField) {
+    const incoming = Number((value as Record<string, unknown> | null)?.[newerField]);
+    try {
+      const applied = await db.runTransaction(async (tx) => {
+        const docRef = db.collection(ref.collection).doc(ref.docId);
+        const snap = await tx.get(docRef);
+        const existing = snap.exists
+          ? (snap.data()?.payload as Record<string, unknown> | undefined)?.[newerField]
+          : undefined;
+        if (isStaleSnapshot(existing, incoming)) {
+          return false;
+        }
+        tx.set(docRef, { payload: value, updatedAtMs: now }, { merge: false });
+        return true;
+      });
+      if (applied) {
+        lastFirestoreDocWriteMs.set(docKey, now);
+        writeFileJson(ref.fileName, value);
+      }
+      // A skipped stale write is not a failure: the newer snapshot is intact.
+      return true;
+    } catch (err: unknown) {
+      if (isFirestoreQuotaExhausted(err)) {
+        quotaCircuitBreakerUntilMs = Date.now() + QUOTA_COOLDOWN_MS;
+        console.warn(`[DurableServerState] Firestore write quota exhausted on ${ref.collection}/${ref.docId}. Circuit breaker active for 1h; falling back to local file mirror.`);
+      }
+      return writeFileJson(ref.fileName, value);
+    }
   }
 
   try {

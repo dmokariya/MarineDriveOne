@@ -7,6 +7,7 @@ import { useAutoTraderOwnership } from './useAutoTraderOwnership.js';
 import { LiveTradeSignal, ActivePosition, CandleData, LogType } from '../types.js';
 import { scanGoldenFunnelUniverse } from '../utils/quantEngine.js';
 import { lookupLiveQuote } from '../utils/quoteLookup.js';
+import { isOptionSymbol } from '../utils/occOptionParser.js';
 import { normalizeQuantityToLot } from '../utils/shadowEvidence.js';
 import { evaluateExecutionQuoteEligibility } from '../utils/executionEligibility.js';
 import { registerCandidateSelectionSetForReplay, registerRejectedSignalForReplay } from '../utils/opportunityReplay.js';
@@ -53,6 +54,8 @@ export interface UseAutoTraderEngineProps {
   addToast: (type: 'SUCCESS' | 'ERROR' | 'INFO' | 'WARNING', title: string, message: string) => void;
   handleExecuteSignalShadow: (signal: LiveTradeSignal, origin: 'MANUAL' | 'AUTO') => Promise<boolean>;
   handleExecuteSignal: (signal: LiveTradeSignal, origin: 'MANUAL' | 'AUTO') => Promise<boolean>;
+  /** Canonical reduce-only exit path, used to dispatch pending square-offs. */
+  handleExitPosition: (pos: ActivePosition, reason?: string) => Promise<void>;
   /**
    * When true, the server-side executor owns entry dispatch. The browser still
    * scans and records observations for the UI, but MUST NOT dispatch entries —
@@ -109,6 +112,7 @@ export function useAutoTraderEngine({
   addToast,
   handleExecuteSignalShadow,
   handleExecuteSignal,
+  handleExitPosition,
   serverExecutorActive = false,
   serverOpenSymbols,
   killLatched = false,
@@ -138,8 +142,14 @@ export function useAutoTraderEngine({
       const currentlyClean = reconciliationReport.isReconciliationClean;
       const wasDirty = prevReconciliationCleanRef.current === false;
       if (currentlyClean && wasDirty) {
-        // Reconciliation just became clean — dispatch pending square-offs
-        dispatchPendingSquareOffs(handleExecuteSignal, addLog, addToast)
+        // Reconciliation just became clean — dispatch pending square-offs through
+        // the reduce-only EXIT path (never the entry path).
+        dispatchPendingSquareOffs(
+          handleExitPosition,
+          positions.filter((p) => p.status === 'OPEN'),
+          addLog,
+          addToast
+        )
           .then(result => {
             if (result.dispatched > 0 || result.failed > 0) {
               addLog('SYSTEM', `🔄 PENDING SQUARE-OFF RECONNECT: Dispatched ${result.dispatched}, Failed ${result.failed}`);
@@ -151,7 +161,7 @@ export function useAutoTraderEngine({
       }
       prevReconciliationCleanRef.current = currentlyClean;
     }
-  }, [tradingMode, reconciliationReport, addLog, addToast, handleExecuteSignal]);
+  }, [tradingMode, reconciliationReport, addLog, addToast, handleExitPosition, positions]);
 
   useStableInterval(() => {
       reportWorker('entry', !navigator.onLine ? 'PAUSED — offline' : !ownership.current ? 'PAUSED — another tab owns automation' : 'Scanning');
@@ -224,7 +234,7 @@ export function useAutoTraderEngine({
                   symbol: sig.symbol,
                   tradingsymbol: sig.zerodhaPayload?.tradingsymbol || sig.symbol,
                   underlyingSymbol: sig.underlyingSymbol || sig.symbol,
-                  isOption: /(?:CE|PE)$/i.test((sig.zerodhaPayload?.tradingsymbol || sig.symbol).replace(/\s+/g, '')),
+                  isOption: isOptionSymbol(sig.zerodhaPayload?.tradingsymbol || sig.symbol),
                   optionStyle: sig.optionStyle,
                   quantity: Number(sig.zerodhaPayload?.quantity) || 1,
                   instrumentToken: sig.instrumentToken,
@@ -286,7 +296,7 @@ export function useAutoTraderEngine({
           const candidateQuantity = Number.isInteger(candidateLotSize) && candidateLotSize > 0
             ? (normalizeQuantityToLot(requestedQuantity, candidateLotSize) || candidateLotSize)
             : requestedQuantity;
-          const candidateIsOption = sig.optionStyle === 'CALL' || sig.optionStyle === 'PUT' || /(?:CE|PE)$/i.test((sig.zerodhaPayload?.tradingsymbol || sig.symbol).replace(/\s+/g, ''));
+          const candidateIsOption = sig.optionStyle === 'CALL' || sig.optionStyle === 'PUT' || isOptionSymbol(sig.zerodhaPayload?.tradingsymbol || sig.symbol);
           const executionEligibility = evaluateExecutionQuoteEligibility({
             quote: candidateQuote as any,
             direction: sig.direction,

@@ -1,4 +1,6 @@
 // src/utils/strangle/strangleReconciliation.ts
+// @deprecated (MD-EDGE-AUDIT-2026-10-08) UNWIRED — zero importers. Quarantined:
+// see docs/DEAD_CODE_QUARANTINE.md. Do not delete or wire without a decision.
 // Broker fill reconciliation for strangle positions
 
 import { ActivePosition } from '../../types';

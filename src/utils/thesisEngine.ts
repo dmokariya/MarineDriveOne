@@ -1,3 +1,5 @@
+// @deprecated (MD-EDGE-AUDIT-2026-10-08) UNWIRED — zero callers. Quarantined:
+// see docs/DEAD_CODE_QUARANTINE.md. Do not delete or wire without a decision.
 import { LiveTradeSignal, ActivePosition } from '../types';
 import { OpportunityClassification } from '../types';
 import { inferStrategyMandate, StrategyMandateMetadata } from '../config/strategyMandates';

@@ -70,6 +70,7 @@ export interface InstrumentExpressionResearchReport {
   maySwitchInstruments: false;
   switchRequiresExplicitApproval: true;
   researchOnly: true;
+  mayAlterTrading: false;
   version: string;
 }
 
@@ -245,6 +246,7 @@ export function buildInstrumentExpressionResearch(
     maySwitchInstruments: false,
     switchRequiresExplicitApproval: true,
     researchOnly: true,
+    mayAlterTrading: false,
     version: INSTRUMENT_EXPRESSION_VERSION
   };
 }

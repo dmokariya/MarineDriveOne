@@ -83,8 +83,8 @@ export function getCachedLiteBook(): LiteBookDoc | null {
 /**
  * MD-LITE-02: the LITE_V1 book runs ALONGSIDE the FULL Shadow/Paper book whenever
  * evidence collection is running, using the same market snapshot. It is
- * SHADOW-only and never places LIVE orders. Default ON; an operator can opt out
- * explicitly with MARINEDRIVE_LITE_BOOK=0 (or 'false'/'off').
+ * SHADOW-only and never places LIVE orders. Default OFF (opt-in): enable
+ * explicitly with MARINEDRIVE_LITE_BOOK=1.
  */
 export function isLiteBookEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   // OPT-IN (default OFF): the LITE_V1 book runs alongside FULL only when the

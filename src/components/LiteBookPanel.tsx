@@ -53,7 +53,7 @@ export const LiteBookPanel: React.FC<{ book: LiteBookView }> = ({ book }) => {
           <div className="text-[11px] text-slate-400">Same market snapshot · separate durable doc &amp; P&amp;L · never enters FULL learning · never places LIVE orders.</div>
         </div>
         <div className="text-[11px] text-slate-300 tabular-nums">
-          {book.running ? 'RUNNING' : book.enabled ? 'ENABLED · waiting for FULL' : 'disabled (MARINEDRIVE_LITE_BOOK=0)'} · open {book.openCount} · closed {book.closedCount} · last cycle {book.lastCycleAtMs ? new Date(book.lastCycleAtMs).toISOString().slice(11, 19) : '—'}
+          {book.running ? 'RUNNING' : book.enabled ? 'ENABLED · waiting for FULL' : 'disabled (set MARINEDRIVE_LITE_BOOK=1 to enable)'} · open {book.openCount} · closed {book.closedCount} · last cycle {book.lastCycleAtMs ? new Date(book.lastCycleAtMs).toISOString().slice(11, 19) : '—'}
         </div>
       </div>
 

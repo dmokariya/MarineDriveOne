@@ -56,7 +56,7 @@ const OrderHistoryTableBase: React.FC<OrderHistoryTableProps> = ({
             );
             const isVerifiedShadow = Boolean(
               ord.mode === 'SHADOW' &&
-              (ord.quoteSource === 'ALPACA_LIVE' || ord.verificationStatus === 'VERIFIED_SHADOW' || (ord.price > 0 && ord.timestamp))
+              (ord.quoteSource === 'ALPACA_LIVE' || ord.verificationStatus === 'VERIFIED_SHADOW')
             );
 
             let verificationStatus = 'Estimated';

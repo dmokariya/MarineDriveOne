@@ -6,8 +6,7 @@ import fs from 'fs';
 import path from 'path';
 import initSqlJs from 'sql.js';
 import type { Database } from 'sql.js';
-import { depthFill, type FillLevel } from '../src/utils/depthFill.js';
-import { US_OPTION_LOT_SIZE } from '../src/utils/occOptionParser.js';
+import { hasCompleteShadowEvidenceProof } from '../src/utils/shadowEvidence.js';
 import { istDateKey as getIstDateKey } from '../src/utils/istClock.js';
 import { EVIDENCE_CONFIG_FREEZE_VERSION } from '../src/utils/outcomeProvenance.js';
 import type { CapitalProductivityMetrics } from '../src/utils/capitalProductivityMetrics.js';
@@ -105,6 +104,20 @@ const DATA_DIR = process.env.MARINEDRIVE_DATA_DIR || process.env.GOLDENGATE_DATA
 const DB_FILE_PATH = path.join(DATA_DIR, 'trade_evidence.sqlite');
 
 let dbInstance: Database | null = null;
+
+// Columns written by every evidence insert (order must match the VALUES list).
+const BASE_INSERT_COLUMNS = [
+  'id', 'user_id', 'trading_mode', 'is_execution_verified', 'quote_source', 'depth_available', 'execution_quality',
+  'strategy_version', 'symbol', 'category', 'underlying', 'instrument_type', 'option_type', 'position_side', 'expiry_class', 'market_regime', 'time_bucket',
+  'entry_price', 'exit_price', 'quantity', 'gross_pnl_usd', 'net_pnl_usd',
+  'r_multiple', 'costs_usd', 'result', 'timestamp_ms', 'broker_order_id',
+  'broker_exit_id', 'origin', 'book', 'signal_id', 'decision_id', 'execution_strategy_tag',
+  'leg_role_tag', 'combo_group_id', 'entry_order_id', 'evidence_proof', 'capital_productivity_metrics', 'cross_sectional_context', 'exit_reason', 'created_at'
+];
+// Legacy NOT NULL money columns that a very old SQLite could not DROP. When set,
+// inserts must supply them (with the canonical USD value) or every evidence write
+// fails and learning silently stops.
+const LEGACY_NOT_NULL_COLUMNS: string[] = [];
 
 /**
  * Initialize the SQLite database and create schema
@@ -292,7 +305,10 @@ export async function initTradeEvidenceStore(): Promise<Database> {
           dbInstance.run(`ALTER TABLE empirical_trade_outcomes DROP COLUMN ${c.inr};`);
           console.log(`[Trade Evidence SQLite] Migrated legacy column ${c.inr} → ${c.usd} (dropped legacy column).`);
         } catch (dropErr: any) {
-          console.warn(`[Trade Evidence SQLite] Could not drop legacy column ${c.inr}:`, dropErr.message);
+          // Cannot drop it: keep the column populated on every future insert (with
+          // the canonical USD value) so evidence recording and learning never halt.
+          if (!LEGACY_NOT_NULL_COLUMNS.includes(c.inr)) LEGACY_NOT_NULL_COLUMNS.push(c.inr);
+          console.warn(`[Trade Evidence SQLite] Could not drop legacy column ${c.inr}: ${dropErr.message}. Inserts will populate it with the USD value.`);
         }
       }
     }
@@ -838,42 +854,10 @@ export async function verifyEvidenceDatabaseBuffer(buffer: Uint8Array): Promise<
  * Record a broker-confirmed trade outcome into SQLite
  */
 export function validateShadowEvidenceProof(outcome: DbEmpiricalOutcome): boolean {
-  const proof = outcome.evidenceProof;
-  if (!proof) return false;
-  const referenceMs = Number(outcome.timestampMs);
-  const isFreshAt = (timestamp: number, reference: number) =>
-    Number.isFinite(timestamp) && Number.isFinite(reference) &&
-    timestamp <= reference && reference - timestamp <= 10_000;
-  // Alpaca US option bid/ask sizes are in CONTRACTS while `quantity` is canonical
-  // SHARES (100 per contract). Scale option depth into shares before depthFill so
-  // the executable-depth proof compares like-for-like units. Without this a
-  // genuinely-filled 1-contract (100-share) order on a 73-contract book fails
-  // verification and is silently excluded from trusted learning. Equities
-  // (lot 1) are unchanged.
-  const depthLotMultiplier = Number(proof.lotSizeAtEntry) === US_OPTION_LOT_SIZE ? US_OPTION_LOT_SIZE : 1;
-  const scaleDepth = (levels: FillLevel[] | undefined): FillLevel[] | undefined =>
-    Array.isArray(levels)
-      ? levels.map((l) => ({ price: Number(l.price), quantity: Math.max(0, Number(l.quantity) || 0) * depthLotMultiplier }))
-      : levels;
-  const scaledEntryDepth = scaleDepth(proof.entryDepth);
-  const scaledExitDepth = scaleDepth(proof.exitDepth);
-  const expectedEntry = scaledEntryDepth ? depthFill(scaledEntryDepth, outcome.quantity, proof.direction) : proof.direction === 'BUY' ? Number(proof.askPriceAtEntry) : Number(proof.bidPriceAtEntry);
-  const expectedExit = scaledExitDepth ? depthFill(scaledExitDepth, outcome.quantity, proof.direction === 'BUY' ? 'SELL' : 'BUY') : proof.direction === 'BUY' ? Number(proof.bidPriceAtExit) : Number(proof.askPriceAtExit);
-  return (proof.direction === 'BUY' || proof.direction === 'SELL') &&
-    expectedEntry !== null && expectedExit !== null &&
-    Number(proof.openedAtMs) > 0 &&
-    String(proof.instrumentToken || '') !== '' &&
-    String(proof.instrumentToken) === String(proof.exitInstrumentToken) &&
-    Number.isInteger(proof.lotSizeAtEntry) && proof.lotSizeAtEntry > 0 &&
-    Number.isInteger(outcome.quantity) && outcome.quantity > 0 && outcome.quantity % proof.lotSizeAtEntry === 0 &&
-    [proof.bidPriceAtEntry, proof.askPriceAtEntry, proof.bidPriceAtExit, proof.askPriceAtExit]
-      .every(value => Number(value) > 0) &&
-    Number(proof.executableDepthAtEntry) >= outcome.quantity &&
-    Number(proof.executableDepthAtExit) >= outcome.quantity &&
-    isFreshAt(Number(proof.entryQuoteTimestampMs), Number(proof.openedAtMs)) &&
-    isFreshAt(Number(proof.exitQuoteTimestampMs), referenceMs) &&
-    Math.abs(Number(outcome.entryPrice) - expectedEntry) <= 0.01 &&
-    Math.abs(Number(outcome.exitPrice) - expectedExit) <= 0.01;
+  // Single canonical implementation (A4): delegate to the shared gate so the
+  // record-time and learning-time checks can never drift apart — a drift here was
+  // the historical cause of silently rejecting every genuine outcome.
+  return hasCompleteShadowEvidenceProof(outcome as unknown as Parameters<typeof hasCompleteShadowEvidenceProof>[0]);
 }
 
 export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: boolean } = {}): { success: boolean; id: string; error?: string } {
@@ -902,15 +886,11 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
   }
 
   try {
+    const insertColumns = [...BASE_INSERT_COLUMNS, ...LEGACY_NOT_NULL_COLUMNS];
     const stmt = dbInstance.prepare(`
       INSERT OR REPLACE INTO empirical_trade_outcomes (
-        id, user_id, trading_mode, is_execution_verified, quote_source, depth_available, execution_quality,
-        strategy_version, symbol, category, underlying, instrument_type, option_type, position_side, expiry_class, market_regime, time_bucket,
-        entry_price, exit_price, quantity, gross_pnl_usd, net_pnl_usd,
-        r_multiple, costs_usd, result, timestamp_ms, broker_order_id,
-        broker_exit_id, origin, book, signal_id, decision_id, execution_strategy_tag,
-        leg_role_tag, combo_group_id, entry_order_id, evidence_proof, capital_productivity_metrics, cross_sectional_context, exit_reason, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ${insertColumns.join(', ')}
+      ) VALUES (${insertColumns.map(() => '?').join(', ')})
     `);
 
     const requestedVerified = outcome.isExecutionVerified === true || (outcome.isExecutionVerified as any) === 1 || String(outcome.isExecutionVerified) === '1' || String(outcome.isExecutionVerified) === 'true';
@@ -948,7 +928,10 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
       finalVerified ? 1 : 0,
       outcome.quoteSource || 'UNKNOWN',
       isDepthBool ? 1 : 0,
-      outcome.executionQuality || 'UNVERIFIED_LTP',
+      // Store the SANITIZED verdict, never the caller's raw claim: otherwise a row
+      // can carry execution_quality='VERIFIED_SHADOW' while is_execution_verified=0,
+      // and display/CSV consumers that trust only the quality string overclaim.
+      finalVerified ? (outcome.executionQuality || 'UNVERIFIED_LTP') : 'UNVERIFIED_LTP',
       resolveStrategyVersion(outcome.strategyVersion),
       outcome.symbol,
       outcome.category || 'INDEX_FNO',
@@ -982,7 +965,15 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
       outcome.capitalProductivityMetrics ? JSON.stringify(outcome.capitalProductivityMetrics) : null,
       outcome.crossSectionalContext ? JSON.stringify(outcome.crossSectionalContext) : null,
       outcome.exitReason || null,
-      outcome.createdAt || new Date().toISOString()
+      outcome.createdAt || new Date().toISOString(),
+      // Legacy NOT NULL columns that could not be dropped: populate with the
+      // canonical USD value so the insert never violates NOT NULL.
+      ...LEGACY_NOT_NULL_COLUMNS.map((name) => {
+        if (name === 'gross_pnl_inr') return outcome.grossPnlUSD ?? outcome.netPnlUSD + (outcome.costsUSD || 0);
+        if (name === 'net_pnl_inr') return outcome.netPnlUSD;
+        if (name === 'costs_inr') return outcome.costsUSD || 0;
+        return 0;
+      })
     ]);
     stmt.free();
 

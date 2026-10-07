@@ -3,6 +3,7 @@ import { useStableInterval } from './useStableInterval.js';
 import { reportWorker } from '../utils/automationHealth.js';
 import { ActivePosition, TradeOrder, LiveTradeSignal, EvidenceVerificationStatus, LogType } from '../types.js';
 import { lookupLiveQuote } from '../utils/quoteLookup.js';
+import { mapAlpacaExchange } from '../utils/alpacaReconciliation.js';
 import { evaluateAllOpenPositionsRisk } from '../utils/positionRiskGuardian.js';
 import { prepareShadowPositionEntry, prepareShadowPositionExit } from '../utils/shadowExecutionPreparation.js';
 import { constructLivePosition } from '../utils/livePositionConstructor.js';
@@ -13,7 +14,7 @@ import { syncEmpiricalOutcomesFromServer } from '../utils/probabilityCalibrator.
 import { registerClosedTradeForCounterfactual } from '../utils/opportunityReplay.js';
 import { getTerminalAuthHeaders } from '../utils/authSession.js';
 import { executeAlpacaLiveEntry } from '../utils/alpacaEntryExecution.js';
-import { executeAlpacaLiveExit } from '../utils/alpacaExitExecution.js';
+import { executeAlpacaLiveExit, executableExitLimitPrice } from '../utils/alpacaExitExecution.js';
 import { listAlpacaPositions } from '../utils/alpacaOrderApi.js';
 import { isShadowBookPosition } from '../utils/positionBook.js';
 import { shadowLifecycleTracker } from '../utils/shadowLifecycleTracker.js';
@@ -276,7 +277,8 @@ export function usePositionManager({
       unrealizedPnLPct: 0,
       origin,
       strategyVersion: resolveStrategyVersion(signal.strategyVersion),
-      verificationStatus: 'VERIFIED_SHADOW',
+      // Determined AFTER the entry-evidence check below; never pre-labelled.
+      verificationStatus: 'UNVERIFIED',
       quoteSource: prep.quoteSource,
       signalId: signal.id,
       decisionId
@@ -311,7 +313,7 @@ export function usePositionManager({
       orderId: shadowOrderId,
       symbol: signal.symbol,
       tradingsymbol: signal.zerodhaPayload?.tradingsymbol || signal.symbol,
-      exchange: q.exchange || signal.zerodhaPayload?.exchange || (signal.optionStyle === 'EQUITY' ? 'NSE' : 'NFO'),
+      exchange: mapAlpacaExchange(signal.zerodhaPayload?.tradingsymbol || signal.symbol, q.exchange || signal.zerodhaPayload?.exchange),
       direction: signal.direction,
       quantity: executionQuantity,
       lotSizeAtEntry: prep.resolvedLotSize,
@@ -427,6 +429,11 @@ export function usePositionManager({
       return true;
     }
     shadowLifecycleTracker.registerShadowExecution(newPos);
+    // Entry evidence verified: only now label the order verified (exit proof is
+    // validated at closure).
+    setOrderHistory((prev) => prev.map((o) =>
+      o.id === shadowOrderId ? { ...o, verificationStatus: 'VERIFIED_SHADOW' } : o
+    ));
     entryIntentsRef.current = recordEntryIntent(entryIntentsRef.current || {}, intentKey, newPos.id, Date.now());
     persistEntryIntents();
     setTimeout(() => handleFetchLiveQuotes(true), 50);
@@ -651,6 +658,10 @@ export function usePositionManager({
       addToast,
       triggerUserFeedback,
       releaseExitReservation: (positionId: string) => { exitsInFlight.current.delete(positionId); },
+      getExecutableExitLimitPrice: (p: ActivePosition) => {
+        const q = lookupLiveQuote(p.symbol, p.tradingsymbol, quotes);
+        return executableExitLimitPrice(p.direction, q?.depth);
+      },
       triggerLinkedExits: (linkedPos: ActivePosition, reason: string) => {
         const linkedCombo = resolveLinkedComboExits(linkedPos, positions, reason);
         for (const linked of linkedCombo.linkedPositionsToExit) {

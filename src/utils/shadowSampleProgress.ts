@@ -17,6 +17,7 @@
 import { isTrustedLearningOutcome, hasCompleteShadowEvidenceProof } from './shadowEvidence.js';
 import type { EmpiricalTradeOutcome } from './probabilityCalibrator.js';
 import { istDateKey } from './istClock.js';
+import { isAfterLearningEpoch } from './learningEpoch.js';
 
 /** GG-005 target: minimum trusted AUTO outcomes for a preliminary review. */
 export const GG005_PRELIMINARY_TARGET = 30;
@@ -30,6 +31,7 @@ export const GG005_MATURITY_TARGET = 100;
  * correctly-excluded trades remain traceable. Read-only; never mutates.
  */
 export type OutcomeExclusionReason =
+  | 'PRE_EPOCH'
   | 'OFF_HOURS'
   | 'UNKNOWN_REGIME'
   | 'MANUAL_ORIGIN'
@@ -39,6 +41,8 @@ export type OutcomeExclusionReason =
 
 export interface ExclusionBreakdown {
   trusted: number;
+  /** Pre-learning-epoch (legacy/audit) outcomes the canonical gate rejects. */
+  preEpoch: number;
   offHours: number;
   unknownRegime: number;
   manualOrigin: number;
@@ -98,6 +102,9 @@ export function selectTrustedAutoOutcomes(
 export function classifyOutcomeExclusionReason(
   outcome: EmpiricalTradeOutcome
 ): OutcomeExclusionReason | null {
+  // The canonical gate rejects pre-epoch outcomes FIRST; mirror it so the
+  // breakdown counts never disagree with `isTrustedLearningOutcome`.
+  if (!isAfterLearningEpoch(outcome.timestampMs)) return 'PRE_EPOCH';
   if (outcome.executionQuality?.includes('OFF_HOURS')) return 'OFF_HOURS';
   if (outcome.marketRegime === 'UNKNOWN') return 'UNKNOWN_REGIME';
   // Item A funnel counts toward the GG-005 AUTO sample, so all non-AUTO
@@ -133,6 +140,7 @@ export function buildExclusionBreakdown(
   outcomes: readonly EmpiricalTradeOutcome[]
 ): ExclusionBreakdown {
   let trusted = 0;
+  let preEpoch = 0;
   let offHours = 0;
   let unknownRegime = 0;
   let manualOrigin = 0;
@@ -147,6 +155,7 @@ export function buildExclusionBreakdown(
       trusted++;
     } else {
       switch (reason) {
+        case 'PRE_EPOCH': preEpoch++; break;
         case 'OFF_HOURS': offHours++; break;
         case 'UNKNOWN_REGIME': unknownRegime++; break;
         case 'MANUAL_ORIGIN': manualOrigin++; break;
@@ -160,12 +169,13 @@ export function buildExclusionBreakdown(
 
   const totalRecorded = outcomes.length;
   const sum =
-    trusted + offHours + unknownRegime + manualOrigin +
+    trusted + preEpoch + offHours + unknownRegime + manualOrigin +
     unverifiedQuoteSource + incompleteEvidenceProof + unverifiedExecutionQuality + unknown;
   const partitionsAll = sum === (trusted + (totalRecorded - trusted));
 
   return {
     trusted,
+    preEpoch,
     offHours,
     unknownRegime,
     manualOrigin,

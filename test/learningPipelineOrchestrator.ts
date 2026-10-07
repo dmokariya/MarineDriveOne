@@ -107,6 +107,8 @@ const fakeReport: CapitalAllocationResearchReport = {
   ],
   comparisons: {},
   mandateRankings: {},
+  researchOnly: true,
+  mayAlterTrading: false,
   evidenceSummary: {
     version: 'x',
     researchOnly: true,

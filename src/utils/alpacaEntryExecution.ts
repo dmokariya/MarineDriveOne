@@ -21,6 +21,7 @@ import {
 import { buildEntryIntentKey } from './entryIntentLedger';
 import { resolveStrategyVersion } from './strategyAttribution.js';
 import { etDateKey } from './etClock';
+import { isOptionSymbol } from './occOptionParser';
 
 let entryAttemptsCache: EntryAttemptMap | null = null;
 function getEntryAttempts(): EntryAttemptMap {
@@ -58,7 +59,9 @@ export async function executeAlpacaLiveEntry(
     return false;
   }
   const orderReq = resolution.order;
-  const isOption = signal.optionStyle === 'CALL' || signal.optionStyle === 'PUT';
+  // Detect options by the resolver's canonical OCC symbol too: a US OCC option
+  // with an unset optionStyle must not be sized/recorded as equity.
+  const isOption = signal.optionStyle === 'CALL' || signal.optionStyle === 'PUT' || isOptionSymbol(orderReq.symbol);
   const lotSize = isOption ? 100 : 1;
 
   const livePortfolioRisk = evaluatePortfolioRiskGovernor({

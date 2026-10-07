@@ -1,4 +1,6 @@
 // src/utils/strangle/strangleBasketState.ts
+// @deprecated (MD-EDGE-AUDIT-2026-10-08) UNWIRED — zero importers. Quarantined:
+// see docs/DEAD_CODE_QUARANTINE.md. Do not delete or wire without a decision.
 // Multi-leg order state machine for strangle/straddle deployment
 
 export type BasketState =

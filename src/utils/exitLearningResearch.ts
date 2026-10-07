@@ -74,6 +74,7 @@ export interface ExitLearningResearchReport {
   wouldChangeLiveExits: false;
   fallbackMode: 'NORMAL_DEFENSIVE';
   researchOnly: true;
+  mayAlterTrading: false;
   version: string;
   evidenceSummary: EvidenceSummaryReport;
   /** Entry quality measured independently of the actual exit. */
@@ -236,6 +237,7 @@ export function buildExitLearningResearch(input: {
     wouldChangeLiveExits: false,
     fallbackMode: 'NORMAL_DEFENSIVE',
     researchOnly: true,
+    mayAlterTrading: false,
     version: EXIT_LEARNING_VERSION,
     evidenceSummary: buildEvidenceSummary(trustedOutcomes),
     entryEdge,

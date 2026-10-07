@@ -52,7 +52,12 @@ export function mapServerOutcomeToJournalRecord(o: any): QuantTradeRecord {
     verificationStatus,
     origin: o.origin || 'AUTO',
     quoteSource: typeof o.quoteSource === 'string' ? o.quoteSource : undefined,
-    predictionVersion: typeof o.evidenceConfigVersion === 'string' ? o.evidenceConfigVersion : undefined,
+    // Prediction version is a MODEL version, not the evidence-config generation.
+    // Server outcomes do not persist a prediction version, so this stays undefined
+    // (honest) rather than stamping the unrelated evidence-config generation.
+    predictionVersion: typeof (o as { predictionVersion?: unknown }).predictionVersion === 'string'
+      ? (o as { predictionVersion: string }).predictionVersion
+      : undefined,
     entryTimeContext: o.marketRegime ? { marketRegime: String(o.marketRegime) } : undefined,
     capitalProductivityMetrics: o.capitalProductivityMetrics
   };

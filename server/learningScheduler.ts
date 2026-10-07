@@ -24,8 +24,10 @@ export function runLearningPipelineOnce(): { success: boolean; outcomesCount: nu
     const now = new Date();
     if (MARKET_HOURS_ONLY) {
       const session = getMarketSessionET(now);
-      // Only run during regular or pre/post market hours (not CLOSED)
-      if (session.status === 'CLOSED' && !session.isHoliday) {
+      // Only run during regular or pre/post market hours. A holiday is CLOSED too,
+      // so a bare status check covers both (the previous `&& !isHoliday` ran on
+      // holidays because a holiday has status CLOSED AND isHoliday true).
+      if (session.status === 'CLOSED') {
         return { success: true, outcomesCount: 0, error: 'Market closed; skipped.' };
       }
     }

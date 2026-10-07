@@ -295,6 +295,8 @@ export interface ReplayLearningFeedback {
   recommendedTslAtrOffset: number; // recommended dynamic ATR trailing stop multiplier offset (e.g. +0.25 to +0.5)
   rejectionFilterTuningRule?: string;
   exitTuningRule?: string;
+  researchOnly: true;
+  mayAlterTrading: false;
 }
 
 /**
@@ -347,7 +349,9 @@ export function getReplayAndCounterfactualLearningFeedback(): ReplayLearningFeed
     timelySavesCount: timelySaves,
     recommendedTslAtrOffset,
     rejectionFilterTuningRule,
-    exitTuningRule
+    exitTuningRule,
+    researchOnly: true,
+    mayAlterTrading: false
   };
 }
 

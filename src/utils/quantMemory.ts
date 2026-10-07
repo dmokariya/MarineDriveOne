@@ -6,7 +6,7 @@ import { istMinutesOfDay } from './istClock';
 import { saveTradeJournalRecordToFirestore } from '../services/firestoreDurableStore';
 import { getTerminalAuthHeaders } from './authSession';
 import { isVerifiedShadowPosition } from './shadowEvidence';
-import { isOptionSymbol } from './occOptionParser';
+import { isOptionSymbol, optionStyleOfSymbol } from './occOptionParser';
 import { shadowLifecycleTracker } from './shadowLifecycleTracker';
 import { getReplayAndCounterfactualLearningFeedback, ReplayLearningFeedback } from './opportunityReplay';
 import { deriveEvidenceDimensions } from './evidenceDimensions';
@@ -646,10 +646,11 @@ export function analyzeQuantJournal(journalOverride?: QuantTradeRecord[]): Quant
   const tslExits = journal.filter((t) => (t.exitReason ?? '').includes('TRAILING_STOP')).length;
   const timeStopExits = journal.filter((t) => (t.exitReason ?? '').includes('TIME_STOP')).length;
 
-  // Breakdown by option style
-  const callTrades = journal.filter((t) => (t.symbol ?? '').includes('CE'));
-  const putTrades = journal.filter((t) => (t.symbol ?? '').includes('PE'));
-  const equityTrades = journal.filter((t) => !(t.symbol ?? '').includes('CE') && !(t.symbol ?? '').includes('PE'));
+  // Breakdown by option style (OCC-aware: the previous includes('CE'/'PE') tests
+  // filed every US OCC option under "equity").
+  const callTrades = journal.filter((t) => optionStyleOfSymbol(t.symbol) === 'CALL');
+  const putTrades = journal.filter((t) => optionStyleOfSymbol(t.symbol) === 'PUT');
+  const equityTrades = journal.filter((t) => optionStyleOfSymbol(t.symbol) === 'EQUITY');
 
   const callWinRatePct = callTrades.length > 0 
     ? +((callTrades.filter((t) => t.result === 'WIN').length / callTrades.length) * 100).toFixed(1)

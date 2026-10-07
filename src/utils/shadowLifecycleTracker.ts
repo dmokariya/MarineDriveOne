@@ -16,9 +16,11 @@
 import type { ActivePosition } from '../types';
 import type { EmpiricalTradeOutcome } from './probabilityCalibrator';
 import { isTrustedLearningOutcome, hasCompleteShadowEvidenceProof } from './shadowEvidence';
+import { isAfterLearningEpoch } from './learningEpoch';
 import { getISTDateStr } from './quantMemory';
 
 export type ExclusionReason =
+  | 'PRE_EPOCH'
   | 'MANUAL_ORIGIN'
   | 'OFF_HOURS'
   | 'UNKNOWN_REGIME'
@@ -216,6 +218,9 @@ class ShadowLifecycleTracker {
    * Determine exclusion reason for empirical outcomes that are not eligible for autonomous learning.
    */
   public classifyExclusionReason(outcome: EmpiricalTradeOutcome): ExclusionReason | null {
+    // Mirror the canonical gate: pre-epoch (legacy/audit) outcomes are rejected
+    // first, so the lifecycle breakdown can never disagree with the learning gate.
+    if (!isAfterLearningEpoch(outcome.timestampMs)) return 'PRE_EPOCH';
     if (outcome.origin === 'MANUAL' && outcome.tradingMode !== 'SHADOW') return 'MANUAL_ORIGIN';
     if (outcome.executionQuality?.includes('OFF_HOURS')) return 'OFF_HOURS';
     if (outcome.marketRegime === 'UNKNOWN') return 'UNKNOWN_REGIME';
@@ -454,6 +459,7 @@ class ShadowLifecycleTracker {
     let verifiedClosedTodayCount = 0;
     let excludedClosedTodayCount = 0;
     const excludedReasons: Record<ExclusionReason, number> = {
+      PRE_EPOCH: 0,
       MANUAL_ORIGIN: 0,
       OFF_HOURS: 0,
       UNKNOWN_REGIME: 0,

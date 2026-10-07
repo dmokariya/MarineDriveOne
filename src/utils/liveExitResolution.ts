@@ -45,7 +45,22 @@ export function resolveLiveExitOutcome(args: {
     };
   }
 
-  if (broker.status === 'REJECTED' || broker.status === 'CANCELLED') {
+  // A cancelled or expired order can still carry a FINAL partial fill. Book
+  // exactly what the broker verified rather than silently dropping it (which
+  // left the position over-stated and a retry able to over-close the remainder).
+  if (broker.status === 'CANCELLED' || broker.status === 'EXPIRED') {
+    if (broker.fillDetailsVerified && broker.filledQuantity !== null && broker.filledQuantity > 0 && broker.averagePrice !== null) {
+      return {
+        action: 'CLOSE',
+        filledQuantity: broker.filledQuantity,
+        averagePrice: broker.averagePrice,
+        isPartial: broker.filledQuantity < requestedQuantity
+      };
+    }
+    return { action: 'RELEASE_RETRY' };
+  }
+
+  if (broker.status === 'REJECTED') {
     return { action: 'RELEASE_RETRY' };
   }
 

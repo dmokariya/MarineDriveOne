@@ -1,7 +1,15 @@
 // src/utils/pendingSquareOffDispatch.ts
-// Dispatch pending square-off orders on broker reconnect
+// Dispatch pending square-off orders on broker reconnect.
+//
+// A pending square-off is a MANAGEMENT action (close existing exposure), NOT a new
+// entry. It must go through the canonical exit path (`handleExitPosition`), which
+// is reduce-only and position-aware. Routing it through the entry executor opened
+// underlying stock for US OCC options (whose symbols contain neither CE nor PE),
+// could be blocked by the portfolio risk governor, and could book a phantom
+// position. It is never routed through the entry path again.
 
 import { getTerminalAuthHeaders } from './authSession.js';
+import type { ActivePosition } from '../types.js';
 
 export interface PendingSquareOffEntry {
   symbol: string;
@@ -47,8 +55,19 @@ async function deletePendingSquareOff(positionId: string): Promise<boolean> {
   }
 }
 
+/**
+ * Close each pending square-off through the reduce-only exit path.
+ *
+ * `exitFn` is the canonical `handleExitPosition`. `openPositions` is the current
+ * tracked live book; the entry is matched to the actual position so the correct
+ * instrument (OCC option vs equity), direction, and quantity are used. An entry
+ * with no tracked open position is skipped rather than fabricated — broker
+ * reconciliation is the recovery mechanism and will surface any still-held
+ * position back into `openPositions`.
+ */
 export async function dispatchPendingSquareOffs(
-  placeOrderFn: (signal: any, origin?: 'MANUAL' | 'AUTO') => Promise<boolean>,
+  exitFn: (pos: ActivePosition, reason: string) => Promise<void>,
+  openPositions: readonly ActivePosition[],
   addLog: (type: string, message: string, symbol?: string) => void,
   addToast: (type: 'SUCCESS' | 'ERROR' | 'INFO' | 'WARNING', title: string, message: string) => void
 ): Promise<{ dispatched: number; failed: number }> {
@@ -59,44 +78,26 @@ export async function dispatchPendingSquareOffs(
   let failed = 0;
 
   for (const entry of entries) {
-    // Create a signal-like object for the square-off (opposite side)
-    const squareOffSignal = {
-      id: `sqoff_${entry.positionId}_${Date.now()}`,
-      symbol: entry.tradingsymbol,
-      tradingsymbol: entry.tradingsymbol,
-      direction: entry.side === 'buy' ? 'SELL' : 'BUY', // Opposite to close
-      entryPrice: entry.entryPrice,
-      stopLossPrice: entry.stopLossPrice,
-      targetPrice: entry.targetPrice,
-      quantity: entry.quantity,
-      optionStyle: entry.tradingsymbol.includes('CE') ? 'CALL' : entry.tradingsymbol.includes('PE') ? 'PUT' : 'EQUITY',
-      strategyVersion: 'PENDING_SQUAREOFF',
-      goldenGateScore: 100,
-      zerodhaPayload: {
-        tradingsymbol: entry.tradingsymbol,
-        exchange: 'CBOE',
-        quantity: entry.quantity,
-        price: entry.entryPrice
-      }
-    };
+    const wanted = String(entry.tradingsymbol || entry.symbol || '').toUpperCase();
+    const pos = openPositions.find(
+      (p) => String(p.symbol || '').toUpperCase() === wanted
+        || String((p as any).tradingsymbol || '').toUpperCase() === wanted
+    );
+    if (!pos) {
+      // No tracked open position: either already flat (the flat sweeper clears the
+      // manifest on reconciliation) or not yet reconciled. Never invent an entry.
+      addLog('SYSTEM', `⏭️ PENDING SQUARE-OFF SKIPPED (no open position tracked): ${wanted}`, entry.symbol);
+      continue;
+    }
 
     try {
-      const result = await placeOrderFn(squareOffSignal);
-      if (result) {
-        dispatched++;
-        // GGMD-035: do NOT delete the manifest on order submission — a refresh
-        // mid-exit would drop the exit. The entry is retained until reconciliation
-        // confirms the position is flat (see clearFlatPendingSquareOffs).
-        addLog('SYSTEM', `🔄 PENDING SQUARE-OFF SUBMITTED (awaiting broker confirmation): ${entry.tradingsymbol} ${entry.side.toUpperCase()} x${entry.quantity} (${entry.reason})`, entry.symbol);
-        addToast('SUCCESS', 'Square-Off Submitted', `${entry.tradingsymbol} ${entry.side} x${entry.quantity} — awaiting broker confirmation.`);
-      } else {
-        failed++;
-        addLog('ERROR', `❌ PENDING SQUARE-OFF FAILED: ${entry.tradingsymbol} ${entry.side} x${entry.quantity}`, entry.symbol);
-        addToast('ERROR', 'Square-Off Failed', `${entry.tradingsymbol} ${entry.side} x${entry.quantity}`);
-      }
+      await exitFn(pos, `PENDING_SQUAREOFF_${entry.reason}`);
+      dispatched++;
+      addLog('SYSTEM', `🔄 PENDING SQUARE-OFF DISPATCHED via reduce-only exit: ${wanted} (${entry.reason})`, entry.symbol);
+      addToast('SUCCESS', 'Square-Off Submitted', `${wanted} — closing order submitted via the exit path.`);
     } catch (err: any) {
       failed++;
-      addLog('ERROR', `❌ PENDING SQUARE-OFF ERROR: ${entry.tradingsymbol} ${err?.message}`, entry.symbol);
+      addLog('ERROR', `❌ PENDING SQUARE-OFF ERROR: ${wanted} ${err?.message}`, entry.symbol);
     }
   }
 

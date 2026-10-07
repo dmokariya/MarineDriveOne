@@ -277,4 +277,33 @@ test('untrusted quote → no order', async () => {
   assert.equal(fake.placeCalls, 0);
 });
 
+test('US option LIVE entry submits broker-native CONTRACTS, not canonical shares (100x fix)', async () => {
+  const fake = new FakeAlpaca();
+  await install(fake);
+  const occ = 'AAPL260116C00150000';
+  const sig = {
+    ...signal(),
+    id: 'SIG_AAPL_OPT',
+    symbol: occ,
+    optionStyle: 'CALL',
+    entryPrice: 5,
+    stopLossPrice: 4.5,
+    targetPrice: 6,
+    zerodhaPayload: { tradingsymbol: occ, exchange: 'CBOE', transaction_type: 'BUY', quantity: 100, order_type: 'LIMIT', product: 'MIS', price: 5 }
+  } as any;
+  const q = {
+    source: 'ALPACA_LIVE', instrumentToken: occ, lotSize: 100, timestampMs: NOW, lastPrice: 5,
+    volume: 100, changePct: 1, oi: 500, isLtpAvailable: true, exchange: 'CBOE',
+    depth: { buy: [{ price: 4.95, quantity: 200 }], sell: [{ price: 5.05, quantity: 200 }] }
+  };
+  const res = await executeServerLiveEntry(sig, { [occ]: q }, NOW);
+  assert.equal(res.disposition, 'OPENED');
+  assert.equal(fake.orders.size, 1, 'exactly one option order');
+  const rec = [...fake.orders.values()][0];
+  assert.equal(String(rec.qty), '1', 'Alpaca option qty must be CONTRACTS, not 100 shares');
+  const meta = (await loadLivePositions()).find((m) => m.symbol.toUpperCase() === occ);
+  assert.ok(meta, 'management metadata recorded');
+  assert.equal(meta!.quantity, 1, 'management metadata uses broker-native contracts');
+});
+
 console.log('S3 executor LIVE entry assertions passed.');

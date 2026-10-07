@@ -1,4 +1,6 @@
 // src/utils/strangle/strangleSkewEngine.ts
+// @deprecated (MD-EDGE-AUDIT-2026-10-08) UNWIRED — zero importers. Quarantined:
+// see docs/DEAD_CODE_QUARANTINE.md. Do not delete or wire without a decision.
 // Dynamic skew management for rolling strangle-to-straddle station
 
 export interface StrangleLeg {

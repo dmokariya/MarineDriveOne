@@ -67,6 +67,7 @@ export interface CoverageFunnelReport {
   monitoringIndependent: true;
   tradingUnaffected: true;
   mayAlterTrading: false;
+  researchOnly: true;
   version: string;
 }
 
@@ -171,6 +172,7 @@ export function buildCoverageFunnel(
     monitoringIndependent: true,
     tradingUnaffected: true,
     mayAlterTrading: false,
+    researchOnly: true,
     version: COVERAGE_FUNNEL_VERSION
   };
 }

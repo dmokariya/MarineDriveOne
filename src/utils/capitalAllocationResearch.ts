@@ -57,6 +57,8 @@ export interface CapitalAllocationResearchReport {
   comparisons: Record<string, CapitalEfficiencyGroup | null>;
   mandateRankings: Record<string, CapitalEfficiencyGroup[]>;
   evidenceSummary: EvidenceSummaryReport;
+  researchOnly: true;
+  mayAlterTrading: false;
 }
 
 function n(value: unknown): number | null {
@@ -184,7 +186,9 @@ export function buildCapitalAllocationResearchReport(outcomes: EmpiricalTradeOut
       fastestProfitableSetup: minBy(groups.filter(g => g.netExpectancyUSD > 0), g => g.avgHoldingTimeMinutes)
     },
     mandateRankings: buildMandateRankings(groups),
-    evidenceSummary: buildEvidenceSummary(trusted)
+    evidenceSummary: buildEvidenceSummary(trusted),
+    researchOnly: true,
+    mayAlterTrading: false
   };
 }
 

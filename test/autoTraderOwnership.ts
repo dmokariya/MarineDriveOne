@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { acquireAutoTraderOwnership } from '../src/utils/autoTraderOwnership.js';
+import { acquireAutoTraderOwnership, serverExecutorOwnsShadowDispatch } from '../src/utils/autoTraderOwnership.js';
 
 test('only one tab owns dispatch and closing its owner allows takeover', async () => {
   let held = false;
@@ -22,4 +22,15 @@ test('only one tab owns dispatch and closing its owner allows takeover', async (
   assert.equal(b, true);
   stopNext();
   assert.equal(b, false);
+});
+
+test('server owns SHADOW dispatch only while it is leader (follower/unavailable => browser fallback)', () => {
+  const base = { active: true, effectiveMode: 'SHADOW' };
+  assert.equal(serverExecutorOwnsShadowDispatch({ ...base, ownership: { role: 'LEADER' } }), true, 'leader owns dispatch');
+  assert.equal(serverExecutorOwnsShadowDispatch({ ...base, ownership: { role: 'FOLLOWER' } }), false, 'follower must NOT suppress the browser');
+  assert.equal(serverExecutorOwnsShadowDispatch({ ...base, ownership: { role: 'UNAVAILABLE' } }), false, 'unavailable lease must NOT suppress the browser (fail open to browser)');
+  assert.equal(serverExecutorOwnsShadowDispatch({ ...base }), true, 'absent ownership is treated as leader (older payload)');
+  assert.equal(serverExecutorOwnsShadowDispatch({ active: false, effectiveMode: 'SHADOW', ownership: { role: 'LEADER' } }), false, 'inactive server never owns dispatch');
+  assert.equal(serverExecutorOwnsShadowDispatch({ active: true, effectiveMode: 'LIVE', ownership: { role: 'LEADER' } }), false, 'LIVE is not browser SHADOW fallback territory');
+  assert.equal(serverExecutorOwnsShadowDispatch(null), false);
 });

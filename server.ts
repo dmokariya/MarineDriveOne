@@ -32,6 +32,7 @@ import { registerAutoTraderRoutes } from "./server/routes/autoTraderRoutes.js";
 import { registerOperationsRoutes } from "./server/routes/operationsRoutes.js";
 import { initAutoTraderState, startAutoTraderWatchdog, getAutoTraderStatus } from "./server/autoTraderState.js";
 import { hydrateServerExecutorStateDurable, startServerExecutorLoop, setServerExecutorConfig } from "./server/autoTraderExecutor.js";
+import { hydrateQuoteObservationRegistry } from "./server/quoteObservationRegistry.js";
 import { isLiteBookEnabled } from "./server/marineDriveLiteStore.js";
 import { runLiveExitMonitorCycle } from "./server/liveExitMonitor.js";
 import { startLearningScheduler } from "./server/learningScheduler.js";
@@ -104,8 +105,12 @@ async function startServer() {
   // without opening the Brain screen.
   console.log(`[Server] MarineDrive LITE book: ${isLiteBookEnabled() ? 'ON (runs alongside FULL; SHADOW only)' : 'OFF (set MARINEDRIVE_LITE_BOOK=1 to enable)'}`);
 
-  // Initialize SQLite database for broker-confirmed trade evidence and hydrate seed if empty
-  initTradeEvidenceStore().then(async () => {
+  // Initialize SQLite database for broker-confirmed trade evidence and hydrate seed
+  // if empty. AWAITED before executor hydration below: `hasOutcomeById` returns
+  // false while the DB is uninitialized, so a fire-and-forget init could let a
+  // crash-window-closed Shadow position resurrect as OPEN on restart.
+  try {
+    await initTradeEvidenceStore();
     console.log('[Server] SQLite Trade Evidence database initialized.');
     try {
       const hyd = await hydrateFromSeedIfEmpty();
@@ -121,9 +126,15 @@ async function startServer() {
     } catch (e: any) {
       console.warn('[Server] Seed hydration warning:', e.message);
     }
-  }).catch(err => {
-    console.warn('[Server] Warning initializing trade evidence database:', err.message);
-  });
+  } catch (err: any) {
+    console.warn('[Server] Warning initializing trade evidence database:', err?.message);
+  }
+
+  // A1: restore the trusted-quote observation memory so a restart cannot make the
+  // server silently downgrade genuine verified Shadow trades to UNVERIFIED.
+  hydrateQuoteObservationRegistry().then((n) => {
+    if (n > 0) console.log(`[Server] Trusted-quote observation memory restored: ${n} symbols.`);
+  }).catch(() => undefined);
 
   // Initialize quantitative signal telemetry store and persistent data files
   initTelemetryStore();
@@ -307,6 +318,17 @@ async function startServer() {
   // API misses must never fall through to the HTML application shell.
   app.use('/api', (_req, res) => res.status(404).json({ success: false, message: 'API route not found on this deployment.' }));
 
+  // Express 4 does not catch rejected promises from async handlers, and Node 22
+  // treats an unhandled rejection as fatal. This error middleware gives every
+  // route a safe terminal response instead of a hung request / process crash.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    const message = err instanceof Error ? err.message : 'Internal server error';
+    console.error('[Server] Unhandled route error:', message);
+    if (res.headersSent) return;
+    res.status(500).json({ success: false, message });
+  });
+
   // Vite middleware for development mode & static file fallback for production
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
@@ -415,4 +437,18 @@ async function startServer() {
 process.once('SIGTERM', () => { flushDatabaseDeferred(); void shutdownTelemetry(); });
 process.once('SIGINT', () => { flushDatabaseDeferred(); void shutdownTelemetry(); });
 
-startServer();
+// A rejected top-level startup must be logged loudly rather than become an
+// unhandled rejection (which Node 22 treats as fatal with an opaque trace).
+startServer().catch((err) => {
+  console.error('[Server] Fatal startup error:', err instanceof Error ? err.stack || err.message : String(err));
+  process.exitCode = 1;
+});
+
+// Last-resort guards so an unexpected async failure is observable instead of
+// silently killing the process. They never perform trading actions.
+process.on('unhandledRejection', (reason) => {
+  console.error('[Server] unhandledRejection:', reason instanceof Error ? reason.stack || reason.message : String(reason));
+});
+process.on('uncaughtException', (err) => {
+  console.error('[Server] uncaughtException:', err instanceof Error ? err.stack || err.message : String(err));
+});

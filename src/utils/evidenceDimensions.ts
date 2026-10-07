@@ -38,7 +38,7 @@ export function deriveEvidenceDimensions(params: {
 }): EvidenceDimensions {
   const symbol = String(params.symbol || '').toUpperCase().replace(/\s+/g, '');
 
-  const isOcc = /^[A-Z]{1,5}\d{6}[CP]\d{8}$/.test(symbol);
+  const isOcc = /^[A-Z]{1,6}\d{6}[CP]\d{8}$/.test(symbol);
   const cepe = symbol.match(/\d(CE|PE)$/);
   const isOption = isOcc || cepe !== null;
 
@@ -49,7 +49,7 @@ export function deriveEvidenceDimensions(params: {
 
   const instrumentType: EvidenceInstrumentType = isOption ? 'OPTION' : (symbol ? 'EQUITY' : 'UNKNOWN');
 
-  const underlyingMatch = symbol.match(/^([A-Z]{1,5})/);
+  const underlyingMatch = symbol.match(/^([A-Z]{1,6})/);
   const underlying = underlyingMatch ? underlyingMatch[1] : 'UNKNOWN';
 
   const positionSide: EvidencePositionSide = params.isOptionSell === true || params.direction === 'SELL'

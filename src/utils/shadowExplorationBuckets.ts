@@ -49,6 +49,7 @@ export interface ShadowExplorationBucketsReport {
   mayInfluenceLiveSizing: false;
   requiresExplicitApprovalForUsage: true;
   researchOnly: true;
+  mayAlterTrading: false;
   version: string;
   evidenceSummary: EvidenceSummaryReport;
 }
@@ -182,6 +183,7 @@ export function buildShadowExplorationBuckets(input: {
     mayInfluenceLiveSizing: false,
     requiresExplicitApprovalForUsage: true,
     researchOnly: true,
+    mayAlterTrading: false,
     version: SHADOW_BUCKETS_VERSION,
     evidenceSummary: buildEvidenceSummary(rawOutcomes)
   };

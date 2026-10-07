@@ -43,6 +43,7 @@ import { useAutoTraderEngine } from './hooks/useAutoTraderEngine';
 import { useAlpacaAccountStatus } from './hooks/useAlpacaAccountStatus';
 import { useAutoTraderServerState } from './hooks/useAutoTraderServerState';
 import { buildShadowCapacityReport } from './utils/autoTraderCapacityReport';import { useAutomaticEodSnapshot } from './hooks/useAutomaticEodSnapshot';
+import { serverExecutorOwnsShadowDispatch } from './utils/autoTraderOwnership';
 import { readUiFlags, UiFlags } from './utils/terminalSettingsStore';
 import { ToastPosition, BlockedReasonMode } from './components/ToastContainer';
 import type { ShadowCapacityReport } from './utils/autoTraderCapacityReport';
@@ -528,7 +529,7 @@ export default function App() {
   // Require the server executor to be ACTIVE (not merely a SHADOW snapshot), and
   // clear it once polls fail so a replaced/scaled-down instance cannot keep the
   // browser from dispatching (useAutoTraderServerState nulls it after 3 failures).
-  const serverExecutorActive = serverExecutor !== null && serverExecutor.active === true && serverExecutor.effectiveMode === 'SHADOW';
+  const serverExecutorActive = serverExecutorOwnsShadowDispatch(serverExecutor);
   // M2: the server executor's open Shadow symbols, so the browser never double-books
   // the same symbol into its own book during the startup/handoff window.
   const serverOpenSymbols = new Set<string>();
@@ -620,6 +621,7 @@ export default function App() {
     addToast,
     handleExecuteSignalShadow,
     handleExecuteSignal,
+    handleExitPosition,
     serverExecutorActive,
     serverOpenSymbols,
     killLatched: killSwitchActive,
@@ -1008,7 +1010,7 @@ export default function App() {
   }, []);
 
   return (
-    <div className={`min-h-screen bg-[#0A0B0E] text-[#D1D5DB] font-mono flex flex-col antialiased selection:bg-[#3B82F6] selection:text-white relative overflow-x-hidden ${uiFlags.compactMode || uiFlags.mobileCompactMode ? 'gg-compact' : ''}`}>
+    <div className={`min-h-screen bg-[#0A0B0E] text-[#D1D5DB] font-mono flex flex-col antialiased selection:bg-[#3B82F6] selection:text-white relative overflow-x-hidden ${uiFlags.compactMode ? 'gg-compact' : ''} ${uiFlags.mobileCompactMode ? 'gg-compact-mobile' : ''}`}>
       
       <TerminalHeader
         tradingMode={tradingMode}
