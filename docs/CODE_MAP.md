@@ -49,6 +49,7 @@ Start here for a fix; open the detailed sections below only when a row is not en
 | Alerts (Telegram / email / incidents) | `server/alertPipeline.ts` | `server/alertIncidentTracker.ts`, `src/utils/alertEmit.ts`, `src/utils/clientAlertBridge.ts` | `test/alertPipeline.ts`, `test/clientAlertBridge.ts` |
 | Mobile Ops dashboard | `src/components/MobileOperatorDashboard.tsx` | `src/components/OperationsCenterModal.tsx`, `server/routes/operationsRoutes.ts` | `test/reactComponentInfrastructure.ts` |
 | Learning scheduler | `server/learningScheduler.ts` | `server/routes/learningPipelineRoutes.ts` | `test/learningRuntimeSeparation.ts`, `test/learningPipelineOrchestrator.ts` |
+| Server-side EOD recording (no browser) | `server/eodScheduler.ts` (16:05 ET, US trading days, idempotent) | `server/eodEvidenceReport.ts`, `server/eodLearningDigest.ts`, `server/tradeEvidenceStore.ts` (`generateEodArchiveSnapshot`), `server.ts` (start) | `test/eodScheduler.ts` |
 | Cloud Run / deployment / startup | `server.ts` | `index.html` (bootstrap), `docs/DEPLOYMENT_TODO.md`, `docs/READINESS_CHECKLIST.md` | `test/pushQualityHardening.ts` |
 
 Reliability owners: `server/terminalAuth.ts` owns signed terminal sessions; `src/hooks/useAutoTraderOwnership.ts` and `src/utils/autoTraderOwnership.ts` own browser dispatch exclusivity/offline notices; `src/utils/outboxOwnership.ts` owns durable retry account matching. `scripts/run-tests.mjs` owns isolated suite execution. Deployment handoff: `docs/BATCH_HANDOFF.md`.

@@ -35,6 +35,7 @@ import { hydrateServerExecutorStateDurable, startServerExecutorLoop, setServerEx
 import { isLiteBookEnabled } from "./server/marineDriveLiteStore.js";
 import { runLiveExitMonitorCycle } from "./server/liveExitMonitor.js";
 import { startLearningScheduler } from "./server/learningScheduler.js";
+import { startEodScheduler } from "./server/eodScheduler.js";
 import { registerShadowSampleRoutes } from "./server/routes/shadowSampleRoutes.js";
 import { registerLearningPipelineRoutes } from "./server/routes/learningPipelineRoutes.js";
 import { registerResearchRoutes } from "./server/routes/researchRoutes.js";
@@ -159,6 +160,8 @@ async function startServer() {
   // bounded cadence during market hours so evidence observation continues
   // without a browser tab open.
   startLearningScheduler();
+  // MD-EOD-SCHED-01: produce the daily EOD archive/digest without a browser tab.
+  startEodScheduler();
 
   // US/Alpaca instrument + option-contract data is resolved from the Alpaca API
   // (server/adapters/alpacaAdapter.ts). The legacy India (NSE/BSE/NFO) instrument
