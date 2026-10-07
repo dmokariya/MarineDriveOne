@@ -36,6 +36,7 @@ import { isLiteBookEnabled } from "./server/marineDriveLiteStore.js";
 import { runLiveExitMonitorCycle } from "./server/liveExitMonitor.js";
 import { startLearningScheduler } from "./server/learningScheduler.js";
 import { startEodScheduler } from "./server/eodScheduler.js";
+import { startBackupScheduler, runShutdownBackup } from "./server/backupManager.js";
 import { registerShadowSampleRoutes } from "./server/routes/shadowSampleRoutes.js";
 import { registerLearningPipelineRoutes } from "./server/routes/learningPipelineRoutes.js";
 import { registerResearchRoutes } from "./server/routes/researchRoutes.js";
@@ -162,6 +163,20 @@ async function startServer() {
   startLearningScheduler();
   // MD-EOD-SCHED-01: produce the daily EOD archive/digest without a browser tab.
   startEodScheduler();
+  // MD-BACKUP-01: DR snapshots of durable local state (secrets excluded).
+  startBackupScheduler();
+  // Final snapshot on shutdown. Bounded so it can never block exit for long; a
+  // failure is recorded and never affects trading (which is already stopping).
+  let shuttingDown = false;
+  const onShutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`[Backup] ${signal} — writing final snapshot before exit…`);
+    void runShutdownBackup().finally(() => process.exit(0));
+    setTimeout(() => process.exit(0), 12_000).unref();
+  };
+  process.on('SIGTERM', () => onShutdown('SIGTERM'));
+  process.on('SIGINT', () => onShutdown('SIGINT'));
 
   // US/Alpaca instrument + option-contract data is resolved from the Alpaca API
   // (server/adapters/alpacaAdapter.ts). The legacy India (NSE/BSE/NFO) instrument

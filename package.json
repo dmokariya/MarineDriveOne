@@ -18,7 +18,9 @@
     "edge-report": "tsx scripts/edgeReport.ts",
     "historical-research": "tsx scripts/historicalResearch.ts",
     "verify-fix": "node scripts/verify-fix.mjs",
-    "start:local": "bash scripts/start-local-prod.sh"
+    "start:local": "bash scripts/start-local-prod.sh",
+    "backup": "tsx scripts/backup.ts",
+    "restore": "tsx scripts/restore.ts"
   },
   "dependencies": {
     "@google-cloud/secret-manager": "^7.1.0",

@@ -87,6 +87,7 @@ const suites = [
   "test/eodLearningDigestTest.ts",
   "test/eodScheduler.ts",
   "test/localRuntime.ts",
+  "test/backupRestore.ts",
   "test/eodEvidenceAttribution.ts",
   "test/evidenceSummary.ts",
   "test/dualLegComboExitTest.ts",

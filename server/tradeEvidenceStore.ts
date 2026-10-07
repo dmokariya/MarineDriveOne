@@ -798,6 +798,43 @@ function writeDatabaseToDiskSync(): void {
 }
 
 /**
+ * MD-BACKUP-01: a transactionally consistent snapshot of the evidence database.
+ * sql.js `export()` serializes the in-memory DB atomically, so this is safe to
+ * take while the executor is writing (no torn page read like copying a live
+ * file). Returns null when the store is not initialized.
+ */
+export function exportEvidenceDatabaseBuffer(): Uint8Array | null {
+  if (!dbInstance) return null;
+  try {
+    return dbInstance.export();
+  } catch {
+    return null;
+  }
+}
+
+/** MD-BACKUP-01: validate a backup buffer as a loadable, non-corrupt SQLite DB. */
+export async function verifyEvidenceDatabaseBuffer(buffer: Uint8Array): Promise<boolean> {
+  try {
+    const initSqlJs = (await import('sql.js')).default;
+    const possibleWasmPaths = [
+      path.join(process.cwd(), 'node_modules/sql.js/dist/sql-wasm.wasm'),
+      path.join(process.cwd(), 'dist/sql-wasm.wasm'),
+    ];
+    const foundWasm = possibleWasmPaths.find((p) => fs.existsSync(p));
+    const SQL = await initSqlJs(foundWasm ? { locateFile: () => foundWasm } : undefined);
+    const db = new SQL.Database(buffer);
+    const res = db.exec('PRAGMA integrity_check;');
+    const ok = res?.[0]?.values?.[0]?.[0] === 'ok';
+    // Confirm the expected table exists too, so an empty/foreign DB is rejected.
+    const tables = db.exec("SELECT name FROM sqlite_master WHERE type='table' AND name='empirical_trade_outcomes';");
+    db.close();
+    return ok && Boolean(tables?.[0]?.values?.length);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Record a broker-confirmed trade outcome into SQLite
  */
 export function validateShadowEvidenceProof(outcome: DbEmpiricalOutcome): boolean {
