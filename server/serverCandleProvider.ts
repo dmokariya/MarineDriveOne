@@ -18,8 +18,10 @@ import type { CandleData } from '../src/types.js';
 
 const CANDLE_TTL_MS = 300_000; // 5m bars update every 5 minutes
 // The configured universe can exceed 40 underlyings; a 40 cap left ~146 of 234
-// candidates without candles (unstrategized). 80 covers a broad set while staying
-// free-tier safe (<= ~1 request per symbol per 5 min TTL).
+// candidates without candles (unstrategized). 80 covers the configured universe
+// (raising it to 120 was measured and gave NO additional attribution, so the cap
+// is not the residual limiter). Fetched with bounded concurrency so a refresh
+// never stalls a cycle for long.
 const MAX_SYMBOLS = 80;
 // Fetch across several prior sessions so >=25 bars exist from the opening bell.
 // `getHistoricalBars(..., '5Min', N)` returns only bars SINCE THE SESSION OPEN
@@ -27,6 +29,9 @@ const MAX_SYMBOLS = 80;
 // <25 bars and NO strategy could qualify all morning (observed DATA_GAP:
 // candidates=234 strategized=0 validCandles=0). A bounded multi-day range fixes it.
 const HISTORY_DAYS = 5;
+// Bounded parallel fetches: enough to keep a full refresh quick, low enough to
+// stay under the data API's per-minute limit (~150 symbols every 5 min).
+const FETCH_CONCURRENCY = 5;
 
 interface CandleCacheEntry {
   atMs: number;
@@ -94,24 +99,29 @@ export async function fetchServerCandles(
     .map((s) => String(s || '').trim().toUpperCase())
     .filter((s) => /^[A-Z0-9.\-]+$/.test(s) && s.length <= 16))].slice(0, MAX_SYMBOLS);
 
+  const toFetch: string[] = [];
   for (const symbol of unique) {
     const cached = cacheHit(symbol, nowMs);
-    if (cached) {
-      result[symbol] = cached;
-      continue;
-    }
-    try {
-      const start = new Date(nowMs - HISTORY_DAYS * 86_400_000);
-      const end = new Date(nowMs);
-      const bars = await adapter.getHistoricalBarsRange(symbol, '5Min', start.toISOString(), end.toISOString());
-      const candles = mapAlpacaBarsToCandles(Array.isArray(bars) ? bars : []);
-      if (candles.length >= 25) {
-        candleCache.set(symbol, { atMs: nowMs, candles });
-        result[symbol] = candles;
+    if (cached) result[symbol] = cached;
+    else toFetch.push(symbol);
+  }
+
+  const startISO = new Date(nowMs - HISTORY_DAYS * 86_400_000).toISOString();
+  const endISO = new Date(nowMs).toISOString();
+  for (let i = 0; i < toFetch.length; i += FETCH_CONCURRENCY) {
+    const chunk = toFetch.slice(i, i + FETCH_CONCURRENCY);
+    await Promise.all(chunk.map(async (symbol) => {
+      try {
+        const bars = await adapter.getHistoricalBarsRange(symbol, '5Min', startISO, endISO);
+        const candles = mapAlpacaBarsToCandles(Array.isArray(bars) ? bars : []);
+        if (candles.length >= 25) {
+          candleCache.set(symbol, { atMs: nowMs, candles });
+          result[symbol] = candles;
+        }
+      } catch {
+        // Fail-soft: skip this symbol's candles for this cycle.
       }
-    } catch {
-      // Fail-soft: skip this symbol's candles for this cycle.
-    }
+    }));
   }
   return result;
 }
