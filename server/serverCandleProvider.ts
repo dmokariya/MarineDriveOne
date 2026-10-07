@@ -17,8 +17,16 @@ import { getAlpacaServerAdapter } from './adapters/alpacaAdapter.js';
 import type { CandleData } from '../src/types.js';
 
 const CANDLE_TTL_MS = 300_000; // 5m bars update every 5 minutes
-const MAX_SYMBOLS = 40;
-const DEFAULT_LIMIT = 60;
+// The configured universe can exceed 40 underlyings; a 40 cap left ~146 of 234
+// candidates without candles (unstrategized). 80 covers a broad set while staying
+// free-tier safe (<= ~1 request per symbol per 5 min TTL).
+const MAX_SYMBOLS = 80;
+// Fetch across several prior sessions so >=25 bars exist from the opening bell.
+// `getHistoricalBars(..., '5Min', N)` returns only bars SINCE THE SESSION OPEN
+// (Alpaca defaults to a very recent window), so before ~11:35 ET a symbol had
+// <25 bars and NO strategy could qualify all morning (observed DATA_GAP:
+// candidates=234 strategized=0 validCandles=0). A bounded multi-day range fixes it.
+const HISTORY_DAYS = 5;
 
 interface CandleCacheEntry {
   atMs: number;
@@ -93,9 +101,10 @@ export async function fetchServerCandles(
       continue;
     }
     try {
-      const data = await adapter.getHistoricalBars(symbol, '5Min', DEFAULT_LIMIT);
-      const bars = Array.isArray((data as { bars?: unknown[] })?.bars) ? (data as { bars: unknown[] }).bars : [];
-      const candles = mapAlpacaBarsToCandles(bars);
+      const start = new Date(nowMs - HISTORY_DAYS * 86_400_000);
+      const end = new Date(nowMs);
+      const bars = await adapter.getHistoricalBarsRange(symbol, '5Min', start.toISOString(), end.toISOString());
+      const candles = mapAlpacaBarsToCandles(Array.isArray(bars) ? bars : []);
       if (candles.length >= 25) {
         candleCache.set(symbol, { atMs: nowMs, candles });
         result[symbol] = candles;
