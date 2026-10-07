@@ -114,6 +114,8 @@ test('walk-forward is surfaced read-only in the research panel (existing surface
   assert.ok(panel.includes('rollingWalkForward'), 'panel renders the multi-window walk-forward');
   assert.ok(panel.includes('SURVIVOR'));
   assert.ok(panel.includes('/api/research/historical'), 'panel uses the existing read-only research route');
+  assert.ok(panel.includes('Walk-Forward Dashboard'), 'panel is a dashboard view');
+  assert.ok(panel.includes('Refresh'), 'dashboard can be refreshed');
   const lab = read('src/components/research/EvidenceResearchLab.tsx');
   assert.ok(lab.includes('HistoricalResearchPanel'), 'panel is mounted in an existing research surface (no new tab)');
 });

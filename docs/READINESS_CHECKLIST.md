@@ -1,5 +1,7 @@
 # MarineDrive Runtime Readiness Checklist
 
+**Current runtime snapshot (observed 2026-10-06, local dev):** Alpaca server credentials configured (`hasCredentials=true`, feed IEX, OPRA entitled); REST quotes trusted (`ALPACA_LIVE`) and hundreds of verified SHADOW outcomes recorded; market-data WS `WS_CONNECTED`/`STREAMING`; server executor looping; SHADOW book auto-entering and auto-exiting (incl. illiquid options via fresh OPRA NBBO). Matrix rows below remain as recorded formal status until their `docs/verification/` evidence is captured.
+
 ## Capability readiness matrix (split, never one merged flag)
 
 Each capability has its own independent state. Status is one of: `PENDING` | `CODE_FIXED_UNVERIFIED` | `RUNTIME_VERIFIED` | `BLOCKED` (missing live prerequisite — see record for the exact reason) | `N/A`. Update rows only when their named runtime evidence is recorded (see record template below).
@@ -7,18 +9,18 @@ Each capability has its own independent state. Status is one of: `PENDING` | `CO
 | Capability | Status | Owning item | Runtime evidence needed |
 |---|---|---|---|
 | Build / type safety | CODE_FIXED_UNVERIFIED | GG-MD-TS-001 | `tsc` 0 errors, `npm run build` both bundles, clean `npm ci` |
-| Authentication (terminal + broker) | BLOCKED | GG-MD-SEC-004 | No TERMINAL_MASTER_HASH/TERMINAL_PASSWORD/MARINEDRIVE_OPERATOR_ALLOWLIST; Alpaca Paper auth success; terminal auth on every route |
+| Authentication (terminal + broker) | PENDING | GG-MD-SEC-004 | Google-only terminal auth + `MARINEDRIVE_OPERATOR_ALLOWLIST`; Alpaca auth success; terminal auth on every route. Local Google sign-in observed; needs recorded runtime evidence |
 | Account inspection | BLOCKED | GG-ORD | No ALPACA_API_KEY/ALPACA_API_SECRET; `/api/alpaca/account` shows ACTIVE Paper, buying power, gates |
 | US calendar / session (ET clock) | CODE_FIXED_UNVERIFIED | GG-MD-CLK-001 | Pure ET/DST/holiday/cache verified; live `/v2/clock` match still unobserved |
 | Equity HTTP data | BLOCKED | FEED-001 | No Alpaca creds; snapshot quotes fresh, provenance correct, off-hours labelled |
 | Equity WebSocket data | BLOCKED | GG-MD-WS-002 | No Alpaca creds; stream authenticates, acks symbols, timestamps advance |
-| Option contracts (discovery) | CODE_FIXED_UNVERIFIED | GG-MD-OPT-001 | OCC parser verified; live contract fetch unobserved (no creds) |
+| Option contracts (discovery) | CODE_FIXED_UNVERIFIED | GG-MD-OPT-001 | OCC parser verified; contract discovery live (creds configured, OPRA entitled) — recorded runtime evidence of a fresh contract fetch still pending |
 | Option market data | BLOCKED | GG-MD-FEED-002 | No Alpaca creds; OPRA vs INDICATIVE distinguished; fail-closed when unentitled |
 | Shadow execution | BLOCKED | GG-MD-WS-002 | Blocked by WS+HTTP gates (no creds); genuine entry/exit evidence only |
 | Alpaca Paper orders | BLOCKED | GG-MD-ORD-001 | No Alpaca creds + operator action; controlled Paper round-trip, reconciled, flat exit |
 | Reconciliation | BLOCKED | GG-MD-ORD-001 | No live order; no orphan/phantom/qty/fill mismatch across restart |
 | Learning eligibility | CODE_FIXED_UNVERIFIED | GG-MD-DATA-002 | Trusted-counter purity verified (GGMD-05 auto-verified); fresh US generation + Firestore continuity need live session |
-| Deployment | BLOCKED | GG-MD-RUN-001 | No `.env`; running `:3002` server is stale (predates `/api/auth/status`) — must rebuild + restart |
+| Deployment | PENDING | GG-MD-RUN-001 | Local server restarted 2026-10-06 from current `main` (creds restored, WS connected, executor looping); a Cloud Run deployment verification record is still required |
 | Live trading (real orders) | CODE_FIXED_UNVERIFIED | GG-MD-GATE-001 | The artificial policy block was removed (2026-09-18): live placement is enabled but **arm-gated** by the deliberate `ARM LIVE → CONFIRM LIVE` flow. The arm is in-memory + expiring (default 5 min) and is never persisted, so a restart always lands SHADOW-safe. `/api/alpaca/order` and `/api/alpaca/cancel` require an active arm and return `LIVE_NOT_ARMED` otherwise; every genuine gate (operator auth, account gate, server risk admission, quote trust, reconciliation, kill switch) is unchanged. Needs deployed proof: arm, place one controlled live order, confirm expiry auto-disarms. |
 
 ## Runtime evidence record (required per check)
@@ -55,7 +57,7 @@ Every runtime check record must capture: deployment version/commit · Paper vs L
 - [ ] Confirm required Cloud Run secret variable names without displaying their values.
 - [ ] Confirm production refuses protected operations when terminal secrets are absent.
 - [ ] Confirm risk state survives a Cloud Run restart and does not diverge across instances.
-- [ ] Confirm one 15:30 IST EOD snapshot is produced and remains idempotent across refresh/restart.
+- [ ] Confirm one ET market-close EOD snapshot is produced and remains idempotent across refresh/restart.
 - [ ] Confirm logs, collections and exports remain within retention limits.
 - [ ] **REQUIRED when deploying to Cloud Run: run `--min-instances=1` with CPU always allocated (no scale-to-zero, no CPU throttling).** The server-owned AutoTrader executor runs inside the server process; scale-to-zero or a throttled CPU silently stops server-side cycles with the browser closed (verified failure mode 2026-09-30: cycles stopped, no new outcomes). The browser being open does NOT keep the executor alive.
 
@@ -71,15 +73,15 @@ Every runtime check record must capture: deployment version/commit · Paper vs L
 - [ ] GG-030 durable kill-switch/daily-loss state is verified across restart and multiple instances.
 - [ ] Broker reconciliation reports no orphan, phantom, quantity, fill or status mismatch.
 - [ ] Emergency stop cancels pending orders and squares off intended positions in a supervised drill.
-- [ ] Registered Zerodha IPv4 matches actual Cloud Run egress.
+- [x] N/A (US/Alpaca): there is no registered-IP allowlist — Alpaca REST requires no Cloud Run egress IP registration. (Legacy Zerodha/Kite item; no action.)
 - [ ] Daily loss circuit breaker and restart recovery are observed in the deployed environment.
-- [ ] Minimum-size supervised Live pilot is explicitly approved and compared against Kite records.
+- [ ] Minimum-size supervised Live pilot is explicitly approved and compared against Alpaca fills + the canonical server LIVE book (`/api/alpaca/live-book`).
 - [ ] **Alpaca asset metadata gate (MD-ASSET-01)**: wire `GET /v2/assets` fields as a hard LIVE gate — reject orders whose `status !== 'active'` or `tradable === false`; require `easy_to_borrow`/`shortable` before any short sell; validate `min_order_size`/`min_trade_increment` and `fractionable` before placing equity orders. (Shadow already uses `tradable` filtering via `server/serverAssetProvider.ts`; the live gate is not yet wired.)
 
 ## Evidence record template
 
 ```text
-DATE/TIME IST:
+DATE/TIME ET:
 DEPLOYED COMMIT:
 ENVIRONMENT:
 CHECK:
@@ -102,9 +104,9 @@ FOLLOW-UP LEDGER ID:
    - **Caution**: Active order execution, risk gating, and position exit logic must NEVER await, block on, or fail due to errors in OpenTelemetry exporters, Firestore writes, learning pipeline generation, or UI telemetry logs.
    - **Reason**: Market orders and emergency stops must execute within millisecond budgets. External network timeouts or cloud quota exhaustion must not delay capital-protecting actions.
 
-4. **Futures vs Options Execution Scope**
-   - **Caution**: Index & stock futures are discovered and classified for universe coverage reporting, but live/shadow autotrader execution is strictly scoped to CE/PE option contracts.
-   - **Reason**: Futures execution requires multi-leg contract specifications, distinct margin models, physical/cash settlement parameters, and expiry rollover logic that exceed current options-focused safety boundaries.
+4. **Futures vs Equity/Option Execution Scope (US/Alpaca)**
+   - **Caution**: US equities and OCC options (calls/puts) execute in Shadow/Live; futures are discovery/coverage-only.
+   - **Reason**: Futures execution requires multi-leg contract specifications, distinct margin models, and settlement/rollover logic beyond the current equity/option safety boundary.
 
 5. **Rate Limiting on Research & Observability Endpoints**
    - **Caution**: `/api/observability/health` (10 req/min) and `/api/evidence/regime-matrix` (30 req/min) must enforce sliding-window IP rate limiting.
