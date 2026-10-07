@@ -65,6 +65,19 @@ test('Live auto-trader keeps strict global EV ranking', () => {
   assert.deepEqual(ranked.map(s => s.symbol), ['BANKNIFTY26SEP52000CE', 'BANKNIFTY26SEP52100PE']);
 });
 
+test('focus strategies (historical OOS survivors) get a bounded SHADOW priority bump', () => {
+  const a = signal({ symbol: 'AAA', underlyingSymbol: 'AAA', strategyVersion: 'MEAN_REVERSION_V1' });
+  const b = signal({ symbol: 'BBB', underlyingSymbol: 'BBB', strategyVersion: 'RSI_DIVERGENCE_V1' });
+  // Equal candidates: default tie-break is alphabetical.
+  assert.equal(rankAutoTraderCandidates([b, a], 'SHADOW', 2)[0].symbol, 'AAA');
+  // A focus strategy ranks ahead of an otherwise-tied non-focus candidate.
+  const focused = rankAutoTraderCandidates([b, a], 'SHADOW', 2, { focusStrategies: new Set(['RSI_DIVERGENCE_V1']) });
+  assert.equal(focused[0].symbol, 'BBB');
+  // LIVE never sees the research context.
+  const live = rankAutoTraderCandidates([b, a], 'LIVE', 2, { focusStrategies: new Set(['RSI_DIVERGENCE_V1']) });
+  assert.equal(live[0].symbol, 'AAA');
+});
+
 test('Shadow ranking spreads entries away from an already-crowded underlying', () => {
   const crowded = signal({ symbol: 'SPY261030C00770000', underlyingSymbol: 'SPY', goldenGateScore: 60, netExpectedValueUSD: 500 });
   const fresh = signal({ symbol: 'AAPL261030C00200000', underlyingSymbol: 'AAPL', goldenGateScore: 60, netExpectedValueUSD: 500 });

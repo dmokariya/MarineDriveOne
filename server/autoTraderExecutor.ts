@@ -117,6 +117,30 @@ const HYDRATION_RETRY_INTERVAL_MS = 60_000;
 const MAX_HYDRATION_RETRIES = 5;
 const CORE_ETFS = ['SPY', 'QQQ', 'DIA', 'IWM', 'XLK', 'XLF'];
 
+/**
+ * Pace/evidence concentration: strategies that held up out-of-sample in the last
+ * historical walk-forward report (`data/historical_research.json`), cached for an
+ * hour. Used only as a bounded SHADOW ranking hint; never affects LIVE and never
+ * eliminates a candidate.
+ */
+const FOCUS_STRATEGIES_TTL_MS = 60 * 60_000;
+let focusStrategiesCache: { atMs: number; set: ReadonlySet<string> } | null = null;
+function getFocusStrategies(nowMs: number): ReadonlySet<string> {
+  if (focusStrategiesCache && nowMs - focusStrategiesCache.atMs < FOCUS_STRATEGIES_TTL_MS) return focusStrategiesCache.set;
+  const set = new Set<string>();
+  try {
+    const file = path.join(DATA_DIR, 'historical_research.json');
+    if (fs.existsSync(file)) {
+      const report = JSON.parse(fs.readFileSync(file, 'utf8')) as { walkForward?: Array<{ strategyVersion?: unknown; verdict?: unknown }> };
+      for (const row of report.walkForward ?? []) {
+        if (row?.verdict === 'SURVIVOR' && typeof row.strategyVersion === 'string' && row.strategyVersion) set.add(row.strategyVersion);
+      }
+    }
+  } catch { /* absent/unreadable report -> no focus set (unchanged ranking) */ }
+  focusStrategiesCache = { atMs: nowMs, set };
+  return set;
+}
+
 export interface ServerCycleSummary {
   startedAtMs: number;
   completedAtMs: number;
@@ -254,10 +278,11 @@ let strategyFilter = 'ALL';
 let lastSummary: ServerCycleSummary | null = null;
 /** Most recent per-position exit block reasons (bounded, single-slot). */
 let lastExitBlocks: ExitBlock[] = [];
-let lastExitBlockLogSignature = '';
-/** Time throttle for exit-block logging so a long freezes does not flood the log. */
+/** Time throttle for exit-block logging so a long freeze does not flood the log. */
 let lastExitBlockLogAtMs = 0;
 const EXIT_BLOCK_LOG_INTERVAL_MS = 5 * 60_000;
+/** Signature of the last attribution summary logged (change-gated, bounded). */
+let lastAttributionLogSignature = '';
 /** Phase 1: most recent FULL-book disposition funnel (bounded, single-slot). */
 let lastDisposition: DispositionFunnel | null = null;
 /** Phase 3: last hydration/recovery outcome (bounded, single-slot). */
@@ -1328,20 +1353,13 @@ export async function forceSquareOffShadowBook(nowMs: number = Date.now()): Prom
  * instead of being silently swallowed. Observability only.
  */
 function logExitBlocks(blocks: ExitBlock[]): void {
-  if (blocks.length === 0) {
-    lastExitBlockLogSignature = '';
-    return;
-  }
-  // The blocked set churns every cycle (positions open/close), so an exact
-  // signature comparison logged on nearly every cycle and flooded the runtime
-  // log. Emit once when a freeze (re)appears, then at most once per
-  // EXIT_BLOCK_LOG_INTERVAL_MS while it persists. Visibility is preserved; only
-  // the repetition is removed.
-  const signature = blocks.map((b) => `${b.symbol}:${b.reason}`).sort().join('|');
+  // Off-hours every position reports QUOTE_UNAVAILABLE and the count oscillates
+  // between 1..N cycle to cycle, which reset a signature-based dedupe and flooded
+  // the log. Use a pure TIME throttle: at most one line per interval, so a
+  // prolonged quote freeze stays visible without spamming.
+  if (blocks.length === 0) return;
   const now = Date.now();
-  const firstAfterClear = lastExitBlockLogSignature === '';
-  lastExitBlockLogSignature = signature;
-  if (!firstAfterClear && now - lastExitBlockLogAtMs < EXIT_BLOCK_LOG_INTERVAL_MS) return;
+  if (now - lastExitBlockLogAtMs < EXIT_BLOCK_LOG_INTERVAL_MS) return;
   lastExitBlockLogAtMs = now;
   const shown = blocks.slice(0, 8).map((b) => `${b.symbol}=${b.reason}`);
   console.warn(`[Server Executor] ${blocks.length} exit block(s): ${shown.join(', ')}${blocks.length > 8 ? ` …(+${blocks.length - 8})` : ''}`);
@@ -1509,6 +1527,17 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
     try {
       const scan = scanGoldenFunnelUniverse(quotes, spotIndices, candleCache, coveragePreference);
       publishStrategyAttributionSummary(scan.strategyAttribution);
+      // MD-ATTR-DIAG: surface DATA_GAP vs STRICT_RULES so the unstrategized share
+      // is diagnosable from the runtime log (change-gated, bounded).
+      {
+        const a = scan.strategyAttribution;
+        const gap = classifyAttributionGap(a);
+        const sig = `${a.candidates}|${a.strategizedCandidates}|${a.unstrategizedCandidates}|${a.unstrategizedWithValidCandles}|${a.unstrategizedWithoutCandles}|${gap}`;
+        if (sig !== lastAttributionLogSignature) {
+          lastAttributionLogSignature = sig;
+          console.log(`[Server Executor] strategy attribution: candidates=${a.candidates} strategized=${a.strategizedCandidates} unstrategized=${a.unstrategizedCandidates} (validCandles=${a.unstrategizedWithValidCandles}, noCandles=${a.unstrategizedWithoutCandles}) gap=${gap}`);
+        }
+      }
       const signals: LiveTradeSignal[] = Array.isArray(scan?.rankedSignals) ? scan.rankedSignals : [];
       candidatesScanned = signals.length;
       const execMode: 'SHADOW' | 'LIVE' = liveMode ? 'LIVE' : 'SHADOW';
@@ -1571,7 +1600,10 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
           // MD-XSECT-RESEARCH-01: OOS-qualified cross-sectional reordering of
           // already-eligible candidates only. `undefined` verdict ⇒ unchanged.
           crossSectionalVerdict: xsecVerdict,
-          crossSectionalPriority: xsecPriority
+          crossSectionalPriority: xsecPriority,
+          // Pace: concentrate scarce thesis slots on historically-robust
+          // strategies (bounded +2 GS, rank-only, SHADOW-only).
+          focusStrategies: getFocusStrategies(nowMs)
         });
         selectedCount = batch.length;
         const batchKeys = new Set(batch.map((s) => s.symbol.toUpperCase()));
@@ -1852,7 +1884,9 @@ export function resetServerExecutorForTests(): void {
   maxConcurrentPositions = DEFAULT_MAX_CONCURRENT;
   lastSummary = null;
   lastExitBlocks = [];
-  lastExitBlockLogSignature = '';
+  lastExitBlockLogAtMs = 0;
+  lastAttributionLogSignature = '';
+  focusStrategiesCache = null;
   lastDisposition = null;
   lastHydrationRecovery = null;
   hydrationRetryCount = 0;

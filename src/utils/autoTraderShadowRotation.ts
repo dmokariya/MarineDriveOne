@@ -79,6 +79,13 @@ export interface ShadowResearchContext {
    * unaffected.
    */
   crossSectionalPriority?: ReadonlyMap<string, number>;
+  /**
+   * Pace/evidence concentration: strategies that held up out-of-sample in the
+   * historical walk-forward. A small, bounded, SHADOW-only GS bump so scarce
+   * thesis-bearing slots accrue to pre-screened strategies faster. Rank-only —
+   * it never eliminates a candidate and never affects LIVE.
+   */
+  focusStrategies?: ReadonlySet<string>;
 }
 
 /**
@@ -204,6 +211,12 @@ function candidateRank(
     if (research.crossSectionalVerdict === 'SUPPORTED_OOS' && research.crossSectionalPriority) {
       const nudge = research.crossSectionalPriority.get(signal.symbol) ?? 0;
       if (nudge !== 0) adjGS += Math.max(-3, Math.min(3, nudge));
+    }
+    // Pace/evidence concentration: bounded +2 GS for strategies that held up in
+    // the historical walk-forward. Rank-only; a scarce thesis slot goes to a
+    // pre-screened strategy first, without silencing any other candidate.
+    if (research.focusStrategies && research.focusStrategies.size > 0 && research.focusStrategies.has(signal.strategyVersion || '')) {
+      adjGS += 2;
     }
   }
 
