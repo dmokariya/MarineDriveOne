@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fetchHistoricalBarsForSymbol } from '../server/historicalBarsProvider.js';
 import { runHistoricalExitStudy, HIST_EXIT_POLICIES, type ExitPolicyName } from '../src/utils/historicalExitPolicyStudy.js';
-import { screenStrategiesHistorically, screenStrategiesWalkForward } from '../src/utils/historicalStrategyScreener.js';
+import { collectHistoricalSamples, screenStrategiesHistorically, screenStrategiesWalkForward, screenStrategiesWalkForwardRolling } from '../src/utils/historicalStrategyScreener.js';
 import { TOP_LIQUID_EQUITIES } from '../src/data/contracts.js';
 
 const DATA = process.env.MARINEDRIVE_DATA_DIR || process.env.GOLDENGATE_DATA_DIR || path.join(process.cwd(), 'data');
@@ -25,6 +25,7 @@ async function main(): Promise<void> {
   for (const p of HIST_EXIT_POLICIES) exitAgg.set(p, { n: 0, totalR: 0, wins: 0 });
   const stratAgg = new Map<string, { n: number; totalR: number; wins: number }>();
   const wfAgg = new Map<string, { trainN: number; trainR: number; testN: number; testR: number }>();
+  const rollAgg = new Map<string, { trainN: number; trainR: number; testN: number; testR: number; evaluable: number; positive: number }>();
   const perSymbol: Array<{ symbol: string; bars: number; entries: number; verdict: string; bestPolicy: string | null }> = [];
 
   for (const symbol of SYMBOLS) {
@@ -33,6 +34,8 @@ async function main(): Promise<void> {
       console.log(`  ${symbol.padEnd(6)} insufficient bars (${bars.length}) — skipped`);
       continue;
     }
+    // Expensive lookahead-safe pass ONCE per symbol; all three screens reuse it.
+    const samples = collectHistoricalSamples(bars);
     const study = runHistoricalExitStudy(symbol, bars);
     for (const row of study.policies) {
       const a = exitAgg.get(row.policy)!;
@@ -42,7 +45,7 @@ async function main(): Promise<void> {
     }
     perSymbol.push({ symbol, bars: bars.length, entries: study.entries, verdict: study.verdict, bestPolicy: study.bestPolicy });
 
-    const screen = screenStrategiesHistorically(symbol, bars);
+    const screen = screenStrategiesHistorically(symbol, bars, {}, samples);
     for (const row of screen.strategies) {
       const a = stratAgg.get(row.strategyVersion) ?? { n: 0, totalR: 0, wins: 0 };
       a.n += row.n;
@@ -52,7 +55,7 @@ async function main(): Promise<void> {
     }
 
     // Real-data walk-forward (in-sample vs unseen out-of-sample split).
-    const wf = screenStrategiesWalkForward(symbol, bars);
+    const wf = screenStrategiesWalkForward(symbol, bars, {}, samples);
     for (const row of wf.strategies) {
       const a = wfAgg.get(row.strategyVersion) ?? { trainN: 0, trainR: 0, testN: 0, testR: 0 };
       a.trainN += row.trainN;
@@ -61,7 +64,18 @@ async function main(): Promise<void> {
       a.testR += row.testExpectancyR * row.testN;
       wfAgg.set(row.strategyVersion, a);
     }
-    console.log(`  ${symbol.padEnd(6)} bars=${String(bars.length).padEnd(5)} exitEntries=${String(study.entries).padEnd(4)} exit=${study.verdict} screener=${screen.strategies.length} strategies OOSsurvivors=${wf.survivors.length}`);
+    const roll = screenStrategiesWalkForwardRolling(symbol, bars, {}, samples);
+    for (const row of roll.strategies) {
+      const a = rollAgg.get(row.strategyVersion) ?? { trainN: 0, trainR: 0, testN: 0, testR: 0, evaluable: 0, positive: 0 };
+      a.trainN += row.trainN;
+      a.trainR += row.trainExpectancyR * row.trainN;
+      a.testN += row.testN;
+      a.testR += row.testExpectancyR * row.testN;
+      a.evaluable += row.evaluableWindows;
+      a.positive += row.positiveWindows;
+      rollAgg.set(row.strategyVersion, a);
+    }
+    console.log(`  ${symbol.padEnd(6)} bars=${String(bars.length).padEnd(5)} exitEntries=${String(study.entries).padEnd(4)} exit=${study.verdict} screener=${screen.strategies.length} strategies OOSsurvivors=${wf.survivors.length} rollingSurvivors=${roll.survivors.length}`);
   }
 
   const exitPolicies = [...exitAgg.entries()].map(([policy, a]) => ({
@@ -92,6 +106,18 @@ async function main(): Promise<void> {
     return { strategyVersion, trainN: a.trainN, testN: a.testN, trainExpectancyR, testExpectancyR, verdict };
   }).sort((x, y) => y.testExpectancyR - x.testExpectancyR);
 
+  const rollingWalkForward = [...rollAgg.entries()].map(([strategyVersion, a]) => {
+    const trainExpectancyR = a.trainN ? +(a.trainR / a.trainN).toFixed(4) : 0;
+    const testExpectancyR = a.testN ? +(a.testR / a.testN).toFixed(4) : 0;
+    let verdict: 'SURVIVOR' | 'OVERFIT' | 'NO_EDGE' | 'INSUFFICIENT' = 'INSUFFICIENT';
+    if (a.trainN >= 10 && a.testN >= 5) {
+      if (trainExpectancyR <= 0) verdict = 'NO_EDGE';
+      else if (testExpectancyR > 0 && a.evaluable >= 1 && a.positive === a.evaluable) verdict = 'SURVIVOR';
+      else verdict = 'OVERFIT';
+    }
+    return { strategyVersion, trainN: a.trainN, testN: a.testN, trainExpectancyR, testExpectancyR, evaluableWindows: a.evaluable, positiveWindows: a.positive, verdict };
+  }).sort((x, y) => y.testExpectancyR - x.testExpectancyR);
+
   const report = {
     version: 'HIST_RESEARCH_V2',
     researchOnly: true,
@@ -101,7 +127,8 @@ async function main(): Promise<void> {
     perSymbol,
     exitPolicies,
     strategies,
-    walkForward
+    walkForward,
+    rollingWalkForward
   };
 
   const outFile = path.join(DATA, 'historical_research.json');
@@ -128,6 +155,16 @@ async function main(): Promise<void> {
   }
   for (const s of overfit.slice(0, 8)) {
     console.log(`  ⚠️  ${s.strategyVersion.padEnd(26)} trainE(R)=${s.trainExpectancyR} testE(R)=${s.testExpectancyR} (OVERFIT: failed OOS)`);
+  }
+
+  console.log('\n--- Multi-window rolling survival (positive in EVERY unseen window) ---');
+  const rollSurvivors = rollingWalkForward.filter((s) => s.verdict === 'SURVIVOR');
+  const rollOverfit = rollingWalkForward.filter((s) => s.verdict === 'OVERFIT');
+  const rollNoEdge = rollingWalkForward.filter((s) => s.verdict === 'NO_EDGE');
+  const rollInsuff = rollingWalkForward.filter((s) => s.verdict === 'INSUFFICIENT');
+  console.log(`  survivors=${rollSurvivors.length} overfit=${rollOverfit.length} no_edge=${rollNoEdge.length} insufficient=${rollInsuff.length}`);
+  for (const s of rollSurvivors.slice(0, 15)) {
+    console.log(`  ✅ ${s.strategyVersion.padEnd(26)} trainE(R)=${s.trainExpectancyR} testE(R)=${s.testExpectancyR} windows=${s.positiveWindows}/${s.evaluableWindows}`);
   }
 
   console.log(`\nwrote ${outFile}`);
