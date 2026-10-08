@@ -25,9 +25,28 @@ const REF: DurableDocRef = {
 
 export const EXIT_PATH_MAX_TICKS = 150;
 export const EXIT_PATH_POST_HORIZON_MS = 30 * 60_000;
+/**
+ * W4 fix: reserve part of the per-record tick budget for POST-EXIT sampling. A
+ * long-held position otherwise consumes all 150 ticks while open, so on close the
+ * record has zero post-exit observations and the exit counterfactual cannot be
+ * evaluated. On close we compact the open-phase ticks to leave this many slots for
+ * the post-exit horizon. Total per-record ticks stay bounded at EXIT_PATH_MAX_TICKS
+ * (no cap increase).
+ */
+export const EXIT_PATH_POST_EXIT_RESERVED_TICKS = 100;
 const TICK_MIN_INTERVAL_MS = 5_000;
 const MAX_TRACKING = 40;
 const MAX_FINAL = 300;
+
+/**
+ * Keep at most `maxTicks - reserved` of the most recent ticks (drops the oldest),
+ * guaranteeing `reserved` free slots for post-exit sampling. Pure; bounded.
+ */
+export function trimOpenTicksForPostExit<T>(ticks: readonly T[], maxTicks: number, reserved: number): T[] {
+  const reserve = Math.max(0, Math.min(reserved, maxTicks));
+  const keep = maxTicks - reserve;
+  return ticks.length > keep ? ticks.slice(ticks.length - keep) : [...ticks];
+}
 
 interface TrackedPath {
   record: ExitPathRecord;
@@ -133,6 +152,9 @@ export function notePositionClose(pos: ActivePosition, exitPrice: number, reason
     t.record.exitPrice = finitePrice(exitPrice) ?? t.record.exitPrice;
     t.record.exitReason = String(reason || '');
     t.closed = true;
+    // Free the reserved post-exit budget: a long-held path must not have consumed
+    // every tick so that post-exit observations become impossible.
+    t.record.ticks = trimOpenTicksForPostExit(t.record.ticks, EXIT_PATH_MAX_TICKS, EXIT_PATH_POST_EXIT_RESERVED_TICKS);
     const p = finitePrice(exitPrice);
     if (p !== null) appendTick(t, p, nowMs);
   } catch { /* observational */ }

@@ -4,7 +4,7 @@
 // Read-only with respect to execution: never enables LIVE, never places orders.
 
 import { loadDurableJson, saveDurableJson, type DurableDocRef } from './durableServerState.js';
-import { getOutcomesFromDb } from './tradeEvidenceStore.js';
+import { getLearningEvidenceWindow } from './tradeEvidenceStore.js';
 import { isHumanDisabledStrategy } from '../src/config/marineDriveStrategyStatus.js';
 import { STRATEGY_REGISTRY } from '../src/utils/strategyRegistry.js';
 import {
@@ -39,7 +39,10 @@ const REF: DurableDocRef = {
 
 const MAX_EVENTS = 500;
 const SNAPSHOT_STALE_MS = 5 * 60_000;
-const EVIDENCE_SCAN_LIMIT = 1000;
+// W8: the Brain reads the bounded REPRESENTATIVE evidence window (newest rows +
+// older canonically-trusted rows) instead of the latest-1000, so a large recent
+// unverified tail cannot crowd older trusted samples out of Brain evaluation.
+// Bounded and canonical-gated upstream; this changes only the Advisory input.
 
 export interface BrainPersistedState {
   statuses: Record<string, BrainLifecycleState>;
@@ -198,7 +201,7 @@ function strategyVersions(): string[] {
 
 function readEvidence(): unknown[] {
   try {
-    return getOutcomesFromDb({ limit: EVIDENCE_SCAN_LIMIT }) as unknown[];
+    return getLearningEvidenceWindow().rows as unknown[];
   } catch {
     return [];
   }
@@ -231,7 +234,7 @@ export async function evaluateAndCommitBrain(nowMs: number = Date.now()): Promis
   const previous = cache ?? await loadBrainState();
   let records: unknown[];
   try {
-    records = getOutcomesFromDb({ limit: EVIDENCE_SCAN_LIMIT }) as unknown[];
+    records = getLearningEvidenceWindow().rows as unknown[];
   } catch {
     const paused: BrainPersistedState = {
       ...previous,

@@ -38,7 +38,12 @@ export function readEvidenceWindowDiagnostics() {
  */
 export function readRepresentativeWindowDiagnostics() {
   const window = getLearningEvidenceWindow();
-  const trusted = window.rows.filter((o) => isTrustedLearningOutcome(o as unknown as Parameters<typeof isTrustedLearningOutcome>[0]));
+  const isTrusted = (o: unknown) => isTrustedLearningOutcome(o as Parameters<typeof isTrustedLearningOutcome>[0]);
+  const trusted = window.rows.filter(isTrusted);
+  // Displacement measure: the same canonical gate over the latest-1000 window the
+  // representative window replaced. displacedTrustedRecovered > 0 proves older
+  // trusted samples were being crowded out by the recent (unverified) tail.
+  const latestTrusted = getOutcomesFromDb({ limit: 1000 }).filter(isTrusted).length;
   const stored = getEvidenceStorageCounts();
   return {
     windowStrategy: 'NEWEST_PLUS_OLDER_TRUSTED',
@@ -49,6 +54,8 @@ export function readRepresentativeWindowDiagnostics() {
     capped: window.capped,
     measuredReadMs: window.measuredReadMs,
     canonicalTrustedInWindow: trusted.length,
+    latestWindowTrusted: latestTrusted,
+    displacedTrustedRecovered: Math.max(0, trusted.length - latestTrusted),
     storedRows: stored?.totalRows ?? null,
     researchOnly: true,
     mayAlterTrading: false

@@ -45,6 +45,7 @@ const suites = [
   "test/auditFollowupFixes.ts",
   "test/learningEvidenceWindow.ts",
   "test/evidenceDurableHydration.ts",
+  "test/exitPathCaptureBudget.ts",
   "test/openTelemetryObservability.ts",
   "test/telemetryAuth.ts",
   "test/quantConfluenceAndRisk.ts",

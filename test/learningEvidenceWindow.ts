@@ -79,4 +79,14 @@ assert.ok(win.pagesScanned >= 1 && typeof win.measuredReadMs === 'number', 'boun
 const bounded = getLearningEvidenceWindow({ newestLimit: 2, pageSize: 2, maxOlderTrusted: 5, maxPages: 0 });
 assert.equal(bounded.olderTrustedRows, 0);
 
+// Displacement diagnostic (W8 item 7): reports trusted recovered beyond the
+// latest-1000 window. With this small fixture the newest window already contains
+// every row, so displacement is 0; the wiring/keys/non-negativity are asserted.
+const { readRepresentativeWindowDiagnostics } = await import('../server/evidenceWindowDiagnostics.js');
+const diag = readRepresentativeWindowDiagnostics();
+assert.equal(typeof diag.latestWindowTrusted, 'number', 'latest-window trusted count reported');
+assert.equal(typeof diag.displacedTrustedRecovered, 'number', 'displacement metric reported');
+assert.ok(diag.displacedTrustedRecovered >= 0, 'displacement is non-negative');
+assert.equal(diag.windowStrategy, 'NEWEST_PLUS_OLDER_TRUSTED');
+
 console.log('✓ W8 representative evidence window verified.');
