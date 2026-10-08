@@ -2,7 +2,7 @@ import { ActivePosition, LiveTradeSignal, OrderOrigin, EvidenceVerificationStatu
 import { getStoredEmpiricalOutcomes, recordEmpiricalOutcome, syncEmpiricalOutcomesFromServer } from './probabilityCalibrator';
 import { calculateTransactionCosts } from './riskGate';
 import { evaluateMarketCalendar, getTodayISTDateString } from './marketCalendar';
-import { istMinutesOfDay } from './istClock';
+import { istMinutesOfDay, etDateKey } from './istClock';
 import { saveTradeJournalRecordToFirestore } from '../services/firestoreDurableStore';
 import { getTerminalAuthHeaders } from './authSession';
 import { isVerifiedShadowPosition } from './shadowEvidence';
@@ -174,7 +174,9 @@ export function getISTDateStr(dateOrMs: Date | number = new Date()): string {
   try {
     const d = typeof dateOrMs === 'number' ? new Date(dateOrMs) : dateOrMs;
     if (isNaN(d.getTime())) return 'UNKNOWN_DATE';
-    return d.toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    // Reuse the cached canonical ET date key (toLocaleDateString rebuilt an ICU
+    // formatter per call, pegging the CPU on per-row loops over large stores).
+    return etDateKey(d.getTime());
   } catch {
     return 'UNKNOWN_DATE';
   }

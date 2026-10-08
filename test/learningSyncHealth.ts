@@ -27,6 +27,9 @@ function outcome(id: string) {
   return {
     id, tradingMode: 'SHADOW', strategyVersion: 'SHADOW_EXPLORATION_V1', symbol: 'AAPL',
     category: 'EQUITY_INTRADAY', marketRegime: 'CHOPPY_SIDEWAYS', timeBucket: 'MIDDAY_CONSOLIDATION',
+    // Genuine-forward provenance: the mirror deliberately refuses to overwrite a
+    // good snapshot with a store that has no forward (ALPACA_LIVE) evidence.
+    quoteSource: 'ALPACA_LIVE',
     entryPrice: 100, exitPrice: 101, quantity: 1, grossPnlUSD: 1, netPnlUSD: 0.8,
     rMultiple: 0.2, costsUSD: 0.2, result: 'BREAKEVEN', timestampMs: Date.now()
   } as any;

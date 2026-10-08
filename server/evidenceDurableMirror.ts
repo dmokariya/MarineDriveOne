@@ -69,6 +69,15 @@ export function resetLearningSyncHealthForTests(): void {
 }
 
 /**
+ * Non-destructive mirror guard (E1 sequel): a snapshot must never be overwritten
+ * with a store that has NO genuine forward (ALPACA_LIVE) evidence. Otherwise a
+ * legacy-only or emptied local store can clobber a good durable snapshot.
+ */
+export function shouldMirrorEvidence(outcomes: Array<{ quoteSource?: string }>): boolean {
+  return outcomes.some((o) => String(o.quoteSource ?? '').toUpperCase() === 'ALPACA_LIVE');
+}
+
+/**
  * Mirror the current evidence store to the durable backend. Fire-and-forget,
  * throttled, and capped so it never blocks execution or exceeds the free tier.
  */
@@ -85,6 +94,11 @@ export function mirrorEvidenceToDurable(): void {
     return;
   }
   lastMirrorAttemptedCount = outcomes.length;
+  if (!shouldMirrorEvidence(outcomes)) {
+    // Do NOT overwrite the durable snapshot with a forward-empty store.
+    console.warn('[EvidenceDurable] mirror skipped: no genuine forward evidence in the local store (snapshot left intact).');
+    return;
+  }
   const snapshot = { mirroredAtMs: now, count: outcomes.length, outcomes };
   // The local file backend always succeeds; Firestore returns false on failure.
   void saveDurableJson(REF, snapshot)

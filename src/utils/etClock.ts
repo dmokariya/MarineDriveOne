@@ -6,9 +6,22 @@
 
 export const ET_TIMEZONE = 'America/New_York';
 
+// Cached formatter: `toLocaleDateString` rebuilds an ICU formatter on every call,
+// which is catastrophically slow when run per-row over a large evidence store.
+const etDatePartsFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: ET_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
 /** ET calendar-date key (YYYY-MM-DD) for a UTC epoch-millis timestamp. */
 export function etDateKey(ms: number = Date.now()): string {
-  return new Date(ms).toLocaleDateString('en-CA', { timeZone: ET_TIMEZONE });
+  const parts = etDatePartsFormatter.formatToParts(new Date(ms));
+  let y = '', m = '', d = '';
+  for (const p of parts) {
+    if (p.type === 'year') y = p.value;
+    else if (p.type === 'month') m = p.value;
+    else if (p.type === 'day') d = p.value;
+  }
+  return `${y}-${m}-${d}`;
 }
 
 const etFormatter = new Intl.DateTimeFormat('en-US', {

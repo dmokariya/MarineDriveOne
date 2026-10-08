@@ -17,7 +17,7 @@ const {
   countForwardOutcomesFromDb, countArchivedOutcomesFromDb, archiveOutcomesDb, clearOutcomesDb
 } = await import('../server/tradeEvidenceStore.js');
 const { saveDurableJson } = await import('../server/durableServerState.js');
-const { hydrateEvidenceFromDurableIfEmpty } = await import('../server/evidenceDurableMirror.js');
+const { hydrateEvidenceFromDurableIfEmpty, shouldMirrorEvidence } = await import('../server/evidenceDurableMirror.js');
 
 await initTradeEvidenceStore();
 
@@ -68,5 +68,9 @@ assert.equal(countForwardOutcomesFromDb(), 0, 'no active forward evidence after 
 const afterReset = await hydrateEvidenceFromDurableIfEmpty();
 assert.equal(afterReset, 0, 'hydration must not resurrect archived (reset) evidence');
 assert.equal(getOutcomesFromDb({ limit: 100 }).some((o) => o.id === 'srv-genuine-1'), false, 'archived row stays archived');
+
+// The mirror must never overwrite a snapshot with a forward-empty store.
+assert.equal(shouldMirrorEvidence([{ quoteSource: 'UNKNOWN' }]), false, 'legacy-only store must not mirror');
+assert.equal(shouldMirrorEvidence([{ quoteSource: 'UNKNOWN' }, { quoteSource: 'ALPACA_LIVE' }]), true, 'genuine evidence mirrors');
 
 console.log('✓ E1 durable hydration guard verified.');
