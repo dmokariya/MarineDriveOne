@@ -5,6 +5,7 @@ import path from 'node:path';
 
 import {
   trimOpenTicksForPostExit,
+  pickTrackingEviction,
   EXIT_PATH_MAX_TICKS,
   EXIT_PATH_POST_EXIT_RESERVED_TICKS
 } from '../server/exitPathStore.js';
@@ -35,6 +36,26 @@ test('notePositionClose compacts open ticks on close to free the post-exit budge
   const closeIdx = src.indexOf('export function notePositionClose');
   const trimIdx = src.indexOf('trimOpenTicksForPostExit(t.record.ticks');
   assert.ok(closeIdx > 0 && trimIdx > closeIdx, 'close applies the trim before appending the exit tick');
+});
+
+test('eviction drops the oldest OPEN tracker, never a CLOSED one still observing', () => {
+  // Insertion order (oldest first): one closed path, then open ones.
+  const entries: Array<[string, { closed: boolean }]> = [
+    ['closed-old', { closed: true }],
+    ['open-old', { closed: false }],
+    ['open-new', { closed: false }]
+  ];
+  assert.equal(pickTrackingEviction(entries, 'incoming'), 'open-old', 'oldest open is evicted, closed path preserved');
+
+  // Only closed paths exist: fall back to the oldest of any kind.
+  const closedOnly: Array<[string, { closed: boolean }]> = [
+    ['c1', { closed: true }],
+    ['c2', { closed: true }]
+  ];
+  assert.equal(pickTrackingEviction(closedOnly, 'incoming'), 'c1', 'falls back to oldest when nothing is open');
+
+  // Never evict the id being added.
+  assert.equal(pickTrackingEviction([['self', { closed: false }]], 'self'), null, 'never evicts the incoming id');
 });
 
 console.log('✓ Exit-path post-exit capture budget verified.');

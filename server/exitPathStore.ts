@@ -35,7 +35,10 @@ export const EXIT_PATH_POST_HORIZON_MS = 30 * 60_000;
  */
 export const EXIT_PATH_POST_EXIT_RESERVED_TICKS = 100;
 const TICK_MIN_INTERVAL_MS = 5_000;
-const MAX_TRACKING = 40;
+// Must exceed the max concurrent OPEN positions (maxConcurrentPositions ≤ 100)
+// PLUS the closed-but-still-observing paths, or open churn evicts closed paths
+// before they reach their post-exit horizon and NOTHING finalizes (the W4 bug).
+const MAX_TRACKING = 250;
 const MAX_FINAL = 300;
 
 /**
@@ -104,11 +107,31 @@ function ensureTracking(pos: ActivePosition): TrackedPath {
   t = { record, closed: false, lastTickMs: 0 };
   tracking.set(pos.id, t);
   if (tracking.size > MAX_TRACKING) {
-    // Drop the oldest still-open tracker (the most recently closed ones matter most).
-    const oldest = tracking.keys().next().value;
-    if (oldest && oldest !== pos.id) tracking.delete(oldest);
+    // Evict an OLDEST OPEN tracker first; never drop a CLOSED path that is still
+    // capturing its post-exit window (that was why no path ever finalized).
+    const evictId = pickTrackingEviction(tracking, pos.id);
+    if (evictId) tracking.delete(evictId);
   }
   return t;
+}
+
+/**
+ * Choose which tracker to evict when over capacity: the oldest still-OPEN one
+ * (excluding the just-added id); only if none is open, the oldest of any kind.
+ * Closed-but-observing paths are preserved so they can finalize. Pure; bounded.
+ */
+export function pickTrackingEviction<T extends { closed: boolean }>(
+  entries: Iterable<[string, T]>,
+  incomingId: string
+): string | null {
+  let oldestOpen: string | null = null;
+  let oldestAny: string | null = null;
+  for (const [id, v] of entries) {
+    if (oldestAny === null) oldestAny = id;
+    if (!v.closed && id !== incomingId) { oldestOpen = id; break; }
+  }
+  if (oldestOpen) return oldestOpen;
+  return oldestAny !== null && oldestAny !== incomingId ? oldestAny : null;
 }
 
 function appendTick(t: TrackedPath, price: number, tsMs: number): void {

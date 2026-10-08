@@ -46,6 +46,7 @@ const suites = [
   "test/learningEvidenceWindow.ts",
   "test/evidenceDurableHydration.ts",
   "test/exitPathCaptureBudget.ts",
+  "test/exitReasonCoherence.ts",
   "test/evidenceMalformedRowGuard.ts",
   "test/evidenceMirrorLimit.ts",
   "test/fetchWithTimeoutRetry.ts",

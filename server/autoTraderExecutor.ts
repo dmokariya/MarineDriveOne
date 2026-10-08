@@ -67,6 +67,7 @@ import { deriveEvidenceDimensions } from '../src/utils/evidenceDimensions.js';
 import { EVIDENCE_CONFIG_FREEZE_VERSION } from '../src/utils/outcomeProvenance.js';
 import { calculateTransactionCosts } from '../src/utils/riskGate.js';
 import { calculateCompletedTradeCapitalProductivity } from '../src/utils/capitalProductivityMetrics.js';
+import { reconcileExitReasonForFill } from '../src/utils/exitReasonCoherence.js';
 import { etDateKey, etMinutesOfDay } from '../src/utils/etClock.js';
 import { fetchServerQuotes, extractSpotIndices, type ServerQuoteBundle } from './serverQuoteProvider.js';
 import { fetchServerCandles } from './serverCandleProvider.js';
@@ -1162,7 +1163,9 @@ function recordClosedOutcome(position: ActivePosition, exitPrice: number, exitRe
     legRoleTag: position.legRoleTag,
     comboGroupId: position.comboGroupId,
     entryOrderId: position.orderId,
-    exitReason,
+    // Annotate a trigger whose executable fill contradicted it (target filled
+    // below entry / fixed stop filled above entry) so the label stays honest.
+    exitReason: reconcileExitReasonForFill(exitReason, netPnl),
     capitalProductivityMetrics,
     crossSectionalContext: position.entryTimeContext?.crossSectional,
     evidenceConfigVersion: EVIDENCE_CONFIG_FREEZE_VERSION,
