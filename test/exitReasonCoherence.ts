@@ -17,8 +17,13 @@ test('a fixed stop that filled at a gain is annotated; trailing stops are not', 
   assert.equal(reconcileExitReasonForFill('TRAILING_STOP_HIT', 120), 'TRAILING_STOP_HIT', 'trailing stops legitimately lock gains');
 });
 
+test('a profitable TIME_STOP is normal and never annotated', () => {
+  assert.equal(reconcileExitReasonForFill('TIME_STOP_EXPIRED', 8), 'TIME_STOP_EXPIRED', 'time exits are not price triggers');
+  assert.equal(reconcileExitReasonForFill('TIME_STOP_EXPIRED', -8), 'TIME_STOP_EXPIRED');
+});
+
 test('other reasons and non-finite P&L are untouched', () => {
-  assert.equal(reconcileExitReasonForFill('TIME_STOP_EXPIRED', -5), 'TIME_STOP_EXPIRED');
+  assert.equal(reconcileExitReasonForFill('MANUAL_SQUAREOFF', -5), 'MANUAL_SQUAREOFF');
   assert.equal(reconcileExitReasonForFill('TARGET_HIT', NaN), 'TARGET_HIT');
   assert.equal(reconcileExitReasonForFill('', 5), '');
 });

@@ -13,9 +13,10 @@ export function reconcileExitReasonForFill(reason: string, netPnlUsd: number): s
   const r = String(reason || '').trim();
   if (!r || !Number.isFinite(netPnlUsd)) return r;
   const isTarget = /TARGET/i.test(r);
-  // Trailing stops legitimately lock in gains, so a positive trailing exit is NOT
-  // a contradiction; only a fixed stop filled above entry is.
-  const isFixedStop = /STOP/i.test(r) && !/TRAILING/i.test(r);
+  // Only the FIXED stop is a price trigger. A trailing stop legitimately locks in
+  // gains, and a TIME_STOP exit is time-based (a profitable time exit is normal),
+  // so neither is ever a contradiction.
+  const isFixedStop = /STOP_LOSS/i.test(r);
   if (isTarget && netPnlUsd < 0) return `${r}_SLIPPED_PRICE`;
   if (isFixedStop && netPnlUsd > 0) return `${r}_SLIPPED_PRICE`;
   return r;
