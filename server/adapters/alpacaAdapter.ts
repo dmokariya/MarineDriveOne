@@ -366,9 +366,14 @@ export class AlpacaServerAdapter {
     return { allowed: reasons.length === 0, reasons };
   }
 
+  // Read-only broker calls: retry transient upstream failures (429/5xx / network)
+  // up to TWICE with linear backoff, so a brief Alpaca blip reaches the browser as
+  // a recovered snapshot instead of a 502. Never applied to order placement.
+  private static readonly READ_RETRY = { retries: 2, retryDelayMs: 400 };
+
   async getAccount(): Promise<any> {
     if (!this.hasCredentials()) return { status: 'MISSING_CREDENTIALS' };
-    const res = await fetchWithTimeout(`${this.baseUrl}/v2/account`, { headers: this.getHeaders() });
+    const res = await fetchWithTimeout(`${this.baseUrl}/v2/account`, { headers: this.getHeaders() }, undefined, AlpacaServerAdapter.READ_RETRY);
     if (!res.ok) {
       const err = await res.json().catch(() => ({})) as any;
       throw new Error(err.message || `Failed to fetch account: HTTP ${res.status}`);
@@ -378,14 +383,14 @@ export class AlpacaServerAdapter {
 
   async getPositions(): Promise<any[]> {
     if (!this.hasCredentials()) return [];
-    const res = await fetchWithTimeout(`${this.baseUrl}/v2/positions`, { headers: this.getHeaders() });
+    const res = await fetchWithTimeout(`${this.baseUrl}/v2/positions`, { headers: this.getHeaders() }, undefined, AlpacaServerAdapter.READ_RETRY);
     if (!res.ok) throw new Error(`Failed to fetch positions: HTTP ${res.status}`);
     return res.json();
   }
 
   async getOrders(status = 'all', limit = 50, nested = false): Promise<any[]> {
     if (!this.hasCredentials()) return [];
-    const res = await fetchWithTimeout(`${this.baseUrl}/v2/orders?status=${status}&limit=${limit}&nested=${nested ? 'true' : 'false'}`, { headers: this.getHeaders() });
+    const res = await fetchWithTimeout(`${this.baseUrl}/v2/orders?status=${status}&limit=${limit}&nested=${nested ? 'true' : 'false'}`, { headers: this.getHeaders() }, undefined, AlpacaServerAdapter.READ_RETRY);
     if (!res.ok) throw new Error(`Failed to fetch orders: HTTP ${res.status}`);
     return res.json();
   }
@@ -395,7 +400,7 @@ export class AlpacaServerAdapter {
     const params = new URLSearchParams();
     params.set('asset_class', 'us_equity');
     params.set('status', find?.status || 'active');
-    const res = await fetchWithTimeout(`${this.baseUrl}/v2/assets?${params.toString()}`, { headers: this.getHeaders() });
+    const res = await fetchWithTimeout(`${this.baseUrl}/v2/assets?${params.toString()}`, { headers: this.getHeaders() }, undefined, AlpacaServerAdapter.READ_RETRY);
     if (!res.ok) throw new Error(`Failed to fetch assets: HTTP ${res.status}`);
     return res.json();
   }

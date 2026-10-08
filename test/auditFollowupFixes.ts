@@ -93,6 +93,12 @@ test('A8: OrderHistoryTable does not mark any priced Shadow order verified', () 
   assert.ok(!/\(ord\.price > 0 && ord\.timestamp\)/.test(src), 'loose fallback removed');
 });
 
+test('equity signals use a real (5-way) market regime, not the binary changePct sign', () => {
+  const src = read('src/utils/quant/contractEvaluator.ts');
+  assert.ok(!/changePct >= 0 \? 'BULLISH_TREND' : 'BEARISH_TREND'/.test(src), 'binary changePct regime removed from the equity branch');
+  assert.ok(src.includes('equityMarketRegime') && src.includes('deriveMarketRegime'), 'equity branch derives the regime from technicals');
+});
+
 test('A13: server LIVE exit default is documented', () => {
   const src = read('.env.example');
   assert.ok(src.includes('ALPACA_SERVER_LIVE_EXITS'), 'documented in .env.example');

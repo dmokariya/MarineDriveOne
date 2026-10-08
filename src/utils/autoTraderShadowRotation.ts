@@ -199,11 +199,13 @@ function candidateRank(
     // Anti-concentration: bounded SHADOW-only diversification penalty. The more
     // entries already made today on this underlying, the lower it ranks, so
     // entries spread across the universe instead of piling into SPY/QQQ/IWM.
-    // Bounded to [-8, 0] so it only breaks ties within the same coverage/EV/RR
-    // tier and can never silence a candidate; LIVE never reaches this block.
+    // Bounded to [-14, 0] with a steeper slope so it bites at the high counts seen
+    // in practice (e.g. 20+ SPY entries in a session) instead of saturating after
+    // 4; it only breaks ties within the same coverage/EV/RR tier and can never
+    // silence a candidate; LIVE never reaches this block.
     const entriesToday = research.entriesTodayByUnderlying?.get(inferUnderlying(signal)) ?? 0;
     if (entriesToday > 0) {
-      adjGS += Math.max(-8, -2 * entriesToday);
+      adjGS += Math.max(-14, -3 * entriesToday);
     }
     // MD-XSECT-RESEARCH-01: OOS-qualified cross-sectional priority. Strictly
     // gated on SUPPORTED_OOS; bounded to ±3 GS so it only breaks ties within the

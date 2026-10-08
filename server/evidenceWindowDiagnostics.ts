@@ -45,6 +45,9 @@ export function readRepresentativeWindowDiagnostics() {
   // trusted samples were being crowded out by the recent (unverified) tail.
   const latestTrusted = getOutcomesFromDb({ limit: 1000 }).filter(isTrusted).length;
   const stored = getEvidenceStorageCounts();
+  // Verification-rate observability: an abnormally high/low share of records
+  // marked execution-verified is a signal to inspect the gate (never a decision).
+  const verified = window.rows.filter((o) => (o as { isExecutionVerified?: unknown }).isExecutionVerified === true || (o as { isExecutionVerified?: unknown }).isExecutionVerified === 1).length;
   return {
     windowStrategy: 'NEWEST_PLUS_OLDER_TRUSTED',
     newestRows: window.newestRows,
@@ -56,6 +59,8 @@ export function readRepresentativeWindowDiagnostics() {
     canonicalTrustedInWindow: trusted.length,
     latestWindowTrusted: latestTrusted,
     displacedTrustedRecovered: Math.max(0, trusted.length - latestTrusted),
+    executionVerifiedInWindow: verified,
+    verificationRatePct: window.rows.length ? +(100 * verified / window.rows.length).toFixed(1) : 0,
     storedRows: stored?.totalRows ?? null,
     researchOnly: true,
     mayAlterTrading: false

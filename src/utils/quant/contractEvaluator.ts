@@ -140,6 +140,11 @@ export function evaluateContractQuantMetrics(
 
     // Technical indicators for equity
     const tech = calculateUnderlyingTechnicals(currentPrice, spotIndices, liveQuote, candles);
+    // FIX: a real 5-way market regime (or CHOPPY fallback) instead of the binary
+    // `changePct >= 0 ? BULLISH : BEARISH`, which collapsed trend/chop/volatility
+    // into an up/down label. This matches the option branch (which already uses
+    // deriveMarketRegime) so equity and option outcomes share one regime dimension.
+    const equityMarketRegime = deriveMarketRegime(currentPrice, tech.ema9, tech.ema21, tech.vwap, tech.rsi14, tech.vix);
     const isMissingCandleData = tech.candleStatus === 'MISSING_DATA' && !liveQuote;
 
     // Versioned Strategy Qualification Check
@@ -251,7 +256,7 @@ export function evaluateContractQuantMetrics(
       optionStyle: 'EQUITY' as const,
       spotPriceUsed: executableEntryPrice,
       underlyingSymbol: cleanSym,
-      marketRegime: changePct >= 0 ? 'BULLISH_TREND' : 'BEARISH_TREND',
+      marketRegime: equityMarketRegime,
       goldenGateScore: totalScore,
       strategyAttribution,
       netExpectedValueUSD,
@@ -282,7 +287,7 @@ export function evaluateContractQuantMetrics(
         const cal = calibrateStrategyProbability(
           qualifiedStrategyVersion || 'SHADOW_EXPLORATION_V1',
           category,
-          changePct >= 0 ? 'BULLISH_TREND' : 'BEARISH_TREND',
+          equityMarketRegime,
           false,
           { underlying: cleanSym, instrumentType: 'EQUITY', optionType: 'NA', positionSide: direction === 'BUY' ? 'LONG' : 'SHORT', expiryClass: 'NA' }
         );

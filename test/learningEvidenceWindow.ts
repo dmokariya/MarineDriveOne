@@ -87,6 +87,8 @@ const diag = readRepresentativeWindowDiagnostics();
 assert.equal(typeof diag.latestWindowTrusted, 'number', 'latest-window trusted count reported');
 assert.equal(typeof diag.displacedTrustedRecovered, 'number', 'displacement metric reported');
 assert.ok(diag.displacedTrustedRecovered >= 0, 'displacement is non-negative');
+assert.equal(typeof diag.verificationRatePct, 'number', 'verification-rate observability reported');
+assert.ok(diag.verificationRatePct >= 0 && diag.verificationRatePct <= 100, 'verification rate is a percentage');
 assert.equal(diag.windowStrategy, 'NEWEST_PLUS_OLDER_TRUSTED');
 
 console.log('✓ W8 representative evidence window verified.');
