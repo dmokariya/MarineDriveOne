@@ -880,6 +880,28 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
     };
   }
 
+  // REQUIRED-FIELD GUARD: a legacy/malformed record (e.g. an old snapshot row that
+  // predates the P&L fields) must fail CLEANLY with a reason instead of throwing an
+  // opaque sql.js "tried to bind undefined" error. Never fabricate missing P&L.
+  const requiredFinite: Array<[string, unknown]> = [
+    ['entryPrice', outcome.entryPrice],
+    ['exitPrice', outcome.exitPrice],
+    ['quantity', outcome.quantity],
+    ['netPnlUSD', outcome.netPnlUSD]
+  ];
+  for (const [name, value] of requiredFinite) {
+    if (!Number.isFinite(Number(value))) {
+      const msg = `missing/invalid required field '${name}'`;
+      console.warn(`[Trade Evidence SQLite] Skipped outcome ${outcome?.id ?? '?'}: ${msg}`);
+      return { success: false, id: outcome?.id ?? '', error: msg };
+    }
+  }
+  if (!outcome.symbol || !outcome.strategyVersion || !outcome.result) {
+    const msg = 'missing required identity field (symbol/strategyVersion/result)';
+    console.warn(`[Trade Evidence SQLite] Skipped outcome ${outcome?.id ?? '?'}: ${msg}`);
+    return { success: false, id: outcome?.id ?? '', error: msg };
+  }
+
   if (!dbInstance) {
     console.error('[Trade Evidence SQLite] Database not initialized');
     return { success: false, id: outcome.id, error: 'Database not initialized' };
@@ -1005,9 +1027,12 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
       console.log(`[Trade Evidence SQLite] Recorded verified trade outcome: ${outcome.symbol} (${outcome.result}, Mode: ${outcome.tradingMode || 'SHADOW'}, Net: $${outcome.netPnlUSD})`);
     }
     return { success: true, id: outcome.id };
-  } catch (err: any) {
-    console.error('[Trade Evidence SQLite] Error inserting outcome:', err.message);
-    return { success: false, id: outcome.id, error: err.message };
+  } catch (err: unknown) {
+    // Include the outcome id and a real message: sql.js can throw a non-Error,
+    // which made the previous `err.message` log read "undefined".
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`[Trade Evidence SQLite] Error inserting outcome ${outcome?.id ?? '?'}: ${msg}`);
+    return { success: false, id: outcome.id, error: msg };
   }
 }
 
