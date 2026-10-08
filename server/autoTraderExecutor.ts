@@ -1471,26 +1471,12 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
     // additionally gated (AUTO_LIVE admission + active arm + S1 ownership) inside
     // the entry block, and exits/reconciliation always run.
 
-    // Quota guard. Once the session quota is reached the executor is alive but
-    // intentionally idle, so it MUST still report a server heartbeat — otherwise
-    // the watchdog misreads an idle-by-quota executor as STALLED (and the loop
-    // never recovers until a restart resets the counter).
-    if (targetSessionTrades !== null && targetSessionTrades > 0 && sessionTradesCount >= targetSessionTrades) {
-      recordHeartbeat({
-        cycleAtMs: lastCycleAtMs ?? Date.now(),
-        positions: openList().length,
-        pendingOrders: 0,
-        reconciliationClean: null,
-        feedAgeMs: null,
-        note: `server-executor quota reached ${sessionTradesCount}/${targetSessionTrades}`,
-        executor: 'server'
-      });
-      return buildSummary(startedAtMs, {
-        quotesRequested: 0, quotesTrusted: 0, candidatesScanned: 0, candidatesEligible: 0,
-        entriesExecuted: 0, exitsTriggered: 0,
-        errors: [`Session quota reached: ${sessionTradesCount}/${targetSessionTrades}`]
-      });
-    }
+    // Session quota: block NEW entries ONLY. The cycle MUST still fetch quotes and
+    // run exits/reconciliation — a halt must flatten, not freeze. Previously this
+    // early-returned before the exit cycle, stranding open Shadow positions until
+    // the next session (they could not hit stop/target/time exits while the quota
+    // was reached). The normal end-of-cycle heartbeat still proves liveness.
+    const quotaReached = targetSessionTrades !== null && targetSessionTrades > 0 && sessionTradesCount >= targetSessionTrades;
 
     // Phase 1: core ETF spots so the dynamic ladder is built from real prices.
     const core = await serverQuoteFetcher(CORE_ETFS);
@@ -1587,6 +1573,9 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
       errors.push(ownership.status.role === 'UNAVAILABLE'
         ? `EXECUTOR_OWNERSHIP_UNAVAILABLE: new entries skipped (${ownership.status.lastError || 'lease store unavailable'}). Exits/reconciliation continue.`
         : `Executor is follower (owner ${ownership.status.ownerIdAbbrev ?? 'unknown'}); new entries skipped. Exits/reconciliation continue.`);
+    } else if (quotaReached) {
+      // Quota blocks only NEW entries; exits/reconciliation below still run.
+      errors.push(`Session quota reached: ${sessionTradesCount}/${targetSessionTrades}. Exits/reconciliation continue.`);
     } else if (!entryAdmission.allowed) {
       errors.push(`Automatic entry blocked [${entryAdmission.code}]: ${entryAdmission.reason}`);
     } else if (!cycleAuthority.allowed) {
@@ -1656,7 +1645,12 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
       const currentOpen = openList();
       const slots = availableAutoSlots(currentOpen, execMode, maxConcurrentPositions);
       if (slots > 0 && eligible.length > 0) {
-        const batchLimit = Math.min(slots, eligible.length, MAX_BATCH_PER_CYCLE);
+        // Never overshoot the session quota: cap the batch by the remaining quota
+        // when one is configured (the browser path already does this).
+        const quotaRemaining = targetSessionTrades !== null && targetSessionTrades > 0
+          ? Math.max(0, targetSessionTrades - sessionTradesCount)
+          : MAX_BATCH_PER_CYCLE;
+        const batchLimit = Math.min(slots, eligible.length, MAX_BATCH_PER_CYCLE, quotaRemaining);
         // MD-BRAIN-01: bounded, SHADOW-only lifecycle nudge. Never blocks a
         // strategy (coverage ordering still dominates) and never affects LIVE.
         // Phase 6: advisory only — a Brain failure must never abort the entry scan.

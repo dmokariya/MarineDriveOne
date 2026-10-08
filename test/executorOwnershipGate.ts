@@ -19,7 +19,8 @@ const {
   hydrateServerExecutorState,
   resetServerExecutorForTests,
   runServerExecutionCycle,
-  setServerQuoteFetcherForTests
+  setServerQuoteFetcherForTests,
+  setServerExecutorConfig
 } = await import('../server/autoTraderExecutor.js');
 const { getAutoTraderStatus, resetAutoTraderState, setDesiredState } = await import('../server/autoTraderState.js');
 const { initTradeEvidenceStore } = await import('../server/tradeEvidenceStore.js');
@@ -37,12 +38,12 @@ const LEASE_NAME = 'server_executor';
 const SYMBOL = 'SPY270116C00580000';
 const TTL = 180_000;
 
-function writeOpenPosition(now: number, id: string): void {
+function writeOpenPosition(now: number, id: string, sessionTradesCount = 0): void {
   fs.writeFileSync(STATE_FILE, JSON.stringify({
     version: 1,
     savedAtMs: now,
     sessionDateET: etDateKey(now),
-    sessionTradesCount: 0,
+    sessionTradesCount,
     openPositions: [{
       id, orderId: 'SHD_L', symbol: SYMBOL, tradingsymbol: SYMBOL, exchange: 'CBOE',
       direction: 'BUY', quantity: 1, lotSizeAtEntry: 1, entryPrice: 5.0, currentPrice: 5.0,
@@ -71,12 +72,12 @@ function installTargetQuoteFetcher(): void {
   });
 }
 
-function freshEnvironment(positionId: string): void {
+function freshEnvironment(positionId: string, sessionTradesCount = 0): void {
   resetAutoTraderState();
   resetServerExecutorForTests();
   setDesiredState({ running: true, mode: 'SHADOW' });
   const now = Date.now();
-  writeOpenPosition(now, positionId);
+  writeOpenPosition(now, positionId, sessionTradesCount);
   hydrateServerExecutorState(now);
   installTargetQuoteFetcher();
 }
@@ -159,6 +160,19 @@ test('restored follower does not self-promote while a valid lease is held elsewh
   const summary = await runServerExecutionCycle();
   assert.equal(summary.entriesExecuted, 0);
   assert.equal(getServerExecutorStatus().ownership?.generation, 5, 'observes the other instance generation');
+});
+
+test('session quota blocks NEW entries but still exits open exposure', async () => {
+  freshEnvironment(`POS_QUOTA_${Math.random().toString(36).slice(2, 8)}`, 5);
+  setServerExecutorConfig({ targetSessionTrades: 5 });
+  const store = new InMemoryLeaseStore();
+  const me = createExecutorLease({ store, ownerId: 'me-instance', ttlMs: TTL, renewIntervalMs: 45_000 });
+  setExecutorLeaseForTests(me);
+
+  const summary = await runServerExecutionCycle();
+  assert.equal(summary.entriesExecuted, 0, 'quota reached => no new entries');
+  assert.equal(summary.exitsTriggered, 1, 'quota reached => exits still run (halt must flatten, not freeze)');
+  assert.match(summary.errors.join(' '), /Session quota reached/, 'quota block is explicit');
 });
 
 fs.rmSync(dataDir, { recursive: true, force: true });
