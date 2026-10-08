@@ -219,3 +219,13 @@ Decision: for now Dinesh wants to keep running locally, but wants it stable so t
 
 What remains uncertain: the 69 stale open positions from Oct 1 still fill the local capacity, so even with the server back up it will spend the next session unwinding rather than taking new trades.
 
+## 2026-10-08 — Do We Reset Learning After All These Changes?
+
+After a large round of fixes (LIVE option sizing, exit pricing/partial fills, quota must not freeze exits, a single canonical evidence gate, the persisted quote-observation memory, and the W8 representative evidence window), the question came up: with so much changed, should we wipe learning and start clean?
+
+The honest answer: no wipe, and no new epoch yet. None of the changes altered what counts as trusted evidence — the gate stayed the same or got stricter, and the epoch boundary (2026-09-25) already separates old history from active learning. During the review we also recovered ~977 genuine outcomes (855 verified) that had been orphaned by an accidental clear, re-validated them through the current gate, and confirmed the store is clean (zero "claims verified but isn't" rows). Wiping now would throw away real evidence and reset the representative-sample clock to zero right before the Paper proof, making new results harder to interpret.
+
+Decision: keep learning as-is. If a future change ever alters the learning *math* (not just wiring/reporting), the right move is to start a **new epoch** (bump the epoch id/start), which quarantines history without deleting it — never a hard delete.
+
+What remains uncertain: why the genuine evidence got orphaned originally; and whether the pre-change evidence should be re-baselined once the Paper round-trip (R2) and the evidence→learning proof (R1) are complete.
+

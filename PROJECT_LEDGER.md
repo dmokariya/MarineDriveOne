@@ -42,6 +42,7 @@ For a `TARGETED_FIX`, read the `NEXT` line and the Active items table only. Do n
 - **UI feedback/perf audit (2026-09-18):** Phases A–E done; backlog in `docs/UI_PERFORMANCE_AND_FEEDBACK_AUDIT.md`
 - **Operational hardening (2026-09-18/19):** diagnostics, live-arm store, server AutoTrader continuity, alert pipeline, Operations Center, mobile dashboard; details in git
 - **Actionable backlog DONE (2026-09-17):** remaining is Phase-4 runtime proof, GGMD-L10N-001, GGMD-012, clean `npm ci` prod-start
+- **Learning-reset decision (2026-10-08):** no reset / no epoch bump. No eligibility math changed (gate same or stricter); the epoch boundary already isolates pre-2026-09-25 history; the recovered store is clean (977 active / 855 verified / 973 forward / **0** `VERIFIED_SHADOW`-but-unverified overclaims / default epoch). A hard reset would discard genuine evidence and zero the sample before R1/R2. Future actual eligibility-math changes → new epoch (non-destructive), never delete. Rationale: `docs/FOUNDER_JOURNEY.md` (2026-10-08) + `docs/verification/E1_EVIDENCE_HYDRATION_2026-10-08.md`.
 - **Next action:** runtime readiness — Google-only terminal auth active; see `docs/verification/RUNTIME_READINESS_2026-09-11.md`
 
 ## Active items (one line each)
