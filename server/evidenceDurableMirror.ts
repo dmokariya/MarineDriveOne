@@ -12,6 +12,7 @@ import {
   countForwardOutcomesFromDb,
   countArchivedOutcomesFromDb,
   hydrateOutcomesFromDurableList,
+  EVIDENCE_MIRROR_LIMIT,
   type DbEmpiricalOutcome
 } from './tradeEvidenceStore.js';
 
@@ -87,7 +88,7 @@ export function mirrorEvidenceToDurable(): void {
   lastMirrorMs = now;
   let outcomes: DbEmpiricalOutcome[] = [];
   try {
-    outcomes = getOutcomesFromDb({ limit: 1000 });
+    outcomes = getOutcomesFromDb({ limit: EVIDENCE_MIRROR_LIMIT });
   } catch (err: any) {
     lastMirrorError = err?.message || String(err);
     console.warn('[EvidenceDurable] mirror read failed:', lastMirrorError);

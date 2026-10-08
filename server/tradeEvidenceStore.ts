@@ -733,6 +733,22 @@ let diskDirty = false;
 // during hydration) — O(N*M) i.e. quadratic growth. It now lives in memory and is
 // only flushed to disk deferred/coalesced via the same setImmediate gate.
 const MIRROR_FILE_PATH = path.join(DATA_DIR, 'empirical_outcomes_durable_mirror.json');
+
+/**
+ * Bounded size of the local durable evidence mirror (the `mirrorCache` slice written
+ * to `empirical_outcomes_durable_mirror.json` and the durable snapshot). Configurable
+ * via the app-prefixed `MARINEDRIVE_EVIDENCE_MIRROR_LIMIT` (default **10000**),
+ * clamped to [1, 50000] so the mirror can never silently become an unbounded
+ * whole-store copy.
+ */
+export function resolveEvidenceMirrorLimit(env: NodeJS.ProcessEnv = process.env): number {
+  const fallback = 10000;
+  const raw = Number(env.MARINEDRIVE_EVIDENCE_MIRROR_LIMIT);
+  if (!Number.isFinite(raw) || raw <= 0) return fallback;
+  return Math.max(1, Math.min(50_000, Math.floor(raw)));
+}
+export const EVIDENCE_MIRROR_LIMIT = resolveEvidenceMirrorLimit();
+
 let mirrorCache: Record<string, DbEmpiricalOutcome> | null = null;
 let mirrorDirty = false;
 function loadMirrorCache(): Record<string, DbEmpiricalOutcome> {
@@ -742,7 +758,7 @@ function loadMirrorCache(): Record<string, DbEmpiricalOutcome> {
     if (fs.existsSync(MIRROR_FILE_PATH)) {
       const arr = JSON.parse(fs.readFileSync(MIRROR_FILE_PATH, 'utf8')) as DbEmpiricalOutcome[];
       if (Array.isArray(arr)) {
-        for (const rec of arr.slice(0, 1000)) {
+        for (const rec of arr.slice(0, EVIDENCE_MIRROR_LIMIT)) {
           if (rec && rec.id) map[rec.id] = rec;
         }
       }
@@ -769,7 +785,7 @@ function scheduleMirrorFlush(): void {
 }
 function flushMirrorToDiskSync(): void {
   try {
-    const list = Object.values(loadMirrorCache()).slice(0, 1000);
+    const list = Object.values(loadMirrorCache()).slice(0, EVIDENCE_MIRROR_LIMIT);
     fs.writeFileSync(MIRROR_FILE_PATH, JSON.stringify(list, null, 2), 'utf8');
   } catch (err: any) {
     console.warn('[Trade Evidence] Mirror write warning:', err.message);
