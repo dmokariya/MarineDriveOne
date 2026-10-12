@@ -4,6 +4,7 @@
 // so a stale tab cannot claim RUNNING on its own.
 
 import type { Express, RequestHandler } from 'express';
+import { auditEvent } from '../auditLog.js';
 import {
   getAutoTraderStatus,
   recordHeartbeat,
@@ -122,6 +123,7 @@ export function registerAutoTraderRoutes(app: Express, requireTerminalAuth: Requ
       updatedBy: operator
     });
     if (!before.desiredRunning && status.desiredRunning) {
+      auditEvent('AUTOTRADER_START', `AutoTrader START (${status.effectiveMode}) by ${operator || 'operator'}`, { tradingMode: status.effectiveMode });
       notify({
         severity: 'WARNING',
         component: 'AUTOTRADER',
@@ -134,6 +136,7 @@ export function registerAutoTraderRoutes(app: Express, requireTerminalAuth: Requ
         suggestedFix: 'Press STOP to halt intended operation.'
       });
     } else if (before.desiredRunning && !status.desiredRunning) {
+      auditEvent('AUTOTRADER_STOP', `AutoTrader STOP by ${operator || 'operator'}`, { tradingMode: status.effectiveMode });
       notify({
         severity: 'RECOVERY',
         component: 'AUTOTRADER',

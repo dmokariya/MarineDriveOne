@@ -35,6 +35,7 @@ import { InfoTooltip } from './InfoTooltip';
 import { ActivePosition, LiveTradeSignal } from '../types';
 import { getTerminalAuthHeaders, signOutTerminal } from '../utils/authSession';
 import { RegressionErrorsPanel } from './RegressionErrorsPanel';
+import { AuditTelemetryPanel } from './AuditTelemetryPanel';
 import { SystemReadinessTree } from './SystemReadinessTree';
 import { LearningHealthFunnelCard } from './LearningHealthFunnelCard';
 import type { ReconciliationReport } from '../utils/brokerReconciliation';
@@ -71,7 +72,7 @@ export const DataFilesLogbook: React.FC<DataFilesLogbookProps> = ({
   reconciliationReport = null,
   showLearningHealth = true
 }) => {
-  const [activeTab, setActiveTab] = useState<'SUMMARY' | 'READINESS_TREE' | 'LIVE_PNL' | 'SHADOW_PNL' | 'REJECTED' | 'PRICE_ERRORS' | 'QUOTA_ERRORS' | 'REGRESSION_ERRORS' | 'RAW_FILES' | 'AI_CONSULTATION'>('SUMMARY');
+  const [activeTab, setActiveTab] = useState<'SUMMARY' | 'READINESS_TREE' | 'LIVE_PNL' | 'SHADOW_PNL' | 'REJECTED' | 'PRICE_ERRORS' | 'QUOTA_ERRORS' | 'REGRESSION_ERRORS' | 'AUDIT_TELEMETRY' | 'RAW_FILES' | 'AI_CONSULTATION'>('SUMMARY');
   const [isLoading, setIsLoading] = useState(false);
   const [summaryData, setSummaryData] = useState<any>(null);
   const [liveOrders, setLiveOrders] = useState<any[]>([]);
@@ -514,6 +515,14 @@ export const DataFilesLogbook: React.FC<DataFilesLogbookProps> = ({
             >
               <AlertOctagon size={13} />
               <span>Regression Errors</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('AUDIT_TELEMETRY')}
+              className={`px-3 py-1.5 rounded-lg font-black text-xs uppercase tracking-wider transition-all cursor-pointer flex items-center space-x-1.5 ${activeTab === 'AUDIT_TELEMETRY' ? 'bg-cyan-600 text-white shadow' : 'bg-cyan-950/40 text-cyan-300 hover:text-cyan-100 border border-cyan-700/40'}`}
+            >
+              <Activity size={13} />
+              <span>Audit & Telemetry</span>
             </button>
 
             <button
@@ -1213,6 +1222,8 @@ export const DataFilesLogbook: React.FC<DataFilesLogbookProps> = ({
           )}
 
           {activeTab === 'REGRESSION_ERRORS' && <RegressionErrorsPanel filterQuery={filterQuery} />}
+
+          {activeTab === 'AUDIT_TELEMETRY' && <AuditTelemetryPanel />}
 
           {/* TAB 7: CONSULTATION & GITHUB MARKDOWN EXPORT */}
           {activeTab === 'AI_CONSULTATION' && (

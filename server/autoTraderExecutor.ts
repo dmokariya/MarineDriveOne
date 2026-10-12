@@ -22,7 +22,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import type { ActivePosition, LiveTradeSignal, CandleData } from '../src/types.js';
+import type { ActivePosition, LiveTradeSignal, CandleData, SignalPerformanceRecord } from '../src/types.js';
 import { getDynamicTradeableContractsMemo } from '../src/data/contracts.js';
 import { scanGoldenFunnelUniverse } from '../src/utils/quant/signalScanner.js';
 import { lookupLiveQuote, calculateDynamicShadowMetrics } from '../src/utils/quoteLookup.js';
@@ -88,6 +88,8 @@ import { evaluateAutomaticEntryAdmission } from './entryAdmissionGate.js';
 import { getExecutorLease, resetExecutorLeaseForTests, type ExecutorLeaseStatus } from './executorLease.js';
 import { resolveStrategyVersion } from '../src/utils/strategyAttribution.js';
 import { publishStrategyAttributionSummary, getStrategyAttributionSummary, classifyAttributionGap, type StrategyAttributionSummary } from '../src/utils/strategyAttributionDiagnostics.js';
+import { recordSignalTelemetry, updateSignalOutcome } from './telemetryStore.js';
+import { buildTelemetryRecord } from './signalTelemetryMapping.js';
 import { notify } from './alertPipeline.js';
 import { saveDurableJson, loadDurableJson, type DurableDocRef } from './durableServerState.js';
 
@@ -928,6 +930,8 @@ function executeServerShadowEntry(
   };
 
   openPositions.set(position.id, position);
+  // Signal-performance telemetry (observability, bounded, deferred write).
+  try { recordSignalTelemetry(buildTelemetryRecord(signal, position, nowMs)); } catch { /* observability */ }
   return { position, disposition: 'OPENED', reason: 'Position opened.' };
 }
 
@@ -1167,6 +1171,24 @@ function recordClosedOutcome(position: ActivePosition, exitPrice: number, exitRe
   const rMultiple = entryRisk > 0 ? +(netPnl / entryRisk).toFixed(2) : 0;
   // Risk-relative result (was an absolute ±$10 band that mislabeled real losses).
   const result: DbEmpiricalOutcome['result'] = classifyTradeResult({ rMultiple, netPnl });
+  // Signal-performance telemetry outcome (observability, never affects trading).
+  try {
+    const telemetryStatus: SignalPerformanceRecord['status'] =
+      /TARGET/i.test(exitReason) ? 'TARGET_HIT' :
+      /STOP/i.test(exitReason) ? 'SL_HIT' :
+      /TIME/i.test(exitReason) ? 'TIME_EXIT' : 'CANCELLED';
+    updateSignalOutcome(String(position.id), {
+      status: telemetryStatus,
+      mfe: Number(position.mfe) || 0,
+      mae: Number(position.mae) || 0,
+      mfePct: Number(position.mfePct) || 0,
+      maePct: Number(position.maePct) || 0,
+      finalPnlUSD: netPnl,
+      exitPrice,
+      exitTimestamp: new Date(nowMs).toISOString(),
+      timeToExitMins: position.holdingTimeMins
+    });
+  } catch { /* observability */ }
   // Same authoritative excursion measurement the browser path persists, so
   // SHADOW/LIVE lifecycle parity holds and exit-retention research sees it.
   const capitalProductivityMetrics = calculateCompletedTradeCapitalProductivity(position, netPnl, costs);

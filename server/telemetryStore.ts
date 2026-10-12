@@ -45,6 +45,19 @@ export function initTelemetryStore(): void {
   }
 }
 
+// Coalesced write: recordSignalTelemetry/updateSignalOutcome may be called in the
+// execution path, so the (potentially large) JSON write is deferred to the next
+// event-loop turn and coalesced, never blocking the trading cycle.
+let telemetrySaveScheduled = false;
+function scheduleTelemetrySave(): void {
+  if (telemetrySaveScheduled) return;
+  telemetrySaveScheduled = true;
+  setImmediate(() => {
+    telemetrySaveScheduled = false;
+    saveTelemetryToDisk();
+  });
+}
+
 function saveTelemetryToDisk(): void {
   try {
     if (!fs.existsSync(DATA_DIR)) {
@@ -138,7 +151,7 @@ export function recordSignalTelemetry(record: SignalPerformanceRecord): SignalPe
     signalRecords = signalRecords.slice(0, 1000);
   }
 
-  saveTelemetryToDisk();
+  scheduleTelemetrySave();
   return record;
 }
 
@@ -153,7 +166,7 @@ export function updateSignalOutcome(
   if (!record) return null;
 
   Object.assign(record, update);
-  saveTelemetryToDisk();
+  scheduleTelemetrySave();
   return record;
 }
 

@@ -51,6 +51,7 @@ const suites = [
   "test/tradeResult.ts",
   "test/sessionTradeCeiling.ts",
   "test/orderLogUsDefaults.ts",
+  "test/backendWiring.ts",
   "test/evidenceMalformedRowGuard.ts",
   "test/evidenceMirrorLimit.ts",
   "test/fetchWithTimeoutRetry.ts",

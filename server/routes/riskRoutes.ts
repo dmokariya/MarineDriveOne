@@ -1,4 +1,5 @@
 import type { Express, RequestHandler } from 'express';
+import { auditEvent } from '../auditLog.js';
 import { requestUserId } from '../verifiedIdentity.js';
 import { evaluateMarketCalendar } from '../../src/utils/marketCalendar.js';
 import { getMarketSessionET } from '../utils/usMarketSession.js';
@@ -64,6 +65,7 @@ export function registerRiskRoutes(app: Express, requireTerminalAuth: RequestHan
     const { active, reason, isGlobalMaster } = req.body;
     const updatedState = setServerKillSwitch(!!active, reason, userId, !!isGlobalMaster);
     console.log(`[Server Risk Guard] Kill Switch toggled for ${userId} to ${updatedState.isServerKillSwitchActive}. Reason: ${reason || 'Manual user toggle'}`);
+    auditEvent(updatedState.isServerKillSwitchActive ? 'KILL_SWITCH_ENGAGED' : 'KILL_SWITCH_RESET', `Kill switch ${updatedState.isServerKillSwitchActive ? 'engaged' : 'reset'} by ${userId}: ${reason || 'manual operator toggle'}${isGlobalMaster ? ' (global master)' : ''}`);
     // Server-side alert so a kill-switch activation/deactivation is delivered even
     // with no browser open (dedup/cooldown handled by the pipeline).
     notify(updatedState.isServerKillSwitchActive

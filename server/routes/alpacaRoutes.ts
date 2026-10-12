@@ -38,6 +38,7 @@ import { updateRiskParameters } from '../riskStore.js';
 import { parseOCCSymbol, buildOCCSymbol, isTradableOptionContract, isOptionSymbol, US_OPTION_LOT_SIZE } from '../../src/utils/occOptionParser.js';
 import { updateRejectedTradesWithLivePrices } from '../dataFileLogger.js';
 import { armLive, disarmLive, getLiveArm, isLiveArmed } from '../liveArmStore.js';
+import { auditEvent } from '../auditLog.js';
 import { ensureControlEpoch, getLiveControl } from '../liveControlState.js';
 import { runAlpacaDiagnostic } from '../alpacaDiagnostics.js';
 import { assembleAlpacaConnectionState } from '../alpacaConnectionState.js';
@@ -508,6 +509,7 @@ export function registerAlpacaRoutes(
         humanActionRequired: 'Monitor live positions closely.',
         suggestedFix: 'Disarm immediately to stop new real orders.'
       });
+      auditEvent('LIVE_ARMED', `LIVE trading armed by ${operator || 'operator'} for ${Math.round(arm.remainingMs / 1000)}s (epoch ${epoch})`, { tradingMode: 'LIVE' });
       res.json({ ok: true, paper: adapter.isPaper, ...arm, boundEpoch: epoch, thisInstanceEpoch: epoch, distributed: true, ...local });
     })();
   });
@@ -529,6 +531,7 @@ export function registerAlpacaRoutes(
         humanActionRequired: ok ? 'None.' : 'Verify the control-state backend is reachable; a stale instance may still hold local arm state.',
         suggestedFix: ok ? 'No action required.' : 'Restore the durable backend, then disarm again.'
       });
+      auditEvent('LIVE_DISARMED', `LIVE trading disarmed (distributedRevoked=${ok})`, { tradingMode: 'LIVE' });
       res.json({ ok: true, paper: adapter.isPaper, distributedRevoked: ok, ...off });
     })();
   });

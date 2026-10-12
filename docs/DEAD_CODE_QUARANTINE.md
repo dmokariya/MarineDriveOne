@@ -55,6 +55,15 @@ helpers.
 - Legacy India modules (`server/instrumentMaster.ts`, `src/utils/marketCalendar.ts`)
   are referenced by tests/legacy paths; treat as a separate India-removal phase.
 
+## D. Backend surfaces superseded by other owners (2026-10-12)
+
+| Surface | Why | Disposition |
+|---|---|---|
+| `data/trade_journal.json` (`recordJournalEntryToFile`/`getStoredJournal`) | The canonical closed-trade journal is the client journal + the SQLite evidence store; the server file is read only into the quant snapshot and never written. | Superseded — do not duplicate. Leave as compat. |
+| `server/routes/guardianRoutes.ts` (`/api/guardian/cycle\|heartbeat\|status`) | The browser `usePositionManager` risk guardian is authoritative; the server routes are never called by the frontend. | Superseded — inert compat routes. |
+
+Wired/resolved (not orphaned): **signal-performance telemetry** (`signal_performance_telemetry.json` + `/api/server/telemetry*`) now populated on server entry/close (deferred writes) and shown in **Data Logbook → Audit & Telemetry**; **audit logs** (`system_audit_logs.json` + `/api/data-files/audit-logs`) now written on START/STOP/kill-switch/LIVE-arm and shown in the same tab.
+
 ## Follow-up options
 
 1. Wire a module that is a genuine product gap (e.g. strangle deployment) in its own phase.
