@@ -20,6 +20,7 @@ import {
   generateAiMarkdownReport,
   saveAiMarkdownReportToDisk
 } from "../dataFileLogger.js";
+import { mapAlpacaExchange } from "../../src/utils/alpacaReconciliation.js";
 
 // SRV-005: these list endpoints returned every retained record with no bound.
 // Apply a default cap plus explicit `limit`/`offset` so a large log can never be
@@ -82,23 +83,26 @@ export function registerDataFileRoutes(
       }
       const tradingMode = payload.mode || order.mode || order.tradingMode || 'SHADOW';
       const orderId = order.id || order.orderId || `ord-${Date.now()}`;
+      // US/Alpaca defaults (no India-era NIFTY/NFO/25 labels). `zerodhaOrderId` is a
+      // legacy field name kept for schema compatibility; its value is a broker id.
+      const orderSymbol = String(order.symbol || order.tradingsymbol || 'UNKNOWN');
       const saved = recordOrderToFile({
         id: orderId,
         tradingMode: tradingMode === 'LIVE' ? 'LIVE' : 'SHADOW',
-        symbol: order.symbol || 'NIFTY',
-        tradingsymbol: order.tradingsymbol || order.symbol,
-        exchange: order.exchange || 'NFO',
+        symbol: orderSymbol,
+        tradingsymbol: order.tradingsymbol || order.symbol || orderSymbol,
+        exchange: order.exchange || mapAlpacaExchange(orderSymbol),
         direction: order.direction || order.side || 'BUY',
         orderType: order.orderType || order.type || 'LIMIT',
         entryPrice: Number(order.entryPrice ?? order.price ?? order.fillPrice ?? order.currentLtp ?? 0),
-        quantity: Number(order.quantity ?? 25),
-        lotSize: Number(order.lotSize ?? 25),
+        quantity: Number(order.quantity ?? 1),
+        lotSize: Number(order.lotSize ?? 1),
         status: order.status || 'FILLED',
         realizedPnL: Number(order.realizedPnL ?? 0),
         realizedPnLPct: Number(order.realizedPnLPct ?? 0),
         createdAtMs: order.createdAtMs || Date.now(),
         timestamp: order.timestamp || new Date().toISOString(),
-        zerodhaOrderId: order.zerodhaOrderId || orderId
+        zerodhaOrderId: order.zerodhaOrderId || order.brokerOrderId || undefined
       });
       res.json({ success: true, order: saved });
     } catch (err: any) {
