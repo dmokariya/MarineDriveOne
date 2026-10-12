@@ -18,6 +18,7 @@ import { buildOutcomeProvenanceStamps } from './outcomeProvenance';
 import { isShadowBookPosition } from './positionBook';
 import type { ExitRetentionWatermark } from './exitRetentionStudy';
 import { getOrCreateEvidenceConfigFreeze } from './evidenceConfigFreeze';
+import { classifyTradeResult } from './tradeResult';
 
 export interface QuantTradeRecord {
   id: string;
@@ -322,15 +323,16 @@ export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: stri
     transactionCosts + slippageIncurred
   );
   
-  // Strict Net P&L Outcome Classification (WIN vs LOSS vs BREAKEVEN)
-  // Trades within +/- $10 or 0.05% of capital are classified as BREAKEVEN
-  const breakevenToleranceUSD = 10.0;
-  const outcomeResult: 'WIN' | 'LOSS' | 'BREAKEVEN' = 
-    Math.abs(netRealizedPnL) <= breakevenToleranceUSD
-      ? 'BREAKEVEN'
-      : netRealizedPnL > breakevenToleranceUSD
-      ? 'WIN'
-      : 'LOSS';
+  // Risk-relative outcome classification (WIN/LOSS/BREAKEVEN). R needs a REAL stop;
+  // without one, fall back to notional-relative (using stop=0 would fabricate a huge
+  // risk basis and a near-zero R). Was an absolute ±$10 band.
+  const stopBasis = Number(pos.stopLossPrice || pos.initialStopLossPrice || 0);
+  const entryRiskBasis = stopBasis > 0 ? Math.abs((pos.entryPrice || 0) - stopBasis) * shares : 0;
+  const outcomeResult: 'WIN' | 'LOSS' | 'BREAKEVEN' = classifyTradeResult({
+    rMultiple: entryRiskBasis > 0 ? netRealizedPnL / entryRiskBasis : undefined,
+    netPnl: netRealizedPnL,
+    notional: (pos.entryPrice || 0) * shares
+  });
   const isWin = outcomeResult === 'WIN';
 
   const strategyVersion = pos.strategyVersion || 'SHADOW_EXPLORATION_V1';

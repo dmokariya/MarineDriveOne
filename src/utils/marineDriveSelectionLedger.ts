@@ -12,6 +12,7 @@
 
 import { calculateTransactionCosts } from './riskGate.js';
 import { parseOCCSymbol } from './occOptionParser.js';
+import { classifyTradeResult } from './tradeResult.js';
 import type { BrainFilterDecision } from './marineDriveBrainDiagnostics.js';
 
 export const SELECTION_LEDGER_VERSION = 'MD_SELECTION_LEDGER_V1';
@@ -146,7 +147,8 @@ export function updateSelectionRecord(
   const gross = (record.direction === 'BUY' ? exitPrice - entry : entry - exitPrice) * record.quantity;
   const costs = calculateTransactionCosts(entry, exitPrice, record.quantity, isOption ? 'OPTION' : 'EQUITY_INTRADAY', 'OPRA').totalCostUSD;
   const net = +(gross - costs).toFixed(2);
-  const paperResult: 'WIN' | 'LOSS' | 'BREAKEVEN' = Math.abs(net) <= 10 ? 'BREAKEVEN' : net > 10 ? 'WIN' : 'LOSS';
+  // Risk-relative result with a notional-relative fallback (was an absolute ±$10 band).
+  const paperResult: 'WIN' | 'LOSS' | 'BREAKEVEN' = classifyTradeResult({ netPnl: net, notional: Math.abs(entry * record.quantity) });
 
   return {
     ...base,

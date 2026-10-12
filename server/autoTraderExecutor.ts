@@ -68,6 +68,7 @@ import { EVIDENCE_CONFIG_FREEZE_VERSION } from '../src/utils/outcomeProvenance.j
 import { calculateTransactionCosts } from '../src/utils/riskGate.js';
 import { calculateCompletedTradeCapitalProductivity } from '../src/utils/capitalProductivityMetrics.js';
 import { reconcileExitReasonForFill } from '../src/utils/exitReasonCoherence.js';
+import { classifyTradeResult } from '../src/utils/tradeResult.js';
 import { etDateKey, etMinutesOfDay } from '../src/utils/etClock.js';
 import { fetchServerQuotes, extractSpotIndices, type ServerQuoteBundle } from './serverQuoteProvider.js';
 import { fetchServerCandles } from './serverCandleProvider.js';
@@ -288,6 +289,28 @@ let sessionTradesCount = 0;
 let sessionEntriesByUnderlying = new Map<string, number>();
 let sessionDateET = '';
 let targetSessionTrades: number | null = null;
+
+/**
+ * Hard ceiling on server-owned SHADOW entries per ET session, independent of the
+ * operator's target, so a session cannot bury the sample in >1,000 mostly-
+ * unstrategized trades. Override with MARINEDRIVE_MAX_SESSION_TRADES; an operator's
+ * own LOWER target always wins. Exits/reconciliation are never affected.
+ */
+export function resolveServerSessionTradeCeiling(env: NodeJS.ProcessEnv = process.env): number {
+  const fallback = 350;
+  const raw = Number(env.MARINEDRIVE_MAX_SESSION_TRADES);
+  if (!Number.isFinite(raw) || raw <= 0) return fallback;
+  return Math.max(1, Math.min(10_000, Math.floor(raw)));
+}
+const SERVER_SESSION_TRADE_CEILING = resolveServerSessionTradeCeiling();
+
+/** The effective per-session entry quota = min(operator target, server ceiling). */
+function effectiveSessionQuota(): number {
+  return targetSessionTrades !== null && targetSessionTrades > 0
+    ? Math.min(targetSessionTrades, SERVER_SESSION_TRADE_CEILING)
+    : SERVER_SESSION_TRADE_CEILING;
+}
+
 let maxConcurrentPositions = DEFAULT_MAX_CONCURRENT;
 let strategyFilter = 'ALL';
 let lastSummary: ServerCycleSummary | null = null;
@@ -1142,7 +1165,8 @@ function recordClosedOutcome(position: ActivePosition, exitPrice: number, exitRe
   const stop = Number(position.stopLossPrice || position.initialStopLossPrice) || (position.direction === 'BUY' ? entryPrice * 0.95 : entryPrice * 1.05);
   const entryRisk = Math.max(0.1, Math.abs(entryPrice - stop)) * quantity;
   const rMultiple = entryRisk > 0 ? +(netPnl / entryRisk).toFixed(2) : 0;
-  const result: DbEmpiricalOutcome['result'] = Math.abs(netPnl) <= 10 ? 'BREAKEVEN' : netPnl > 10 ? 'WIN' : 'LOSS';
+  // Risk-relative result (was an absolute ±$10 band that mislabeled real losses).
+  const result: DbEmpiricalOutcome['result'] = classifyTradeResult({ rMultiple, netPnl });
   // Same authoritative excursion measurement the browser path persists, so
   // SHADOW/LIVE lifecycle parity holds and exit-retention research sees it.
   const capitalProductivityMetrics = calculateCompletedTradeCapitalProductivity(position, netPnl, costs);
@@ -1504,7 +1528,7 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
     // early-returned before the exit cycle, stranding open Shadow positions until
     // the next session (they could not hit stop/target/time exits while the quota
     // was reached). The normal end-of-cycle heartbeat still proves liveness.
-    const quotaReached = targetSessionTrades !== null && targetSessionTrades > 0 && sessionTradesCount >= targetSessionTrades;
+    const quotaReached = sessionTradesCount >= effectiveSessionQuota();
 
     // Phase 1: core ETF spots so the dynamic ladder is built from real prices.
     const core = await serverQuoteFetcher(CORE_ETFS);
@@ -1603,7 +1627,7 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
         : `Executor is follower (owner ${ownership.status.ownerIdAbbrev ?? 'unknown'}); new entries skipped. Exits/reconciliation continue.`);
     } else if (quotaReached) {
       // Quota blocks only NEW entries; exits/reconciliation below still run.
-      errors.push(`Session quota reached: ${sessionTradesCount}/${targetSessionTrades}. Exits/reconciliation continue.`);
+      errors.push(`Session quota reached: ${sessionTradesCount}/${effectiveSessionQuota()}. Exits/reconciliation continue.`);
     } else if (!entryAdmission.allowed) {
       errors.push(`Automatic entry blocked [${entryAdmission.code}]: ${entryAdmission.reason}`);
     } else if (!cycleAuthority.allowed) {
@@ -1675,9 +1699,7 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
       if (slots > 0 && eligible.length > 0) {
         // Never overshoot the session quota: cap the batch by the remaining quota
         // when one is configured (the browser path already does this).
-        const quotaRemaining = targetSessionTrades !== null && targetSessionTrades > 0
-          ? Math.max(0, targetSessionTrades - sessionTradesCount)
-          : MAX_BATCH_PER_CYCLE;
+        const quotaRemaining = Math.max(0, effectiveSessionQuota() - sessionTradesCount);
         const batchLimit = Math.min(slots, eligible.length, MAX_BATCH_PER_CYCLE, quotaRemaining);
         // MD-BRAIN-01: bounded, SHADOW-only lifecycle nudge. Never blocks a
         // strategy (coverage ordering still dominates) and never affects LIVE.

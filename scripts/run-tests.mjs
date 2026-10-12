@@ -48,6 +48,8 @@ const suites = [
   "test/exitPathCaptureBudget.ts",
   "test/exitReasonCoherence.ts",
   "test/shadowEquitySizing.ts",
+  "test/tradeResult.ts",
+  "test/sessionTradeCeiling.ts",
   "test/evidenceMalformedRowGuard.ts",
   "test/evidenceMirrorLimit.ts",
   "test/fetchWithTimeoutRetry.ts",
