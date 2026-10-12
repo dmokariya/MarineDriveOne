@@ -217,6 +217,8 @@ export interface ServerHydrationRecovery {
   expiredContracts: number;
   /** Persisted OPEN positions skipped because a close outcome already exists. */
   alreadyClosed: number;
+  /** Positions older than MAX_RESTORE_AGE_MS; not restored (stale across an outage). */
+  staleCrossSession: number;
   /** True when no usable persisted checkpoint existed. */
   skipped: boolean;
 }
@@ -391,6 +393,16 @@ function persistExecutorState(): void {
  * evidence, so recovery must classify it instead of resurrecting it as OPEN (which
  * would leave it stuck) or deleting it silently.
  */
+/**
+ * A SHADOW position older than this (single overnight + margin) is NOT restored on
+ * hydration. The intended hold is intraday (~minutes); multi-day persistence only
+ * happens when the app was down and the exit cycle could not flatten it (which is
+ * exactly what leaves a stale backlog of days-old positions). Restoring is bounded
+ * so a long outage cannot accumulate an unbounded stale book. SHADOW only; no exit
+ * price is fabricated.
+ */
+const MAX_RESTORE_AGE_MS = 24 * 60 * 60_000;
+
 function isExpiredOptionPosition(pos: Partial<ActivePosition>, nowMs: number): boolean {
   const symbol = String(pos.tradingsymbol || pos.symbol || '');
   const parsed = parseOCCSymbol(symbol);
@@ -415,14 +427,16 @@ function isExpiredOptionPosition(pos: Partial<ActivePosition>, nowMs: number): b
  */
 function applyHydratedExecutorState(parsed: Partial<PersistedExecutorState>, nowMs: number): { positions: number; skipped: boolean } {
   if (!parsed || typeof parsed.savedAtMs !== 'number') {
-    lastHydrationRecovery = { recoveredAtMs: nowMs, persistedAgeMs: null, restoredPositions: 0, expiredContracts: 0, alreadyClosed: 0, skipped: true };
+    lastHydrationRecovery = { recoveredAtMs: nowMs, persistedAgeMs: null, restoredPositions: 0, expiredContracts: 0, alreadyClosed: 0, staleCrossSession: 0, skipped: true };
     return { positions: 0, skipped: true };
   }
   const persistedAgeMs = Math.max(0, nowMs - parsed.savedAtMs);
   let restored = 0;
   let expiredContracts = 0;
   let alreadyClosed = 0;
+  let staleCrossSession = 0;
   const expiredSymbols: string[] = [];
+  const staleSymbols: string[] = [];
   if (Array.isArray(parsed.openPositions)) {
     for (const p of parsed.openPositions) {
       if (!p || p.status !== 'OPEN' || !p.id) continue;
@@ -438,6 +452,13 @@ function applyHydratedExecutorState(parsed: Partial<PersistedExecutorState>, now
       if (isExpiredOptionPosition(p, nowMs)) {
         expiredContracts += 1;
         if (expiredSymbols.length < 10) expiredSymbols.push(String(p.symbol || id));
+        continue;
+      }
+      // Stale across a long outage: do not resurrect an unbounded multi-day backlog.
+      const openedAt = Number(p.openedAtMs) || 0;
+      if (openedAt > 0 && nowMs - openedAt > MAX_RESTORE_AGE_MS) {
+        staleCrossSession += 1;
+        if (staleSymbols.length < 10) staleSymbols.push(String(p.symbol || id));
         continue;
       }
       openPositions.set(id, p as ActivePosition);
@@ -462,6 +483,9 @@ function applyHydratedExecutorState(parsed: Partial<PersistedExecutorState>, now
   if (expiredContracts > 0) {
     console.warn(`[Server Executor] Recovery classified ${expiredContracts} expired option position(s) (no exit evidence invented): ${expiredSymbols.join(', ')}`);
   }
+  if (staleCrossSession > 0) {
+    console.warn(`[Server Executor] Recovery skipped ${staleCrossSession} stale position(s) older than ${Math.round(MAX_RESTORE_AGE_MS / 3_600_000)}h (no exit evidence invented): ${staleSymbols.join(', ')}`);
+  }
   lastHydratedAtMs = nowMs;
   lastHydrationRecovery = {
     recoveredAtMs: nowMs,
@@ -469,6 +493,7 @@ function applyHydratedExecutorState(parsed: Partial<PersistedExecutorState>, now
     restoredPositions: restored,
     expiredContracts,
     alreadyClosed,
+    staleCrossSession,
     skipped: false
   };
   return { positions: restored, skipped: false };
@@ -478,7 +503,7 @@ export function hydrateServerExecutorState(nowMs: number = Date.now()): { positi
   try {
     if (!fs.existsSync(STATE_FILE)) {
       lastHydratedAtMs = nowMs;
-      lastHydrationRecovery = { recoveredAtMs: nowMs, persistedAgeMs: null, restoredPositions: 0, expiredContracts: 0, alreadyClosed: 0, skipped: true };
+      lastHydrationRecovery = { recoveredAtMs: nowMs, persistedAgeMs: null, restoredPositions: 0, expiredContracts: 0, alreadyClosed: 0, staleCrossSession: 0, skipped: true };
       return { positions: 0, skipped: true };
     }
     const parsed = JSON.parse(fs.readFileSync(STATE_FILE, 'utf-8')) as Partial<PersistedExecutorState>;
@@ -486,7 +511,7 @@ export function hydrateServerExecutorState(nowMs: number = Date.now()): { positi
   } catch {
     // Hydration failure must never prevent the server from starting.
     lastHydratedAtMs = nowMs;
-    lastHydrationRecovery = { recoveredAtMs: nowMs, persistedAgeMs: null, restoredPositions: 0, expiredContracts: 0, alreadyClosed: 0, skipped: true };
+    lastHydrationRecovery = { recoveredAtMs: nowMs, persistedAgeMs: null, restoredPositions: 0, expiredContracts: 0, alreadyClosed: 0, staleCrossSession: 0, skipped: true };
     return { positions: 0, skipped: true };
   }
 }

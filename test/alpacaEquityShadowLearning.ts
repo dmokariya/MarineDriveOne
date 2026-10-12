@@ -161,7 +161,7 @@ const entryPrep = prepareShadowPositionEntry(signal, entryQuote, T0);
 assert.equal(entryPrep.approved, true, 'verified equity quote produces an approved Shadow entry');
 assert.equal(entryPrep.fillPrice, 220.55, 'equity entry fills against verified ask depth');
 assert.equal(entryPrep.resolvedLotSize, 1, 'equity lot size is 1 share');
-assert.equal(entryPrep.quantity, 1, 'equity quantity is a whole-lot multiple');
+assert.equal(entryPrep.quantity, 4, 'equity Shadow sizes by ~$1000 notional (floor(1000/220.5)=4 shares), not 1');
 
 const openPos: ActivePosition = {
   id: 'pos_eq_001',

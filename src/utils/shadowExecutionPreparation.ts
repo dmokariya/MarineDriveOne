@@ -8,6 +8,16 @@ import { parseOCCSymbol, US_OPTION_LOT_SIZE } from './occOptionParser.js';
 const NBBO_EXIT_MAX_AGE_MS = 10_000;
 
 /**
+ * Equity SHADOW position sizing (SHADOW-only). The equity signal carries lot=1, so
+ * the previous logic opened a SINGLE share — making equity evidence near-meaningless
+ * (1 share of a $900 stock vs a $10 stock) and its R multiples meaningless. Size
+ * equities by a bounded target notional so equity evidence is comparable to options
+ * in capital terms. Options are unchanged (canonical shares = contracts × 100).
+ */
+const SHADOW_EQUITY_NOTIONAL_USD = 1000;
+const SHADOW_EQUITY_MAX_SHARES = 1000;
+
+/**
  * US option detection (GGMD-05): OCC parser first, CE/PE suffix as a legacy
  * fallback. Never guesses option-ness from an arbitrary symbol.
  */
@@ -55,11 +65,20 @@ export function prepareShadowPositionEntry(
   const requestedQuantity = Number(signal.zerodhaPayload?.quantity);
   const quoteSource = quote?.source === 'ALPACA_LIVE' ? ('ALPACA_LIVE' as const) : ('SHADOW_SIMULATED' as const);
 
-  const quantity = Number.isInteger(resolvedLotSize) && resolvedLotSize > 0
-    ? (normalizeQuantityToLot(requestedQuantity, resolvedLotSize) || resolvedLotSize)
-    : (Number.isInteger(requestedQuantity) && requestedQuantity > 0 ? requestedQuantity : 1);
-
   const isOption = signal.optionStyle === 'CALL' || signal.optionStyle === 'PUT' || isOptionSymbolLabel(signal.zerodhaPayload?.tradingsymbol || signal.symbol);
+
+  let quantity: number;
+  if (!isOption && (!Number.isInteger(resolvedLotSize) || resolvedLotSize <= 1)) {
+    // Equity SHADOW: bounded target-notional sizing (was a single share).
+    const px = Number(quote?.lastPrice) || 0;
+    quantity = px > 0
+      ? Math.max(1, Math.min(SHADOW_EQUITY_MAX_SHARES, Math.floor(SHADOW_EQUITY_NOTIONAL_USD / px)))
+      : (Number.isInteger(requestedQuantity) && requestedQuantity > 0 ? requestedQuantity : 1);
+  } else {
+    quantity = Number.isInteger(resolvedLotSize) && resolvedLotSize > 0
+      ? (normalizeQuantityToLot(requestedQuantity, resolvedLotSize) || resolvedLotSize)
+      : (Number.isInteger(requestedQuantity) && requestedQuantity > 0 ? requestedQuantity : 1);
+  }
   
   const eligibility = evaluateExecutionQuoteEligibility({
     quote,

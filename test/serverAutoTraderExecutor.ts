@@ -298,6 +298,28 @@ test('server executor: a future-expiry option held over a >48h outage is recover
   assert.equal(getServerExecutorStatus().lastHydration!.expiredContracts, 0);
 });
 
+test('server executor: a position older than 24h is not restored (bounded stale backlog)', async () => {
+  resetServerExecutorForTests();
+  const now = Date.now();
+  const savedAtMs = now - 2 * 60 * 60 * 1000;
+  fs.writeFileSync(STATE_FILE, JSON.stringify({
+    version: 1,
+    savedAtMs,
+    sessionDateET: etDateKey(savedAtMs),
+    sessionTradesCount: 0,
+    openPositions: [
+      { id: 'STALE', status: 'OPEN', symbol: 'AAPL', direction: 'BUY', quantity: 1, entryPrice: 100, openedAtMs: now - 30 * 60 * 60 * 1000 },
+      { id: 'FRESH', status: 'OPEN', symbol: 'MSFT', direction: 'BUY', quantity: 1, entryPrice: 100, openedAtMs: now - 60 * 60 * 1000 }
+    ],
+    recentlyExited: []
+  }), 'utf-8');
+  const result = hydrateServerExecutorState(now);
+  assert.equal(result.positions, 1, 'only the fresh position is restored');
+  assert.equal(getServerExecutorStatus().lastHydration!.staleCrossSession, 1, 'the stale position is counted, not silently dropped');
+  const ids = (getServerExecutorStatus().openPositions || []).map((p) => p.id);
+  assert.ok(ids.includes('FRESH') && !ids.includes('STALE'));
+});
+
 test('server executor: an option whose contract expired during the outage is classified, not resurrected', async () => {
   resetServerExecutorForTests();
   const now = Date.now();
