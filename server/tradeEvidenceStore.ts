@@ -737,12 +737,12 @@ const MIRROR_FILE_PATH = path.join(DATA_DIR, 'empirical_outcomes_durable_mirror.
 /**
  * Bounded size of the local durable evidence mirror (the `mirrorCache` slice written
  * to `empirical_outcomes_durable_mirror.json` and the durable snapshot). Configurable
- * via the app-prefixed `MARINEDRIVE_EVIDENCE_MIRROR_LIMIT` (default **10000**),
- * clamped to [1, 50000] so the mirror can never silently become an unbounded
- * whole-store copy.
+ * via the app-prefixed `MARINEDRIVE_EVIDENCE_MIRROR_LIMIT` (default **2000**; kept
+ * small for low-RAM machines — the live SQLite store still holds all rows), clamped
+ * to [1, 50000] so the mirror can never silently become an unbounded whole-store copy.
  */
 export function resolveEvidenceMirrorLimit(env: NodeJS.ProcessEnv = process.env): number {
-  const fallback = 10000;
+  const fallback = 2000;
   const raw = Number(env.MARINEDRIVE_EVIDENCE_MIRROR_LIMIT);
   if (!Number.isFinite(raw) || raw <= 0) return fallback;
   return Math.max(1, Math.min(50_000, Math.floor(raw)));

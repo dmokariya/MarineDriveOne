@@ -57,3 +57,5 @@ data/trade_evidence_snapshot.json
 
 # Legacy India (Zerodha) evidence seeds — must never ship in the US/Alpaca build.
 data/legacy_marinedrive/
+data/trusted_quote_observations.json
+data/trusted_quote_observations.json
