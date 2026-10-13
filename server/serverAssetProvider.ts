@@ -8,7 +8,7 @@
 //
 // Exposes per-symbol fields that matter for Shadow screening and (later) Live:
 //   - tradable / status  -> skip delisted or halted names now
-//   - easy_to_borrow     -> short-side candidate eligibility (live gate later)
+//   - borrow_status      -> short-side candidate eligibility (replaced the removed easy_to_borrow)
 //   - shortable          -> whether the broker will accept a short sell
 //   - fractionable       -> fractional-share sizing
 //   - min_order_size / min_trade_increment -> order validation (live gate later)
@@ -25,6 +25,8 @@ export interface UsEquityAssetMeta {
   tradable: boolean;
   shortable: boolean;
   easyToBorrow: boolean;
+  /** Alpaca `borrow_status` (replaced the removed `easy_to_borrow` field). */
+  borrowStatus?: 'easy_to_borrow' | 'hard_to_borrow' | null;
   fractionable: boolean;
   minOrderSize: number | null;
   minTradeIncrement: number | null;
@@ -38,11 +40,24 @@ function num(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-function toMeta(raw: Record<string, unknown>): UsEquityAssetMeta {
+/**
+ * Map one raw Alpaca asset row to the bounded metadata shape.
+ *
+ * Alpaca replaced `easy_to_borrow` with `borrow_status` (enum `easy_to_borrow`
+ * / `hard_to_borrow`) and removed the legacy field, so reading the old key now
+ * yields `undefined`. Prefer `borrow_status`; fall back to the legacy boolean
+ * only when `borrow_status` is absent (older payloads / fixtures).
+ */
+export function mapUsEquityAssetMeta(raw: Record<string, unknown>): UsEquityAssetMeta {
+  const borrowStatus = raw.borrow_status === 'easy_to_borrow' || raw.borrow_status === 'hard_to_borrow'
+    ? raw.borrow_status
+    : null;
+  const easyToBorrow = borrowStatus !== null ? borrowStatus === 'easy_to_borrow' : raw.easy_to_borrow === true;
   return {
     tradable: raw.tradable === true,
     shortable: raw.shortable === true,
-    easyToBorrow: raw.easy_to_borrow === true,
+    easyToBorrow,
+    borrowStatus,
     fractionable: raw.fractionable === true,
     minOrderSize: num(raw.min_order_size),
     minTradeIncrement: num(raw.min_trade_increment)
@@ -78,7 +93,7 @@ export async function getUsEquityAssets(
       const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
       const symbol = typeof r.symbol === 'string' ? r.symbol.toUpperCase().trim() : '';
       if (!symbol) continue;
-      next.set(symbol, toMeta(r));
+      next.set(symbol, mapUsEquityAssetMeta(r));
     }
     cache = next;
     fetchedAtMs = nowMs;

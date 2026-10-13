@@ -593,7 +593,7 @@ export function registerAlpacaRoutes(
   /**
    * GET /api/alpaca/assets — active US-equity asset metadata (MD-ASSET-01).
    * Read-only, terminal-auth, bounded cache. Surfaces tradable/shortable/
-   * easy_to_borrow/fractionable + order-validation fields so the operator can
+   * borrow_status/fractionable + order-validation fields so the operator can
    * see exactly what the broker reports for the configured universe. Never trades.
    */
   app.get('/api/alpaca/assets', requireTerminalAuth, async (_req, res) => {
@@ -608,6 +608,7 @@ export function registerAlpacaRoutes(
         tradable: m.tradable,
         shortable: m.shortable,
         easyToBorrow: m.easyToBorrow,
+        borrowStatus: m.borrowStatus ?? null,
         fractionable: m.fractionable,
         minOrderSize: m.minOrderSize,
         minTradeIncrement: m.minTradeIncrement
