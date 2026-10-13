@@ -1,7 +1,7 @@
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { tmpdir, cpus } from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 
 const suites = [
   "test/executorAdvisory.ts",
@@ -119,6 +119,7 @@ const suites = [
   "test/e2eCriticalFlowSmokeTest.ts",
   "test/stockFnoAndMultiExpiryCoverage.ts",
   "test/orderFlowDepthAndMtfConfluence.ts",
+  "test/multiTimeframeCandles.ts",
   "test/learningPipelineOrchestrator.ts",
   "test/shadowSampleProgress.ts",
   "test/verifiedVsTotalCounting.ts",
@@ -274,27 +275,79 @@ const root = mkdtempSync(path.join(tmpdir(), 'marinedrive-tests-'));
 const tsxBin = path.join(process.cwd(), 'node_modules', '.bin', process.platform === 'win32' ? 'tsx.cmd' : 'tsx');
 let passed = 0;
 const failedSuites = [];
-try {
-  for (const suite of suites) {
+
+// Bounded-concurrency execution. Every suite already runs in its OWN process with
+// an isolated data dir, and the few that start a server bind an EPHEMERAL port
+// (listen(0)), so suites are independent. Serial execution (~7 min / 266 suites)
+// was dominated by per-suite `tsx` startup, not the tests themselves. Set
+// MARINEDRIVE_TEST_CONCURRENCY=1 to restore the previous live, one-at-a-time TAP
+// stream (useful when debugging a single suite).
+const requested = Number(process.env.MARINEDRIVE_TEST_CONCURRENCY);
+const concurrency = Math.max(1, Math.min(
+  Number.isFinite(requested) && requested > 0 ? Math.floor(requested) : Math.max(1, Math.min(4, cpus().length - 1)),
+  8
+));
+const capture = concurrency > 1;
+
+function runSuite(suite) {
+  return new Promise((resolve) => {
     const dataDir = path.join(root, path.basename(suite, '.ts'));
     mkdirSync(dataDir, { recursive: true });
-    const result = spawnSync(tsxBin, [suite], {
-      stdio: 'inherit',
+    const child = spawn(tsxBin, [suite], {
+      stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
       env: { ...process.env, GOLDENGATE_DATA_DIR: dataDir, MARINEDRIVE_DATA_DIR: dataDir, MARINEDRIVE_LEARNING_EPOCH_MS: '0' }
     });
-    if (result.status !== 0) {
-      // TEST-002: a single failure used to `break`, silently skipping every
-      // remaining suite (so one broken file hid the rest of the run). Record it
-      // and keep going so the summary reflects the whole suite.
-      console.error(`FAILED: ${suite}`, result.error?.message || '');
-      failedSuites.push(suite);
-      process.exitCode = 1;
-      continue;
+    let out = '';
+    if (capture) {
+      child.stdout.on('data', (d) => { out += d; });
+      child.stderr.on('data', (d) => { out += d; });
     }
-    passed++;
+    child.on('error', (err) => resolve({ suite, code: 1, out: `${out}\nspawn error: ${err.message}` }));
+    child.on('close', (code) => resolve({ suite, code: code ?? 1, out }));
+  });
+}
+
+const runStartedAt = Date.now();
+try {
+  if (capture) {
+    console.log(`Running ${suites.length} suites with concurrency ${concurrency} (${cpus().length} CPUs)…`);
+    let next = 0;
+    const worker = async () => {
+      while (true) {
+        const i = next++;
+        if (i >= suites.length) return;
+        const suite = suites[i];
+        const t0 = Date.now();
+        const r = await runSuite(suite);
+        const secs = ((Date.now() - t0) / 1000).toFixed(1);
+        if (r.code === 0) {
+          passed++;
+          console.log(`ok   ${suite} (${secs}s)`);
+        } else {
+          // TEST-002: never break on the first failure — record it and keep going
+          // so the summary reflects the whole suite.
+          failedSuites.push(suite);
+          process.exitCode = 1;
+          console.error(`FAIL ${suite} (${secs}s)\n${r.out}`);
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: concurrency }, () => worker()));
+  } else {
+    for (const suite of suites) {
+      const r = await runSuite(suite);
+      if (r.code !== 0) {
+        failedSuites.push(suite);
+        process.exitCode = 1;
+        console.error(`FAILED: ${suite}`);
+      } else {
+        passed++;
+      }
+    }
   }
   const notRun = suites.length - passed - failedSuites.length;
-  console.log(`Suite summary: ${passed}/${suites.length} passed; ${failedSuites.length} failed; ${notRun} not run.`);
+  const totalSecs = ((Date.now() - runStartedAt) / 1000).toFixed(0);
+  console.log(`Suite summary: ${passed}/${suites.length} passed; ${failedSuites.length} failed; ${notRun} not run. (${totalSecs}s, concurrency ${concurrency})`);
   if (failedSuites.length > 0) {
     console.error(`Failed suites (${failedSuites.length}):\n  ${failedSuites.join('\n  ')}`);
   }
