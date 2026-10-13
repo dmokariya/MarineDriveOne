@@ -15,6 +15,11 @@
 
 import { getAlpacaServerAdapter } from './adapters/alpacaAdapter.js';
 import type { CandleData } from '../src/types.js';
+import {
+  INTRADAY_TIMEFRAMES,
+  ALPACA_TIMEFRAME
+} from '../src/utils/quant/candleResampler.js';
+import type { IntradayTimeframe } from '../src/utils/quant/candleResampler.js';
 
 const CANDLE_TTL_MS = 300_000; // 5m bars update every 5 minutes
 // The configured universe can exceed 40 underlyings; a 40 cap left ~146 of 234
@@ -134,6 +139,106 @@ export async function fetchServerCandles(
         // qualification for every symbol at once.
         const entry = candleCache.get(symbol);
         if (entry && nowMs - entry.atMs <= STALE_MAX_MS) result[symbol] = entry.candles;
+      }
+    }));
+  }
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// Multi-timeframe ladder fetch (5m/15m/30m/60m/4h).
+//
+// All five ladder timeframes are served natively by Alpaca, so no synthetic
+// aggregation is required here. Cached per symbol+timeframe with a
+// timeframe-appropriate TTL (slow timeframes refresh far less often) so a
+// multi-timeframe refresh stays free-tier safe. Fail-soft: a failed refresh
+// falls back to the last-known bars within STALE_MAX_MS, never a fabricated bar.
+// This is NOT yet wired into the executor cycle; it is the fetch layer for the
+// multi-timeframe decision work.
+// ---------------------------------------------------------------------------
+
+// Refresh cadence per timeframe. Higher timeframes only gain a new bar rarely,
+// so re-fetching them every cycle would waste the data-API budget.
+const TF_TTL_MS: Record<IntradayTimeframe, number> = {
+  '5m': 300_000,
+  '15m': 300_000,
+  '30m': 300_000,
+  '60m': 900_000,
+  '4h': 3_600_000
+};
+
+// Lookback per timeframe so each ladder step has enough bars to be useful
+// (a 4h EMA50 needs ~20 trading days). Bounded, not unbounded history.
+const TF_HISTORY_DAYS: Record<IntradayTimeframe, number> = {
+  '5m': 5,
+  '15m': 5,
+  '30m': 5,
+  '60m': 10,
+  '4h': 30
+};
+
+const multiTfCache = new Map<string, CandleCacheEntry>();
+const MAX_MULTI_TF_KEYS = MAX_SYMBOLS * INTRADAY_TIMEFRAMES.length;
+
+/** Test-only: clear the multi-timeframe cache. */
+export function resetMultiTfCandleCacheForTests(): void {
+  multiTfCache.clear();
+}
+
+/**
+ * Fetch the requested timeframe ladder for the given underlyings. Never throws:
+ * failures degrade to the last-known bars within STALE_MAX_MS or fewer bars (the
+ * caller's gates fail closed). Bounded by MAX_SYMBOLS and per-timeframe TTLs.
+ */
+export async function fetchServerCandlesMultiTF(
+  symbols: string[],
+  timeframes: readonly IntradayTimeframe[] = INTRADAY_TIMEFRAMES,
+  nowMs: number = Date.now()
+): Promise<Record<string, Partial<Record<IntradayTimeframe, CandleData[]>>>> {
+  const result: Record<string, Partial<Record<IntradayTimeframe, CandleData[]>>> = {};
+  const adapter = getAlpacaServerAdapter();
+  if (!adapter.hasCredentials()) return result;
+
+  const unique = [...new Set((symbols || [])
+    .map((s) => String(s || '').trim().toUpperCase())
+    .filter((s) => /^[A-Z0-9.\-]+$/.test(s) && s.length <= 16))].slice(0, MAX_SYMBOLS);
+
+  const tasks: Array<{ symbol: string; tf: IntradayTimeframe; key: string }> = [];
+  for (const symbol of unique) {
+    for (const tf of timeframes) {
+      const key = `${symbol}|${tf}`;
+      const hit = multiTfCache.get(key);
+      if (hit && nowMs - hit.atMs < TF_TTL_MS[tf]) {
+        (result[symbol] ||= {})[tf] = hit.candles;
+      } else {
+        tasks.push({ symbol, tf, key });
+      }
+    }
+  }
+
+  for (let i = 0; i < tasks.length; i += FETCH_CONCURRENCY) {
+    const chunk = tasks.slice(i, i + FETCH_CONCURRENCY);
+    await Promise.all(chunk.map(async ({ symbol, tf, key }) => {
+      const startISO = new Date(nowMs - TF_HISTORY_DAYS[tf] * 86_400_000).toISOString();
+      const endISO = new Date(nowMs).toISOString();
+      try {
+        const bars = await adapter.getHistoricalBarsRange(symbol, ALPACA_TIMEFRAME[tf], startISO, endISO);
+        const candles = mapAlpacaBarsToCandles(Array.isArray(bars) ? bars : [])
+          .map((candle) => ({ ...candle, datasetTier: 'DATASET_LIVE_BROKER' as const }));
+        if (candles.length > 0) {
+          multiTfCache.set(key, { atMs: nowMs, candles });
+          if (multiTfCache.size > MAX_MULTI_TF_KEYS) {
+            const oldest = multiTfCache.keys().next().value;
+            if (oldest) multiTfCache.delete(oldest);
+          }
+          (result[symbol] ||= {})[tf] = candles;
+        } else {
+          const prev = multiTfCache.get(key);
+          if (prev && nowMs - prev.atMs <= STALE_MAX_MS) (result[symbol] ||= {})[tf] = prev.candles;
+        }
+      } catch {
+        const prev = multiTfCache.get(key);
+        if (prev && nowMs - prev.atMs <= STALE_MAX_MS) (result[symbol] ||= {})[tf] = prev.candles;
       }
     }));
   }

@@ -26,6 +26,7 @@ import {
 import { calculateEMA, calculateRSI } from './quantEngine';
 import { evaluateMarketCalendar } from './marketCalendar';
 import { calculateVerifiedKeyMarketLevels } from './keyMarketLevels';
+import { buildTimeframeLadder } from './quant/candleResampler';
 
 // -------------------------------------------------------------------------------------------------
 // 1. AVERAGE TRUE RANGE (ATR 14) & VOLATILITY PROFILE
@@ -372,8 +373,8 @@ export function evaluateMultiTimeframeTrend(
   m5Candles: CandleData[],
   spotPrice: number
 ): MultiTimeframeTrend {
-  // Synthesize 15m and 1h aggregates from granular 5m bars
-  const createTimeframeBar = (candles: CandleData[], tf: '5m' | '15m' | '1h'): TimeframeTrendBar => {
+  // Build the timeframe ladder by true OHLCV resampling of the 5m base.
+  const createTimeframeBar = (candles: CandleData[], tf: '5m' | '15m' | '30m' | '1h' | '4h'): TimeframeTrendBar => {
     const closes = candles.map(c => c.close);
     const ema9 = calculateEMA(closes, 9).pop() || spotPrice;
     const ema21 = calculateEMA(closes, 21).pop() || spotPrice * 0.998;
@@ -416,30 +417,34 @@ export function evaluateMultiTimeframeTrend(
     };
   };
 
-  const m5Bar = createTimeframeBar(m5Candles, '5m');
-  // Subsample for 15m and 1h
-  const m15Candles = m5Candles.filter((_, idx) => idx % 3 === 0);
-  const h1Candles = m5Candles.filter((_, idx) => idx % 12 === 0);
+  // True OHLCV resampling (open/high/low/close/volume) instead of the prior
+  // `idx % 3` / `idx % 12` subsample, which discarded wicks and volume.
+  const ladder = buildTimeframeLadder(m5Candles, 5, ['5m', '15m', '30m', '60m', '4h']);
+  const m5Bar = createTimeframeBar(ladder['5m']?.length ? ladder['5m'] : m5Candles, '5m');
+  const m15Bar = createTimeframeBar(ladder['15m']?.length ? ladder['15m'] : m5Candles, '15m');
+  const m30Bar = createTimeframeBar(ladder['30m']?.length ? ladder['30m'] : m5Candles, '30m');
+  const h1Bar = createTimeframeBar(ladder['60m']?.length ? ladder['60m'] : m5Candles, '1h');
+  const h4Bar = createTimeframeBar(ladder['4h']?.length ? ladder['4h'] : m5Candles, '4h');
 
-  const m15Bar = createTimeframeBar(m15Candles.length >= 5 ? m15Candles : m5Candles, '15m');
-  const h1Bar = createTimeframeBar(h1Candles.length >= 5 ? h1Candles : m5Candles, '1h');
-
-  const bullCount = [m5Bar.trend === 'BULLISH', m15Bar.trend === 'BULLISH', h1Bar.trend === 'BULLISH'].filter(Boolean).length;
-  const bearCount = [m5Bar.trend === 'BEARISH', m15Bar.trend === 'BEARISH', h1Bar.trend === 'BEARISH'].filter(Boolean).length;
+  const bars = [m5Bar, m15Bar, m30Bar, h1Bar, h4Bar];
+  const totalVotes = bars.length;
+  const bullCount = bars.filter((b) => b.trend === 'BULLISH').length;
+  const bearCount = bars.filter((b) => b.trend === 'BEARISH').length;
+  const majority = Math.ceil(totalVotes * 0.6);
 
   let status: MtfAlignmentStatus = 'CONFLICTING_DIVERGENCE';
   let alignmentScore = 50;
 
-  if (bullCount === 3) {
+  if (bullCount === totalVotes) {
     status = 'PERFECT_BULLISH';
     alignmentScore = 95;
-  } else if (bearCount === 3) {
+  } else if (bearCount === totalVotes) {
     status = 'PERFECT_BEARISH';
     alignmentScore = 95;
-  } else if (bullCount === 2 && bearCount === 0) {
+  } else if (bearCount === 0 && bullCount >= majority) {
     status = 'PARTIAL_BULLISH';
     alignmentScore = 75;
-  } else if (bearCount === 2 && bullCount === 0) {
+  } else if (bullCount === 0 && bearCount >= majority) {
     status = 'PARTIAL_BEARISH';
     alignmentScore = 75;
   } else {
@@ -453,9 +458,11 @@ export function evaluateMultiTimeframeTrend(
     bars: {
       m5: m5Bar,
       m15: m15Bar,
-      h1: h1Bar
+      m30: m30Bar,
+      h1: h1Bar,
+      h4: h4Bar
     },
-    summary: `MTF Alignment: ${status.replace('_', ' ')} (${alignmentScore}/100). 5m: ${m5Bar.trend}, 15m: ${m15Bar.trend}, 1h: ${h1Bar.trend}.`
+    summary: `MTF Alignment: ${status.replace('_', ' ')} (${alignmentScore}/100). 5m: ${m5Bar.trend}, 15m: ${m15Bar.trend}, 30m: ${m30Bar.trend}, 1h: ${h1Bar.trend}, 4h: ${h4Bar.trend}.`
   };
 }
 
@@ -905,7 +912,7 @@ export function evaluateEvidenceStack(params: {
   const conflictReasons: string[] = [];
 
   if (mtf.status === 'CONFLICTING_DIVERGENCE') {
-    conflictReasons.push('Multi-Timeframe Divergence: 5m, 15m, and 1h trends are in direct conflict.');
+    conflictReasons.push('Multi-Timeframe Divergence: 5m, 15m, 30m, 1h, and 4h trends are in direct conflict.');
   }
   if (isOptionBuy && !adx.isOptionBuyPermitted) {
     conflictReasons.push(`ADX ${adx.adx} < 19.5: Choppy sideways regime destroys option premium via Theta decay.`);
@@ -956,7 +963,7 @@ export function evaluateEvidenceStack(params: {
   return {
     pillars: {
       multiTimeframe: {
-        name: 'Multi-Timeframe Trend (5m/15m/1h)',
+        name: 'Multi-Timeframe Trend (5m/15m/30m/1h/4h)',
         passed: mtfPassed,
         score: mtfScore,
         maxScore: 20,

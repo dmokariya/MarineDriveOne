@@ -841,14 +841,14 @@ export interface ActivePosition {
 // -------------------------------------------------------------------------------------------------
 
 export type MtfAlignmentStatus =
-  | 'PERFECT_BULLISH' // 5m, 15m, 1h all bullish
-  | 'PERFECT_BEARISH' // 5m, 15m, 1h all bearish
-  | 'PARTIAL_BULLISH' // 2 of 3 bullish
-  | 'PARTIAL_BEARISH' // 2 of 3 bearish
+  | 'PERFECT_BULLISH' // every available timeframe (5m/15m/30m/1h/4h) bullish
+  | 'PERFECT_BEARISH' // every available timeframe bearish
+  | 'PARTIAL_BULLISH' // majority bullish, none bearish
+  | 'PARTIAL_BEARISH' // majority bearish, none bullish
   | 'CONFLICTING_DIVERGENCE'; // Timeframes in direct conflict
 
 export interface TimeframeTrendBar {
-  timeframe: '5m' | '15m' | '1h';
+  timeframe: '5m' | '15m' | '30m' | '1h' | '4h';
   trend: 'BULLISH' | 'BEARISH' | 'SIDEWAYS';
   ema9: number;
   ema21: number;
@@ -866,6 +866,8 @@ export interface MultiTimeframeTrend {
     m5: TimeframeTrendBar;
     m15: TimeframeTrendBar;
     h1: TimeframeTrendBar;
+    m30?: TimeframeTrendBar;
+    h4?: TimeframeTrendBar;
   };
   summary: string;
 }
