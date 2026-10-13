@@ -31,6 +31,7 @@ const { armLive, disarmLive } = await import('../server/liveArmStore.js');
 const { etDateKey } = await import('../src/utils/etClock.js');
 const { initTradeEvidenceStore, getOutcomesFromDb } = await import('../server/tradeEvidenceStore.js');
 const { dispositionFunnelReconcile } = await import('../src/utils/autoTraderDisposition.js');
+const { setServerAssetCacheForTests, resetServerAssetCacheForTests } = await import('../server/serverAssetProvider.js');
 
 await initTradeEvidenceStore();
 
@@ -434,6 +435,45 @@ test('server executor: overlapping cycle invocations are skipped (single-executo
   const skipped = [a, b].filter((s) => s.errors.join(' ').includes('Overlapping cycle invocation skipped'));
   assert.equal(skipped.length, 1, 'exactly one concurrent cycle is skipped, never both');
   setServerQuoteFetcherForTests(async () => emptyBundle());
+});
+
+test('server executor: held-position symbols are never dropped by the asset filter', async () => {
+  resetAutoTraderState();
+  resetServerExecutorForTests();
+  disarmLive();
+  setDesiredState({ running: true, mode: 'SHADOW' });
+
+  const now = Date.now();
+  const held = 'AAPL';
+  fs.writeFileSync(STATE_FILE, JSON.stringify({
+    version: 1,
+    savedAtMs: now,
+    sessionDateET: etDateKey(now),
+    sessionTradesCount: 0,
+    openPositions: [{
+      id: 'POS_HELD_NONTRADABLE', orderId: 'SHD_HELD', symbol: held, tradingsymbol: held, exchange: 'NASDAQ',
+      direction: 'BUY', quantity: 1, lotSizeAtEntry: 1, entryPrice: 100, currentPrice: 100,
+      highestPriceReached: 100, lowestPriceReached: 100, stopLossPrice: 98, initialStopLossPrice: 98,
+      targetPrice: 104, trailingStopLossPrice: 98, status: 'OPEN', mode: 'SHADOW', origin: 'AUTO',
+      quoteSource: 'ALPACA_LIVE', instrumentToken: held, openedAtMs: now - 60_000, strategyVersion: 'SHADOW_EXPLORATION_V1', maxAllowedMins: 12
+    }],
+    recentlyExited: []
+  }), 'utf-8');
+  hydrateServerExecutorState(now);
+  assert.equal(getServerExecutorStatus().openPositionCount, 1);
+
+  // Broker reports the HELD symbol non-tradable (halt) AND a non-held symbol too.
+  setServerAssetCacheForTests([
+    ['AAPL', { tradable: false, shortable: true, easyToBorrow: true, fractionable: true, minOrderSize: 1, minTradeIncrement: 1 }],
+    ['MSFT', { tradable: false, shortable: true, easyToBorrow: true, fractionable: true, minOrderSize: 1, minTradeIncrement: 1 }]
+  ]);
+
+  const requested: string[] = [];
+  setServerQuoteFetcherForTests(async (syms: string[]) => { requested.push(...syms); return emptyBundle(); });
+
+  await runServerExecutionCycle();
+  assert.ok(requested.includes(held), 'a held position must always be quote-fetched so its exit can be evaluated');
+  resetServerAssetCacheForTests();
 });
 
 fs.rmSync(dataDir, { recursive: true, force: true });

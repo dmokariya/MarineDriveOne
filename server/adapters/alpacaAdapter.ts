@@ -369,7 +369,11 @@ export class AlpacaServerAdapter {
   // Read-only broker calls: retry transient upstream failures (429/5xx / network)
   // up to TWICE with linear backoff, so a brief Alpaca blip reaches the browser as
   // a recovered snapshot instead of a 502. Never applied to order placement.
-  private static readonly READ_RETRY = { retries: 2, retryDelayMs: 400 };
+  // Bounded read retries. `maxTotalMs` caps the WHOLE call (attempts + backoff)
+  // below the AutoTrader 15s stall gate: without it, 2 retries × the 10s default
+  // timeout ≈ 31s could freeze the 3s executor loop and trip CYCLE_STALLED during
+  // a transient broker hiccup (502/503/429). Order submission keeps retries=0.
+  private static readonly READ_RETRY = { retries: 2, retryDelayMs: 400, maxTotalMs: 6_000 };
 
   async getAccount(): Promise<any> {
     if (!this.hasCredentials()) return { status: 'MISSING_CREDENTIALS' };

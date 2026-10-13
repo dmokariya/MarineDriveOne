@@ -19,6 +19,14 @@ export interface FetchWithTimeoutOptions {
   retries?: number;
   /** Base backoff between retries (linear: delay * attempt). */
   retryDelayMs?: number;
+  /**
+   * Hard cap on TOTAL elapsed time across all attempts (including backoff).
+   * Without it, `retries × timeoutMs` can exceed the AutoTrader 15s stall gate
+   * (e.g. 2 retries × 10s ≈ 31s), so a transient broker hiccup could freeze the
+   * 3s executor loop and trip `CYCLE_STALLED`. Set this on every retried read so
+   * the worst case stays well below the gate. Ignored when retries=0.
+   */
+  maxTotalMs?: number;
 }
 
 const TRANSIENT_STATUS = new Set([429, 500, 502, 503, 504]);
@@ -32,24 +40,33 @@ export async function fetchWithTimeout(
 ): Promise<Response> {
   const retries = Math.max(0, Math.floor(opts.retries ?? 0));
   const baseDelay = Math.max(0, Math.floor(opts.retryDelayMs ?? 300));
+  const maxTotalMs = Math.max(0, Math.floor(opts.maxTotalMs ?? 0));
+  const deadline = maxTotalMs > 0 ? Date.now() + maxTotalMs : Infinity;
   let lastError: unknown;
 
   for (let attempt = 0; attempt <= retries; attempt++) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      // Total budget exhausted before this attempt: fail closed with the last
+      // observed error rather than starting another (possibly long) request.
+      throw lastError ?? new Error(`fetchWithTimeout budget of ${maxTotalMs}ms exhausted`);
+    }
+    const attemptTimeout = Number.isFinite(remaining) ? Math.min(timeoutMs, remaining) : timeoutMs;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const timer = setTimeout(() => controller.abort(), attemptTimeout);
     try {
       const res = await fetch(url, { ...init, signal: controller.signal });
       if (attempt < retries && TRANSIENT_STATUS.has(res.status)) {
         // Drain the body so the socket can be reused, then retry with backoff.
         await res.arrayBuffer().catch(() => {});
-        await sleep(baseDelay * (attempt + 1));
+        await sleep(Math.min(baseDelay * (attempt + 1), Math.max(0, deadline - Date.now())));
         continue;
       }
       return res;
     } catch (err) {
       lastError = err;
       if (attempt < retries) {
-        await sleep(baseDelay * (attempt + 1));
+        await sleep(Math.min(baseDelay * (attempt + 1), Math.max(0, deadline - Date.now())));
         continue;
       }
       throw err;

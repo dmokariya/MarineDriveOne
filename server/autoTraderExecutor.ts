@@ -1558,18 +1558,22 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
 
     // Phase 2: universe + open-position symbols.
     const universe = getDynamicTradeableContractsMemo(spotIndices);
+    const heldSymbols = new Set(openList().map((p) => p.symbol));
     const symbols = new Set<string>();
     for (const c of universe) symbols.add(c.symbol);
-    for (const p of openList()) symbols.add(p.symbol);
+    for (const s of heldSymbols) symbols.add(s);
 
-    // MD-ASSET-01: drop equities the broker reports non-tradable (delisted/halted)
-    // so Shadow does not keep scanning names that can never fill. Fail-open: when
-    // the asset table is unavailable, the universe is unchanged.
+    // MD-ASSET-01: drop non-tradable names from the ENTRY universe so Shadow does
+    // not keep scanning names that can never fill. Held-position symbols are NEVER
+    // dropped: the exit path must always get a quote attempt for an open position.
+    // Otherwise a symbol the broker briefly reports non-tradable (halt/delisting)
+    // could never be evaluated for an exit and would strand capacity — a stall.
+    // Fail-open: when the asset table is unavailable, the universe is unchanged.
     const rawSymbols = [...symbols];
     const tradable = await filterTradableEquities(rawSymbols, Date.now());
-    const assetFiltered = rawSymbols.filter((s) => tradable.has(s));
-    if (assetFiltered.length < rawSymbols.length) {
-      const dropped = rawSymbols.filter((s) => !tradable.has(s));
+    const assetFiltered = rawSymbols.filter((s) => tradable.has(s) || heldSymbols.has(s));
+    const dropped = rawSymbols.filter((s) => !tradable.has(s) && !heldSymbols.has(s));
+    if (dropped.length > 0) {
       errors.push(`Asset filter dropped ${dropped.length} non-tradable symbol(s): ${dropped.slice(0, 5).join(', ')}${dropped.length > 5 ? '…' : ''}`);
     }
 

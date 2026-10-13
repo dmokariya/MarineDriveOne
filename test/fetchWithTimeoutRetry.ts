@@ -53,4 +53,24 @@ test('fetchWithTimeout never retries when retries=0 (order-safe default)', async
   }
 });
 
+test('fetchWithTimeout stops at maxTotalMs so a retried read cannot exceed the stall gate', async () => {
+  let calls = 0;
+  const orig = globalThis.fetch;
+  // Always transient: without a total budget this would loop retries × backoff.
+  globalThis.fetch = (async () => { calls += 1; return new Response('bad gateway', { status: 502 }); }) as unknown as typeof fetch;
+  const start = Date.now();
+  let threw = false;
+  try {
+    await fetchWithTimeout('http://example.test/budget', {}, 1000, { retries: 5, retryDelayMs: 200, maxTotalMs: 300 });
+  } catch {
+    threw = true;
+  } finally {
+    globalThis.fetch = orig;
+  }
+  const elapsed = Date.now() - start;
+  assert.ok(elapsed < 700, `total time bounded by maxTotalMs (took ${elapsed}ms)`);
+  assert.ok(calls <= 4, `attempts bounded by the budget (got ${calls})`);
+  assert.ok(threw, 'budget exhaustion fails closed');
+});
+
 console.log('✓ fetchWithTimeout bounded retry verified.');
