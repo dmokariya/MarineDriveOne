@@ -186,6 +186,19 @@ test('only trusted evidence is admitted; duplicates and foreign rows fail closed
   const foreign = admitBrainEvidence([{ ...trustedOutcome({ id: 'F' }), appName: 'GOLDENGATE', market: 'INDIA_EQUITY' } as any]);
   assert.equal(foreign.outcomes.length, 0);
   assert.equal(foreign.foreignExcluded, 1);
+
+  // A present-but-wrong app OR market must be foreign on its own (the old
+  // `app && market && (...)` check let single-field foreign rows through).
+  const foreignMarketOnly = admitBrainEvidence([{ ...trustedOutcome({ id: 'FM' }), market: 'INDIA' } as any]);
+  assert.equal(foreignMarketOnly.outcomes.length, 0);
+  assert.equal(foreignMarketOnly.foreignExcluded, 1);
+  const foreignAppOnly = admitBrainEvidence([{ ...trustedOutcome({ id: 'FA' }), appName: 'GOLDENGATE' } as any]);
+  assert.equal(foreignAppOnly.outcomes.length, 0);
+  assert.equal(foreignAppOnly.foreignExcluded, 1);
+  // Empty-string stamps are treated as absent, not foreign.
+  const blank = admitBrainEvidence([{ ...trustedOutcome({ id: 'BL' }), appName: '', market: '' } as any]);
+  assert.equal(blank.outcomes.length, 1);
+  assert.equal(blank.foreignExcluded, 0);
 });
 
 test('Paper still generates DEMOTED strategies; AutoTrader does not', () => {

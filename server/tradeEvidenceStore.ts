@@ -13,6 +13,7 @@ import type { CapitalProductivityMetrics } from '../src/utils/capitalProductivit
 import { resolveStrategyVersion } from '../src/utils/strategyAttribution.js';
 import { nonForwardProvenanceReason } from '../src/utils/forwardEvidenceGuard.js';
 import { resultLabelVersionFor, RESULT_LABEL_CUTOVER_MS, type TradeResultLabelVersion } from '../src/utils/tradeResult.js';
+import { activeLearningEpochStartMs } from '../src/utils/learningEpoch.js';
 
 /**
  * Owner id stamped on outcomes recorded by the server-owned AutoTrader executor,
@@ -54,6 +55,12 @@ export interface DbEmpiricalOutcome {
   origin?: 'MANUAL' | 'AUTO' | string;
   /** Evidence book: 'FULL' (default) or 'LITE' (isolated research book, never trusted). */
   book?: 'FULL' | 'LITE' | string;
+  /**
+   * True when the fill came from a PAPER broker account (mode LIVE + isPaper).
+   * Labeling/provenance only: distinguishes paper from real-capital LIVE fills
+   * (`classifyMarineDriveEvidence`); it does not change learning eligibility.
+   */
+  isPaper?: boolean;
   signalId?: string;
   decisionId?: string;
   executionStrategyTag?: string;
@@ -116,7 +123,7 @@ const BASE_INSERT_COLUMNS = [
   'entry_price', 'exit_price', 'quantity', 'gross_pnl_usd', 'net_pnl_usd',
   'r_multiple', 'costs_usd', 'result', 'timestamp_ms', 'broker_order_id',
   'broker_exit_id', 'origin', 'book', 'signal_id', 'decision_id', 'execution_strategy_tag',
-  'leg_role_tag', 'combo_group_id', 'entry_order_id', 'evidence_proof', 'capital_productivity_metrics', 'cross_sectional_context', 'exit_reason', 'result_label_version', 'created_at'
+  'leg_role_tag', 'combo_group_id', 'entry_order_id', 'evidence_proof', 'capital_productivity_metrics', 'cross_sectional_context', 'exit_reason', 'result_label_version', 'is_paper', 'created_at'
 ];
 // Legacy NOT NULL money columns that a very old SQLite could not DROP. When set,
 // inserts must supply them (with the canonical USD value) or every evidence write
@@ -215,6 +222,7 @@ export async function initTradeEvidenceStore(): Promise<Database> {
       exit_reason TEXT,
       result_label_version TEXT,
       created_at TEXT NOT NULL,
+      is_paper INTEGER DEFAULT 0,
       archived INTEGER DEFAULT 0,
       archived_at_ms INTEGER
     );
@@ -272,6 +280,7 @@ export async function initTradeEvidenceStore(): Promise<Database> {
       { name: 'exit_reason', type: 'TEXT', defaultVal: 'NULL' },
       { name: 'result_label_version', type: 'TEXT', defaultVal: 'NULL' },
       { name: 'created_at', type: 'TEXT', defaultVal: "''" },
+      { name: 'is_paper', type: 'INTEGER', defaultVal: '0' },
       { name: 'archived', type: 'INTEGER', defaultVal: '0' },
       { name: 'archived_at_ms', type: 'INTEGER', defaultVal: 'NULL' },
     ];
@@ -1033,6 +1042,7 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
       outcome.crossSectionalContext ? JSON.stringify(outcome.crossSectionalContext) : null,
       outcome.exitReason || null,
       outcome.resultLabelVersion ?? resultLabelVersionFor(outcome.timestampMs || Date.now()),
+      (outcome.isPaper === true || (outcome.isPaper as any) === 1 || String(outcome.isPaper) === 'true') ? 1 : 0,
       outcome.createdAt || new Date().toISOString(),
       // Legacy NOT NULL columns that could not be dropped: populate with the
       // canonical USD value so the insert never violates NOT NULL.
@@ -1249,6 +1259,7 @@ export function getOutcomesFromDb(filters?: {
         brokerExitId: row.broker_exit_id ? String(row.broker_exit_id) : undefined,
         origin: (row.origin as any) || 'AUTO',
         book: (row.book as any) || 'FULL',
+        isPaper: row.is_paper === 1,
         signalId: row.signal_id ? String(row.signal_id) : undefined,
         decisionId: row.decision_id ? String(row.decision_id) : undefined,
         executionStrategyTag: row.execution_strategy_tag ? String(row.execution_strategy_tag) : undefined,
@@ -1293,12 +1304,21 @@ export function getEvidenceStorageCounts(): { totalRows: number; executionVerifi
  * Quarantined-legacy rows (quote_source != ALPACA_LIVE, e.g. the pre-rename
  * `TRADE_A_001`/`TRADE_B_001` fixtures) are NOT genuine evidence and must not be
  * treated as "the store already has data" by the durable-hydration guard.
+ * The count is EPOCH-SCOPED: pre-epoch ALPACA_LIVE rows are not learning-eligible
+ * (the trusted gate rejects them), so they must not block restoring genuine
+ * post-epoch evidence from the durable store.
  */
 export function countForwardOutcomesFromDb(): number {
   if (!dbInstance) return 0;
   try {
-    const r = dbInstance.exec("SELECT COUNT(*) FROM empirical_trade_outcomes WHERE archived = 0 AND quote_source = 'ALPACA_LIVE'");
-    return Number(r[0]?.values?.[0]?.[0] ?? 0);
+    const stmt = dbInstance.prepare(
+      "SELECT COUNT(*) FROM empirical_trade_outcomes WHERE archived = 0 AND quote_source = 'ALPACA_LIVE' AND timestamp_ms >= ?"
+    );
+    stmt.bind([activeLearningEpochStartMs()]);
+    let count = 0;
+    if (stmt.step()) count = Number(stmt.get()[0] ?? 0);
+    stmt.free();
+    return count;
   } catch { return 0; }
 }
 

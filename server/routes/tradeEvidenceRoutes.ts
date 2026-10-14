@@ -90,15 +90,23 @@ async function recordEvidenceOutcome(req: any, res: any): Promise<void> {
     // F-15: the server must not accept a client's self-certified "verified"
     // claim for a symbol it never observed a trusted quote for. Downgrade the
     // claim (never delete the record) so fabricated verification cannot enter
-    // trusted calibration. Archival hydrate-from-firestore is a separate path.
+    // trusted calibration. Applies to BOTH SHADOW and LIVE claims: a LIVE row is
+    // trusted by `recordOutcomeToDb` on broker ids alone, so an unobserved symbol
+    // with fabricated ids would otherwise enter trusted LIVE learning.
     const outcomeWithUser: any = { ...outcome, userId: outcome.userId || userId };
-    const claimsVerified = outcomeWithUser.quoteSource === 'ALPACA_LIVE' && outcomeWithUser.executionQuality === 'VERIFIED_SHADOW';
-    if (claimsVerified) {
+    const claimsShadowVerified = outcomeWithUser.quoteSource === 'ALPACA_LIVE' && outcomeWithUser.executionQuality === 'VERIFIED_SHADOW';
+    const claimsLiveVerified = String(outcomeWithUser.tradingMode || outcomeWithUser.mode || '').toUpperCase() === 'LIVE' &&
+      outcomeWithUser.executionQuality === 'VERIFIED_DEPTH' &&
+      Boolean(outcomeWithUser.brokerOrderId) && Boolean(outcomeWithUser.brokerExitId);
+    if (claimsShadowVerified || claimsLiveVerified) {
       const corroborated = hasRecentTrustedQuoteObservation(String(outcomeWithUser.symbol || ''));
       outcomeWithUser.serverCorroborated = corroborated;
       if (!corroborated) {
-        outcomeWithUser.executionQuality = 'UNVERIFIED_SHADOW';
-        console.warn(`[Evidence] Uncorroborated verified claim for ${outcomeWithUser.symbol} — downgraded to UNVERIFIED_SHADOW (server never observed a trusted quote).`);
+        outcomeWithUser.executionQuality = claimsShadowVerified ? 'UNVERIFIED_SHADOW' : 'UNVERIFIED_LTP';
+        // LIVE trust derives from `isExecutionVerified && broker ids`, so the
+        // claim flag itself must be cleared for the LIVE downgrade to bite.
+        outcomeWithUser.isExecutionVerified = false;
+        console.warn(`[Evidence] Uncorroborated ${claimsLiveVerified ? 'LIVE' : 'SHADOW'} verified claim for ${outcomeWithUser.symbol} — downgraded (server never observed a trusted quote).`);
       }
     }
     const saved = recordOutcomeToDb(outcomeWithUser);

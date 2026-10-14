@@ -51,3 +51,15 @@ test('a rejected decision is labeled from a later quote and feeds Q4', async () 
   assert.equal(decisions[0].outcome, 'REJECTED');
   assert.ok((decisions[0].counterfactualNetPnlUSD ?? 0) > 0);
 });
+
+test('an untrusted/stale quote cannot label a paper counterfactual (Q4 integrity)', async () => {
+  const msft = buildSelectionDecisionRecord({
+    symbol: 'MSFT', strategyVersion: 'ORB_BREAKOUT_V1', direction: 'BUY', decidedAtMs: NOW,
+    outcome: 'REJECTED', reasonCode: 'NOT_SELECTED', entryRefPrice: 100, stopPrice: 80, targetPrice: 120, quantity: 1, horizonMs: 30 * 60_000
+  });
+  await recordSelectionCycle([msft], {}, NOW);
+  const untrusted = await recordSelectionCycle([], { MSFT: { lastPrice: 120, source: 'UNAVAILABLE', isStale: true } }, NOW + 60_000);
+  assert.equal(untrusted.completed, 0, 'untrusted/stale quote must not complete a counterfactual');
+  const trusted = await recordSelectionCycle([], { MSFT: { lastPrice: 120, source: 'ALPACA_LIVE', isStale: false } }, NOW + 120_000);
+  assert.equal(trusted.completed, 1, 'a trusted ALPACA_LIVE quote labels the counterfactual');
+});

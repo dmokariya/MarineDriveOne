@@ -84,4 +84,13 @@ assert.ok(countArchivedOutcomesFromDb() >= 1, 'archive boundary survives a re-re
 assert.equal(shouldMirrorEvidence([{ quoteSource: 'UNKNOWN' }]), false, 'legacy-only store must not mirror');
 assert.equal(shouldMirrorEvidence([{ quoteSource: 'UNKNOWN' }, { quoteSource: 'ALPACA_LIVE' }]), true, 'genuine evidence mirrors');
 
+// Epoch scope: a pre-epoch ALPACA_LIVE row is not learning-eligible forward
+// evidence and must not block hydration of genuine post-epoch evidence.
+clearOutcomesDb();
+process.env.MARINEDRIVE_LEARNING_EPOCH_MS = String(T + 86_400_000); // epoch in the future → row is pre-epoch
+recordOutcomeToDb({ ...genuine, id: 'pre-epoch-1', timestampMs: T }, { silent: true });
+assert.equal(countForwardOutcomesFromDb(), 0, 'pre-epoch ALPACA_LIVE row is not forward evidence');
+process.env.MARINEDRIVE_LEARNING_EPOCH_MS = '0';
+assert.ok(countForwardOutcomesFromDb() >= 1, 'the same row counts once the epoch includes it');
+
 console.log('✓ E1 durable hydration guard verified.');

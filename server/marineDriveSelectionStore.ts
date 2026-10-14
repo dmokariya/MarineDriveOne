@@ -59,7 +59,11 @@ export async function recordSelectionCycle(
     if (r.status === 'COMPLETED') return r;
     const q = lookupLiveQuote(r.symbol, r.symbol, quotes);
     const price = Number(q?.lastPrice);
-    if (!(price > 0)) return r;
+    // Q4 integrity: only a trusted, fresh (ALPACA_LIVE) quote may label a paper
+    // counterfactual. An off-hours/fallback/stale mark must not move the filter
+    // verdict that damps the Brain's SHADOW ranking.
+    const trustedQuote = price > 0 && q?.source === 'ALPACA_LIVE' && q?.isStale !== true;
+    if (!trustedQuote) return r;
     const updated = updateSelectionRecord(r, price, nowMs);
     if (updated.status === 'COMPLETED') completed += 1;
     return updated;

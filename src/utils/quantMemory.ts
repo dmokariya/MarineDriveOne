@@ -510,6 +510,9 @@ export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: stri
       result: outcomeResult,
       timestampMs: Date.now(),
       tradingMode: mode,
+      // Paper-vs-real provenance: only a broker-held PAPER position (mode LIVE +
+      // isPaper) is flagged, so simulated/paper/real fills stay distinguishable.
+      isPaper: mode === 'LIVE' && pos.isPaper === true,
       isExecutionVerified: isEvidenceVerified ? 1 : 0,
       quoteSource: pos.quoteSource || (mode === 'LIVE' || isVerifiedShadow ? 'ALPACA_LIVE' : 'SHADOW_SIMULATED'),
       depthAvailable: (pos.quoteSource === 'ALPACA_LIVE' || isVerifiedShadow) ? 1 : 0,

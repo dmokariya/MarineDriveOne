@@ -100,4 +100,17 @@ test('pre-rename *_inr schema migrates to USD and evidence recording works again
   assert.ok(cols.includes('gross_pnl_usd'));
   assert.ok(cols.includes('net_pnl_usd'));
   assert.ok(cols.includes('costs_usd'));
+
+  // Paper-vs-real provenance is persisted and round-trips (labeling only; it does
+  // not change learning eligibility).
+  assert.ok(cols.includes('is_paper'), 'is_paper column exists');
+  const paperInsert = store.recordOutcomeToDb({
+    id: 'PAPER1', strategyVersion: 'ORB_BREAKOUT_V1', symbol: 'AAPL', category: 'EQUITY_INTRADAY',
+    marketRegime: 'BULLISH_TREND', timeBucket: 'MIDDAY_CONSOLIDATION', entryPrice: 100, exitPrice: 101,
+    quantity: 1, grossPnlUSD: 2, netPnlUSD: 1, rMultiple: 0.2, costsUSD: 1, result: 'WIN',
+    timestampMs: Date.now(), tradingMode: 'LIVE', isPaper: true
+  } as any, { silent: true });
+  assert.equal(paperInsert.success, true, paperInsert.error);
+  const paperRow = store.getOutcomesFromDb({ limit: 50 }).find((r) => r.id === 'PAPER1');
+  assert.equal(paperRow?.isPaper, true, 'paper provenance round-trips');
 });

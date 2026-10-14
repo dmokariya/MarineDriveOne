@@ -201,7 +201,12 @@ export function admitBrainEvidence(records: readonly unknown[]): BrainAdmitResul
     const record = item as EmpiricalTradeOutcome & { appName?: string; market?: string };
     const app = record.appName;
     const market = record.market;
-    if (app && market && (app !== 'MARINEDRIVE' || market !== 'US_EQUITY')) {
+    // Treat a PRESENT-but-wrong app OR market as foreign independently. The old
+    // `app && market && (...)` form let a row carrying only one of the two fields
+    // (or a mislabeled foreign row missing the other) slip through to the trust gate.
+    const foreignApp = app !== undefined && app !== null && app !== '' && app !== 'MARINEDRIVE';
+    const foreignMarket = market !== undefined && market !== null && market !== '' && market !== 'US_EQUITY';
+    if (foreignApp || foreignMarket) {
       foreignExcluded += 1;
       continue;
     }
