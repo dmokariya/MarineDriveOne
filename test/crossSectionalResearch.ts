@@ -18,6 +18,7 @@ import {
 } from '../src/utils/crossSectionalResearch.js';
 import { rankAutoTraderCandidates } from '../src/utils/autoTraderShadowRotation.js';
 import { splitByTime } from '../src/utils/evidenceWalkForward.js';
+import { hydrateEmpiricalOutcomesFromDurableSource, type EmpiricalTradeOutcome } from '../src/utils/probabilityCalibrator.js';
 import type { LiveTradeSignal } from '../src/types.js';
 
 const WINDOW_MS = 60_000;
@@ -413,6 +414,55 @@ function testSplitByTimeDiscipline() {
   assert.deepEqual(split.test.map((r) => r.t), [3, 4]);
 }
 
+function testTiedValuesUseAverageRank() {
+  // Three peers share a value and one differs. The tied peers must share a
+  // mid-rank (2/3), NOT collapse onto the extreme (1.0) as the old unique-index
+  // normalizer did. That collapse mislabeled a tie-cluster as the top decile.
+  const snapshot = buildCrossSectionalSnapshot([
+    obs({ candidateId: 'a', symbol: 'AAA', rvol: 1 }),
+    obs({ candidateId: 'b', symbol: 'BBB', rvol: 2 }),
+    obs({ candidateId: 'c', symbol: 'CCC', rvol: 2 }),
+    obs({ candidateId: 'd', symbol: 'DDD', rvol: 2 })
+  ], { windowMs: WINDOW_MS, asOfMs: 2_000_000, minWindowSize: 3 });
+  const byId = Object.fromEntries(snapshot.entries.map((e) => [e.candidateId, e]));
+  assert.equal(byId.a.components.abnormalVolume.normalized, 0);
+  for (const id of ['b', 'c', 'd']) {
+    assert.equal(byId[id].components.abnormalVolume.normalized, 0.6667, `${id} ties share a mid-rank`);
+  }
+}
+
+function trustedEquityOutcome(i: number, strategyVersion: string) {
+  const now = Date.now();
+  return {
+    id: `eq-${strategyVersion}-${i}`, strategyVersion, symbol: 'AAPL', category: 'EQUITY_INTRADAY',
+    underlying: 'AAPL', instrumentType: 'EQUITY', optionType: 'NA', positionSide: 'LONG', expiryClass: 'NA',
+    marketRegime: 'BULLISH_TREND', timeBucket: 'OPENING_ORB',
+    entryPrice: 100.1, exitPrice: 101, quantity: 1, grossPnlUSD: 9, netPnlUSD: 8, rMultiple: 0.8,
+    costsUSD: 1, result: 'WIN', timestampMs: now, tradingMode: 'SHADOW', isExecutionVerified: 1,
+    quoteSource: 'ALPACA_LIVE', depthAvailable: 1, executionQuality: 'VERIFIED_SHADOW', origin: 'AUTO',
+    evidenceProof: {
+      direction: 'BUY', openedAtMs: now - 60000, instrumentToken: 1, exitInstrumentToken: 1, lotSizeAtEntry: 1,
+      bidPriceAtEntry: 100, askPriceAtEntry: 100.1, bidPriceAtExit: 101, askPriceAtExit: 101.1,
+      executableDepthAtEntry: 10, executableDepthAtExit: 10,
+      entryQuoteTimestampMs: now - 60000, exitQuoteTimestampMs: now
+    }
+  } as unknown as EmpiricalTradeOutcome;
+}
+
+function testEquityEvidenceContextAdjustsRanking() {
+  // The evidence lookup must use EQUITY/NA/NA for equity signals (mirroring how
+  // outcomes are stamped). With the old hardcoded OPTION context, equity evidence
+  // could never match and the boost silently never fired.
+  hydrateEmpiricalOutcomesFromDurableSource(
+    Array.from({ length: 30 }, (_, i) => trustedEquityOutcome(i, 'ORB_BREAKOUT_V1'))
+  );
+  const boosted = { ...signal('ZZZ'), underlyingSymbol: 'AAPL' }; // ORB_BREAKOUT_V1, has trusted equity evidence
+  const control = { ...signal('AAA'), strategyVersion: 'VWAP_PULLBACK_V1', underlyingSymbol: 'AAPL' }; // no evidence
+  const ranked = rankAutoTraderCandidates([control, boosted], 'SHADOW', 2);
+  assert.equal(ranked[0].symbol, 'ZZZ', 'equity with trusted evidence outranks an equal-score strategy without it');
+  assert.deepEqual(ranked.map((s) => s.symbol), ['ZZZ', 'AAA']);
+}
+
 testPointInTimeRankingWithinWindow();
 testDeterministicRankingAndTieBreak();
 testNoFutureInputsAndNoLookaheadAcrossWindows();
@@ -428,5 +478,7 @@ testOosQualificationStates();
 testPriorityGateAndBounds();
 testRankingInfluenceIsOosGatedAndBounded();
 testSplitByTimeDiscipline();
+testTiedValuesUseAverageRank();
+testEquityEvidenceContextAdjustsRanking();
 
 console.log('crossSectionalResearch tests passed');

@@ -69,6 +69,17 @@ const afterReset = await hydrateEvidenceFromDurableIfEmpty();
 assert.equal(afterReset, 0, 'hydration must not resurrect archived (reset) evidence');
 assert.equal(getOutcomesFromDb({ limit: 100 }).some((o) => o.id === 'srv-genuine-1'), false, 'archived row stays archived');
 
+// The browser `hydrate-from-firestore` bridge re-records durable rows directly
+// (no archive guard). Re-recording an archived id must NOT un-archive it: the
+// record insert must preserve the archive boundary instead of INSERT OR REPLACE.
+recordOutcomeToDb(genuine, { silent: true });
+assert.equal(
+  getOutcomesFromDb({ limit: 100 }).some((o) => o.id === 'srv-genuine-1'),
+  false,
+  're-recording an archived outcome must not resurrect it into active evidence'
+);
+assert.ok(countArchivedOutcomesFromDb() >= 1, 'archive boundary survives a re-record');
+
 // The mirror must never overwrite a snapshot with a forward-empty store.
 assert.equal(shouldMirrorEvidence([{ quoteSource: 'UNKNOWN' }]), false, 'legacy-only store must not mirror');
 assert.equal(shouldMirrorEvidence([{ quoteSource: 'UNKNOWN' }, { quoteSource: 'ALPACA_LIVE' }]), true, 'genuine evidence mirrors');

@@ -945,10 +945,19 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
 
   try {
     const insertColumns = [...BASE_INSERT_COLUMNS, ...LEGACY_NOT_NULL_COLUMNS];
+    // UPSERT, not INSERT OR REPLACE: an OR REPLACE deletes + reinserts, which
+    // resets any column NOT listed here — specifically `archived`/`archived_at_ms`.
+    // That silently un-archived a non-destructive reset whenever the same id was
+    // re-recorded (e.g. the browser `hydrate-from-firestore` bridge on boot),
+    // resurrecting archived evidence back into active learning. `DO UPDATE SET`
+    // overwrites only the listed columns and leaves the archive boundary intact.
+    const updateColumns = insertColumns.filter((column) => column !== 'id');
     const stmt = dbInstance.prepare(`
-      INSERT OR REPLACE INTO empirical_trade_outcomes (
+      INSERT INTO empirical_trade_outcomes (
         ${insertColumns.join(', ')}
       ) VALUES (${insertColumns.map(() => '?').join(', ')})
+      ON CONFLICT(id) DO UPDATE SET
+        ${updateColumns.map((column) => `${column} = excluded.${column}`).join(', ')}
     `);
 
     const requestedVerified = outcome.isExecutionVerified === true || (outcome.isExecutionVerified as any) === 1 || String(outcome.isExecutionVerified) === '1' || String(outcome.isExecutionVerified) === 'true';

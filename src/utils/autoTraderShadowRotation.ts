@@ -122,13 +122,22 @@ function candidateRank(
 
   if (isTrusted && shadowMode) {
     // Soft evidence adjustment: only adjust when we have canonical eligible evidence
-    // Look up historical performance for this strategy version
+    // Look up historical performance for this strategy version.
+    // The evidence dimensions MUST match how outcomes are stamped at record time
+    // (`deriveEvidenceDimensions`): an equity outcome is stored as
+    // `EQUITY / NA / NA`. Passing `OPTION` unconditionally made equity lookups
+    // never match, silently disabling the equity evidence boost. The option branch
+    // keeps the exact prior context so option ranking is byte-identical.
+    const isOptionSignal = signal.optionStyle === 'CALL' || signal.optionStyle === 'PUT' || isOptionSymbol(signal.symbol);
+    const evidenceContext = isOptionSignal
+      ? { underlying: signal.underlyingSymbol, instrumentType: 'OPTION' as const, optionType: signal.optionStyle === 'PUT' ? 'PE' as const : signal.optionStyle === 'CALL' ? 'CE' as const : 'NA' as const, positionSide: signal.direction === 'BUY' ? 'LONG' as const : 'SHORT' as const, expiryClass: 'WEEKLY' as const }
+      : { underlying: signal.underlyingSymbol, instrumentType: 'EQUITY' as const, optionType: 'NA' as const, positionSide: signal.direction === 'BUY' ? 'LONG' as const : 'SHORT' as const, expiryClass: 'NA' as const };
     const histOutcomes = calibrateStrategyProbability(
       resolveStrategyVersion(signal.strategyVersion),
       signal.category || 'INDEX_FNO',
       signal.marketRegime as any,
       false, // AUTO-origin only — never let MANUAL/mixed/unverified outcomes nudge ranking (M4)
-      { underlying: signal.underlyingSymbol, instrumentType: 'OPTION', optionType: signal.optionStyle === 'PUT' ? 'PE' : signal.optionStyle === 'CALL' ? 'CE' : 'NA', positionSide: signal.direction === 'BUY' ? 'LONG' : 'SHORT', expiryClass: 'WEEKLY' }
+      evidenceContext
     );
 
     const sampleSize = histOutcomes.sampleSize;

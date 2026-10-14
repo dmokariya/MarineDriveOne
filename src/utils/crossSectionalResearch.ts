@@ -267,14 +267,33 @@ function round4(v: number): number {
   return +v.toFixed(4);
 }
 
+/**
+ * Percentile-normalize values to [0,1] using the AVERAGE rank (fractional rank)
+ * of each value over ALL peers, not the index among unique values. The previous
+ * unique-index form collapsed ties onto the extremes: if 9 peers shared a value
+ * and 1 differed, the 9 tied peers all received 0 (or 1) and were mislabeled
+ * TOP/BOTTOM_DECILE, distorting the rank and the persisted OOS population.
+ * Financial inputs tie often (default rvol, identical spreads), so ties must
+ * share a mid-rank. A single distinct value maps to the neutral 0.5.
+ */
 function percentileNormalize(values: readonly number[]): Map<number, number> {
-  const sortedUnique = [...new Set(values)].sort((a, b) => a - b);
   const out = new Map<number, number>();
+  const n = values.length;
+  if (n === 0) return out;
+  const counts = new Map<number, number>();
+  for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
+  const sortedUnique = [...counts.keys()].sort((a, b) => a - b);
   if (sortedUnique.length === 1) {
     out.set(sortedUnique[0], 0.5);
     return out;
   }
-  sortedUnique.forEach((v, i) => out.set(v, i / (sortedUnique.length - 1)));
+  let countLess = 0;
+  for (const v of sortedUnique) {
+    const tied = counts.get(v) as number;
+    const averageIndex = countLess + (tied - 1) / 2;
+    out.set(v, averageIndex / (n - 1));
+    countLess += tied;
+  }
   return out;
 }
 
