@@ -122,6 +122,7 @@ const suites = [
   "test/multiTimeframeCandles.ts",
   "test/resultLabelVersion.ts",
   "test/shadowExitPolicyVariant.ts",
+  "test/decisionGradeResearch.ts",
   "test/learningPipelineOrchestrator.ts",
   "test/shadowSampleProgress.ts",
   "test/verifiedVsTotalCounting.ts",

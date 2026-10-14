@@ -46,6 +46,7 @@ data/marinedrive_selection_ledger.json
 data/marinedrive_lite_book.json
 data/marinedrive_exit_paths.json
 data/historical_research.json
+data/decision_research.json
 data/*.executor_lease.json
 data/terminal_owner_*.json
 data/marinedrive_live_book.json
