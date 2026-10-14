@@ -18,6 +18,7 @@
     "edge-report": "tsx scripts/edgeReport.ts",
     "historical-research": "tsx scripts/historicalResearch.ts",
     "decision-research": "tsx scripts/decisionResearch.ts",
+    "exit-ab-report": "tsx scripts/exitAbReport.ts",
     "verify-fix": "node scripts/verify-fix.mjs",
     "start:local": "bash scripts/start-local-prod.sh",
     "backup": "tsx scripts/backup.ts",
