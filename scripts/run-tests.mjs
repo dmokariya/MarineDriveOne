@@ -120,6 +120,7 @@ const suites = [
   "test/stockFnoAndMultiExpiryCoverage.ts",
   "test/orderFlowDepthAndMtfConfluence.ts",
   "test/multiTimeframeCandles.ts",
+  "test/resultLabelVersion.ts",
   "test/learningPipelineOrchestrator.ts",
   "test/shadowSampleProgress.ts",
   "test/verifiedVsTotalCounting.ts",

@@ -12,6 +12,7 @@ import { EVIDENCE_CONFIG_FREEZE_VERSION } from '../src/utils/outcomeProvenance.j
 import type { CapitalProductivityMetrics } from '../src/utils/capitalProductivityMetrics.js';
 import { resolveStrategyVersion } from '../src/utils/strategyAttribution.js';
 import { nonForwardProvenanceReason } from '../src/utils/forwardEvidenceGuard.js';
+import { resultLabelVersionFor, RESULT_LABEL_CUTOVER_MS, type TradeResultLabelVersion } from '../src/utils/tradeResult.js';
 
 /**
  * Owner id stamped on outcomes recorded by the server-owned AutoTrader executor,
@@ -62,6 +63,9 @@ export interface DbEmpiricalOutcome {
   /** Observational: why the position was closed (e.g. TARGET_HIT, STOP_LOSS_HIT,
    *  TRAILING_STOP_HIT, TIME_STOP_EXPIRED). Never affects learning eligibility. */
   exitReason?: string;
+  /** Provenance of the `result` label (absolute ±$10 vs risk-relative R band).
+   *  Reporting/segmentation only — never affects learning eligibility. */
+  resultLabelVersion?: TradeResultLabelVersion;
   createdAt?: string;
   evidenceProof?: {
     entryDepth?: import('../src/utils/depthFill').FillLevel[];
@@ -112,7 +116,7 @@ const BASE_INSERT_COLUMNS = [
   'entry_price', 'exit_price', 'quantity', 'gross_pnl_usd', 'net_pnl_usd',
   'r_multiple', 'costs_usd', 'result', 'timestamp_ms', 'broker_order_id',
   'broker_exit_id', 'origin', 'book', 'signal_id', 'decision_id', 'execution_strategy_tag',
-  'leg_role_tag', 'combo_group_id', 'entry_order_id', 'evidence_proof', 'capital_productivity_metrics', 'cross_sectional_context', 'exit_reason', 'created_at'
+  'leg_role_tag', 'combo_group_id', 'entry_order_id', 'evidence_proof', 'capital_productivity_metrics', 'cross_sectional_context', 'exit_reason', 'result_label_version', 'created_at'
 ];
 // Legacy NOT NULL money columns that a very old SQLite could not DROP. When set,
 // inserts must supply them (with the canonical USD value) or every evidence write
@@ -209,6 +213,7 @@ export async function initTradeEvidenceStore(): Promise<Database> {
       capital_productivity_metrics TEXT,
       cross_sectional_context TEXT,
       exit_reason TEXT,
+      result_label_version TEXT,
       created_at TEXT NOT NULL,
       archived INTEGER DEFAULT 0,
       archived_at_ms INTEGER
@@ -265,6 +270,7 @@ export async function initTradeEvidenceStore(): Promise<Database> {
       { name: 'capital_productivity_metrics', type: 'TEXT', defaultVal: 'NULL' },
       { name: 'cross_sectional_context', type: 'TEXT', defaultVal: 'NULL' },
       { name: 'exit_reason', type: 'TEXT', defaultVal: 'NULL' },
+      { name: 'result_label_version', type: 'TEXT', defaultVal: 'NULL' },
       { name: 'created_at', type: 'TEXT', defaultVal: "''" },
       { name: 'archived', type: 'INTEGER', defaultVal: '0' },
       { name: 'archived_at_ms', type: 'INTEGER', defaultVal: 'NULL' },
@@ -279,6 +285,20 @@ export async function initTradeEvidenceStore(): Promise<Database> {
           console.warn(`[Trade Evidence SQLite] Alter column warning for ${col.name}:`, alterErr.message);
         }
       }
+    }
+
+    // Result-label provenance backfill: stamp which band produced each existing
+    // `result` (absolute ±$10 vs risk-relative R) from the documented cutover, so
+    // old and new cohorts can be SEGMENTED. Adds provenance only — it never rewrites
+    // a stored price, P&L, or label.
+    try {
+      dbInstance.run(`
+        UPDATE empirical_trade_outcomes
+        SET result_label_version = CASE WHEN timestamp_ms >= ${RESULT_LABEL_CUTOVER_MS} THEN 'RISK_RELATIVE_V1' ELSE 'ABSOLUTE_USD_V0' END
+        WHERE result_label_version IS NULL;
+      `);
+    } catch (labelErr: any) {
+      console.warn('[Trade Evidence SQLite] Result-label backfill warning:', labelErr.message);
     }
 
     // GG-MD-L10N-002: a pre-rename database still carries NOT NULL legacy money
@@ -1003,6 +1023,7 @@ export function recordOutcomeToDb(outcome: DbEmpiricalOutcome, opts: { silent?: 
       outcome.capitalProductivityMetrics ? JSON.stringify(outcome.capitalProductivityMetrics) : null,
       outcome.crossSectionalContext ? JSON.stringify(outcome.crossSectionalContext) : null,
       outcome.exitReason || null,
+      outcome.resultLabelVersion ?? resultLabelVersionFor(outcome.timestampMs || Date.now()),
       outcome.createdAt || new Date().toISOString(),
       // Legacy NOT NULL columns that could not be dropped: populate with the
       // canonical USD value so the insert never violates NOT NULL.
@@ -1226,6 +1247,7 @@ export function getOutcomesFromDb(filters?: {
         comboGroupId: row.combo_group_id ? String(row.combo_group_id) : undefined,
         entryOrderId: row.entry_order_id ? String(row.entry_order_id) : undefined,
         exitReason: row.exit_reason ? String(row.exit_reason) : undefined,
+        resultLabelVersion: row.result_label_version ? (String(row.result_label_version) as TradeResultLabelVersion) : undefined,
         evidenceProof: row.evidence_proof ? tryParseJson(String(row.evidence_proof)) : undefined,
         capitalProductivityMetrics: row.capital_productivity_metrics ? tryParseJson(String(row.capital_productivity_metrics)) : undefined,
         crossSectionalContext: row.cross_sectional_context ? tryParseJson(String(row.cross_sectional_context)) : undefined,
