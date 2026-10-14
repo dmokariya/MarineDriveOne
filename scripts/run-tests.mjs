@@ -121,6 +121,7 @@ const suites = [
   "test/orderFlowDepthAndMtfConfluence.ts",
   "test/multiTimeframeCandles.ts",
   "test/resultLabelVersion.ts",
+  "test/shadowExitPolicyVariant.ts",
   "test/learningPipelineOrchestrator.ts",
   "test/shadowSampleProgress.ts",
   "test/verifiedVsTotalCounting.ts",

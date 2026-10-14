@@ -1,5 +1,6 @@
 import { ActivePosition } from '../types.js';
 import { lookupLiveQuote, evaluateRiskGuardianExit } from './quoteLookup.js';
+import { shadowExitPolicyVariant, evaluateShadowTimeStopDominantExit } from './exitPolicyVariant.js';
 
 export interface RiskGuardianEvaluationResult {
   updatedPositions?: Array<{
@@ -52,28 +53,30 @@ export function evaluateAllOpenPositionsRisk(
       ? Math.floor((Date.now() - pos.openedAtMs) / 60000)
       : (pos.holdingTimeMins || 0);
 
-    const evaluation = evaluateRiskGuardianExit(
-      {
-        symbol: pos.symbol,
-        direction: pos.direction,
-        entryPrice: pos.entryPrice,
-        currentPrice: livePrice,
-        stopLossPrice: pos.stopLossPrice,
-        initialStopLossPrice: pos.initialStopLossPrice || pos.stopLossPrice,
-        targetPrice: pos.targetPrice,
-        trailingStopLossPrice: pos.trailingStopLossPrice,
-        isBreakevenLocked: pos.isBreakevenLocked,
-        highestPriceReached: Math.max(pos.highestPriceReached || pos.entryPrice, livePrice),
-        lowestPriceReached: Math.min(pos.lowestPriceReached || pos.entryPrice, livePrice),
-        holdingTimeMins: holdingMins,
-        maxAllowedMins: pos.maxAllowedMins || 12,
-        executionStrategyTag: pos.executionStrategyTag,
-        legRoleTag: pos.legRoleTag,
-        isOptionSell: pos.isOptionSell,
-        isDualLeg: pos.isDualLeg
-      },
-      livePrice
-    );
+    const exitInput = {
+      symbol: pos.symbol,
+      direction: pos.direction,
+      entryPrice: pos.entryPrice,
+      currentPrice: livePrice,
+      stopLossPrice: pos.stopLossPrice,
+      initialStopLossPrice: pos.initialStopLossPrice || pos.stopLossPrice,
+      targetPrice: pos.targetPrice,
+      trailingStopLossPrice: pos.trailingStopLossPrice,
+      isBreakevenLocked: pos.isBreakevenLocked,
+      highestPriceReached: Math.max(pos.highestPriceReached || pos.entryPrice, livePrice),
+      lowestPriceReached: Math.min(pos.lowestPriceReached || pos.entryPrice, livePrice),
+      holdingTimeMins: holdingMins,
+      maxAllowedMins: pos.maxAllowedMins || 12,
+      executionStrategyTag: pos.executionStrategyTag,
+      legRoleTag: pos.legRoleTag,
+      isOptionSell: pos.isOptionSell,
+      isDualLeg: pos.isDualLeg
+    };
+    // SHADOW-only opt-in exit-policy experiment (MARINEDRIVE_SHADOW_EXIT_POLICY=TIME_STOP).
+    // LIVE positions always use the default evaluator; default flag = current behavior.
+    const evaluation = pos.mode === 'SHADOW' && shadowExitPolicyVariant() === 'TIME_STOP'
+      ? evaluateShadowTimeStopDominantExit(exitInput, livePrice)
+      : evaluateRiskGuardianExit(exitInput, livePrice);
 
     const needsTSLUpdate = evaluation.suggestedTSL && evaluation.suggestedTSL !== pos.trailingStopLossPrice;
     const needsBreakevenUpdate = evaluation.isBreakevenLocked !== pos.isBreakevenLocked;
