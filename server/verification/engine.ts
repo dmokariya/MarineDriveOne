@@ -202,4 +202,22 @@ export function selectDueRecipes(
   return recipes.filter((r) => !verifiedRecipeIds.has(r.id));
 }
 
+/**
+ * Passive-observer helper: recipes safe to run unattended.
+ *
+ * A `requiresManualProof` recipe can never be promoted to VERIFIED by a passive
+ * run (evaluateRecipe holds it at FIXED_UNVERIFIED), so `selectDueRecipes` would
+ * return it as "due" forever. Some manual-proof recipes have real side effects —
+ * GG-VRF-004 places a Paper order — so an unattended cadence that re-fires them
+ * every interval would repeatedly place live orders. Manual-proof recipes must
+ * only run on an explicit operator action ("Run due checks"), so they are
+ * excluded here.
+ */
+export function selectPassiveRecipes(
+  recipes: VerificationRecipe[],
+  verifiedRecipeIds: ReadonlySet<string>
+): VerificationRecipe[] {
+  return recipes.filter((r) => !verifiedRecipeIds.has(r.id) && !r.requiresManualProof);
+}
+
 export { EVIDENCE_ERROR };

@@ -5,7 +5,7 @@
 import type { Express, RequestHandler } from 'express';
 import { getAlpacaServerAdapter } from '../adapters/alpacaAdapter.js';
 import { getVerificationRecipes } from '../verification/recipes.js';
-import { runDueChecks, selectDueRecipes } from '../verification/engine.js';
+import { runDueChecks, selectPassiveRecipes } from '../verification/engine.js';
 import { createVerificationStore } from '../verification/store.js';
 import { createEvidenceLog } from '../verification/evidenceLog.js';
 import { getMarketSessionET } from '../utils/usMarketSession.js';
@@ -40,8 +40,10 @@ export function registerVerificationRoutes(
   // that are NOT yet FIXED_VERIFIED on a bounded cadence so genuine multi-day
   // PASS evidence accumulates WITHOUT operator clicks. Bounded + fire-and-forget:
   // a failure here never affects the server or trading. Already-VERIFIED recipes
-  // are skipped (no repeated expensive re-verification); the operator-triggered
-  // "Run due checks" still re-runs everything for regression detection.
+  // are skipped (no repeated expensive re-verification); MANUAL-PROOF recipes are
+  // also excluded because they can never auto-promote and may have real side
+  // effects (GG-VRF-004 places a Paper order), so they must not re-fire on every
+  // cadence. The operator-triggered "Run due checks" still re-runs everything.
   const PASSIVE_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
   let passiveTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -51,7 +53,7 @@ export function registerVerificationRoutes(
       if (!getAlpacaServerAdapter().hasCredentials()) return;
       if (getMarketSessionET(new Date()).bucket !== 'REGULAR') return;
       const verifiedIds = new Set(store.listSummaries().filter((s) => s.status === 'VERIFIED').map((s) => s.recipeId));
-      const due = selectDueRecipes(recipes, verifiedIds);
+      const due = selectPassiveRecipes(recipes, verifiedIds);
       if (due.length === 0) return;
       running = runDueChecks(due, makeContext(), store).finally(() => { running = null; });
       const results = await running;

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { AlpacaServerAdapter } from '../server/adapters/alpacaAdapter.js';
 import { getVerificationRecipes } from '../server/verification/recipes.js';
-import { evaluateRecipe, evaluateChecks, aggregateRecipeStatus, runDueChecks, selectDueRecipes } from '../server/verification/engine.js';
+import { evaluateRecipe, evaluateChecks, aggregateRecipeStatus, runDueChecks, selectDueRecipes, selectPassiveRecipes } from '../server/verification/engine.js';
 import { createVerificationStore } from '../server/verification/store.js';
 import type { VerifyContext, VerificationRecipe, RecipeEvaluation, VerificationAttempt } from '../server/verification/types.js';
 
@@ -179,6 +179,20 @@ test('selectDueRecipes: already-verified recipes are skipped for passive runs', 
   assert.equal(due.length, recipes.length - 1, 'only verified recipes are skipped');
   const all = selectDueRecipes(recipes, new Set());
   assert.equal(all.length, recipes.length, 'empty verified set keeps every recipe');
+});
+
+test('selectPassiveRecipes: manual-proof (order-placing) recipes never auto-run', () => {
+  // GG-VRF-004 places a real Paper SPY order on every run and can never reach
+  // VERIFIED on its own, so an unattended cadence must never select it.
+  const manual = recipes.filter((r) => r.requiresManualProof).map((r) => r.id);
+  assert.ok(manual.includes('GG-VRF-004'), 'fixture: GG-VRF-004 is manual-proof');
+  const passive = selectPassiveRecipes(recipes, new Set());
+  assert.equal(passive.some((r) => r.requiresManualProof), false, 'no manual-proof recipe is passive-selected');
+  assert.equal(passive.length, recipes.length - manual.length, 'only automatic recipes remain');
+  // A verified auto recipe is still skipped on top of the manual-proof exclusion.
+  const autoId = recipes.find((r) => !r.requiresManualProof)!.id;
+  const passive2 = selectPassiveRecipes(recipes, new Set([autoId]));
+  assert.equal(passive2.some((r) => r.id === autoId), false, 'verified auto recipe still skipped');
 });
 
 // Cleanup is deferred to the process end; temp dir removed here to be tidy.
