@@ -13,13 +13,16 @@
 // SHADOW positions (`pos.mode === 'SHADOW'`). The hard risk stop is NEVER removed.
 // The default (`DEFAULT`) path is unchanged.
 
+import { evaluateRiskGuardianExit } from './quoteLookup.js';
+
 /** Read the SHADOW-only exit-policy experiment flag. Defaults to DEFAULT (off). */
-export type ShadowExitPolicyVariant = 'DEFAULT' | 'TIME_STOP';
+export type ShadowExitPolicyVariant = 'DEFAULT' | 'TIME_STOP' | 'NO_TARGET';
 
 export function shadowExitPolicyVariant(): ShadowExitPolicyVariant {
   try {
-    if (typeof process !== 'undefined' && process.env && process.env.MARINEDRIVE_SHADOW_EXIT_POLICY === 'TIME_STOP') {
-      return 'TIME_STOP';
+    if (typeof process !== 'undefined' && process.env) {
+      const v = process.env.MARINEDRIVE_SHADOW_EXIT_POLICY;
+      if (v === 'TIME_STOP' || v === 'NO_TARGET') return v;
     }
   } catch {
     // browser / restricted runtime: no process.env
@@ -103,5 +106,32 @@ export function evaluateShadowTimeStopDominantExit(
     exitReason: null,
     description: `[TIME_STOP policy] Holding (${holdingMins}/${maxMins}m, ${pnlPct.toFixed(1)}%, ${rMultipleAchieved > 0 ? '+' : ''}${rMultipleAchieved}R).`,
     ...base, rMultipleAchieved
+  };
+}
+
+/**
+ * NO-TARGET exit policy (SHADOW experiment): keep the DEFAULT evaluator's hard
+ * stop, dynamic trailing/breakeven ratchet, and time stop, but REMOVE the fixed
+ * target exit. Both the real-bar exit study and the decision-grade grid found
+ * fixed 1R/2R targets are the losing lever while trailing/time exits carry the
+ * positive R. Implemented as a thin wrapper over the unchanged default evaluator
+ * so no stop/trailing/threshold behavior changes — only the TARGET_HIT exit is
+ * downgraded to "keep holding". Pure and side-effect free.
+ */
+export function evaluateShadowNoTargetExit(
+  pos: Parameters<typeof evaluateRiskGuardianExit>[0],
+  liveLtp: number
+): ExitPolicyEvaluation {
+  const base = evaluateRiskGuardianExit(pos, liveLtp);
+  if (base.exitReason !== 'TARGET_HIT') return base;
+  const target = Number(pos.targetPrice) || 0;
+  return {
+    shouldExit: false,
+    exitReason: null,
+    description: `[NO_TARGET policy] Fixed target $${target.toFixed(2)} suppressed — holding for trailing/hard/time stop. ${base.description}`,
+    suggestedTSL: base.suggestedTSL,
+    isBreakevenLocked: base.isBreakevenLocked,
+    breakevenLockedPrice: base.breakevenLockedPrice,
+    rMultipleAchieved: base.rMultipleAchieved
   };
 }

@@ -8,7 +8,8 @@
 import assert from 'node:assert/strict';
 import {
   shadowExitPolicyVariant,
-  evaluateShadowTimeStopDominantExit
+  evaluateShadowTimeStopDominantExit,
+  evaluateShadowNoTargetExit
 } from '../src/utils/exitPolicyVariant.js';
 import { evaluateAllOpenPositionsRisk } from '../src/utils/positionRiskGuardian.js';
 
@@ -78,6 +79,54 @@ assert.equal(
   exitReasonOf(evaluateAllOpenPositionsRisk([pos()], quotes(97))),
   'STOP_LOSS_HIT',
   'risk stop still enforced under the variant'
+);
+
+// ── NO_TARGET variant (keep trailing/hard/time stop; drop ONLY the fixed target) ──
+
+// 10. Pure: fixed target suppressed under NO_TARGET.
+assert.equal(
+  evaluateShadowNoTargetExit(
+    { symbol: 'AAPL', direction: 'BUY', entryPrice: 100, currentPrice: 105, stopLossPrice: 98, initialStopLossPrice: 98, targetPrice: 104, trailingStopLossPrice: 98 },
+    105
+  ).shouldExit,
+  false,
+  'NO_TARGET does not cap at the fixed target'
+);
+
+// 11. Pure: hard stop is kept under NO_TARGET.
+assert.equal(
+  evaluateShadowNoTargetExit(
+    { symbol: 'AAPL', direction: 'BUY', entryPrice: 100, currentPrice: 97, stopLossPrice: 98, initialStopLossPrice: 98, targetPrice: 104, trailingStopLossPrice: 98 },
+    97
+  ).exitReason,
+  'STOP_LOSS_HIT',
+  'NO_TARGET keeps the hard risk stop'
+);
+
+// 12. Integration: NO_TARGET suppresses the target exit (holds at/above target).
+process.env.MARINEDRIVE_SHADOW_EXIT_POLICY = 'NO_TARGET';
+assert.equal(shadowExitPolicyVariant(), 'NO_TARGET', 'flag parses NO_TARGET');
+assert.equal(exitReasonOf(evaluateAllOpenPositionsRisk([pos()], quotes(105))), undefined, 'NO_TARGET suppresses the SHADOW target exit');
+
+// 13. Integration: NO_TARGET keeps the trailing stop (trailing was the best live exit).
+assert.equal(
+  exitReasonOf(evaluateAllOpenPositionsRisk([pos({ highestPriceReached: 103, trailingStopLossPrice: 102, targetPrice: 104 })], quotes(101.5))),
+  'TRAILING_STOP_HIT',
+  'NO_TARGET keeps the trailing-stop exit'
+);
+
+// 14. Integration: NO_TARGET keeps the time stop.
+assert.equal(
+  exitReasonOf(evaluateAllOpenPositionsRisk([pos({ openedAtMs: Date.now() - 40 * 60_000, maxAllowedMins: 30 })], quotes(100.2))),
+  'TIME_STOP_EXPIRED',
+  'NO_TARGET keeps the time stop'
+);
+
+// 15. Integration: NO_TARGET, LIVE -> variant never applies; target still exits.
+assert.equal(
+  exitReasonOf(evaluateAllOpenPositionsRisk([pos({ mode: 'LIVE' })], quotes(105))),
+  'TARGET_HIT',
+  'LIVE is unaffected by the SHADOW-only NO_TARGET experiment'
 );
 
 delete process.env.MARINEDRIVE_SHADOW_EXIT_POLICY;

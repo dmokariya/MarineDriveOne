@@ -21,6 +21,7 @@ delete process.env.ALERT_EMAIL_TO;
 const {
   getServerExecutorStatus,
   hydrateServerExecutorState,
+  reapExpiredOpenPositions,
   resetServerExecutorForTests,
   runServerExecutionCycle,
   setServerExecutorConfig,
@@ -474,6 +475,44 @@ test('server executor: held-position symbols are never dropped by the asset filt
   await runServerExecutionCycle();
   assert.ok(requested.includes(held), 'a held position must always be quote-fetched so its exit can be evaluated');
   resetServerAssetCacheForTests();
+});
+
+test('server executor: an option that expires while running is reaped from the open book (no fake exit)', async () => {
+  resetAutoTraderState();
+  resetServerExecutorForTests();
+  disarmLive();
+  setDesiredState({ running: true, mode: 'SHADOW' });
+
+  const now = Date.now();
+  // Unique expiry so the shared outcome DB cannot be contaminated by another test.
+  const symbol = 'SPY280121C00580000';
+  fs.writeFileSync(STATE_FILE, JSON.stringify({
+    version: 1,
+    savedAtMs: now,
+    sessionDateET: etDateKey(now),
+    sessionTradesCount: 0,
+    openPositions: [{
+      id: 'POS_EXPIRES_WHILE_RUNNING', orderId: 'SHD_EXP', symbol, tradingsymbol: symbol, exchange: 'CBOE',
+      direction: 'BUY', quantity: 1, lotSizeAtEntry: 1, entryPrice: 5.0, currentPrice: 5.0,
+      highestPriceReached: 5.0, lowestPriceReached: 5.0, stopLossPrice: 4.5, initialStopLossPrice: 4.5,
+      targetPrice: 5.1, trailingStopLossPrice: 4.5, status: 'OPEN', mode: 'SHADOW', origin: 'AUTO',
+      quoteSource: 'ALPACA_LIVE', instrumentToken: symbol, openedAtMs: now - 60_000,
+      strategyVersion: 'SHADOW_EXPLORATION_V1', maxAllowedMins: 12
+    }],
+    recentlyExited: []
+  }), 'utf-8');
+  hydrateServerExecutorState(now);
+  assert.equal(getServerExecutorStatus().openPositionCount, 1);
+
+  // A still-live contract is never reaped.
+  assert.equal(reapExpiredOpenPositions(now), 0);
+  assert.equal(getServerExecutorStatus().openPositionCount, 1);
+
+  // Past its expiry (2028-01-21) the contract is reaped from the open book ...
+  assert.equal(reapExpiredOpenPositions(Date.UTC(2802, 0, 1)), 1);
+  assert.equal(getServerExecutorStatus().openPositionCount, 0);
+  // ... and NO exit outcome is fabricated for a contract that can never be exited.
+  assert.equal(getOutcomesFromDb().some((o: any) => o.symbol === symbol), false);
 });
 
 fs.rmSync(dataDir, { recursive: true, force: true });

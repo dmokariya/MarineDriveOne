@@ -81,11 +81,19 @@ export function evaluateExecutionQuoteEligibility(params: {
   if (volume <= 0) return reject('Verified market volume is missing or zero.');
   if (tradingMode !== 'SHADOW' && requireOpenInterest && oi <= 0) return reject('Verified option open interest is missing or zero.');
 
-  // P1 Data Gate: spread check - mode aware
+  // P1 Data Gate: spread check - mode aware. A SHADOW *equity* quote must still be
+  // genuinely executable market data: IEX snapshot quotes for NYSE names can carry
+  // a stale one-sided bid (e.g. bid 249 vs last 258), producing a phantom multi-%
+  // "spread" that is not a real book. Equity SHADOW therefore uses the same
+  // absolute ceiling as LIVE; options keep the wider SHADOW ceiling (their genuine
+  // spreads really are wider). Data-integrity gate, not a profitability/opinion
+  // restriction on Shadow exploration (AGENTS: genuine fresh quotes only).
   const spreadUSD = +(bestAsk - bestBid).toFixed(2);
   const signalPrice = Number(quote.lastPrice);
   const spreadPct = signalPrice > 0 ? +((spreadUSD / signalPrice) * 100).toFixed(2) : 0;
-  const maxSpreadPct = tradingMode === 'SHADOW' ? SHADOW_MAX_BID_ASK_SPREAD_PCT : ABSOLUTE_MAX_BID_ASK_SPREAD_PCT;
+  const maxSpreadPct = tradingMode === 'SHADOW'
+    ? (requireOpenInterest ? SHADOW_MAX_BID_ASK_SPREAD_PCT : ABSOLUTE_MAX_BID_ASK_SPREAD_PCT)
+    : ABSOLUTE_MAX_BID_ASK_SPREAD_PCT;
   if (spreadPct > maxSpreadPct) {
     return reject(`Spread ${spreadPct}% exceeds ${tradingMode} limit of ${maxSpreadPct}% (P1 data gate).`);
   }

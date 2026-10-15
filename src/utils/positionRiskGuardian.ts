@@ -1,6 +1,6 @@
 import { ActivePosition } from '../types.js';
 import { lookupLiveQuote, evaluateRiskGuardianExit } from './quoteLookup.js';
-import { shadowExitPolicyVariant, evaluateShadowTimeStopDominantExit } from './exitPolicyVariant.js';
+import { shadowExitPolicyVariant, evaluateShadowTimeStopDominantExit, evaluateShadowNoTargetExit } from './exitPolicyVariant.js';
 
 export interface RiskGuardianEvaluationResult {
   updatedPositions?: Array<{
@@ -72,11 +72,14 @@ export function evaluateAllOpenPositionsRisk(
       isOptionSell: pos.isOptionSell,
       isDualLeg: pos.isDualLeg
     };
-    // SHADOW-only opt-in exit-policy experiment (MARINEDRIVE_SHADOW_EXIT_POLICY=TIME_STOP).
+    // SHADOW-only opt-in exit-policy experiment (MARINEDRIVE_SHADOW_EXIT_POLICY).
     // LIVE positions always use the default evaluator; default flag = current behavior.
-    const evaluation = pos.mode === 'SHADOW' && shadowExitPolicyVariant() === 'TIME_STOP'
+    const variant = pos.mode === 'SHADOW' ? shadowExitPolicyVariant() : 'DEFAULT';
+    const evaluation = variant === 'TIME_STOP'
       ? evaluateShadowTimeStopDominantExit(exitInput, livePrice)
-      : evaluateRiskGuardianExit(exitInput, livePrice);
+      : variant === 'NO_TARGET'
+        ? evaluateShadowNoTargetExit(exitInput, livePrice)
+        : evaluateRiskGuardianExit(exitInput, livePrice);
 
     const needsTSLUpdate = evaluation.suggestedTSL && evaluation.suggestedTSL !== pos.trailingStopLossPrice;
     const needsBreakevenUpdate = evaluation.isBreakevenLocked !== pos.isBreakevenLocked;

@@ -321,6 +321,8 @@ let lastExitBlocks: ExitBlock[] = [];
 /** Time throttle for exit-block logging so a long freeze does not flood the log. */
 let lastExitBlockLogAtMs = 0;
 const EXIT_BLOCK_LOG_INTERVAL_MS = 5 * 60_000;
+/** Time throttle for expired-position reap logging (same rationale as above). */
+let lastExpiredReapLogAtMs = 0;
 /** Signature of the last attribution summary logged (change-gated, bounded). */
 let lastAttributionLogSignature = '';
 /**
@@ -611,6 +613,35 @@ function cleanExpiredExits(): void {
   for (const [id, deadline] of exitsInFlight) {
     if (deadline <= now) exitsInFlight.delete(id);
   }
+}
+
+/**
+ * MD-EXPIRE-REAP-01: runtime counterpart to hydration's expired-contract
+ * classification. An option contract that passes its expiry while the server is
+ * running can never produce verified exit evidence; left on the book it blocks
+ * every exit cycle with QUOTE_UNAVAILABLE_OR_UNTRUSTED and permanently consumes a
+ * MAX_OPEN_POSITIONS slot. Reap it exactly as recovery does — removed from the
+ * open book, no exit price fabricated. LIVE is never touched (broker
+ * reconciliation owns a live contract). Returns the number of positions removed.
+ */
+export function reapExpiredOpenPositions(nowMs: number = Date.now()): number {
+  let removed = 0;
+  const symbols: string[] = [];
+  for (const [id, pos] of openPositions) {
+    if (pos.status !== 'OPEN' || pos.mode === 'LIVE') continue;
+    if (!isExpiredOptionPosition(pos, nowMs)) continue;
+    openPositions.delete(id);
+    removed += 1;
+    if (symbols.length < 10) symbols.push(String(pos.symbol || id));
+  }
+  if (removed === 0) return 0;
+  persistExecutorState();
+  const now = Date.now();
+  if (now - lastExpiredReapLogAtMs >= EXIT_BLOCK_LOG_INTERVAL_MS) {
+    lastExpiredReapLogAtMs = now;
+    console.warn(`[Server Executor] Reaped ${removed} expired option position(s) from the open book (no exit evidence invented): ${symbols.join(', ')}`);
+  }
+  return removed;
 }
 
 function recordRecentlyExited(symbol: string, exitPrice: number, reason: string): void {
@@ -1308,6 +1339,9 @@ function runServerExitCycle(quotes: Record<string, any>, nowMs: number): { exits
   const errors: string[] = [];
   const blocks: ExitBlock[] = [];
   cleanExpiredExits();
+  // MD-EXPIRE-REAP-01: drop option contracts that expired while the server kept
+  // running, so they cannot block the exit cycle or leak capacity forever.
+  reapExpiredOpenPositions(nowMs);
 
   const positions = openList();
   if (positions.length === 0) return { exitsTriggered: 0, errors: [], blocks: [] };
@@ -2050,6 +2084,7 @@ export function resetServerExecutorForTests(): void {
   lastSummary = null;
   lastExitBlocks = [];
   lastExitBlockLogAtMs = 0;
+  lastExpiredReapLogAtMs = 0;
   lastAttributionLogSignature = '';
   focusStrategiesCache = null;
   wakeBlackoutPending = false;

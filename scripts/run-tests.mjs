@@ -249,6 +249,7 @@ const suites = [
   "test/tradeBadges.ts",
   "test/shadowQuoteSourcePropagation.ts",
   "test/sessionWindowAndFrictionGuard.ts",
+  "test/equityShadowSpreadGate.ts",
   "test/contractEvaluatorDeltaTargets.ts",
   "test/strategyTimeStopDynamic.ts",
   "test/orbSessionAndOccScanner.ts",

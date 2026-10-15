@@ -1,3 +1,5 @@
+import { ABSOLUTE_MAX_BID_ASK_SPREAD_PCT } from '../config/riskPolicy.js';
+
 export interface AutoTraderCandidatePolicyInput {
   mode: 'SHADOW' | 'LIVE';
   executionQuoteApproved: boolean;
@@ -45,7 +47,10 @@ export function isAutoTraderSignalLifecycleEligible(
 }
 
 /** Keeps Shadow broad while preserving executable market-data requirements.
- * P1 (Data Failures): Missing quotes, zero depth, spread > 5% → NEVER execute, route to COUNTERFACTUAL.
+ * P1 (Data Failures): Missing quotes, zero depth, spread above the mode/instrument
+ * ceiling → NEVER execute, route to COUNTERFACTUAL. Equity Shadow uses the LIVE
+ * (1.5%) ceiling because a multi-% IEX snapshot "spread" is a stale-quote artifact,
+ * not a real book; options keep the wider Shadow ceiling (8%).
  * P2 (Opinion Failures): Score < 35, EV <= 0, low delta, isBadTradeWarning → Shadow executes, Live blocks.
  */
 export function evaluateAutoTraderCandidatePolicy(
@@ -62,7 +67,11 @@ export function evaluateAutoTraderCandidatePolicy(
   // SPREAD FRICTION GATE: Reject candidates with destructive bid-ask spreads
   if (typeof input.spreadPct === 'number' && Number.isFinite(input.spreadPct)) {
     const isLive = input.mode === 'LIVE';
-    const ceilingPct = isLive ? (input.isOption ? 5.0 : 1.5) : (input.isOption ? 8.0 : 5.0);
+    // Equity Shadow uses the same 1.5% ceiling as LIVE (a wider equity "spread" is
+    // a stale IEX snapshot, not executable market data); options stay broad.
+    const ceilingPct = isLive
+      ? (input.isOption ? 5.0 : ABSOLUTE_MAX_BID_ASK_SPREAD_PCT)
+      : (input.isOption ? 8.0 : ABSOLUTE_MAX_BID_ASK_SPREAD_PCT);
     if (input.spreadPct > ceilingPct) {
       return {
         qualified: false,
