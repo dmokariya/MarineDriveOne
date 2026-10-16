@@ -1,18 +1,10 @@
 // server/liveExitMonitor.ts
-// Server-side LIVE exit OBSERVABILITY (F-08 prerequisite + alerting).
-//
-// The browser owns LIVE exit dispatch today; when no browser is attached a LIVE
-// position can go unmonitored. This bounded cycle gives the SERVER awareness of
-// LIVE positions (from the durable metadata pushed by the browser) and raises an
-// alert when a stop/target level is breached, even with no browser open.
-//
-// It does NOT place orders. Automatic server-side reduce-only placement is a
-// deliberately separate, tested phase (real-money surface) and is reported as
-// not implemented so the UI/status never over-claims protection.
+// Server-owned LIVE protection/exit management, independent of browser and entry
+// arming. Metadata survives accepted and partial exits until broker-confirmed flat.
 
 import { getAlpacaServerAdapter } from './adapters/alpacaAdapter.js';
 import { fetchServerQuotes } from './serverQuoteProvider.js';
-import { loadLivePositions, saveLivePositions } from './livePositionStore.js';
+import { loadLivePositions, removeLivePositionMeta } from './livePositionStore.js';
 import { notify } from './alertPipeline.js';
 import { reconcileAlpacaProviderProtection } from './alpacaProviderProtection.js';
 import { submitReduceOnlyExit, type LiveOrderAdapter } from './serverLiveExecution.js';
@@ -24,6 +16,7 @@ export interface LiveExitMonitorResult {
   placed: number;
   /** True only when automatic server-side placement is enabled by env. */
   placementImplemented: boolean;
+  errors?: string[];
 }
 
 let inFlight = false;
@@ -92,47 +85,65 @@ export async function runLiveExitMonitorCycle(nowMs: number = Date.now()): Promi
     const bundle = await fetchServerQuotes(positions.map((p) => p.symbol));
     let breaches = 0;
     let placed = 0;
+    const errors: string[] = [];
     const hit: string[] = [];
-    const stillOpen: typeof positions = [];
     // Cache broker truth once per cycle (dedupe + flat checks). The SIGNED broker
     // quantity determines the exit side and bound — metadata direction is only a
     // hint, so a stale browser/server row can never turn an exit into new exposure.
     let brokerQtyBySymbol: Map<string, number> | null = null;
+    let brokerReadFailed = false;
     let openOrderSymbols: Set<string> | null = null;
 
     for (const p of positions) {
+      // Only a successful broker snapshot can settle closure. Order acceptance,
+      // partial fills and failed reads must retain management metadata.
+      try {
+        if (brokerReadFailed) throw new Error('Broker position snapshot unavailable');
+        if (brokerQtyBySymbol === null) {
+          const bp = await adapter.getPositions();
+          if (!Array.isArray(bp)) throw new Error('Invalid broker positions response');
+          const observed = new Map<string, number>();
+          for (const x of bp) {
+            const qty = Number(x?.qty);
+            if (!Number.isFinite(qty)) throw new Error('Invalid broker position quantity');
+            if (qty !== 0) observed.set(String(x.symbol || '').toUpperCase(), qty);
+          }
+          brokerQtyBySymbol = observed;
+        }
+        if (!brokerQtyBySymbol.has(p.symbol.toUpperCase())) {
+          await removeLivePositionMeta(p.symbol);
+          continue;
+        }
+      } catch (error) {
+        brokerReadFailed = true;
+        if (errors.length < 20) errors.push(`${p.symbol}: broker closure unknown: ${String(error)}`);
+        continue;
+      }
       const q = bundle.quotes[p.symbol] ?? bundle.quotes[p.symbol.toUpperCase()];
       const price = Number(q?.lastPrice);
-      if (!Number.isFinite(price) || price <= 0 || q?.source !== 'ALPACA_LIVE') { stillOpen.push(p); continue; }
+      if (!Number.isFinite(price) || price <= 0 || q?.source !== 'ALPACA_LIVE') continue;
       const hitStop = p.stopLossPrice !== null && (p.direction === 'BUY' ? price <= p.stopLossPrice : price >= p.stopLossPrice);
       const hitTarget = p.targetPrice !== null && (p.direction === 'BUY' ? price >= p.targetPrice : price <= p.targetPrice);
-      if (!hitStop && !hitTarget) { stillOpen.push(p); continue; }
+      if (!hitStop && !hitTarget) continue;
 
       breaches += 1;
       hit.push(`${p.symbol}(${hitStop ? 'STOP' : 'TARGET'})`);
 
       const providerProtection = protectionBySymbol.get(p.symbol.toUpperCase());
       // A confirmed Alpaca OCO already owns this exact stop/target breach. Do not race it with a second market exit.
-      if (providerProtection?.state === 'PROTECTED') { stillOpen.push(p); continue; }
-      if (!placementEnabled) { stillOpen.push(p); continue; }
+      if (providerProtection?.state === 'PROTECTED') continue;
+      if (!placementEnabled) continue;
 
       // Automatic placement guards: cooldown, no working order, position held.
       const last = lastExitAtMs.get(p.symbol) ?? 0;
-      if (nowMs - last < PER_SYMBOL_EXIT_COOLDOWN_MS) { stillOpen.push(p); continue; }
+      if (nowMs - last < PER_SYMBOL_EXIT_COOLDOWN_MS) continue;
       try {
         if (openOrderSymbols === null) {
-          const openOrders = await adapter.getOrders('open', 100).catch(() => []);
+          const openOrders = await adapter.getOrders('open', 100);
+          if (!Array.isArray(openOrders)) throw new Error('Invalid broker orders response');
           openOrderSymbols = new Set((openOrders as any[]).map((o) => String(o.symbol || '').toUpperCase()));
         }
-        if (openOrderSymbols.has(p.symbol.toUpperCase())) { stillOpen.push(p); continue; }
-        if (brokerQtyBySymbol === null) {
-          const bp = await adapter.getPositions().catch(() => []);
-          brokerQtyBySymbol = new Map<string, number>();
-          for (const x of bp as any[]) {
-            const qty = Number(x?.qty ?? 0);
-            if (Number.isFinite(qty) && qty !== 0) brokerQtyBySymbol.set(String(x.symbol || '').toUpperCase(), qty);
-          }
-        }
+        if (openOrderSymbols.has(p.symbol.toUpperCase())) continue;
         const brokerQty = brokerQtyBySymbol.get(p.symbol.toUpperCase());
         if (brokerQty === undefined || brokerQty === 0) { continue; } // already flat
 
@@ -164,18 +175,15 @@ export async function runLiveExitMonitorCycle(nowMs: number = Date.now()): Promi
           }
         } else {
           // SUBMISSION_UNCERTAIN / REJECTED: keep monitoring, do not blind-retry.
-          stillOpen.push(p);
+          if (errors.length < 20) errors.push(`${p.symbol}: ${submit.status}: ${submit.reason || 'exit pending'}`);
         }
-        // Drop from the monitored set so it is not re-exited.
-      } catch {
-        stillOpen.push(p);
+      } catch (error) {
+        if (errors.length < 20) errors.push(`${p.symbol}: exit not settled: ${String(error)}`);
       }
     }
 
-    // Persist the still-open set so exited symbols are not re-evaluated.
-    if (placementEnabled && placed > 0) {
-      await saveLivePositions(stillOpen).catch(() => {});
-    }
+    // Never replace the management set with submitted orders removed. Each row
+    // is removed above only after broker-confirmed flatness, including SERVER rows.
 
     if (breaches > 0) {
       const key = hit.join(',');
@@ -197,7 +205,7 @@ export async function runLiveExitMonitorCycle(nowMs: number = Date.now()): Promi
         });
       }
     }
-    const result: LiveExitMonitorResult = { evaluated: positions.length, breaches, alerted: breaches > 0, placed, placementImplemented: placementEnabled };
+    const result: LiveExitMonitorResult = { evaluated: positions.length, breaches, alerted: breaches > 0, placed, placementImplemented: placementEnabled, errors };
     lastCycleAtMs = nowMs;
     lastCycleResult = result;
     return result;

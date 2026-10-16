@@ -38,6 +38,8 @@ const suites = [
   "test/durableBounds.ts",
   "test/durableMonotonicGuard.ts",
   "test/liveExitExecutablePricing.ts",
+  "test/liveExitLifecycle.ts",
+  "test/liveExitReplacement.ts",
   "test/serverStartupHardening.ts",
   "test/usPositionLabeling.ts",
   "test/labelingAndCostsCleanup.ts",

@@ -75,6 +75,20 @@ function isDuplicateClientIdError(err: unknown): boolean {
   return msg.includes('client_order_id') && (msg.includes('duplicate') || msg.includes('already') || msg.includes('unique'));
 }
 
+const FAILED_TERMINAL_ORDER_STATES = new Set(['canceled', 'cancelled', 'expired', 'rejected']);
+const MAX_EXIT_REPLACEMENTS = 3;
+
+function observedOrderResult(order: any, clientOrderId: string, status: 'ACCEPTED' | 'ALREADY_SUBMITTED'): LiveSubmitResult {
+  const state = String(order?.status || '').toLowerCase();
+  if (FAILED_TERMINAL_ORDER_STATES.has(state)) {
+    return { status: 'REJECTED', clientOrderId, orderId: String(order?.id || ''), order, reason: `Broker order is ${state}` };
+  }
+  if (state === 'replaced') {
+    return { status: 'SUBMISSION_UNCERTAIN', clientOrderId, order, reason: 'Broker replacement must be reconciled before another order' };
+  }
+  return { status, clientOrderId, orderId: String(order?.id || ''), order };
+}
+
 interface PlaceOrderBody {
   symbol: string;
   qty: number | string;
@@ -102,8 +116,7 @@ export async function submitEconomicOrder(
   try {
     const existing = await adapter.getOrderByClientOrderId(clientOrderId);
     if (existing) {
-      const rejected = String(existing.status || '').toLowerCase() === 'rejected';
-      return { status: rejected ? 'REJECTED' : 'ALREADY_SUBMITTED', clientOrderId, orderId: String(existing.id ?? ''), order: existing };
+      return observedOrderResult(existing, clientOrderId, 'ALREADY_SUBMITTED');
     }
   } catch {
     // Query failed: still safe to submit because the broker rejects a duplicate
@@ -113,19 +126,19 @@ export async function submitEconomicOrder(
   // 2. Submit.
   try {
     const order = await adapter.placeOrder({ ...body, client_order_id: clientOrderId });
-    return { status: 'ACCEPTED', clientOrderId, orderId: String(order?.id ?? ''), order };
+    return observedOrderResult(order, clientOrderId, 'ACCEPTED');
   } catch (err: unknown) {
     // 3. Uncertainty resolution. The broker may have accepted before the response
     //    was lost; establish truth by querying the deterministic id.
     if (isDuplicateClientIdError(err)) {
       try {
         const existing = await adapter.getOrderByClientOrderId(clientOrderId);
-        if (existing) return { status: 'ALREADY_SUBMITTED', clientOrderId, orderId: String(existing.id ?? ''), order: existing, reason: 'duplicate client id resolved' };
+        if (existing) return observedOrderResult(existing, clientOrderId, 'ALREADY_SUBMITTED');
       } catch { /* fall through to uncertain */ }
     }
     try {
       const after = await adapter.getOrderByClientOrderId(clientOrderId);
-      if (after) return { status: 'ACCEPTED', clientOrderId, orderId: String(after.id ?? ''), order: after, reason: 'resolved after uncertain submit' };
+      if (after) return observedOrderResult(after, clientOrderId, 'ACCEPTED');
     } catch { /* still uncertain */ }
     return { status: 'SUBMISSION_UNCERTAIN', clientOrderId, reason: err instanceof Error ? err.message : String(err) };
   }
@@ -149,38 +162,66 @@ export async function submitReduceOnlyExit(
     desiredQuantity?: number;
     strategyVersion?: string;
     sessionKey?: string;
-    /** Pre-fetched broker quantity (avoids a second position fetch). */
+    /** Compatibility hint only; submission still verifies the signed broker position. */
     knownBrokerQuantity?: number;
   }
 ): Promise<ReduceOnlyResult> {
   const symbolUp = input.symbol.toUpperCase();
   let brokerQty = 0;
-  const known = Number(input.knownBrokerQuantity);
-  if (Number.isFinite(known)) {
-    brokerQty = Math.abs(known);
-  } else {
-    try {
-      const positions = await adapter.getPositions();
-      const held = (positions || []).find((p) => String(p?.symbol ?? '').toUpperCase() === symbolUp);
-      brokerQty = Math.abs(Number(held?.qty ?? 0));
-    } catch {
-      // Cannot verify remaining quantity → fail closed (do not submit).
-      return { status: 'REJECTED', clientOrderId: '', reason: 'broker quantity unavailable', brokerQuantity: 0, submittedQuantity: 0 };
-    }
+  let signedQty = 0;
+  try {
+    const positions = await adapter.getPositions();
+    if (!Array.isArray(positions)) throw new Error('Invalid broker positions');
+    const held = positions.find((p) => String(p?.symbol ?? '').toUpperCase() === symbolUp);
+    signedQty = Number(held?.qty ?? 0);
+    brokerQty = Math.abs(signedQty);
+  } catch {
+    return { status: 'REJECTED', clientOrderId: '', reason: 'broker quantity unavailable', brokerQuantity: 0, submittedQuantity: 0 };
   }
   if (!Number.isFinite(brokerQty) || brokerQty <= 0) {
     return { status: 'REJECTED', clientOrderId: '', reason: 'broker flat', brokerQuantity: 0, submittedQuantity: 0 };
   }
   const desired = Number(input.desiredQuantity);
-  const qty = Math.max(0, Math.min(Number.isFinite(desired) && desired > 0 ? desired : brokerQty, brokerQty));
+  let qty = Math.max(0, Math.min(Number.isFinite(desired) && desired > 0 ? desired : brokerQty, brokerQty));
   if (qty <= 0) {
     return { status: 'REJECTED', clientOrderId: '', reason: 'zero bounded quantity', brokerQuantity: brokerQty, submittedQuantity: 0 };
   }
-  const side: 'buy' | 'sell' = input.positionSide === 'BUY' ? 'sell' : 'buy';
-  const result = await submitEconomicOrder(
-    adapter,
-    { action: 'EXIT', symbol: symbolUp, side, quantity: qty, strategyVersion: input.strategyVersion, sessionKey: input.sessionKey },
-    { symbol: symbolUp, qty, side, type: 'market', time_in_force: 'day' }
-  );
-  return { ...result, brokerQuantity: brokerQty, submittedQuantity: qty };
+  const side: 'buy' | 'sell' = signedQty > 0 ? 'sell' : 'buy';
+  let sessionKey = input.sessionKey || '';
+  for (let attempt = 0; attempt <= MAX_EXIT_REPLACEMENTS; attempt++) {
+    // One identity per position/session lifecycle, independent of changing
+    // remaining quantity. Partial fills must not create a second working exit.
+    const intent: EconomicIntent = { action: 'EXIT', symbol: symbolUp, side, quantity: 0,
+      strategyVersion: input.strategyVersion, sessionKey };
+    const clientOrderId = deriveEconomicIntentId(intent);
+    let previous: any;
+    try { previous = await adapter.getOrderByClientOrderId(clientOrderId); }
+    catch {
+      return { status: 'SUBMISSION_UNCERTAIN', clientOrderId, reason: 'Exit order state unavailable; no replacement submitted', brokerQuantity: brokerQty, submittedQuantity: 0 };
+    }
+    if (!previous || !FAILED_TERMINAL_ORDER_STATES.has(String(previous.status || '').toLowerCase())) {
+      const result = await submitEconomicOrder(adapter, intent, { symbol: symbolUp, qty, side, type: 'market', time_in_force: 'day' });
+      return { ...result, brokerQuantity: brokerQty, submittedQuantity: qty };
+    }
+    if (attempt === MAX_EXIT_REPLACEMENTS) {
+      return { status: 'REJECTED', clientOrderId, reason: 'Exit replacement limit reached; operator reconciliation required', brokerQuantity: brokerQty, submittedQuantity: 0 };
+    }
+    // A NEW identity is permitted only after a confirmed terminal failure AND a
+    // fresh signed position read. Both processes derive the same replacement id.
+    try {
+      const positions = await adapter.getPositions();
+      if (!Array.isArray(positions)) throw new Error('Invalid broker position response');
+      const held = positions.find((p) => String(p?.symbol || '').toUpperCase() === symbolUp);
+      const signed = Number(held?.qty ?? 0);
+      if (!Number.isFinite(signed) || signed === 0 || (signed > 0) !== (side === 'sell')) {
+        return { status: 'REJECTED', clientOrderId, reason: 'Broker flat or side changed; replacement withheld', brokerQuantity: Math.abs(signed) || 0, submittedQuantity: 0 };
+      }
+      brokerQty = Math.abs(signed);
+      qty = Math.min(qty, brokerQty);
+    } catch {
+      return { status: 'SUBMISSION_UNCERTAIN', clientOrderId, reason: 'Remaining broker quantity unavailable; replacement withheld', brokerQuantity: brokerQty, submittedQuantity: 0 };
+    }
+    sessionKey = `retry-of:${clientOrderId}`;
+  }
+  throw new Error('Unreachable exit attempt bound');
 }

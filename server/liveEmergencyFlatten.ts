@@ -125,9 +125,15 @@ async function flattenOnce(options: { symbols?: string[]; nowMs?: number; reason
           reason: submit.status === 'ALREADY_SUBMITTED' ? 'A flatten for this intent already exists at the broker.' : undefined
         });
         submitted += 1;
-        // The management row is dropped only after the broker ACCEPTED a reduce-only
-        // order. Closure itself is settled later by broker reconciliation.
-        await removeLivePositionMeta(symbol).catch(() => undefined);
+        // Acceptance is not closure. Preserve management through partial fills,
+        // cancellation and unknown reads; only fresh broker flatness settles it.
+        try {
+          const remaining = await adapter.getPositions();
+          if (Array.isArray(remaining) && !remaining.some((p: any) =>
+            String(p?.symbol || '').toUpperCase() === symbol && Number(p?.qty) !== 0)) {
+            await removeLivePositionMeta(symbol);
+          }
+        } catch { /* monitor retains responsibility until broker truth recovers */ }
       } else {
         results.push({ symbol, status: 'FAILED', brokerQuantity: submit.brokerQuantity, submittedQuantity: 0, reason: submit.reason || submit.status });
         failed += 1;
