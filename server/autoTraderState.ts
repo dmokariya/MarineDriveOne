@@ -99,6 +99,10 @@ let lastServerHeartbeatAtMs: number | null = null;
 let serverExecutorOwnsExecution = false;
 let recoveryState: AutoTraderRecoveryState = 'NONE';
 let stallReason: string | null = null;
+// When the operator requested this START. Used to bound the STARTING state:
+// desired-running with zero heartbeats must become an actionable STALLED after
+// the grace window instead of showing "starting..." forever.
+let startRequestedAtMs: number | null = null;
 let watchdogTimer: ReturnType<typeof setInterval> | null = null;
 let lastStallNotified = false;
 
@@ -177,10 +181,11 @@ export function setDesiredState(input: {
   nowMs?: number;
 }): AutoTraderStatus {
   const wasRunning = state.desiredRunning;
+  const nowMs = input.nowMs ?? Date.now();
   state = {
     desiredRunning: input.running === true,
     desiredMode: input.mode === 'LIVE' ? 'LIVE' : input.mode === 'SHADOW' ? 'SHADOW' : state.desiredMode,
-    updatedAtMs: input.nowMs ?? Date.now(),
+    updatedAtMs: nowMs,
     updatedBy: (input.updatedBy || '').trim() || null,
     launchConfig: input.config ? clampConfig(input.config) : state.launchConfig,
     cycleCount: state.cycleCount
@@ -188,12 +193,14 @@ export function setDesiredState(input: {
   if (!state.desiredRunning) {
     recoveryState = 'NONE';
     stallReason = null;
+    startRequestedAtMs = null;
   } else if (!wasRunning) {
     recoveryState = 'NONE';
     stallReason = null;
+    startRequestedAtMs = nowMs;
   }
   persist();
-  return getAutoTraderStatus();
+  return getAutoTraderStatus(nowMs);
 }
 
 export function recordHeartbeat(hb: AutoTraderHeartbeat, nowMs: number = Date.now()): AutoTraderStatus {
@@ -239,7 +246,22 @@ function classifyActual(nowMs: number): { actual: AutoTraderActual; reason: stri
   // heartbeat, not the browser's — otherwise an open tab hides a dead server.
   const source = serverExecutorOwnsExecution ? lastServerHeartbeatAtMs : lastHeartbeatAtMs;
   if (source === null) {
-    return { actual: recoveryState === 'AWAITING_EXECUTOR' ? 'AWAITING_EXECUTOR' : 'STARTING', reason: stallReason };
+    if (recoveryState === 'AWAITING_EXECUTOR') {
+      return { actual: 'AWAITING_EXECUTOR', reason: stallReason };
+    }
+    // A START with no heartbeat must not report STARTING forever: that hides a
+    // dead executor behind an animated "starting..." button. After the grace
+    // window classify it STALLED with the actual likely causes so the operator
+    // (and the watchdog alert) can act on it.
+    const startedAt = startRequestedAtMs ?? state.updatedAtMs;
+    const age = startedAt === null ? 0 : Math.max(0, nowMs - startedAt);
+    if (age > AUTOTRADER_STALL_THRESHOLD_MS) {
+      return {
+        actual: 'STALLED',
+        reason: `AutoTrader START was requested ${Math.round(age / 1000)}s ago but no executor has reported a cycle. No tab is executing: another open tab may own automation, the browser may lack Web Locks (non-HTTPS/unsupported), the tab may be offline, or local AutoTrader is off.`
+      };
+    }
+    return { actual: 'STARTING', reason: stallReason };
   }
   const age = nowMs - source;
   if (age > AUTOTRADER_STALL_THRESHOLD_MS) {
@@ -339,8 +361,11 @@ export function resetAutoTraderState(): void {
   state = { ...DEFAULT_STATE };
   lastHeartbeat = null;
   lastHeartbeatAtMs = null;
+  lastServerHeartbeatAtMs = null;
+  serverExecutorOwnsExecution = false;
   recoveryState = 'NONE';
   stallReason = null;
+  startRequestedAtMs = null;
   lastStallNotified = false;
   try {
     if (fs.existsSync(STATE_FILE)) fs.rmSync(STATE_FILE, { force: true });

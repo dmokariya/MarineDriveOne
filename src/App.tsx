@@ -225,6 +225,10 @@ export default function App() {
   // owns the persisted intent; a reload must never POST a STOP on its own.
   const explicitRunningIntentRef = React.useRef(false);
   const hydratedRunningIntentRef = React.useRef(false);
+  // Latest server intent, readable from memoized nav handlers declared before the
+  // server-status hook. A stuck STARTING/AWAITING/STALLED state must still be
+  // STOPPABLE even when the local running flag drifted out of sync.
+  const serverDesiredRunningRef = React.useRef(false);
   const setIsAutoTrading = React.useCallback((value: boolean) => {
     explicitRunningIntentRef.current = true;
     _setIsAutoTrading(value);
@@ -394,7 +398,11 @@ export default function App() {
       addToast('INFO', 'Trade Quota Updated', `Auto-Trader target quota set to ${val ? `${val} trades` : 'Unlimited'}.`);
     },
     onToggleAutoTrading: () => {
-      if (!isAutoTrading) {
+      // Server intent is authoritative: if the server believes AutoTrader is
+      // running (STARTING/AWAITING/STALLED/RUNNING), this click must STOP it
+      // rather than reopen the START modal. Otherwise a stuck state had no way
+      // out because only the local flag was consulted.
+      if (!isAutoTrading && !serverDesiredRunningRef.current) {
         setIsAutoTraderConfirmOpen(true);
       } else {
         setIsAutoTrading(false);
@@ -522,6 +530,7 @@ export default function App() {
   // Server-authoritative AutoTrader continuity: persists START/STOP intent and
   // receives cycle heartbeats so a stale tab cannot claim RUNNING on its own.
   const { status: serverAutoTrader, serverExecutor, providerProtection, selectionLedger, killSwitchActive, killSwitchReason, refresh: refreshKillSwitch, syncDesiredState, sendHeartbeat } = useAutoTraderServerState();
+  serverDesiredRunningRef.current = serverAutoTrader?.desiredRunning === true;
   // Single-executor guarantee: when the server execution endpoint is reachable and
   // the effective mode is SHADOW, the server owns AUTO entry dispatch and the
   // browser only observes. If the server is unreachable, the browser falls back to

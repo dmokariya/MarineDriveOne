@@ -43,6 +43,25 @@ test('autotrader: START persists intent and reports STARTING before any cycle', 
   assert.equal(s.updatedBy, 'op@example.com');
 });
 
+test('autotrader: a START with no executor cannot stay STARTING forever', () => {
+  resetAutoTraderState();
+  const t0 = 2_000_000;
+  const started = setDesiredState({ running: true, nowMs: t0 });
+  assert.equal(started.actual, 'STARTING');
+  assert.equal(getAutoTraderStatus(t0 + AUTOTRADER_STALL_THRESHOLD_MS - 1).actual, 'STARTING');
+
+  const stalled = getAutoTraderStatus(t0 + AUTOTRADER_STALL_THRESHOLD_MS + 1);
+  assert.equal(stalled.actual, 'STALLED');
+  assert.match(stalled.stallReason || '', /no executor has reported a cycle/i);
+
+  // A late executor heartbeat still recovers it.
+  const recovered = recordHeartbeat(
+    { cycleAtMs: t0 + AUTOTRADER_STALL_THRESHOLD_MS + 2 },
+    t0 + AUTOTRADER_STALL_THRESHOLD_MS + 2
+  );
+  assert.equal(recovered.actual, 'RUNNING');
+});
+
 test('autotrader: a heartbeat makes it RUNNING, then silence makes it STALLED', () => {
   resetAutoTraderState();
   setDesiredState({ running: true });
