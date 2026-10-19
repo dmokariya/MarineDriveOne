@@ -215,7 +215,7 @@ What changed: the EOD report now includes the server-owned evidence, the digest 
 
 Dinesh noticed there were no trades for a day or two and asked why. The answer was not a strategy decision: the app runs as a server process on his Mac, and when the machine went down/slept on Oct 1 the process died. An open browser tab showing "connected" does not keep the server alive — only a running server process hosts the API and runs the server-owned AutoTrader.
 
-Decision: for now Dinesh wants to keep running locally, but wants it stable so the server does not die. So the local run was put under a macOS launchd agent (`com.marinedrive.terminal`) that auto-restarts it and wraps it in `caffeinate` so idle sleep cannot suspend it. Also recorded for later: if we deploy to Cloud Run, we must set `--min-instances=1` with CPU always allocated, because scale-to-zero or a throttled CPU silently stops the server-side cycles even when nobody closed anything.
+Decision: for now Dinesh wants to keep running locally, but wants it stable so the server does not die. So the local run was put under a macOS launchd agent (`com.marinedrive.terminal`) that auto-restarts it and wraps it in `caffeinate` so idle sleep cannot suspend it. Also recorded for later: if we deploy to Cloud Run, we must set `--min-instances=1` with CPU always allocated, because scale-to-zero or a throttled CPU silently stops the server-side cycles even when nobody closed anything. *(Superseded 2026-10-19: MarineDrive will be self-hosted/local, not Cloud Run.)*
 
 What remains uncertain: the 69 stale open positions from Oct 1 still fill the local capacity, so even with the server back up it will spend the next session unwinding rather than taking new trades.
 
@@ -228,4 +228,14 @@ The honest answer: no wipe, and no new epoch yet. None of the changes altered wh
 Decision: keep learning as-is. If a future change ever alters the learning *math* (not just wiring/reporting), the right move is to start a **new epoch** (bump the epoch id/start), which quarantines history without deleting it — never a hard delete.
 
 What remains uncertain: why the genuine evidence got orphaned originally; and whether the pre-change evidence should be re-baselined once the Paper round-trip (R2) and the evidence→learning proof (R1) are complete.
+
+## 2026-10-19 — Leaving The Desk, And Staying Self-Hosted
+
+Dinesh asked the practical question: if autotrading is on and he has to leave for hours or days, what happens to positions when he cannot watch them? The answer exposed a gap. The server can manage a fixed stop and target while its process is alive, but trailing-stop and time-stop are browser-owned and stop when the tab closes. Options also have no broker-side OCO protection.
+
+Decision: one guided "Leave Safe" choice replaces the single emergency button — stop trading and keep positions, or flatten everything and stop. Stopping never liquidates by itself; flattening is an explicit second action. The app now warns honestly about what survives when the browser or server is off.
+
+He also decided MarineDrive will be self-hosted, not deployed to Cloud Run. That removes the min-instances requirement, but not the underlying rule: the local server process must stay awake (launchd plus caffeinate) for server-side exits to keep working. If the machine sleeps or the process dies, equities still rely on Alpaca OCO and options are unprotected.
+
+What remains uncertain: the leave-safe flow has not been clicked through by the operator, and the paper positions held at the time had no stored stops or targets, so "keep positions" would have left them unmanaged. That needs an explicit decision before the next open.
 

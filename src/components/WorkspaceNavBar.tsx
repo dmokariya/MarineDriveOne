@@ -280,7 +280,7 @@ const WorkspaceNavBarComponent: React.FC<WorkspaceNavBarProps> = ({
             id="btn-emergency-stop"
             onClick={onOpenEmergencyStop}
             className="flex items-center space-x-1.5 bg-gradient-to-r from-rose-700 via-red-600 to-rose-700 hover:from-rose-600 hover:to-red-500 text-white font-black px-3 py-1.5 rounded text-[11px] shadow-lg border border-rose-400 transition-colors uppercase tracking-wider active:scale-95 shrink-0"
-            title="Emergency Stop: Immediately Halt Auto-Trader, Cancel Orders, Unhook API, and Exit All Positions"
+            title="Emergency / Leave Safe: choose to stop trading only (positions stay at the broker) or flatten every LIVE position first, then stop"
           >
             <AlertOctagon className="w-3.5 h-3.5 text-white animate-pulse" />
             <span className="whitespace-nowrap">🚨 EMERGENCY STOP</span>

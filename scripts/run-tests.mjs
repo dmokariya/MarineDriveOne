@@ -172,6 +172,7 @@ const suites = [
   "test/serverLiveExecution.ts",
   "test/serverLiveEntryExecutor.ts",
   "test/pendingSquareOffDispatch.ts",
+  "test/leaveSafeEmergency.ts",
   "test/s3BrowserRetirement.ts",
   "test/verifiedIdentity.ts",
   "test/authMigration.ts",

@@ -147,7 +147,7 @@ Cross-app sharing documents: `/docs/CROSS_APP_LEARNING_PROTOCOL.md` defines what
 - `src/components/SettingsModal.tsx`: Guarded Terminal Settings panel — 9 tabs (UI/Layout, Shadow, Live, Diagnostics, Quote, Learning, Security, Storage, Observability) with GREEN (safe editable) / AMBER (confirmation) / RED (locked/constitutional) levels, Save/Reset, and WIRED vs STAGED badges. Read-only; never alters trading/risk/learning.
 - `src/config/terminalSettings.ts`: Declarative settings schema registry + `WIRED_UI_SETTING_KEYS`; pure data, defines which settings are editable vs constitutional.
 - `src/utils/terminalSettingsStore.ts`: Bounded localStorage-backed settings store (`marinedrive_settings_v1`, ≤16 KiB, editable keys only) + typed `readUiFlags()` for UI/diagnostic display flags; never stores secrets and is never imported by execution modules.
-- `src/components/EmergencyStopModal.tsx`: Emergency kill-switch for immediate position square-off and auto-trader halt.
+- `src/components/EmergencyStopModal.tsx`: "Leave Safe" chooser — stop trading only (positions stay at the broker) or flatten the LIVE book first, then stop. Flatten is explicit, confirmation-gated, and separate from the emergency-stop contract.
 - `src/components/AutoTraderConfirmModal.tsx`: Confirmation prompt to start automated execution.
 - `src/components/TradeAnalyticsReportModal.tsx`: PE vs CE win/loss ratio, profit factors, institutional analytics report.
 - `src/components/QuantLearningJournalModal.tsx`: Quant Trade Journal & empirical learning memory.
