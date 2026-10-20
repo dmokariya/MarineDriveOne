@@ -224,7 +224,9 @@ export function trustedCohortRows(records: readonly unknown[]): CohortEdgeRow[] 
       instrumentType: inferInstrumentType(r),
       direction: String(r.positionSide || r.direction || 'UNKNOWN'),
       marketRegime: String(r.marketRegime || 'UNKNOWN'),
-      rMultiple: Number(r.rMultiple) || 0
+      rMultiple: Number(r.rMultiple) || 0,
+      // Option side is preserved so CE and PE cohorts are gated separately.
+      optionType: String(r.optionType || 'NA').toUpperCase()
     });
   }
   return out;

@@ -1,6 +1,6 @@
 // scripts/exitAbReport.ts
-// READ-ONLY A/B readout for the SHADOW exit-policy experiment
-// (MARINEDRIVE_SHADOW_EXIT_POLICY=TIME_STOP). Compares verified SHADOW outcomes
+// READ-ONLY A/B readout for the active SHADOW exit-policy experiment
+// (MARINEDRIVE_SHADOW_EXIT_POLICY=NO_TARGET). Compares verified SHADOW outcomes
 // BEFORE vs AFTER a cutoff instant (the flip), by expectancy and exit-reason mix.
 //
 // Opens the SQLite file read-only via sql.js — never writes, never touches the
@@ -15,9 +15,11 @@ import initSqlJs from 'sql.js';
 
 const DATA = process.env.MARINEDRIVE_DATA_DIR || process.env.GOLDENGATE_DATA_DIR || path.join(process.cwd(), 'data');
 const DB_FILE = path.join(DATA, 'trade_evidence.sqlite');
-// Server restart that enabled the TIME_STOP variant (2026-10-13 ~21:55 ET).
-const DEFAULT_CUTOFF_MS = 1791942898000;
+// Server restart that enabled the NO_TARGET variant (2026-10-15 20:13:01Z).
+// Revert/next flip: update this default (or pass MARINEDRIVE_EXIT_AB_CUTOFF_MS).
+const DEFAULT_CUTOFF_MS = 1792095181000;
 const CUTOFF = Number(process.env.MARINEDRIVE_EXIT_AB_CUTOFF_MS) || DEFAULT_CUTOFF_MS;
+const ARM_LABEL = process.env.MARINEDRIVE_EXIT_AB_ARM_LABEL || 'NO_TARGET variant';
 
 interface Row { strategyVersion: string; result: string; r: number; net: number; exitReason: string; ts: number; }
 
@@ -27,7 +29,8 @@ async function main(): Promise<void> {
   const res = db.exec(
     `SELECT strategy_version, result, r_multiple, net_pnl_usd, COALESCE(exit_reason,''), timestamp_ms
      FROM empirical_trade_outcomes
-     WHERE trading_mode='SHADOW' AND book<>'LITE' AND is_execution_verified=1`
+     WHERE trading_mode='SHADOW' AND book<>'LITE' AND is_execution_verified=1 AND archived=0
+       AND timestamp_ms >= ${Number(process.env.MARINEDRIVE_EXIT_AB_EPOCH_MS) || 1790350800000}`
   );
   const rows: Row[] = [];
   if (res[0]) {
@@ -55,7 +58,7 @@ async function main(): Promise<void> {
 
   console.log(`SHADOW exit-policy A/B (verified FULL SHADOW outcomes). Cutoff=${new Date(CUTOFF).toISOString()}`);
   summarize('PRE-flip (default exits)', pre);
-  summarize('POST-flip (TIME_STOP variant)', post);
+  summarize(`POST-flip (${ARM_LABEL})`, post);
 
   if (post.length > 0) {
     console.log('\n--- POST-flip by strategy ---');

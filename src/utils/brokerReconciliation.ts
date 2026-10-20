@@ -1,5 +1,5 @@
 // src/utils/brokerReconciliation.ts
-// Zerodha Kite as Authoritative Truth: Broker State Reconciliation Engine
+// Alpaca as Authoritative Truth: Broker State Reconciliation Engine
 // Periodically reconciles local positions, orders, fills, and margin with the broker.
 // Disables trading if any reconciliation discrepancy is detected.
 
@@ -82,7 +82,7 @@ export function reconcileBrokerState(
     }
   });
 
-  // 1. Check for Orphan Broker Positions (in Zerodha but not tracked locally)
+  // 1. Check for Orphan Broker Positions (at Alpaca but not tracked locally)
   brokerMap.forEach((qty, symbol) => {
     const localQty = localMap.get(symbol) || 0;
     if (localQty === 0) {
@@ -110,7 +110,7 @@ export function reconcileBrokerState(
       discrepancies.push({
         type: 'PHANTOM_LOCAL_POSITION',
         symbol,
-        description: `CRITICAL: Local state shows ${qty} qty of ${symbol} but position is CLOSED on Zerodha.`,
+        description: `CRITICAL: Local state shows ${qty} qty of ${symbol} but position is CLOSED on Alpaca.`,
         severity: 'CRITICAL',
         detectedAtMs: nowMs
       });
@@ -134,7 +134,7 @@ export function reconcileBrokerState(
         type: 'ORPHAN_BROKER_ORDER',
         symbol: bo.tradingsymbol,
         orderId: bo.order_id,
-        description: `WARNING: Broker order #${bo.order_id} (${bo.tradingsymbol} ${bo.transaction_type} ${bo.quantity} qty, Status: ${bo.status}) is active on Zerodha but unlinked locally.`,
+        description: `WARNING: Broker order #${bo.order_id} (${bo.tradingsymbol} ${bo.transaction_type} ${bo.quantity} qty, Status: ${bo.status}) is active on Alpaca but unlinked locally.`,
         severity: 'WARNING',
         detectedAtMs: nowMs
       });
@@ -176,7 +176,7 @@ export function reconcileBrokerState(
   const tradingAllowed = !hasCritical;
 
   const summary = isReconciliationClean
-    ? `✅ RECONCILIATION CLEAN: Local state perfectly matches Zerodha broker records (${brokerPositions.length} positions, ${openBrokerOrders.length} active orders, Available Cash: $${availableCashUSD.toLocaleString('en-US')}).`
+    ? `✅ RECONCILIATION CLEAN: Local state perfectly matches Alpaca broker records (${brokerPositions.length} positions, ${openBrokerOrders.length} active orders, Available Cash: $${availableCashUSD.toLocaleString('en-US')}).`
     : hasCritical
       ? `⛔ RECONCILIATION FAILED: ${discrepancies.length} discrepancy item(s) detected (Positions/Fills desynced). Trading is HALTED for capital safety.`
       : `⚠️ RECONCILIATION WARNING: ${discrepancies.length} unlinked broker order(s) detected. Review active orders.`;

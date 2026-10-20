@@ -33,11 +33,11 @@ export function recordMicrostructureExecution(params: {
   const slippageUSD = +(params.actualFillPrice - params.requestedPrice).toFixed(2);
   const slippagePct = params.requestedPrice > 0 ? +((slippageUSD / params.requestedPrice) * 100).toFixed(2) : 0;
 
-  // Indian statutory costs breakdown
-  const qty = params.lotSize || 50;
+  // US statutory costs breakdown (canonical quantity = shares; 1 contract = 100).
+  const qty = params.lotSize || 100;
   const entryP = params.actualFillPrice || params.signalPrice;
   const exitP = params.actualFillPrice ? +(params.actualFillPrice * 1.05).toFixed(2) : +(params.signalPrice * 1.05).toFixed(2);
-  const costBreakdown = calculateTransactionCosts(entryP, exitP, qty, 'OPTION', params.symbol.includes('SENSEX') || params.symbol.includes('BANKEX') ? 'BSE' : 'NSE');
+  const costBreakdown = calculateTransactionCosts(entryP, exitP, qty, 'OPTION', 'OPRA');
 
   const timeBucket = getTimeBucket(new Date(now));
 

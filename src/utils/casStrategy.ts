@@ -16,6 +16,7 @@
 
 import { CandleData, LiveTradeSignal } from '../types.js';
 import { etMinutesOfDay } from './etClock.js';
+import { mapAlpacaExchange } from './alpacaReconciliation.js';
 import { calculateEMA, calculateRSI } from './quant/technicalIndicators.js';
 import { calculateTrueVWAP } from './technicalIndicators.js';
 import { calculateDepthImbalance } from './quant/orderFlowDepth.js';
@@ -231,7 +232,7 @@ export function evaluateCasClosingFlow(input: CasInput): CasClosingFlowAssessmen
     } satisfies LiveTradeSignal['likelihoodCalculation'],
     zerodhaPayload: {
       tradingsymbol: input.tradingsymbol || 'UNKNOWN',
-      exchange: (input.isOption ? 'NFO' : 'NSE') as LiveTradeSignal['zerodhaPayload']['exchange'],
+      exchange: input.isOption ? 'CBOE' : mapAlpacaExchange(input.tradingsymbol || ''),
       transaction_type: 'BUY',
       quantity: Math.max(1, Math.floor(input.quantity || 1)),
       order_type: 'LIMIT',

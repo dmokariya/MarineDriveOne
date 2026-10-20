@@ -104,7 +104,7 @@ export const TERMINAL_SETTINGS: TerminalSettingMeta[] = [
   { key: 'shadow.lock.noMissingOI', label: 'No missing OI for verified option execution', description: 'Verified option execution requires valid OI metadata.', level: 'RED', appliesTo: 'SHADOW', editable: false, group: 'shadow' },
 
   // ---------- Quote & Market Data (Phase 4; GREEN editable, RED locked) ----------
-  { key: 'quote.useWebSocket', label: 'Use WebSocket when available', description: 'Prefer the Kite WebSocket stream when reachable.', level: 'GREEN', appliesTo: 'QUOTE', editable: true, group: 'quote' },
+  { key: 'quote.useWebSocket', label: 'Use WebSocket when available', description: 'Prefer the Alpaca WebSocket stream when reachable.', level: 'GREEN', appliesTo: 'QUOTE', editable: true, group: 'quote' },
   { key: 'quote.useHttpPolling', label: 'Fallback to HTTP polling', description: 'Fall back to HTTP polling when the WebSocket is unavailable.', level: 'GREEN', appliesTo: 'QUOTE', editable: true, group: 'quote' },
   { key: 'quote.refreshIntervalMs', label: 'Quote refresh interval (ms)', description: 'How often quotes refresh via polling.', level: 'GREEN', appliesTo: 'QUOTE', editable: true, group: 'quote' },
   { key: 'quote.maxSymbolsPerRequest', label: 'Max symbols per quote request', description: 'Maximum symbols per single quote request (bounded).', level: 'GREEN', appliesTo: 'QUOTE', editable: true, group: 'quote' },

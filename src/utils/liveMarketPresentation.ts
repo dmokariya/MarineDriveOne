@@ -18,8 +18,8 @@ function isRibbonExpiryPast(expiry: unknown, now: number): boolean {
 export { ET_TIMEZONE as LIVE_RIBBON_TZ };
 
 export function canonicalMarketSymbol(value: string) {
-  const symbol = value.toUpperCase().replace(/^(?:(?:NSE|BSE|NFO|BFO):)+/, '').replace(/\s+/g,'');
-  return ({ NIFTY50:'NIFTY', NIFTYBANK:'BANKNIFTY', NIFTYFINSERVICE:'FINNIFTY', INDIAVIX:'VIX' } as Record<string,string>)[symbol] || symbol;
+  // Strip any exchange prefix from persisted/legacy rows (e.g. NASDAQ:SPY, NFO:SPY).
+  return value.toUpperCase().replace(/^(?:[A-Z]+:)+/, '').replace(/\s+/g, '');
 }
 
 export function freshMarketQuote(quote: any, now = Date.now()) {

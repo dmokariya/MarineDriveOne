@@ -293,14 +293,14 @@ export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: stri
     : isDerivativeExchange
       ? 'FUTURE'
       : 'EQUITY_INTRADAY';
-  const costExchange: 'NSE' | 'BSE' = pos.exchange === 'BSE' || pos.exchange === 'BFO' ? 'BSE' : 'NSE';
+  const costExchange = isOption ? 'OPRA' : 'NASDAQ';
   const openedInMarketHours = Boolean(pos.openedAtMs) && evaluateMarketCalendar(new Date(pos.openedAtMs!)).isOpen;
   const closedInMarketHours = evaluateMarketCalendar(new Date()).isOpen;
   const isOffHoursEvidence = !openedInMarketHours || !closedInMarketHours;
   const priceDiff = pos.direction === 'BUY' ? pos.currentPrice - pos.entryPrice : pos.entryPrice - pos.currentPrice;
   const grossPnL = +(priceDiff * shares).toFixed(2);
   
-  // Real Indian Brokerage & Regulatory Taxes calculation (STT, GST, Exchange, SEBI, Stamp Duty)
+  // US statutory costs (SEC §31, FINRA TAF, OCC fee, Alpaca $0 commission).
   const txCostResult = calculateTransactionCosts(
     pos.direction === 'BUY' ? pos.entryPrice : pos.currentPrice,
     pos.direction === 'BUY' ? pos.currentPrice : pos.entryPrice, shares, costSegment, costExchange);

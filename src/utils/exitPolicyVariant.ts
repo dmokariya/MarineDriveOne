@@ -16,13 +16,13 @@
 import { evaluateRiskGuardianExit } from './quoteLookup.js';
 
 /** Read the SHADOW-only exit-policy experiment flag. Defaults to DEFAULT (off). */
-export type ShadowExitPolicyVariant = 'DEFAULT' | 'TIME_STOP' | 'NO_TARGET';
+export type ShadowExitPolicyVariant = 'DEFAULT' | 'TIME_STOP' | 'NO_TARGET' | 'TRAIL_MFE_50' | 'TRAIL_MFE_75';
 
 export function shadowExitPolicyVariant(): ShadowExitPolicyVariant {
   try {
     if (typeof process !== 'undefined' && process.env) {
       const v = process.env.MARINEDRIVE_SHADOW_EXIT_POLICY;
-      if (v === 'TIME_STOP' || v === 'NO_TARGET') return v;
+      if (v === 'TIME_STOP' || v === 'NO_TARGET' || v === 'TRAIL_MFE_50' || v === 'TRAIL_MFE_75') return v;
     }
   } catch {
     // browser / restricted runtime: no process.env
@@ -133,5 +133,66 @@ export function evaluateShadowNoTargetExit(
     isBreakevenLocked: base.isBreakevenLocked,
     breakevenLockedPrice: base.breakevenLockedPrice,
     rMultipleAchieved: base.rMultipleAchieved
+  };
+}
+
+/**
+ * MFE-TRAIL exit policy (SHADOW experiment).
+ *
+ * Measured evidence: winners reach ~0.90R of favorable excursion on average but
+ * realize only ~0.66R, while most losing stop-outs never reach +0.5R at all.
+ * This variant keeps the full default evaluator (hard stop, target, time stop,
+ * default ratchets) and adds an EARLIER trail once the trade has at least
+ * +0.5R of favorable excursion: the stop is ratcheted to keep `keepFraction`
+ * of the peak gain (50% or 75%). It never loosens a stop and never applies to
+ * LIVE. The fixed target stays active because target exits were net positive.
+ *
+ * Pure and side-effect free.
+ */
+export function evaluateShadowMfeTrailExit(
+  pos: Parameters<typeof evaluateRiskGuardianExit>[0],
+  liveLtp: number,
+  keepFraction: 0.5 | 0.75
+): ExitPolicyEvaluation {
+  const base = evaluateRiskGuardianExit(pos, liveLtp);
+  const MIN_MFE_R = 0.5;
+  const isBuy = pos.direction === 'BUY';
+  const entry = Number(pos.entryPrice) || 0;
+  const initialSL = Number(pos.initialStopLossPrice) || Number(pos.stopLossPrice) || 0;
+  const risk = Math.max(0.20, Math.abs(entry - initialSL));
+  const peak = isBuy
+    ? Math.max(Number(pos.highestPriceReached) || entry, liveLtp || entry)
+    : Math.min(Number(pos.lowestPriceReached) || entry, liveLtp || entry);
+  const mfe = isBuy ? peak - entry : entry - peak;
+  const mfeR = risk > 0 ? mfe / risk : 0;
+  if (!Number.isFinite(liveLtp) || liveLtp <= 0 || mfeR < MIN_MFE_R) return base;
+
+  const keepPrice = +(isBuy ? entry + keepFraction * mfe : entry - keepFraction * mfe).toFixed(2);
+  const tightenedTSL = isBuy
+    ? Math.max(Number(base.suggestedTSL) || 0, keepPrice)
+    : Math.min(Number(base.suggestedTSL) || Number.POSITIVE_INFINITY, keepPrice);
+
+  // Existing hard/target/time/default-trailing verdicts always win.
+  if (base.shouldExit) return { ...base, suggestedTSL: tightenedTSL };
+
+  const retraced = isBuy ? liveLtp <= keepPrice : liveLtp >= keepPrice;
+  const givebackPct = Math.round((1 - keepFraction) * 100);
+  if (retraced) {
+    const pnlDiff = isBuy ? liveLtp - entry : entry - liveLtp;
+    return {
+      shouldExit: true,
+      exitReason: 'TRAILING_STOP_HIT',
+      description: `[TRAIL_MFE_${Math.round(keepFraction * 100)}] Gave back ${givebackPct}% of peak +${mfeR.toFixed(2)}R; locked $${keepPrice.toFixed(2)} (${(pnlDiff / risk).toFixed(2)}R).`,
+      suggestedTSL: keepPrice,
+      isBreakevenLocked: base.isBreakevenLocked,
+      breakevenLockedPrice: base.breakevenLockedPrice,
+      rMultipleAchieved: +(pnlDiff / risk).toFixed(2)
+    };
+  }
+
+  return {
+    ...base,
+    description: `[TRAIL_MFE_${Math.round(keepFraction * 100)}] Holding; peak +${mfeR.toFixed(2)}R, trail $${keepPrice.toFixed(2)}. ${base.description}`,
+    suggestedTSL: tightenedTSL
   };
 }

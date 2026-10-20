@@ -197,7 +197,7 @@ export function evaluateContractQuantMetrics(
     winProbabilityPct = Math.min(74, Math.max(38, winProbabilityPct));
 
     const expectedValueUSD = Math.round(lotSize * ((winProbabilityPct / 100) * Math.abs(targetPrice - executableEntryPrice) - (1 - winProbabilityPct / 100) * Math.abs(executableEntryPrice - stopLossPrice)));
-    const txCost = calculateTransactionCosts(executableEntryPrice, targetPrice, lotSize, 'EQUITY_INTRADAY', 'NSE');
+    const txCost = calculateTransactionCosts(executableEntryPrice, targetPrice, lotSize, 'EQUITY_INTRADAY', 'NASDAQ');
     // Net edge must clear REALISTIC round-trip friction. `netExpectedValueUSD`
     // stays statutory-only so SHADOW emission/ranking is byte-identical; the
     // friction-aware verdict is a SEPARATE LIVE-only admission flag.
@@ -563,7 +563,7 @@ export function evaluateContractQuantMetrics(
   const potentialRisk = executableEntryPrice - stopLossPrice;
   const expectedValueUSD = Math.round(lotSize * ((winProbRatio * potentialReward) - ((1 - winProbRatio) * potentialRisk)));
 
-  const txCost = calculateTransactionCosts(executableEntryPrice, targetPrice, lotSize, 'OPTION', underlying === 'IWM' || underlying === 'XLF' ? 'BSE' : 'NSE');
+  const txCost = calculateTransactionCosts(executableEntryPrice, targetPrice, lotSize, 'OPTION', 'OPRA');
   const spreadCostUSD = roundTripSpreadCostUSD(bestBid, bestAsk, lotSize);
   const totalFrictionUSD = +(txCost.totalCostUSD + spreadCostUSD).toFixed(4);
   const grossTargetMoveUSD = Math.abs(targetPrice - executableEntryPrice) * lotSize;

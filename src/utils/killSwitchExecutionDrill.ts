@@ -44,7 +44,7 @@ export function planEmergencyStopExecution(params: {
   const squareOffOrders = openLiveAndShadow.map((p) => ({
     positionId: p.id,
     symbol: p.tradingsymbol || p.symbol,
-    exchange: p.exchange || 'NFO',
+    exchange: p.exchange || 'NASDAQ',
     direction: (p.direction === 'BUY' ? 'SELL' : 'BUY') as 'BUY' | 'SELL',
     quantity: Math.abs(p.quantity),
     orderType: 'MARKET' as const,

@@ -5,7 +5,7 @@
 // 3. Trend Persistence & Kaufman Efficiency Scoring (Hurst Proxy)
 // 4. Failed-Breakout / Bull & Bear Trap Radar
 // 5. Equity/Sector Relative Strength & Constituent Breadth Confirmation
-// 6. Execution-Cost-Aware Net EV Gating (Indian Brokerage, STT, Exchange, GST, Stamp, Slippage)
+// 6. Execution-Cost-Aware Net EV Gating (US SEC/TAF/OCC fees, Exchange, Slippage)
 // 7. Dynamic Profit-Running & Trailing Exits (1.5R Scale Out, Breakeven Stop + Fee Buffer, Chandelier Trail)
 // 8. Universe-Wide Percentile Opportunity Ranking & "No-Trades-Today" Gating
 // 9. Historically Destructive Setup Blacklist
@@ -32,6 +32,7 @@ import {
 } from '../types';
 import { calculateEMA, calculateRSI } from './quantEngine';
 import { buildRegimeSnapshot } from './regimeSnapshot';
+import { isOptionSymbol } from './occOptionParser';
 import type { MarketRegimeSnapshot } from '../types/regimeTypes';
 
 // -------------------------------------------------------------------------------------------------
@@ -543,54 +544,74 @@ export function calculateRelativeStrength(
   symbol: string,
   spotPrice: number,
   candles: CandleData[],
-  spotIndices: Record<string, number> = {},
-  liveQuotes: Record<string, any> = {}
+  _spotIndices: Record<string, number> = {},
+  liveQuotes: Record<string, any> = {},
+  benchmarkCandles: CandleData[] = []
 ): RelativeStrengthProfile {
-  const niftySpot = spotIndices['SPY'] || spotIndices['NIFTY'] || 24500;
-
-  // Compute 10-bar return of asset vs NIFTY benchmark
+  // Benchmark = SPY. Relative strength is only MEASURED when both the asset and
+  // the benchmark have enough history; otherwise it is reported as unavailable
+  // rather than computed from a fabricated drift constant.
   const lookback = Math.min(10, candles.length - 1);
   const assetReturnPct = lookback > 0
     ? ((spotPrice - candles[candles.length - 1 - lookback].close) / candles[candles.length - 1 - lookback].close) * 100
-    : 0.5;
+    : 0;
 
-  const niftyReturnPct = 0.25; // Benchmark intraday drift
-  const rsRatioVsNifty = +(1.0 + (assetReturnPct - niftyReturnPct) / 100).toFixed(3);
+  const benchLookback = Math.min(10, benchmarkCandles.length - 1);
+  const benchmarkReturnPct = benchLookback > 0
+    ? ((benchmarkCandles[benchmarkCandles.length - 1].close - benchmarkCandles[benchmarkCandles.length - 1 - benchLookback].close) / benchmarkCandles[benchmarkCandles.length - 1 - benchLookback].close) * 100
+    : null;
+  const rsMeasured = benchmarkReturnPct !== null && lookback > 0;
+
+  const rsRatioVsNifty = rsMeasured ? +(1.0 + (assetReturnPct - benchmarkReturnPct!) / 100).toFixed(3) : 1.0;
 
   let rsTrend: RelativeStrengthProfile['rsTrend'] = 'MARKET_PERFORMER';
-  if (rsRatioVsNifty >= 1.03) rsTrend = 'STRONG_OUTPERFORMER';
-  else if (rsRatioVsNifty >= 1.01) rsTrend = 'MILD_OUTPERFORMER';
-  else if (rsRatioVsNifty <= 0.98) rsTrend = 'UNDERPERFORMER';
+  if (rsMeasured) {
+    if (rsRatioVsNifty >= 1.03) rsTrend = 'STRONG_OUTPERFORMER';
+    else if (rsRatioVsNifty >= 1.01) rsTrend = 'MILD_OUTPERFORMER';
+    else if (rsRatioVsNifty <= 0.98) rsTrend = 'UNDERPERFORMER';
+  }
 
-  // SPY Heavyweights Breadth (AAPL, MSFT, NVDA, AMZN, META)
-  const heavyweights = ['HDFCBANK', 'RELIANCE', 'ICICIBANK', 'INFY', 'TCS'];
+  // US benchmark heavyweights breadth. Only names with BOTH a live price and a
+  // VWAP count; missing data is excluded, never replaced with a default vote.
+  const heavyweights = ['AAPL', 'MSFT', 'NVDA', 'AMZN', 'META'];
   let aboveVwapCount = 0;
+  let breadthSampleCount = 0;
 
   for (const hw of heavyweights) {
     const q = liveQuotes[hw] || liveQuotes[`${hw}-EQ`];
-    if (q?.last_price && q?.vwap) {
-      if (q.last_price >= q.vwap) aboveVwapCount++;
-    } else {
-      // Default baseline
-      aboveVwapCount += (hw === 'RELIANCE' || hw === 'HDFCBANK' || hw === 'ICICIBANK') ? 1 : 0;
+    const last = Number(q?.lastPrice ?? q?.last_price);
+    const vwap = Number(q?.vwap ?? q?.vwapPrice);
+    if (Number.isFinite(last) && last > 0 && Number.isFinite(vwap) && vwap > 0) {
+      breadthSampleCount++;
+      if (last >= vwap) aboveVwapCount++;
     }
   }
 
-  const constituentBreadthPct = Math.round((aboveVwapCount / heavyweights.length) * 100);
+  const breadthMeasured = breadthSampleCount > 0;
+  const constituentBreadthPct = breadthMeasured
+    ? Math.round((aboveVwapCount / breadthSampleCount) * 100)
+    : 0;
 
   let sectorBias: RelativeStrengthProfile['sectorBias'] = 'NEUTRAL';
-  if (constituentBreadthPct >= 70) sectorBias = 'BULLISH';
-  else if (constituentBreadthPct <= 30) sectorBias = 'BEARISH';
+  if (breadthMeasured && constituentBreadthPct >= 70) sectorBias = 'BULLISH';
+  else if (breadthMeasured && constituentBreadthPct <= 30) sectorBias = 'BEARISH';
+
+  const rsText = rsMeasured
+    ? `RS Ratio ${rsRatioVsNifty}x vs SPY`
+    : 'RS vs SPY unavailable (no benchmark bars)';
+  const breadthText = breadthMeasured
+    ? `Breadth: ${constituentBreadthPct}% (${aboveVwapCount}/${breadthSampleCount} sampled heavyweights above VWAP)`
+    : 'Breadth unavailable (no live heavyweight quotes)';
 
   return {
     symbol,
-    category: symbol.includes('CE') || symbol.includes('PE') ? 'INDEX_FNO' : 'EQUITY',
+    category: isOptionSymbol(symbol) ? 'OPTION' : 'EQUITY',
     rsRatioVsNifty,
     rsTrend,
     constituentBreadthPct,
     heavyweightsAboveVwapCount: aboveVwapCount,
     sectorBias,
-    summary: `Relative Strength: ${rsTrend.replace(/_/g, ' ')} (RS Ratio: ${rsRatioVsNifty}x). Breadth: ${constituentBreadthPct}% heavyweights above VWAP (${aboveVwapCount}/5).`
+    summary: `Relative Strength: ${rsTrend.replace(/_/g, ' ')} (${rsText}). ${breadthText}.`
   };
 }
 

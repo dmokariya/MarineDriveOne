@@ -9,7 +9,8 @@ import assert from 'node:assert/strict';
 import {
   shadowExitPolicyVariant,
   evaluateShadowTimeStopDominantExit,
-  evaluateShadowNoTargetExit
+  evaluateShadowNoTargetExit,
+  evaluateShadowMfeTrailExit
 } from '../src/utils/exitPolicyVariant.js';
 import { evaluateAllOpenPositionsRisk } from '../src/utils/positionRiskGuardian.js';
 
@@ -127,6 +128,71 @@ assert.equal(
   exitReasonOf(evaluateAllOpenPositionsRisk([pos({ mode: 'LIVE' })], quotes(105))),
   'TARGET_HIT',
   'LIVE is unaffected by the SHADOW-only NO_TARGET experiment'
+);
+
+// ── MFE-trail variants (keep target/hard/time stop; add an earlier ratchet) ──
+
+const mfeInput = (overrides: Record<string, unknown> = {}) => ({
+  symbol: 'AAPL', direction: 'BUY' as const, entryPrice: 100, currentPrice: 100.7,
+  stopLossPrice: 98, initialStopLossPrice: 98, targetPrice: 104,
+  trailingStopLossPrice: 98, isBreakevenLocked: false,
+  highestPriceReached: 101.5, lowestPriceReached: 100,
+  holdingTimeMins: 5, maxAllowedMins: 60,
+  ...overrides
+});
+
+// 16. Pure: 50% MFE trail exits after giving back half of a +0.75R peak.
+assert.equal(
+  evaluateShadowMfeTrailExit(mfeInput(), 100.7, 0.5).exitReason,
+  'TRAILING_STOP_HIT',
+  'TRAIL_MFE_50 exits when price retraces to 50% of peak MFE'
+);
+
+// 17. Pure: 75% MFE retention is a HIGHER stop than 50% (it protects more of the peak).
+assert.equal(
+  evaluateShadowMfeTrailExit(mfeInput(), 100.8, 0.5).shouldExit,
+  false,
+  'TRAIL_MFE_50 holds at 100.8 (trail 100.75)'
+);
+assert.equal(
+  evaluateShadowMfeTrailExit(mfeInput(), 100.8, 0.75).exitReason,
+  'TRAILING_STOP_HIT',
+  'TRAIL_MFE_75 exits at 100.8 (trail 101.125)'
+);
+
+// 18. Pure: no MFE ratchet until the trade has at least +0.5R.
+assert.equal(
+  evaluateShadowMfeTrailExit(mfeInput({ highestPriceReached: 100.5 }), 100.1, 0.5).shouldExit,
+  false,
+  'below +0.5R the MFE trail stays inactive'
+);
+
+// 19. Pure: hard stop is never loosened and always wins.
+assert.equal(
+  evaluateShadowMfeTrailExit(mfeInput(), 97, 0.5).exitReason,
+  'STOP_LOSS_HIT',
+  'hard stop preserved under the MFE trail'
+);
+
+// 20. Pure: the ratchet is persisted as the suggested trailing stop.
+assert.equal(
+  evaluateShadowMfeTrailExit(mfeInput(), 101.2, 0.5).suggestedTSL,
+  100.75,
+  'suggested TSL tightens to 50% of peak MFE'
+);
+
+// 21. Integration: TRAIL_MFE_50 applies to SHADOW only.
+process.env.MARINEDRIVE_SHADOW_EXIT_POLICY = 'TRAIL_MFE_50';
+assert.equal(shadowExitPolicyVariant(), 'TRAIL_MFE_50', 'flag parses TRAIL_MFE_50');
+assert.equal(
+  exitReasonOf(evaluateAllOpenPositionsRisk([pos({ highestPriceReached: 101.5 })], quotes(100.7))),
+  'TRAILING_STOP_HIT',
+  'SHADOW MFE trail exits'
+);
+assert.equal(
+  exitReasonOf(evaluateAllOpenPositionsRisk([pos({ mode: 'LIVE', highestPriceReached: 101.5 })], quotes(100.7))),
+  undefined,
+  'LIVE is unaffected by the SHADOW-only MFE trail'
 );
 
 delete process.env.MARINEDRIVE_SHADOW_EXIT_POLICY;

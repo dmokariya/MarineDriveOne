@@ -37,6 +37,41 @@ export function etMinutesOfDay(ms: number = Date.now()): number {
   return h * 60 + m;
 }
 
+const etWallPartsFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: ET_TIMEZONE, hourCycle: 'h23',
+  year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit'
+});
+
+function etWallPartsAsUtcMs(utcMs: number): number {
+  const parts = etWallPartsFormatter.formatToParts(new Date(utcMs));
+  const get = (type: string) => parseInt(parts.find(p => p.type === type)?.value || '0', 10);
+  return Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
+}
+
+function etOffsetMsAt(utcMs: number): number {
+  const floored = Math.floor(utcMs / 1000) * 1000;
+  return etWallPartsAsUtcMs(floored) - floored;
+}
+
+/**
+ * UTC epoch-millis for an ET wall-clock date/time (DST-safe).
+ * Resolves the ET offset at the target instant in two passes so summer (EDT) and
+ * winter (EST) both map to the correct UTC moment.
+ */
+export function etWallTimeToUtcMs(
+  year: number,
+  monthIndex: number,
+  day: number,
+  hour: number,
+  minute = 0
+): number {
+  const naive = Date.UTC(year, monthIndex, day, hour, minute, 0, 0);
+  let candidate = naive - etOffsetMsAt(naive);
+  candidate = naive - etOffsetMsAt(candidate);
+  return candidate;
+}
+
 // Back-compat aliases — prefer etDateKey/etMinutesOfDay in new code.
 export const IST_TIMEZONE = ET_TIMEZONE;
 export const istDateKey = etDateKey;

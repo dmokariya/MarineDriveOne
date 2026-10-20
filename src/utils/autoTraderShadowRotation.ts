@@ -199,8 +199,15 @@ function candidateRank(
     }
     // Evidence-gated cohort penalty (instrument x direction x regime) from the
     // measured expectancy-R CI. Bounded, SHADOW-only, never blocks a candidate.
+    // Option rows are also keyed by side (CE/PE) when that cohort has enough
+    // evidence; otherwise the legacy OPTION-level gate is the fallback.
+    const isOptionCohort = isOptionSymbol(signal.symbol) || signal.optionStyle === 'CALL' || signal.optionStyle === 'PUT';
+    const optionSide = signal.optionStyle === 'PUT' ? 'PE' : signal.optionStyle === 'CALL' ? 'CE' : undefined;
+    const cohortInstrument = isOptionCohort ? 'OPTION' : 'EQUITY';
     const cohortEdge = research.cohortEdgeGates?.get(
-      signalCohortEdgeKey(isOptionSymbol(signal.symbol) ? 'OPTION' : 'EQUITY', signal.direction, signal.marketRegime)
+      signalCohortEdgeKey(cohortInstrument, signal.direction, signal.marketRegime, optionSide)
+    ) ?? research.cohortEdgeGates?.get(
+      signalCohortEdgeKey(cohortInstrument, signal.direction, signal.marketRegime)
     ) ?? 0;
     if (cohortEdge !== 0) {
       adjGS += Math.max(-5, Math.min(0, cohortEdge * damping));

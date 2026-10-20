@@ -289,13 +289,13 @@ export interface RiskGateValidationParams {
  *
  * ⚠️ NON-AUTHORITATIVE / LEGACY (B3-6): this function is NOT on any live or shadow
  * entry path and must not be wired as-is. Its session/EOD/opening gates call
- * `evaluateMarketCalendar`, which is the LEGACY India (IST/NSE) calendar, not the
- * canonical US/ET session (`server/utils/usMarketSession.ts`). The authoritative
- * automatic-entry admission is `server/entryAdmissionGate.ts`; quote freshness,
- * spread, depth and OI are enforced by `executionEligibility.ts`; directional
- * concentration by `portfolioRiskGovernor.ts`. Wiring this function would enforce
- * the wrong market calendar. Kept only as a pure, unit-tested reference; do not
- * add a production caller without first porting it to the US/ET session model.
+ * `evaluateMarketCalendar` (US/ET, `src/utils/marketCalendar.ts`), while the
+ * canonical server-side session is `server/utils/usMarketSession.ts`. The
+ * authoritative automatic-entry admission is `server/entryAdmissionGate.ts`;
+ * quote freshness, spread, depth and OI are enforced by `executionEligibility.ts`;
+ * directional concentration by `portfolioRiskGovernor.ts`. Kept only as a pure,
+ * unit-tested reference; do not add a production caller without reconciling it
+ * with the canonical US/ET session model.
  */
 export function evaluatePreTradeRiskGate(params: RiskGateValidationParams): PreTradeValidationResult {
   const nowMs = Date.now();
@@ -332,7 +332,7 @@ export function evaluatePreTradeRiskGate(params: RiskGateValidationParams): PreT
     };
   }
 
-  // 2. Official Indian Market Calendar & Trading Session Gate (Requirement 1: Removed restriction for shadow learning)
+  // 2. Official US/ET Market Calendar & Trading Session Gate (Requirement 1: Removed restriction for shadow learning)
   const calendarStatus = evaluateMarketCalendar(overrideTime);
   if (isLive && !calendarStatus.isOpen) {
     return {
@@ -345,7 +345,7 @@ export function evaluatePreTradeRiskGate(params: RiskGateValidationParams): PreT
     };
   }
 
-  // 3. Opening Volatility Discovery Gate (09:15 - 09:25 IST) - Live only (Requirement 1: Removed for shadow)
+  // 3. Opening Volatility Discovery Gate (US regular-session open) - Live only (Requirement 1: Removed for shadow)
   if (isLive && calendarStatus.isOpeningFilterActive) {
     // If signal confluence score is not exceptionally high (e.g. >= 90), block early entry
     if ((signal.goldenGateScore || 0) < 90) {

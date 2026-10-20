@@ -190,9 +190,9 @@ export function usePositionManager({
     const isLtpAvail = !!(q && typeof q.lastPrice === 'number' && q.lastPrice > 0 && q.isLtpAvailable !== false);
 
     if (!isLtpAvail) {
-      addLog('REJECT', `Real Zerodha LTP is unavailable for ${signal.symbol}. Trade entry blocked.`, signal.symbol);
+      addLog('REJECT', `Real Alpaca LTP is unavailable for ${signal.symbol}. Trade entry blocked.`, signal.symbol);
       if (origin === 'MANUAL') {
-        addToast('ERROR', 'Trade Blocked (Fail-Closed)', `Verified Zerodha quote missing for ${signal.symbol}.`);
+        addToast('ERROR', 'Trade Blocked (Fail-Closed)', `Verified Alpaca quote missing for ${signal.symbol}.`);
       }
       return false;
     }

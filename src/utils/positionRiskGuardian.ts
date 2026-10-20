@@ -1,6 +1,6 @@
 import { ActivePosition } from '../types.js';
 import { lookupLiveQuote, evaluateRiskGuardianExit } from './quoteLookup.js';
-import { shadowExitPolicyVariant, evaluateShadowTimeStopDominantExit, evaluateShadowNoTargetExit } from './exitPolicyVariant.js';
+import { shadowExitPolicyVariant, evaluateShadowTimeStopDominantExit, evaluateShadowNoTargetExit, evaluateShadowMfeTrailExit } from './exitPolicyVariant.js';
 
 export interface RiskGuardianEvaluationResult {
   updatedPositions?: Array<{
@@ -79,7 +79,11 @@ export function evaluateAllOpenPositionsRisk(
       ? evaluateShadowTimeStopDominantExit(exitInput, livePrice)
       : variant === 'NO_TARGET'
         ? evaluateShadowNoTargetExit(exitInput, livePrice)
-        : evaluateRiskGuardianExit(exitInput, livePrice);
+        : variant === 'TRAIL_MFE_50'
+          ? evaluateShadowMfeTrailExit(exitInput, livePrice, 0.5)
+          : variant === 'TRAIL_MFE_75'
+            ? evaluateShadowMfeTrailExit(exitInput, livePrice, 0.75)
+            : evaluateRiskGuardianExit(exitInput, livePrice);
 
     const needsTSLUpdate = evaluation.suggestedTSL && evaluation.suggestedTSL !== pos.trailingStopLossPrice;
     const needsBreakevenUpdate = evaluation.isBreakevenLocked !== pos.isBreakevenLocked;

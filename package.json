@@ -16,6 +16,7 @@
     "test": "node scripts/run-tests.mjs",
     "test:firestore-emulator": "tsx scripts/firestore-emulator-isolation.ts",
     "edge-report": "tsx scripts/edgeReport.ts",
+    "edge-diagnosis": "tsx scripts/exitEdgeDiagnosis.ts",
     "historical-research": "tsx scripts/historicalResearch.ts",
     "decision-research": "tsx scripts/decisionResearch.ts",
     "exit-ab-report": "tsx scripts/exitAbReport.ts",

@@ -15,6 +15,12 @@ export interface CohortEdgeRow {
   direction: string;
   marketRegime: string;
   rMultiple: number;
+  /**
+   * Optional option type (CE/PE). When present on OPTION rows the gate is keyed
+   * per option side, so long calls and long puts are measured separately. Without
+   * it the legacy OPTION-level cohort remains the fallback.
+   */
+  optionType?: string;
 }
 
 export const COHORT_GATE_MIN_N = 20;
@@ -29,20 +35,28 @@ export interface CohortEdgeGate {
   verdict: 'NEGATIVE' | 'NEUTRAL' | 'INSUFFICIENT';
 }
 
-export function cohortEdgeKey(instrumentType: string, direction: string, regime: string): string {
+export function cohortEdgeKey(instrumentType: string, direction: string, regime: string, optionType?: string): string {
   const norm = (v: string, fallback = 'UNKNOWN') => String(v || fallback).toUpperCase().trim() || fallback;
-  return `${norm(instrumentType)}|${norm(direction)}|${norm(regime)}`;
+  const inst = norm(instrumentType);
+  const opt = norm(optionType || 'NA', 'NA');
+  const instrumentKey = inst === 'OPTION' && (opt === 'CE' || opt === 'PE') ? `OPTION:${opt}` : inst;
+  return `${instrumentKey}|${norm(direction)}|${norm(regime)}`;
 }
 
 /** Key derived from a live signal's fields (instrument/direction/regime). */
-export function signalCohortEdgeKey(instrumentType: string, direction: 'BUY' | 'SELL', regime?: string): string {
-  return cohortEdgeKey(instrumentType, direction === 'SELL' ? 'SHORT' : 'LONG', regime || 'UNKNOWN');
+export function signalCohortEdgeKey(
+  instrumentType: string,
+  direction: 'BUY' | 'SELL',
+  regime?: string,
+  optionType?: string
+): string {
+  return cohortEdgeKey(instrumentType, direction === 'SELL' ? 'SHORT' : 'LONG', regime || 'UNKNOWN', optionType);
 }
 
 export function evaluateCohortGates(rows: readonly CohortEdgeRow[]): CohortEdgeGate[] {
   const groups = new Map<string, number[]>();
   for (const r of rows) {
-    const key = cohortEdgeKey(r.instrumentType, r.direction, r.marketRegime);
+    const key = cohortEdgeKey(r.instrumentType, r.direction, r.marketRegime, r.optionType);
     const list = groups.get(key) ?? [];
     list.push(Number(r.rMultiple) || 0);
     groups.set(key, list);

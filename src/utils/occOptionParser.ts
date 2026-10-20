@@ -3,6 +3,8 @@
 // OCC Format: ROOT + YYMMDD + C/P + STRIKE*1000 (8 digits)
 // Example: AAPL240920C00150000 = AAPL, 2024-09-20, Call, $150.00 strike
 
+import { etWallTimeToUtcMs } from './etClock.js';
+
 export interface ParsedOCCSymbol {
   rootSymbol: string;
   expirationDate: Date;
@@ -57,7 +59,7 @@ export function parseOCCSymbol(occSymbol: string): ParsedOCCSymbol {
   const month = parseInt(expStr.slice(2, 4), 10) - 1;
   const day = parseInt(expStr.slice(4, 6), 10);
   
-  const expirationDate = new Date(Date.UTC(year, month, day, 16, 0, 0)); // 16:00 ET expiry
+  const expirationDate = new Date(etWallTimeToUtcMs(year, month, day, 16, 0)); // 16:00 ET (PM-settled)
   const expirationDateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   
   const optionType = typeChar === 'C' ? 'call' : 'put';
@@ -105,9 +107,9 @@ export function isTradableOptionContract(contract: {
   strikePrice: number;
   optionType: 'call' | 'put';
   rootSymbol: string;
-}): { tradable: boolean; reasons: string[] } {
+}, nowMs: number = Date.now()): { tradable: boolean; reasons: string[] } {
   const reasons: string[] = [];
-  const now = new Date();
+  const now = new Date(nowMs);
   
   if (contract.expirationDate <= now) {
     reasons.push('EXPIRED');

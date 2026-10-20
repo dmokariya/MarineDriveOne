@@ -1,4 +1,5 @@
 import type { ActivePosition } from '../types';
+import { mapAlpacaExchange } from './alpacaReconciliation';
 
 export interface BrokerPositionItem {
   tradingsymbol: string;
@@ -82,7 +83,7 @@ export function reconstructPositionsFromBrokerSnapshot(
         orderId: `BROKER_ORD_${sym}_${Date.now()}`,
         symbol: sym,
         tradingsymbol: sym,
-        exchange: (bp.exchange || 'NFO') as ActivePosition['exchange'],
+        exchange: mapAlpacaExchange(sym, bp.exchange),
         direction: isBuy ? 'BUY' : 'SELL',
         quantity: Math.abs(bp.quantity),
         entryPrice: bp.average_price,

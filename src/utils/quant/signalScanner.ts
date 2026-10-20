@@ -2,6 +2,7 @@ import { CandleData, LiveTradeSignal, FunnelCandidate, AssetCategory, PriceActio
 import { getDynamicTradeableContractsMemo, EXPANDED_EQUITIES_UNIVERSE } from '../../data/contracts';
 import { UNDERLYING_CONFIGS, buildOptionTradingSymbol } from '../optionEngine';
 import { lookupLiveQuote } from '../quoteLookup';
+import { mapAlpacaExchange } from '../alpacaReconciliation';
 import { parseContractSymbol } from './symbolParser';
 import { evaluateContractQuantMetrics } from './contractEvaluator';
 import { calculateVerifiedKeyMarketLevels } from '../keyMarketLevels';
@@ -296,7 +297,7 @@ export function scanGoldenFunnelUniverse(
       likelihoodCalculation: evaluated.likelihoodCalculation!,
       zerodhaPayload: {
         tradingsymbol: c.symbol.replace(/\s+/g, ''),
-        exchange: (c.exchange as 'NSE' | 'NFO' | 'BSE' | 'BFO') || 'NSE',
+        exchange: mapAlpacaExchange(c.symbol, c.exchange),
         transaction_type: 'BUY',
         order_type: 'LIMIT',
         quantity: c.lotSize,
@@ -499,7 +500,7 @@ export function generateFreshRecalibratedSignal(
     likelihoodCalculation: evaluated.likelihoodCalculation!,
     zerodhaPayload: {
       tradingsymbol: cleanSym.replace(/\s+/g, ''),
-      exchange: (config.exchange as 'NSE' | 'NFO' | 'BSE' | 'BFO') || 'NSE',
+      exchange: mapAlpacaExchange(cleanSym, config.exchange),
       transaction_type: 'BUY',
       order_type: 'LIMIT',
       quantity: config.lotSize,

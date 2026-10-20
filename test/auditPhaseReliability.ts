@@ -30,9 +30,9 @@ test('performance metrics are calculated, empty samples stay unavailable', () =>
   assert.equal(result.drawdownUSD,75); assert.equal(result.payoff,100/37.5); assert.equal(result.profitFactor,100/75);
   assert.equal(performanceEvidence([{id:'a',realizedPnL:4}] as any).drawdownUSD,null);
 });
-test('canonical aliases collapse and stale/demo quotes cannot feed live ribbon', () => {
-  assert.equal(canonicalMarketSymbol('NFO:NSE:NIFTY 50'),'NIFTY');
-  assert.equal(canonicalMarketSymbol('NSE:NIFTY BANK'),'BANKNIFTY');
+test('canonical US symbols normalize and stale/demo quotes cannot feed live ribbon', () => {
+  assert.equal(canonicalMarketSymbol('NASDAQ:SPY'),'SPY');
+  assert.equal(canonicalMarketSymbol(' spy '),'SPY');
   assert.equal(freshMarketQuote({lastPrice:100,source:'DEMO',timestampMs:1000},1000),false);
   assert.equal(freshMarketQuote({lastPrice:100,source:'ALPACA_LIVE',timestampMs:1},20000),false);
 });

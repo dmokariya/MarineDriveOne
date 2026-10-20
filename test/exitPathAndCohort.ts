@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compareExitPolicies, type ExitPathRecord } from '../src/utils/exitPathAnalysis.js';
-import { computeCohortEdgeGates, evaluateCohortGates, cohortEdgeKey, type CohortEdgeRow } from '../src/utils/cohortEdgeGate.js';
+import { computeCohortEdgeGates, evaluateCohortGates, cohortEdgeKey, signalCohortEdgeKey, type CohortEdgeRow } from '../src/utils/cohortEdgeGate.js';
 import { evaluateWalkForward, type WalkForwardRow } from '../src/utils/evidenceWalkForward.js';
 
 function pathRecord(over: Partial<ExitPathRecord> = {}): ExitPathRecord {
@@ -57,6 +57,32 @@ test('computeCohortEdgeGates penalizes only confidently-negative cohorts', () =>
 
   const mixed: CohortEdgeRow[] = Array.from({ length: 25 }, (_, i) => ({ instrumentType: 'OPTION', direction: 'LONG', marketRegime: 'BULLISH_TREND', rMultiple: i % 2 === 0 ? 1 : -1 }));
   assert.equal(computeCohortEdgeGates(mixed).size, 0, 'mixed cohort is not confidently negative');
+});
+
+test('option cohorts are gated per side (CE/PE) with a legacy fallback', () => {
+  // CE and PE must never share one expectancy bucket.
+  assert.notEqual(
+    cohortEdgeKey('OPTION', 'LONG', 'BEARISH_TREND', 'CE'),
+    cohortEdgeKey('OPTION', 'LONG', 'BEARISH_TREND', 'PE')
+  );
+  assert.equal(cohortEdgeKey('OPTION', 'LONG', 'BEARISH_TREND', 'CE'), 'OPTION:CE|LONG|BEARISH_TREND');
+  // Equity ignores optionType (no accidental split).
+  assert.equal(cohortEdgeKey('EQUITY', 'LONG', 'CHOPPY_SIDEWAYS', 'CE'), 'EQUITY|LONG|CHOPPY_SIDEWAYS');
+  // No optionType keeps the legacy OPTION-level key.
+  assert.equal(cohortEdgeKey('OPTION', 'LONG', 'BEARISH_TREND'), 'OPTION|LONG|BEARISH_TREND');
+  // A live BUY call maps to the same CE key the outcomes use.
+  assert.equal(
+    signalCohortEdgeKey('OPTION', 'BUY', 'BEARISH_TREND', 'CE'),
+    cohortEdgeKey('OPTION', 'LONG', 'BEARISH_TREND', 'CE')
+  );
+
+  const ceOnly: CohortEdgeRow[] = Array.from({ length: 25 }, () => ({
+    instrumentType: 'OPTION', optionType: 'CE', direction: 'LONG', marketRegime: 'BEARISH_TREND', rMultiple: -1
+  }));
+  const gates = computeCohortEdgeGates(ceOnly);
+  assert.equal(gates.get('OPTION:CE|LONG|BEARISH_TREND'), -3, 'CE cohort is gated');
+  assert.equal(gates.get('OPTION:PE|LONG|BEARISH_TREND'), undefined, 'PE has no evidence and no gate');
+  assert.equal(gates.get('OPTION|LONG|BEARISH_TREND'), undefined, 'no coarse gate is invented');
 });
 
 test('evaluateWalkForward separates survivors from overfit strategies', () => {
