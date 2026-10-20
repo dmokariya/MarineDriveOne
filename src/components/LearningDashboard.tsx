@@ -5,7 +5,6 @@ import {
   Activity, ArrowRight, TrendingDown, Scale
 } from 'lucide-react';
 import { InfoTooltip } from './InfoTooltip';
-import { getStoredEmpiricalOutcomes } from '../utils/probabilityCalibrator';
 import { getTerminalAuthHeaders } from '../utils/authSession';
 import { evaluateChallengerPromotion } from '../utils/championEvaluation';
 import { classifyMarineDriveEvidence } from '../utils/shadowEvidence';
@@ -56,23 +55,23 @@ export const LearningDashboard: React.FC = () => {
   useEffect(() => {
     const unsub = subscribeToLearningOutcomes(() => setTick(t => t + 1));
     let cancelled=false;
-    const refresh=async()=>{try{const res=await fetch('/api/evidence/outcomes',{headers:getTerminalAuthHeaders()});if(!res.ok)return;const body=await res.json();if(!cancelled&&Array.isArray(body?.outcomes))setServerOutcomes(body.outcomes)}catch{}};
+    const refresh=async()=>{try{const res=await fetch('/api/trade-evidence/outcomes?scope=canonical&limit=6000',{headers:getTerminalAuthHeaders()});if(!res.ok)return;const body=await res.json();if(!cancelled&&Array.isArray(body?.outcomes))setServerOutcomes(body.outcomes)}catch{}};
     void refresh();
     const interval = setInterval(() => { setTick(t => t + 1); void refresh(); }, REFRESH_INTERVAL_MS);
     return () => { cancelled=true; unsub(); clearInterval(interval); };
   }, []);
 
   const data: DashboardData = useMemo(() => {
-    return computeDashboardData(serverOutcomes ?? getStoredEmpiricalOutcomes());
+    return computeDashboardData(serverOutcomes ?? []);
   }, [tick, serverOutcomes]);
 
   const forwardEvidence: ForwardEvidenceReport = useMemo(() => {
-    return buildForwardEvidenceReport(serverOutcomes ?? getStoredEmpiricalOutcomes());
+    return buildForwardEvidenceReport(serverOutcomes ?? []);
   }, [tick, serverOutcomes]);
 
   const { summary, regimePerformance, strategyPerformance, bestConditions, worstConditions, selectedRejected, didLearningHelp } = data;
-  const provenance = useMemo(()=>{const rows=serverOutcomes ?? getStoredEmpiricalOutcomes();const counts={FORWARD_SIMULATED:0,PAPER_PROVIDER_FILLED:0,LIVE_PROVIDER_FILLED:0,HELD_OUT:0};for(const o of rows)counts[classifyMarineDriveEvidence(o)]++;return counts},[tick,serverOutcomes]);
-  const entryExitDiagnosis=useMemo(()=>{const rows=(serverOutcomes ?? getStoredEmpiricalOutcomes()).filter((o:any)=>Number.isFinite(o.maxFavourableExcursionPct)&&Number.isFinite(o.maxAdverseExcursionPct));const by=new Map<string,any[]>();for(const o of rows){const k=o.strategyVersion||'UNKNOWN';by.set(k,[...(by.get(k)||[]),o])}return [...by.entries()].map(([strategyVersion,x])=>{const mfe=x.reduce((s,o)=>s+Number(o.maxFavourableExcursionPct),0)/x.length,mae=x.reduce((s,o)=>s+Math.abs(Number(o.maxAdverseExcursionPct)),0)/x.length;const realized=x.reduce((s,o)=>s+((Number(o.exitPrice)-Number(o.entryPrice))/Math.max(.000001,Number(o.entryPrice))*(o.evidenceProof?.direction==='SELL'?-1:1)*100),0)/x.length;return{strategyVersion,n:x.length,mfe,mae,entry:x.length<5?'UNKNOWN':mfe>mae?'GOOD':'WEAK',exit:x.length<5?'UNKNOWN':mfe>0&&realized/mfe>=.5?'GOOD':'WEAK'}}).sort((a,b)=>b.n-a.n).slice(0,12)},[tick,serverOutcomes]);
+  const provenance = useMemo(()=>{const rows=serverOutcomes ?? [];const counts={FORWARD_SIMULATED:0,PAPER_PROVIDER_FILLED:0,LIVE_PROVIDER_FILLED:0,HELD_OUT:0};for(const o of rows)counts[classifyMarineDriveEvidence(o)]++;return counts},[tick,serverOutcomes]);
+  const entryExitDiagnosis=useMemo(()=>{const rows=(serverOutcomes ?? []).filter((o:any)=>Number.isFinite(o.maxFavourableExcursionPct)&&Number.isFinite(o.maxAdverseExcursionPct));const by=new Map<string,any[]>();for(const o of rows){const k=o.strategyVersion||'UNKNOWN';by.set(k,[...(by.get(k)||[]),o])}return [...by.entries()].map(([strategyVersion,x])=>{const mfe=x.reduce((s,o)=>s+Number(o.maxFavourableExcursionPct),0)/x.length,mae=x.reduce((s,o)=>s+Math.abs(Number(o.maxAdverseExcursionPct)),0)/x.length;const realized=x.reduce((s,o)=>s+((Number(o.exitPrice)-Number(o.entryPrice))/Math.max(.000001,Number(o.entryPrice))*(o.evidenceProof?.direction==='SELL'?-1:1)*100),0)/x.length;return{strategyVersion,n:x.length,mfe,mae,entry:x.length<5?'UNKNOWN':mfe>mae?'GOOD':'WEAK',exit:x.length<5?'UNKNOWN':mfe>0&&realized/mfe>=.5?'GOOD':'WEAK'}}).sort((a,b)=>b.n-a.n).slice(0,12)},[tick,serverOutcomes]);
 
   return (
     <div className="p-4 bg-slate-950/60 border border-slate-800 rounded-xl space-y-4">

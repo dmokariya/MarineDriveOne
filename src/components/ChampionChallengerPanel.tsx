@@ -1,8 +1,9 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { Shield, Trophy, Swords, CheckSquare, XSquare, Lock, Info, Activity } from 'lucide-react';
 import { InfoTooltip } from './InfoTooltip';
-import { getStoredEmpiricalOutcomes } from '../utils/probabilityCalibrator';
 import { isTrustedLearningOutcome } from '../utils/shadowEvidence';
+import { useCanonicalEvidence } from '../hooks/useCanonicalEvidence';
+import { isChampionEligible, isFallbackStrategyVersion } from '../utils/championDisplay';
 import { subscribeToLearningOutcomes } from '../utils/learningEventBus';
 import { evaluateChallengerPromotion, type ChallengerPromotionEvidence } from '../utils/championEvaluation';
 import { computeEffectiveSampleSize } from '../utils/effectiveSampleSize';
@@ -87,8 +88,12 @@ export const ChampionChallengerPanel: React.FC = () => {
     return () => { unsub(); clearInterval(interval); };
   }, []);
 
+  // Canonical evidence: operator rows PLUS the server-owned executor's rows.
+  // Local storage alone only contains the operator uid's own handful of trades.
+  const { outcomes: canonicalOutcomes, ready: evidenceReady } = useCanonicalEvidence(6000);
+
   const evidence = useMemo((): StrategyEvidence[] => {
-    const trusted = getStoredEmpiricalOutcomes().filter((o) => isTrustedLearningOutcome(o));
+    const trusted = (canonicalOutcomes ?? []).filter((o) => isTrustedLearningOutcome(o));
     const byStrategy = new Map<string, Accumulator>();
     for (const o of trusted) {
       const key = o.strategyVersion || 'UNKNOWN';
@@ -120,9 +125,8 @@ export const ChampionChallengerPanel: React.FC = () => {
         ? Math.max(1, Math.round((new Date(days[days.length - 1]).getTime() - new Date(days[0]).getTime()) / 86400000) + 1)
         : 0;
 
-      const effResult = computeEffectiveSampleSize(
-        getStoredEmpiricalOutcomes().filter(o => isTrustedLearningOutcome(o) && (o.strategyVersion || 'UNKNOWN') === e.strategyVersion)
-      );
+      const strategyRows = trusted.filter(o => (o.strategyVersion || 'UNKNOWN') === e.strategyVersion);
+      const effResult = computeEffectiveSampleSize(strategyRows);
 
       const winning = e.outcomes.filter(o => o.r > 0);
       const losing = e.outcomes.filter(o => o.r < 0);
@@ -149,8 +153,7 @@ export const ChampionChallengerPanel: React.FC = () => {
       const spanHrs = spanMs > 0 ? spanMs / 3_600_000 : 1;
       const roc = spanHrs > 0 ? e.pnl / spanHrs : null;
 
-      const trustedOutcomes = getStoredEmpiricalOutcomes().filter(o => isTrustedLearningOutcome(o) && (o.strategyVersion || 'UNKNOWN') === e.strategyVersion);
-      const oosConfirmed = trustedOutcomes.some(o => Boolean((o as any).outOfSampleConfirmed));
+      const oosConfirmed = strategyRows.some(o => Boolean((o as any).outOfSampleConfirmed));
 
       out.push({
         strategyVersion: e.strategyVersion,
@@ -176,7 +179,20 @@ export const ChampionChallengerPanel: React.FC = () => {
       });
     }
     return out;
-  }, [tick]);
+  }, [tick, canonicalOutcomes]);
+
+  if (!evidenceReady) {
+    return (
+      <div className="p-4 bg-slate-950/60 border border-slate-800 rounded-xl space-y-4">
+        <PanelHeader />
+        <div className="p-4 bg-slate-900/70 border border-slate-800 rounded-lg text-center space-y-1 text-xs text-slate-400">
+          <Activity size={16} className="mx-auto text-cyan-400" />
+          <p className="font-bold text-cyan-300">SYNCING CANONICAL EVIDENCE…</p>
+          <p className="text-[11px]">Reading operator + server-owned Shadow outcomes (never local-only).</p>
+        </div>
+      </div>
+    );
+  }
 
   if (evidence.length === 0) {
     return (
@@ -195,8 +211,11 @@ export const ChampionChallengerPanel: React.FC = () => {
   }
 
   const sorted = [...evidence].sort((a, b) => b.netExpectancyR - a.netExpectancyR);
-  const champion = sorted[0];
-  const challengers = sorted.slice(1);
+  // A champion must have evidence beyond the INSUFFICIENT tier, and the
+  // unstrategized SHADOW_EXPLORATION_V1 fallback bucket can never be champion.
+  const champion = sorted.find((c) => isChampionEligible(c.strategyVersion, evidenceTierOf(c).tier)) ?? null;
+  const leader = sorted[0];
+  const challengers = champion ? sorted.filter((c) => c !== champion) : sorted;
 
   return (
     <div className="p-4 bg-slate-950/60 border border-slate-800 rounded-xl space-y-4">
@@ -208,28 +227,42 @@ export const ChampionChallengerPanel: React.FC = () => {
       </div>
 
       {/* Champion highlight */}
-      <div className="p-3 bg-amber-950/20 border border-amber-800/40 rounded-lg flex items-start space-x-2">
-        <Trophy size={14} className="text-amber-400 mt-0.5 shrink-0" />
-        <div className="text-[11px] text-slate-300 space-y-0.5">
-          <p className="font-black text-amber-300 text-xs">Current research-leader: {champion.strategyVersion}</p>
-          <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] font-mono text-slate-400">
-            <span>N={champion.sampleSizeN}</span>
-            <span>eff={champion.effectiveN}</span>
-            <span className="text-emerald-300">R{champion.netExpectancyR}</span>
-            {champion.profitFactor !== null && (
-              <span className={champion.profitFactor >= 1 ? 'text-emerald-300' : 'text-rose-300'}>PF={champion.profitFactor}</span>
-            )}
-            <span>Win {champion.winRatePct}%</span>
-            <span className={champion.grossProfitUSD >= 0 ? 'text-emerald-300' : 'text-rose-300'}>gross ${champion.grossProfitUSD}</span>
-            <span className="text-amber-300/80">fees ${Math.abs(champion.totalCostsUSD)}</span>
-            <span className={champion.netProfitUSD >= 0 ? 'text-emerald-300' : 'text-rose-300'}>net ${champion.netProfitUSD}</span>
-            {champion.rocPerHour !== null && <span>ROC/hr=${champion.rocPerHour}</span>}
-            <span>DD={champion.maxDrawdownPct}R</span>
-            <span className={champion.hasOutOfSampleConfirmation ? 'text-emerald-300' : 'text-amber-300'}>OOS:{champion.hasOutOfSampleConfirmation ? '✓' : '✗'}</span>
+      {champion ? (
+        <div className="p-3 bg-amber-950/20 border border-amber-800/40 rounded-lg flex items-start space-x-2">
+          <Trophy size={14} className="text-amber-400 mt-0.5 shrink-0" />
+          <div className="text-[11px] text-slate-300 space-y-0.5">
+            <p className="font-black text-amber-300 text-xs">Current research-leader: {champion.strategyVersion}</p>
+            <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] font-mono text-slate-400">
+              <span>N={champion.sampleSizeN}</span>
+              <span>eff={champion.effectiveN}</span>
+              <span className="text-emerald-300">R{champion.netExpectancyR}</span>
+              {champion.profitFactor !== null && (
+                <span className={champion.profitFactor >= 1 ? 'text-emerald-300' : 'text-rose-300'}>PF={champion.profitFactor}</span>
+              )}
+              <span>Win {champion.winRatePct}%</span>
+              <span className={champion.grossProfitUSD >= 0 ? 'text-emerald-300' : 'text-rose-300'}>gross ${champion.grossProfitUSD}</span>
+              <span className="text-amber-300/80">fees ${Math.abs(champion.totalCostsUSD)}</span>
+              <span className={champion.netProfitUSD >= 0 ? 'text-emerald-300' : 'text-rose-300'}>net ${champion.netProfitUSD}</span>
+              {champion.rocPerHour !== null && <span>ROC/hr=${champion.rocPerHour}</span>}
+              <span>DD={champion.maxDrawdownPct}R</span>
+              <span className={champion.hasOutOfSampleConfirmation ? 'text-emerald-300' : 'text-amber-300'}>OOS:{champion.hasOutOfSampleConfirmation ? '✓' : '✗'}</span>
+            </div>
+            <p className="text-[10px] text-slate-500">Champion status is a research readout, not a persisted promotion.</p>
           </div>
-          <p className="text-[10px] text-slate-500">Champion status is a research readout, not a persisted promotion.</p>
         </div>
-      </div>
+      ) : (
+        <div className="p-3 bg-slate-900/70 border border-slate-700 rounded-lg flex items-start space-x-2">
+          <Trophy size={14} className="text-slate-500 mt-0.5 shrink-0" />
+          <div className="text-[11px] text-slate-300 space-y-0.5">
+            <p className="font-black text-slate-200 text-xs">No eligible champion yet</p>
+            <p className="text-[10px] text-slate-400">
+              Strongest observed: <span className="font-mono">{leader.strategyVersion}</span> (N={leader.sampleSizeN},
+              tier={evidenceTierOf(leader).tier}). A champion requires more than INSUFFICIENT evidence, and the
+              unstrategized fallback bucket can never be champion.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Strategy performance table */}
       <div className="overflow-x-auto">
@@ -256,7 +289,9 @@ export const ChampionChallengerPanel: React.FC = () => {
           </thead>
           <tbody>
             {sorted.map((c) => {
-              const isChampionRow = c.strategyVersion === champion.strategyVersion;
+              const isChampionRow = champion ? c.strategyVersion === champion.strategyVersion : false;
+              const isLeaderRow = !champion && c === leader;
+              const isFallbackRow = isFallbackStrategyVersion(c.strategyVersion);
               const ev: ChallengerPromotionEvidence = {
                 modelId: c.strategyVersion,
                 name: c.strategyVersion,
@@ -267,18 +302,23 @@ export const ChampionChallengerPanel: React.FC = () => {
                 netExpectancyR: c.netExpectancyR,
                 netProfitUSD: c.netProfitUSD,
                 hasOutOfSampleConfirmation: c.hasOutOfSampleConfirmation,
-                championNetExpectancyR: champion.netExpectancyR
+                championNetExpectancyR: champion ? champion.netExpectancyR : 0
               };
-              const decision = isChampionRow ? null : evaluateChallengerPromotion(ev, 1);
+              const decision = champion && !isChampionRow ? evaluateChallengerPromotion(ev, 1) : null;
               const eligible = decision?.decision === 'CHALLENGER_ELIGIBLE_FOR_APPROVAL';
               const { tier } = evidenceTierOf(c);
               return (
-                <tr key={c.strategyVersion} className={`border-b border-slate-800/50 ${isChampionRow ? 'bg-amber-950/10' : ''}`}>
+                <tr key={c.strategyVersion} className={`border-b border-slate-800/50 ${isChampionRow ? 'bg-amber-950/10' : isLeaderRow ? 'bg-slate-900/60' : ''}`}>
                   <td className="py-1 px-2 text-slate-300 flex items-center space-x-1">
                     {isChampionRow
                       ? <Trophy size={10} className="text-amber-400" />
-                      : <Swords size={10} className="text-purple-400" />}
+                      : isLeaderRow
+                        ? <Trophy size={10} className="text-slate-500" />
+                        : <Swords size={10} className="text-purple-400" />}
                     <span>{c.strategyVersion}</span>
+                    {isFallbackRow && (
+                      <span className="px-1 py-0.5 rounded text-[8px] bg-slate-800 text-slate-400 border border-slate-700">FALLBACK BUCKET</span>
+                    )}
                   </td>
                   <td className="text-right py-1 px-2">{c.sampleSizeN}</td>
                   <td className="text-right py-1 px-2">{c.winRatePct}%</td>
@@ -301,6 +341,10 @@ export const ChampionChallengerPanel: React.FC = () => {
                   <td className="text-right py-1 px-2">
                     {isChampionRow ? (
                       <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-900/40 text-amber-300 border border-amber-800/40">CHAMPION</span>
+                    ) : isFallbackRow ? (
+                      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-800/60 text-slate-500 border border-slate-700">FALLBACK</span>
+                    ) : isLeaderRow ? (
+                      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-800/60 text-slate-300 border border-slate-600">LEADER — NO CHAMPION</span>
                     ) : (
                       <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
                         eligible ? 'bg-emerald-950/40 text-emerald-300 border border-emerald-800/50' : 'bg-slate-800/60 text-slate-400 border border-slate-700'
@@ -318,13 +362,19 @@ export const ChampionChallengerPanel: React.FC = () => {
 
       {/* Per-challenger detail with checklist */}
       <div className="space-y-2">
+        {!champion && (
+          <p className="text-[11px] text-amber-300">
+            No eligible champion yet — the promotion comparison stays disabled until a non-fallback
+            strategy has more than INSUFFICIENT evidence.
+          </p>
+        )}
         {challengers.length === 0 && (
           <p className="text-[11px] text-slate-400">
             No challenger strategy has trusted evidence yet. Explore other strategies in Shadow to
             accumulate comparable samples.
           </p>
         )}
-        {challengers.map((c) => {
+        {champion && challengers.map((c) => {
           const ev: ChallengerPromotionEvidence = {
             modelId: c.strategyVersion,
             name: c.strategyVersion,

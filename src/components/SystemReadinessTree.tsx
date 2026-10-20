@@ -8,7 +8,7 @@ import {
   RefreshCw,
   ShieldAlert
 } from 'lucide-react';
-import { getStoredEmpiricalOutcomes } from '../utils/probabilityCalibrator';
+import { useCanonicalEvidence } from '../hooks/useCanonicalEvidence';
 import type { ReconciliationReport } from '../utils/brokerReconciliation';
 import { getTerminalAuthHeaders } from '../utils/authSession';
 import {
@@ -96,6 +96,7 @@ export const SystemReadinessTree: React.FC<SystemReadinessTreeProps> = ({
   exportFileCount,
   reconciliationReport
 }) => {
+  const { outcomes: canonicalOutcomes } = useCanonicalEvidence();
   const [remote, setRemote] = useState<RemoteEvidence>({
     serverHealthy: null,
     instrumentCount: null,
@@ -161,8 +162,8 @@ export const SystemReadinessTree: React.FC<SystemReadinessTreeProps> = ({
     firestoreDurability: localStorage.getItem('marinedrive_firestore_durability_status') || 'UNKNOWN',
     firestoreContinuity: localStorage.getItem('marinedrive_firestore_continuity_status') || 'UNKNOWN',
     reconciliationReport,
-    empiricalOutcomes: getStoredEmpiricalOutcomes()
-  }), [remote, quoteSource, lastQuoteSyncTime, liveQuotes, priceErrorCount, quotaErrorCount, shadowOrderCount, rejectedTradeCount, exportFileCount, reconciliationReport]);
+    empiricalOutcomes: canonicalOutcomes ?? []
+  }), [remote, quoteSource, lastQuoteSyncTime, liveQuotes, priceErrorCount, quotaErrorCount, shadowOrderCount, rejectedTradeCount, exportFileCount, reconciliationReport, canonicalOutcomes]);
 
   const allNodes = flattenReadinessTree(tree);
   const counts = (['VERIFIED', 'PARTIAL', 'BLOCKED', 'UNCHECKED'] as ReadinessStatus[]).reduce<Record<ReadinessStatus, number>>((result, status) => {

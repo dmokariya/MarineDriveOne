@@ -78,7 +78,7 @@ export const ShadowBookPanel: React.FC<{
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch('/api/trade-evidence/outcomes?limit=200', { headers: { ...getTerminalAuthHeaders() } });
+        const res = await fetch('/api/trade-evidence/outcomes?scope=canonical&limit=200', { headers: { ...getTerminalAuthHeaders() } });
         const body = await res.json().catch(() => null);
         if (!res.ok || !body?.success) throw new Error(body?.message || `HTTP ${res.status}`);
         const rows: ClosedShadowRow[] = (Array.isArray(body.outcomes) ? body.outcomes : [])
@@ -131,7 +131,7 @@ export const ShadowBookPanel: React.FC<{
     setDownloading(true);
     setError(null);
     try {
-      const res = await fetch('/api/trade-evidence/outcomes?limit=1000', { headers: { ...getTerminalAuthHeaders() } });
+      const res = await fetch('/api/trade-evidence/outcomes?scope=canonical&limit=3000', { headers: { ...getTerminalAuthHeaders() } });
       const body = await res.json().catch(() => null);
       const outcomes = Array.isArray(body?.outcomes) ? body.outcomes : [];
       const today = getISTDateStr();

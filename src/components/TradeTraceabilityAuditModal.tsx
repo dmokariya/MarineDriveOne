@@ -5,7 +5,7 @@
 import React from 'react';
 import { X, CheckCircle2, AlertTriangle, ShieldCheck, Database, Layers, ArrowRight, Eye } from 'lucide-react';
 import type { QuantTradeRecord } from '../utils/quantMemory.js';
-import { getStoredEmpiricalOutcomes } from '../utils/probabilityCalibrator.js';
+import { useCanonicalEvidence } from '../hooks/useCanonicalEvidence.js';
 
 interface TradeTraceabilityAuditModalProps {
   isOpen: boolean;
@@ -18,10 +18,11 @@ export const TradeTraceabilityAuditModal: React.FC<TradeTraceabilityAuditModalPr
   trade,
   onClose
 }) => {
+  const { outcomes: canonicalOutcomes } = useCanonicalEvidence();
   if (!isOpen || !trade) return null;
 
   // Search corresponding empirical outcome mirror record
-  const empiricalOutcomes = getStoredEmpiricalOutcomes();
+  const empiricalOutcomes = canonicalOutcomes ?? [];
   const matchedOutcome = empiricalOutcomes.find(
     (o) => o.id === trade.id || (o.timestampMs && new Date(o.timestampMs).toISOString() === trade.closedAtTime && o.symbol === trade.symbol)
   );

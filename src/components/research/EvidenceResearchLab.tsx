@@ -3,6 +3,7 @@ import { RefreshCw, Download, Activity, BookOpen, GitBranch, FileText } from 'lu
 import { getTerminalAuthHeaders } from '../../utils/authSession';
 import { HistoricalResearchPanel } from './HistoricalResearchPanel';
 import { getQuantTradeJournal } from '../../utils/quantMemory';
+import { mapServerOutcomeToJournalRecord, mergeJournalWithServerOutcomes } from '../../utils/serverEvidenceJournal';
 import { buildLiveDiagnostics, type LiveDiagnosticsReport } from '../../utils/liveDiagnostics';
 import { buildSessionExport, type SessionExportReport } from '../../utils/sessionExport';
 import { selectExitRoutinePolicy, type ExitRoutinePolicy } from '../../utils/exitRoutinePolicy';
@@ -98,7 +99,7 @@ export const EvidenceResearchLab: React.FC<EvidenceResearchLabProps> = ({
     setError(null);
     (async () => {
       try {
-        const res = await fetch('/api/trade-evidence/outcomes?limit=200', {
+        const res = await fetch('/api/trade-evidence/outcomes?scope=canonical&limit=200', {
           headers: { ...getTerminalAuthHeaders() },
           signal: controller.signal
         });
@@ -145,7 +146,10 @@ export const EvidenceResearchLab: React.FC<EvidenceResearchLabProps> = ({
   const diagnostics: LiveDiagnosticsReport = useMemo(() => {
     const journal = (() => {
       try {
-        return getQuantTradeJournal();
+        return mergeJournalWithServerOutcomes(
+          getQuantTradeJournal(),
+          (outcomes as any[]).map(mapServerOutcomeToJournalRecord)
+        );
       } catch {
         return [];
       }

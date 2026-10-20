@@ -64,15 +64,49 @@ export function mapServerOutcomeToJournalRecord(o: any): QuantTradeRecord {
 }
 
 /** Fetch server evidence outcomes, mapped to `QuantTradeRecord` (empty on any failure). */
-export async function fetchServerOutcomeJournal(limit = 1000): Promise<QuantTradeRecord[]> {
+export async function fetchServerOutcomeJournal(limit = 3000): Promise<QuantTradeRecord[]> {
   try {
-    const res = await fetch(`/api/trade-evidence/outcomes?limit=${limit}`, { headers: { ...getTerminalAuthHeaders() } });
+    const res = await fetch(`/api/trade-evidence/outcomes?scope=canonical&limit=${limit}`, { headers: { ...getTerminalAuthHeaders() } });
     const body = await res.json().catch(() => null);
     if (!res.ok || !body?.success || !Array.isArray(body.outcomes)) return [];
     return body.outcomes.map(mapServerOutcomeToJournalRecord);
   } catch {
     return [];
   }
+}
+
+// Canonical raw-evidence cache shared by every display surface. The server-owned
+// executor writes under `default_user`; the operator uid alone only has its own
+// rows. `scope=canonical` unions both so the UI cannot show a 3-row shadow of a
+// 5,000-row evidence store. Bounded TTL + in-flight dedupe; read-only.
+let canonicalEvidenceCache: { atMs: number; rows: any[] } | null = null;
+let canonicalEvidenceInFlight: Promise<any[]> | null = null;
+
+export async function fetchCanonicalEvidenceOutcomes(limit = 6000, maxAgeMs = 30_000): Promise<any[]> {
+  if (canonicalEvidenceCache
+    && Date.now() - canonicalEvidenceCache.atMs < maxAgeMs
+    && canonicalEvidenceCache.rows.length >= limit) {
+    return canonicalEvidenceCache.rows.slice(0, limit);
+  }
+  if (canonicalEvidenceInFlight) return canonicalEvidenceInFlight;
+  canonicalEvidenceInFlight = (async () => {
+    try {
+      const res = await fetch(`/api/trade-evidence/outcomes?scope=canonical&limit=${limit}`, {
+        headers: { ...getTerminalAuthHeaders() }
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.success || !Array.isArray(body.outcomes)) {
+        return canonicalEvidenceCache?.rows.slice(0, limit) ?? [];
+      }
+      canonicalEvidenceCache = { atMs: Date.now(), rows: body.outcomes };
+      return body.outcomes;
+    } catch {
+      return canonicalEvidenceCache?.rows.slice(0, limit) ?? [];
+    } finally {
+      canonicalEvidenceInFlight = null;
+    }
+  })();
+  return canonicalEvidenceInFlight;
 }
 
 /** Merge server outcomes into a local journal, deduplicated by id (local wins). */

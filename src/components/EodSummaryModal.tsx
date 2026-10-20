@@ -4,6 +4,7 @@ import {
   Award, BrainCircuit, BarChart2, AlertCircle, ArrowUpRight, ArrowDownRight
 } from 'lucide-react';
 import { QuantTradeRecord, analyzeQuantJournal } from '../utils/quantMemory';
+import { useCanonicalEvidence } from '../hooks/useCanonicalEvidence';
 
 interface EodSummaryModalProps {
   isOpen: boolean;
@@ -16,9 +17,10 @@ export const EodSummaryModal: React.FC<EodSummaryModalProps> = ({
   onClose,
   journalRecords
 }) => {
+  const { outcomes: canonicalOutcomes } = useCanonicalEvidence();
   if (!isOpen) return null;
 
-  const quantSummary = analyzeQuantJournal();
+  const quantSummary = analyzeQuantJournal(undefined, canonicalOutcomes ?? []);
   const totalPnL = journalRecords.reduce((acc, r) => acc + r.realizedPnL, 0);
   const winCount = journalRecords.filter((r) => r.result === 'WIN').length;
   const lossCount = journalRecords.filter((r) => r.result === 'LOSS').length;

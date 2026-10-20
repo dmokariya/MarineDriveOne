@@ -1,13 +1,14 @@
 import React, { useMemo } from 'react';
 import type { QuantTradeRecord } from '../utils/quantMemory.js';
-import { getStoredEmpiricalOutcomes } from '../utils/probabilityCalibrator.js';
+import { useCanonicalEvidence } from '../hooks/useCanonicalEvidence.js';
 import { auditLearning, evaluatePredictionHoldout } from '../utils/learningAudit.js';
 
 export function LearningAuditPanel({ journal }: { journal: QuantTradeRecord[] }) {
+  const { outcomes: canonicalOutcomes } = useCanonicalEvidence();
   const { audit, report } = useMemo(() => {
-    const outcomes = getStoredEmpiricalOutcomes();
+    const outcomes = canonicalOutcomes ?? [];
     return { audit: auditLearning(journal, outcomes), report: evaluatePredictionHoldout(journal, outcomes) };
-  }, [journal]);
+  }, [journal, canonicalOutcomes]);
   return <details className="border border-slate-700 rounded p-3 text-xs" open>
     <summary className="cursor-pointer font-bold">Learning intake & prediction evidence</summary>
     <p className="mt-2">Journal {audit.journal} → outcomes {audit.outcomes} → eligible {audit.eligible} (AUTO {audit.auto}, MANUAL {audit.manual}); excluded {audit.excluded}.</p>

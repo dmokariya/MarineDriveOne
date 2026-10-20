@@ -11,6 +11,8 @@ const suites = [
   "test/evidenceWindowDiagnostics.ts",
   "test/auditPhaseReliability.ts",
   "test/usScopeLabels.ts",
+  "test/championDisplay.ts",
+  "test/canonicalEvidence.ts",
   "test/firestoreQuotaCircuitBreaker.ts",
   "test/automationTickReliability.ts",
   "test/preLiveHardening.ts",

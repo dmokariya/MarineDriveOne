@@ -6,7 +6,8 @@ import {
   generateEodArchiveSnapshot,
   getOutcomesFromDb,
   hydrateOutcomesFromDurableList,
-  recordOutcomeToDb
+  recordOutcomeToDb,
+  SERVER_OWNED_USER_ID
 } from '../tradeEvidenceStore.js';
 import { saveEodLearningDigest } from '../eodLearningDigest.js';
 import { saveEodEvidenceReport, buildEodEvidenceInput } from '../eodEvidenceReport.js';
@@ -14,6 +15,7 @@ import { getMarineDriveDataDir } from '../dataDir.js';
 import { recordMarineDriveMetric, withTelemetrySpan } from '../telemetry.js';
 import { hasRecentTrustedQuoteObservation } from '../quoteObservationRegistry.js';
 import { etDateKey } from '../../src/utils/etClock.js';
+import { mergeCanonicalEvidenceRows } from '../../src/utils/canonicalEvidence.js';
 
 function getReqUserId(req: any): string {
   // Job 1: scope derives ONLY from the verified Firebase identity; a
@@ -24,13 +26,29 @@ function getReqUserId(req: any): string {
 function getEvidenceOutcomes(req: any, res: any): void {
   try {
     const userId = getReqUserId(req);
-    const outcomes = getOutcomesFromDb({
-      userId: req.query.allUsers === 'true' ? undefined : userId,
+    const limit = parseInt(req.query.limit as string, 10) || 200;
+    const scope = String(req.query.scope || '').toLowerCase();
+    const filters = {
       strategyVersion: req.query.strategyVersion as string | undefined,
       category: req.query.category as string | undefined,
       marketRegime: req.query.marketRegime as string | undefined,
-      limit: parseInt(req.query.limit as string, 10) || 200
-    });
+      limit
+    };
+    // `scope=canonical` = the operator's own rows PLUS the server-owned executor's
+    // rows (`default_user`). The server executor has no browser identity, so a
+    // uid-scoped read alone hides almost all real evidence from every display.
+    // Read-only: deduped by id, newest first, bounded by `limit`.
+    let outcomes;
+    if (scope === 'canonical') {
+      const mine = getOutcomesFromDb({ ...filters, userId });
+      const serverOwned = getOutcomesFromDb({ ...filters, userId: SERVER_OWNED_USER_ID });
+      outcomes = mergeCanonicalEvidenceRows(mine, serverOwned, limit);
+    } else {
+      outcomes = getOutcomesFromDb({
+        ...filters,
+        userId: req.query.allUsers === 'true' ? undefined : userId
+      });
+    }
     const strategyStats: Record<string, any> = {};
 
     for (const outcome of outcomes) {

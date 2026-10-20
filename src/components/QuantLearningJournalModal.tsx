@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { getQuantTradeJournal, analyzeQuantJournal, clearQuantTradeJournal, QuantTradeRecord, QuantLearningSummary, StrategyVersionReport } from '../utils/quantMemory';
-import { fetchServerOutcomeJournal, mergeJournalWithServerOutcomes } from '../utils/serverEvidenceJournal';
+import { fetchServerOutcomeJournal, fetchCanonicalEvidenceOutcomes, mergeJournalWithServerOutcomes } from '../utils/serverEvidenceJournal';
 import { Brain, Clock, X, Trash2, Award, FileText, Layers, BarChart2, ShieldCheck, DownloadCloud, CheckCircle2 } from 'lucide-react';
 import { LearningAuditPanel } from './LearningAuditPanel.js';
 import { TradeTraceabilityAuditModal } from './TradeTraceabilityAuditModal.js';
@@ -21,8 +21,9 @@ export const QuantLearningJournalModal: React.FC<QuantLearningJournalModalProps>
 
   const refreshData = async () => {
     const server = await fetchServerOutcomeJournal();
+    const canonical = await fetchCanonicalEvidenceOutcomes(6000);
     const j = mergeJournalWithServerOutcomes(getQuantTradeJournal(), server);
-    const s = analyzeQuantJournal(j);
+    const s = analyzeQuantJournal(j, canonical as any);
     setJournal(j);
     setSummary(s);
   };

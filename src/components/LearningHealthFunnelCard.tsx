@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { InfoTooltip } from './InfoTooltip';
 import { shadowLifecycleTracker, type LearningHealthFunnel } from '../utils/shadowLifecycleTracker';
-import { getStoredEmpiricalOutcomes } from '../utils/probabilityCalibrator';
+import { useCanonicalEvidence } from '../hooks/useCanonicalEvidence';
 import type { ActivePosition } from '../types';
 
 interface LearningHealthFunnelCardProps {
@@ -26,15 +26,15 @@ export const LearningHealthFunnelCard: React.FC<LearningHealthFunnelCardProps> =
   rejectedTradeCount = 0,
   shadowOrderCount = 0
 }) => {
+  const { outcomes: canonicalOutcomes } = useCanonicalEvidence();
   const lifecycleSummary = useMemo(() => {
-    const storedOutcomes = getStoredEmpiricalOutcomes();
     return shadowLifecycleTracker.evaluateSummary(
       openPositions,
-      storedOutcomes,
+      canonicalOutcomes ?? [],
       rejectedTradeCount,
       shadowOrderCount
     );
-  }, [openPositions, rejectedTradeCount, shadowOrderCount]);
+  }, [openPositions, rejectedTradeCount, shadowOrderCount, canonicalOutcomes]);
 
   const funnel: LearningHealthFunnel = lifecycleSummary.funnel;
 

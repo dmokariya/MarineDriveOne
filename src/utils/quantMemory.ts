@@ -1,5 +1,5 @@
 import { ActivePosition, LiveTradeSignal, OrderOrigin, EvidenceVerificationStatus, ExecutionStrategyTag, LegRoleTag } from '../types';
-import { getStoredEmpiricalOutcomes, recordEmpiricalOutcome, syncEmpiricalOutcomesFromServer } from './probabilityCalibrator';
+import { getStoredEmpiricalOutcomes, recordEmpiricalOutcome, syncEmpiricalOutcomesFromServer, type EmpiricalTradeOutcome } from './probabilityCalibrator';
 import { calculateTransactionCosts } from './riskGate';
 import { evaluateMarketCalendar, getTodayISTDateString } from './marketCalendar';
 import { istMinutesOfDay, etDateKey } from './istClock';
@@ -614,7 +614,7 @@ export function hydrateTradeJournalFromDurableSource(durableJournal: QuantTradeR
 }
 
 // Quant Self-Learning Engine: Analyzes journal and outputs learned rules, score adjustments & multi-strategy reports
-export function analyzeQuantJournal(journalOverride?: QuantTradeRecord[]): QuantLearningSummary {
+export function analyzeQuantJournal(journalOverride?: QuantTradeRecord[], empiricalOutcomesOverride?: EmpiricalTradeOutcome[]): QuantLearningSummary {
   const journal = journalOverride ?? getQuantTradeJournal();
 
   if (journal.length === 0) {
@@ -809,7 +809,9 @@ export function analyzeQuantJournal(journalOverride?: QuantTradeRecord[]): Quant
   }
 
   const replayFeedback = getReplayAndCounterfactualLearningFeedback();
-  const capitalAllocationResearchReport = buildCapitalAllocationResearchReport(getStoredEmpiricalOutcomes());
+  const capitalAllocationResearchReport = buildCapitalAllocationResearchReport(
+    empiricalOutcomesOverride ?? getStoredEmpiricalOutcomes()
+  );
   if (replayFeedback.exitTuningRule) {
     learnedRules.push(replayFeedback.exitTuningRule);
   }

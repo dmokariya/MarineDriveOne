@@ -1,4 +1,4 @@
-import React, { Suspense } from 'react';
+import React, { Suspense, useMemo } from 'react';
 import {
   LiveTradeSignal,
   ActivePosition,
@@ -6,7 +6,8 @@ import {
   LogType
 } from '../types.js';
 import { getQuantTradeJournal } from '../utils/quantMemory.js';
-import { getStoredEmpiricalOutcomes } from '../utils/probabilityCalibrator.js';
+import { useCanonicalEvidence } from '../hooks/useCanonicalEvidence.js';
+import { mapServerOutcomeToJournalRecord, mergeJournalWithServerOutcomes } from '../utils/serverEvidenceJournal.js';
 import { getAutoTraderLaunchPreset } from '../utils/autoTraderLaunchPreset.js';
 import { ToastNotification } from './ToastContainer.js';
 import type { ReconciliationReport } from '../utils/brokerReconciliation.js';
@@ -178,6 +179,16 @@ export function TerminalModalHost({
   handleExecuteSignal,
   handleExecuteSignalShadow,
 }: TerminalModalHostProps) {
+  const { outcomes: canonicalOutcomes } = useCanonicalEvidence();
+  // Canonical journal for EOD + analytics trade logs: local browser journal plus
+  // the canonical server evidence (operator + server-owned), deduped by id.
+  const canonicalJournalRecords = useMemo(
+    () => mergeJournalWithServerOutcomes(
+      getQuantTradeJournal(),
+      (canonicalOutcomes ?? []).map(mapServerOutcomeToJournalRecord)
+    ),
+    [canonicalOutcomes]
+  );
   return (
     <>
       {/* Auto-Trader Confirmation Modal */}
@@ -308,7 +319,7 @@ export function TerminalModalHost({
           <EodSummaryModal
             isOpen={isEodSummaryModalOpen}
             onClose={() => setIsEodSummaryModalOpen(false)}
-            journalRecords={getQuantTradeJournal()}
+            journalRecords={canonicalJournalRecords}
           />
         </Suspense>
       )}
@@ -436,8 +447,8 @@ export function TerminalModalHost({
           <TradeAnalyticsReportModal
             isOpen={isAnalyticsReportOpen}
             onClose={() => setIsAnalyticsReportOpen(false)}
-            tradeJournal={getQuantTradeJournal()}
-            empiricalOutcomes={getStoredEmpiricalOutcomes()}
+            tradeJournal={canonicalJournalRecords}
+            empiricalOutcomes={canonicalOutcomes ?? []}
             positions={positions}
           />
         </Suspense>
