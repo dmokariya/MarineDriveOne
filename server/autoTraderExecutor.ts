@@ -1556,6 +1556,49 @@ export async function runServerExecutionCycle(): Promise<ServerCycleSummary> {
   }
 }
 
+/**
+ * Exit-only management pass used while the AutoTrader is STOPPED.
+ *
+ * The operator's STOP means "do not open NEW exposure", not "abandon existing
+ * exposure". This path fetches quotes for held symbols only and runs the SAME
+ * exit cycle (stop/target/time/trailing + expiry reap) plus an operator
+ * force-square-off sentinel. It never scans, never admits entries, and never
+ * publishes a server entry heartbeat.
+ */
+export async function runServerManagementCycle(nowMs: number = Date.now()): Promise<{
+  exitsTriggered: number;
+  errors: string[];
+}> {
+  const errors: string[] = [];
+  const positions = openList().filter((p) => p.status === 'OPEN');
+  if (positions.length === 0) return { exitsTriggered: 0, errors };
+  const symbols = [...new Set(positions.map((p) => p.symbol).filter(Boolean))];
+  let exitsTriggered = 0;
+  try {
+    const bundle = await serverQuoteFetcher(symbols);
+    errors.push(...bundle.errors);
+    const exitResult = runServerExitCycle(bundle.quotes, nowMs);
+    exitsTriggered = exitResult.exitsTriggered;
+    errors.push(...exitResult.errors);
+    lastExitBlocks = exitResult.blocks;
+    logExitBlocks(exitResult.blocks);
+  } catch (err: unknown) {
+    errors.push(`Management cycle failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  try {
+    const forceRequestPath = path.join(DATA_DIR, 'flatten_shadow.request');
+    if (fs.existsSync(forceRequestPath)) {
+      fs.unlinkSync(forceRequestPath);
+      const forced = await forceSquareOffShadowBook(nowMs);
+      exitsTriggered += forced.closed;
+      errors.push(...forced.errors);
+    }
+  } catch (forceErr: unknown) {
+    errors.push(`Force square-off failed: ${forceErr instanceof Error ? forceErr.message : String(forceErr)}`);
+  }
+  return { exitsTriggered, errors };
+}
+
 async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
   const startedAtMs = Date.now();
   const errors: string[] = [];
@@ -2018,9 +2061,12 @@ async function tick(): Promise<void> {
   try {
     const status = getAutoTraderStatus();
     if (!status.desiredRunning) {
-      // The server no longer owns execution: let the watchdog judge liveness by
-      // the browser heartbeat instead of a stale server one.
+      // The server no longer owns ENTRY execution: let the watchdog judge liveness
+      // by the browser heartbeat instead of a stale server one.
       markServerExecutorInactive();
+      // A halt must flatten, not freeze: STOP must never strand open exposure.
+      // Run the exit-only management pass (never scans, never enters).
+      await runServerManagementCycle();
       return;
     }
     // S3: the server owns autonomous SHADOW and LIVE entry; run the cycle in both

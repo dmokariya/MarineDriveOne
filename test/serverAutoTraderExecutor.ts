@@ -24,6 +24,7 @@ const {
   reapExpiredOpenPositions,
   resetServerExecutorForTests,
   runServerExecutionCycle,
+  runServerManagementCycle,
   setServerExecutorConfig,
   setServerQuoteFetcherForTests
 } = await import('../server/autoTraderExecutor.js');
@@ -421,6 +422,53 @@ test('server executor: exits continue while new automatic entries are blocked', 
   assert.ok(summary.errors.join(' ').match(/desired state is STOPPED/i), 'entry block is explicit');
   assert.equal(summary.exitsTriggered, 1, 'the open position is still exited while entries are blocked');
   assert.equal(getServerExecutorStatus().openPositionCount, 0);
+});
+
+test('server executor: the STOPPED tick path still manages exits (never strands exposure)', async () => {
+  resetAutoTraderState();
+  resetServerExecutorForTests();
+  disarmLive();
+  setDesiredState({ running: false, mode: 'SHADOW' });
+
+  const now = Date.now();
+  const symbol = 'SPY270116P00580000';
+  fs.writeFileSync(STATE_FILE, JSON.stringify({
+    version: 1,
+    savedAtMs: now,
+    sessionDateET: etDateKey(now),
+    sessionTradesCount: 0,
+    openPositions: [{
+      id: 'POS_MGMT_WHILE_STOPPED', orderId: 'SHD_M', symbol, tradingsymbol: symbol, exchange: 'CBOE',
+      direction: 'BUY', quantity: 1, lotSizeAtEntry: 1, entryPrice: 5.0, currentPrice: 5.0,
+      highestPriceReached: 5.0, lowestPriceReached: 5.0, stopLossPrice: 4.5, initialStopLossPrice: 4.5,
+      targetPrice: 5.1, trailingStopLossPrice: 4.5, status: 'OPEN', mode: 'SHADOW', origin: 'AUTO',
+      quoteSource: 'ALPACA_LIVE', instrumentToken: symbol, bidPriceAtEntry: 4.99, askPriceAtEntry: 5.01,
+      executableDepthAtEntry: 10, entryQuoteTimestampMs: now - 60_000, openedAtMs: now - 60_000,
+      timestamp: '10:00:00', strategyVersion: 'SHADOW_EXPLORATION_V1', maxAllowedMins: 12
+    }],
+    recentlyExited: []
+  }), 'utf-8');
+  hydrateServerExecutorState(now);
+  assert.equal(getServerExecutorStatus().openPositionCount, 1);
+
+  setServerQuoteFetcherForTests(async () => ({
+    quotes: {
+      [symbol]: {
+        lastPrice: 5.2, source: 'ALPACA_LIVE', instrumentToken: symbol, lotSize: 1, timestampMs: Date.now(),
+        volume: 1000, oi: 500, changePct: 4, isLtpAvailable: true, exchange: 'CBOE',
+        ohlc: { open: 5, high: 5.2, low: 4.9, close: 5.1 },
+        depth: { buy: [{ price: 5.19, quantity: 10, orders: 1 }], sell: [{ price: 5.21, quantity: 10, orders: 1 }] }
+      }
+    },
+    spotIndices: { SPY: 580 }, requested: 1, returned: 1, trusted: 1, errors: []
+  } as any));
+
+  const mgmt = await runServerManagementCycle();
+  assert.equal(mgmt.exitsTriggered, 1, 'STOPPED management pass exits the open position');
+  assert.equal(getServerExecutorStatus().openPositionCount, 0);
+
+  const idle = await runServerManagementCycle();
+  assert.equal(idle.exitsTriggered, 0, 'management pass is a no-op with no open exposure');
 });
 
 test('server executor: overlapping cycle invocations are skipped (single-executor guard)', async () => {
