@@ -11,6 +11,8 @@ import { calculateOptionSellingParameters } from '../../utils/optionEngine';
 import { InfoTooltip } from '../InfoTooltip';
 import { signalActionLevels } from '../../utils/signalActionLevels';
 import { normalizeQuantityToLot } from '../../utils/shadowEvidence';
+import { optionStyleOfSymbol } from '../../utils/occOptionParser';
+import { MarketBiasBadge } from '../MarketBiasBadge.js';
 
 export interface SignalCardItemProps {
   signal: LiveTradeSignal;
@@ -84,6 +86,7 @@ const SignalCardItemBase: React.FC<SignalCardItemProps> = ({
   };
 
   const isBuy = signal.direction === 'BUY';
+  const optionStyle = optionStyleOfSymbol(signal.symbol);
   const instrumentQuote = lookupLiveQuote(signal.symbol, signal.zerodhaPayload?.tradingsymbol, quotes);
   const lotSize = Number(instrumentQuote?.lotSize) > 0 ? Number(instrumentQuote?.lotSize) : getLotSize(signal.symbol);
 
@@ -426,12 +429,13 @@ const SignalCardItemBase: React.FC<SignalCardItemProps> = ({
             }`}>
               {signal.direction}
             </span>
+            <MarketBiasBadge symbol={signal.symbol} direction={signal.direction} />
 
             <span className="text-[10px] text-gray-300 font-bold bg-[#1F2937] px-1.5 py-0.5 rounded border border-gray-700">
-              {signal.symbol.includes('PE')
-                ? '🔴 PUT (PE)'
-                : signal.symbol.includes('CE')
-                ? '🟢 CALL (CE)'
+              {optionStyle === 'PUT'
+                ? '🔴 PUT (bearish)'
+                : optionStyle === 'CALL'
+                ? '🟢 CALL (bullish)'
                 : '⚡ EQUITY'}
             </span>
 

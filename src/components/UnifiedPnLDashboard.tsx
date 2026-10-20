@@ -3,6 +3,7 @@ import { ActivePosition, TradeOrder } from '../types';
 import { QuantTradeRecord, getQuantTradeJournal, isTodayTrade } from '../utils/quantMemory';
 import { isShadowBookPosition } from '../utils/positionBook';
 import { fetchServerOutcomeJournal, mergeJournalWithServerOutcomes } from '../utils/serverEvidenceJournal';
+import { countExcludedPnlRows, filterVerifiedPnlRows } from '../utils/verifiedPnlFilter.js';
 import { useMarineDriveBrain } from '../hooks/useMarineDriveBrain';
 import { 
   TrendingUp, 
@@ -47,6 +48,7 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
   // Both subviews share the SAME book/timeframe/filters — switching subview never
   // changes what is being reported, only how much of the page is on screen.
   const [activeSubview, setActiveSubview] = useState<'SUMMARY' | 'TRADES'>('SUMMARY');
+  const [verifiedOnly, setVerifiedOnly] = useState(true);
   const [timeframeFilter, setTimeframeFilter] = useState<'TODAY' | 'ALL_TIME'>('TODAY');
   const [segmentFilter, setSegmentFilter] = useState<'ALL' | 'SPY' | 'QQQ' | 'EQUITY_STOCKS'>('ALL');
   const [outcomeFilter, setOutcomeFilter] = useState<'ALL' | 'PROFIT' | 'LOSS' | 'BREAKEVEN'>('ALL');
@@ -81,14 +83,14 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
 
   // Strict separation of Real Kite trades vs Shadow Sandbox trades
   const realKiteTrades = useMemo(() => {
-    return tradeJournal.filter(t => t.tradingMode === 'LIVE');
-  }, [tradeJournal]);
+    return filterVerifiedPnlRows(tradeJournal.filter(t => t.tradingMode === 'LIVE'), { verifiedOnly });
+  }, [tradeJournal, verifiedOnly]);
 
   const shadowTrades = useMemo(() => {
-    return tradeJournal.filter(t => t.tradingMode === 'SHADOW' || !t.tradingMode);
-  }, [tradeJournal]);
+    return filterVerifiedPnlRows(tradeJournal.filter(t => t.tradingMode === 'SHADOW' || !t.tradingMode), { verifiedOnly });
+  }, [tradeJournal, verifiedOnly]);
 
-  const liteTrades = useMemo<QuantTradeRecord[]>(() => {
+  const liteTradesAll = useMemo<QuantTradeRecord[]>(() => {
     const closed = brainSnapshot?.liteBook?.closed ?? [];
     return closed.map((c) => {
       const entryPrice = Number(c.entryPrice) || 0;
@@ -126,6 +128,15 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
       };
     });
   }, [brainSnapshot]);
+
+  const liteTrades = useMemo(
+    () => filterVerifiedPnlRows(liteTradesAll, { verifiedOnly }),
+    [liteTradesAll, verifiedOnly]
+  );
+  const excludedPnlRowCount = useMemo(
+    () => countExcludedPnlRows([...tradeJournal, ...liteTradesAll]),
+    [tradeJournal, liteTradesAll]
+  );
 
   // Current active dataset
   const currentBookTrades =
@@ -470,9 +481,24 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
           </div>
         </div>
 
-        <span className="text-[10px] text-gray-400 hidden sm:inline">
-          {timeframeFilter === 'TODAY' ? 'Showing gains, losses & regulatory costs for current day session' : 'Showing all historical trade records'}
-        </span>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setVerifiedOnly((v) => !v)}
+            className={`px-2.5 py-1 rounded text-[10px] font-bold border transition-colors cursor-pointer ${
+              verifiedOnly
+                ? 'bg-emerald-950/60 text-emerald-300 border-emerald-700/60'
+                : 'bg-slate-900 text-slate-300 border-slate-700'
+            }`}
+            title="Verified = VERIFIED_SHADOW or BROKER_CONFIRMED; UNKNOWN-regime rows are excluded."
+          >
+            {verifiedOnly ? '✓ Verified only' : 'All rows'}
+          </button>
+          {excludedPnlRowCount > 0 && (
+            <span className="text-[10px] text-amber-300 hidden sm:inline">
+              {excludedPnlRowCount} excluded (unverified / UNKNOWN regime)
+            </span>
+          )}
+        </div>
       </div>
 
       {/* 4. KEY ZERODHA-STYLE STAT CARDS (GROSS P&L, CHARGES, NET REALIZED, UNREALIZED, WIN-RATE) */}

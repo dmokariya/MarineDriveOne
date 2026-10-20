@@ -11,6 +11,7 @@ import { buildTradeEvidenceCsv } from '../utils/serverEvidenceJournal.js';
 import { TradeBadges, deriveActivePositionBadges, deriveClosedTradeBadges } from './positions/TradeBadges.js';
 import type { ServerExecutorStatus, ServerSelectionLedger } from '../hooks/useAutoTraderServerState.js';
 import { formatDispositionFunnelLine } from '../utils/autoTraderDisposition.js';
+import { MarketBiasBadge } from './MarketBiasBadge.js';
 
 import type { EmpiricalTradeOutcome } from '../utils/probabilityCalibrator.js';
 
@@ -220,7 +221,7 @@ export const ShadowBookPanel: React.FC<{
                         {openedAt > 0 && <div className="text-[9px] text-slate-500">open {new Date(openedAt).toLocaleTimeString('en-US', { hour12: false })}</div>}
                       </td>
                       <td className="px-2 py-1 text-slate-400">{p.strategyVersion}</td>
-                      <td className="px-2 py-1 text-slate-300">{p.direction}</td>
+                      <td className="px-2 py-1 text-slate-300"><div className="flex items-center gap-1">{p.direction}<MarketBiasBadge symbol={p.symbol} direction={p.direction} /></div></td>
                       <td className="px-2 py-1 tabular-nums">{qty}</td>
                       <td className="px-2 py-1 tabular-nums text-slate-200">${capital.toFixed(2)}</td>
                       <td className="px-2 py-1 tabular-nums">${entry.toFixed(2)}</td>
@@ -267,7 +268,7 @@ export const ShadowBookPanel: React.FC<{
                       <td className="px-2 py-1 tabular-nums text-amber-300">{held}</td>
                       <td className="px-2 py-1 text-slate-100">{r.symbol}</td>
                       <td className="px-2 py-1 text-slate-400">{r.strategyVersion}</td>
-                      <td className="px-2 py-1 text-slate-300">{r.direction}</td>
+                      <td className="px-2 py-1 text-slate-300"><div className="flex items-center gap-1">{r.direction}<MarketBiasBadge symbol={r.symbol} direction={r.direction} /></div></td>
                       <td className="px-2 py-1 tabular-nums">${r.entryPrice.toFixed(2)}</td>
                       <td className="px-2 py-1 tabular-nums">${r.exitPrice.toFixed(2)}</td>
                       <td className={`px-2 py-1 tabular-nums ${pnlTone(r.netPnlUSD)}`}>{fmtUsd(r.netPnlUSD)}</td>

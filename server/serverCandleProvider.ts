@@ -27,7 +27,7 @@ const CANDLE_TTL_MS = 300_000; // 5m bars update every 5 minutes
 // (raising it to 120 was measured and gave NO additional attribution, so the cap
 // is not the residual limiter). Fetched with bounded concurrency so a refresh
 // never stalls a cycle for long.
-const MAX_SYMBOLS = 80;
+const MAX_SYMBOLS = 120;
 // Fetch across several prior sessions so >=25 bars exist from the opening bell.
 // `getHistoricalBars(..., '5Min', N)` returns only bars SINCE THE SESSION OPEN
 // (Alpaca defaults to a very recent window), so before ~11:35 ET a symbol had
@@ -37,6 +37,35 @@ const HISTORY_DAYS = 5;
 // Bounded parallel fetches: enough to keep a full refresh quick, low enough to
 // stay under the data API's per-minute limit (~150 symbols every 5 min).
 const FETCH_CONCURRENCY = 5;
+
+/** Strategy attribution requires this many genuine 5m bars (registry gate). */
+export const MIN_STRATEGY_CANDLES = 25;
+
+/** True when a candle set is large enough for strategy qualification. */
+export function hasStrategyGradeCandles(candles: unknown): boolean {
+  return Array.isArray(candles) && candles.length >= MIN_STRATEGY_CANDLES;
+}
+
+let lastCoverageSignature = '';
+
+async function fetchBarsWithRetry(
+  adapter: ReturnType<typeof getAlpacaServerAdapter>,
+  symbol: string,
+  startISO: string,
+  endISO: string
+): Promise<unknown[]> {
+  let lastErr: unknown = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const bars = await adapter.getHistoricalBarsRange(symbol, '5Min', startISO, endISO);
+      return Array.isArray(bars) ? bars : [];
+    } catch (err) {
+      lastErr = err;
+      if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 350));
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr || 'bars fetch failed'));
+}
 
 interface CandleCacheEntry {
   atMs: number;
@@ -121,10 +150,10 @@ export async function fetchServerCandles(
     const chunk = toFetch.slice(i, i + FETCH_CONCURRENCY);
     await Promise.all(chunk.map(async (symbol) => {
       try {
-        const bars = await adapter.getHistoricalBarsRange(symbol, '5Min', startISO, endISO);
-        const candles = mapAlpacaBarsToCandles(Array.isArray(bars) ? bars : [])
+        const bars = await fetchBarsWithRetry(adapter, symbol, startISO, endISO);
+        const candles = mapAlpacaBarsToCandles(bars)
           .map((candle) => ({ ...candle, datasetTier: 'DATASET_LIVE_BROKER' as const }));
-        if (candles.length >= 25) {
+        if (hasStrategyGradeCandles(candles)) {
           candleCache.set(symbol, { atMs: nowMs, candles });
           result[symbol] = candles;
         } else {
@@ -141,6 +170,12 @@ export async function fetchServerCandles(
         if (entry && nowMs - entry.atMs <= STALE_MAX_MS) result[symbol] = entry.candles;
       }
     }));
+  }
+  const covered = Object.values(result).filter((c) => hasStrategyGradeCandles(c)).length;
+  const signature = `${covered}/${unique.length}`;
+  if (signature !== lastCoverageSignature) {
+    lastCoverageSignature = signature;
+    console.log(`[Server Candles] strategy-grade coverage ${signature} underlyings (>=${MIN_STRATEGY_CANDLES} bars)`);
   }
   return result;
 }

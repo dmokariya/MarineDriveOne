@@ -1,4 +1,5 @@
 import assert from 'node:assert';
+import test from 'node:test';
 import {
   STRATEGY_REGISTRY,
   STRATEGY_COUNT,
@@ -75,3 +76,11 @@ if (qualifiedBuy.length > 1) {
 }
 
 console.log(`Strategy registry: ${STRATEGY_COUNT} strategies, all evaluate cleanly.`);
+
+import { MIN_STRATEGY_ATTRIBUTION_BARS, selectBestQualifiedStrategy as selectForBarGate } from '../src/utils/strategyRegistry.js';
+test('strategy attribution requires at least 25 real bars', () => {
+  const thin = Array.from({ length: MIN_STRATEGY_ATTRIBUTION_BARS - 1 }, (_, i) => ({
+    time: new Date(2026, 0, 1, 9, 30 + i).toISOString(), timestamp: 1 + i, open: 100, high: 101, low: 99, close: 100.5, volume: 1000
+  })) as any[];
+  assert.equal(selectForBarGate(thin, 100.5, 1, false, 'BUY'), null);
+});

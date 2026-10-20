@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { ActivePosition } from '../../types';
 import { lookupLiveQuote, calculateDynamicShadowMetrics } from '../../utils/quoteLookup';
 import { deriveActivePositionBadges, TradeBadges } from './TradeBadges';
+import { MarketBiasBadge } from '../MarketBiasBadge.js';
 import { TrendingUp, TrendingDown, ArrowRightLeft, XCircle, AlertCircle, Timer, Loader2 } from 'lucide-react';
 
 interface PositionsTableProps {
@@ -184,6 +185,7 @@ const PositionsTableBase: React.FC<PositionsTableProps> = ({
                     >
                       {pos.direction}
                     </span>
+                    <MarketBiasBadge symbol={pos.symbol} direction={pos.direction} isOptionSell={pos.isOptionSell} />
                     <span className="font-bold text-gray-200">{pos.quantity} Qty</span>
                   </div>
                 </td>

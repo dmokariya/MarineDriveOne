@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw, Download, Activity, BookOpen, GitBranch, FileText } from 'lucide-react';
 import { getTerminalAuthHeaders } from '../../utils/authSession';
 import { HistoricalResearchPanel } from './HistoricalResearchPanel';
+import { RegimeInstrumentPanel } from './RegimeInstrumentPanel.js';
 import { getQuantTradeJournal } from '../../utils/quantMemory';
 import { mapServerOutcomeToJournalRecord, mergeJournalWithServerOutcomes } from '../../utils/serverEvidenceJournal';
 import { buildLiveDiagnostics, type LiveDiagnosticsReport } from '../../utils/liveDiagnostics';
@@ -311,6 +312,7 @@ export const EvidenceResearchLab: React.FC<EvidenceResearchLabProps> = ({
   return (
     <div className="space-y-5 font-mono text-xs text-slate-200">
       <HistoricalResearchPanel />
+      <RegimeInstrumentPanel />
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <FileText className="w-4 h-4 text-cyan-400" />

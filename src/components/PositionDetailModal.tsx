@@ -4,6 +4,7 @@ import {
   X, TrendingUp, TrendingDown, Shield, Target, Timer, Activity,
   Layers, Cpu, AlertTriangle
 } from 'lucide-react';
+import { MarketBiasBadge } from './MarketBiasBadge.js';
 
 interface PositionDetailModalProps {
   position: ActivePosition | null;
@@ -56,6 +57,7 @@ export const PositionDetailModal: React.FC<PositionDetailModalProps> = ({ positi
                 <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${isBuy ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-red-500/20 text-red-400 border border-red-500/30'}`}>
                   {position.direction}
                 </span>
+                <MarketBiasBadge symbol={position.symbol} direction={position.direction} isOptionSell={position.isOptionSell} />
                 <span className="font-bold text-gray-200 text-sm">{position.quantity} Qty</span>
               </div>
             </div>

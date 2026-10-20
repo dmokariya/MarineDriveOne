@@ -41,3 +41,12 @@ test('mapAlpacaBarsToCandles sorts unsorted input', () => {
 });
 
 console.log('Server candle provider: bar mapping verified.');
+
+import { hasStrategyGradeCandles, MIN_STRATEGY_CANDLES } from '../server/serverCandleProvider.js';
+
+test('strategy attribution gate requires at least 25 genuine bars', () => {
+  assert.equal(MIN_STRATEGY_CANDLES, 25);
+  assert.equal(hasStrategyGradeCandles(Array.from({ length: 24 }, () => ({}))), false);
+  assert.equal(hasStrategyGradeCandles(Array.from({ length: 25 }, () => ({}))), true);
+  assert.equal(hasStrategyGradeCandles(undefined), false);
+});

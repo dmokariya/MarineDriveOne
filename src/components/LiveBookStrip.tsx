@@ -3,6 +3,7 @@
 // The browser displays server truth; it never reconstructs or mutates it here.
 import React from 'react';
 import { useServerLiveBook } from '../hooks/useServerLiveBook.js';
+import { MarketBiasBadge } from './MarketBiasBadge.js';
 
 export const LiveBookStrip: React.FC = () => {
   const { book, loading, error, reconcile } = useServerLiveBook();
@@ -34,7 +35,7 @@ export const LiveBookStrip: React.FC = () => {
         <div className="grid gap-1 text-[11px]">
           {book.positions.map((p) => (
             <div key={p.id} className="flex justify-between rounded border border-slate-800 bg-slate-900 px-2 py-1">
-              <span className="font-bold text-slate-200">{p.symbol} <span className="text-slate-500">{p.direction}</span></span>
+              <span className="font-bold text-slate-200 flex items-center gap-1">{p.symbol} <span className="text-slate-500">{p.direction}</span><MarketBiasBadge symbol={p.symbol} direction={p.direction} /></span>
               <span className="tabular-nums text-slate-300">qty {p.quantity} · {p.entryPrice} → {p.currentPrice} · <span className={p.unrealizedPnL >= 0 ? 'text-emerald-300' : 'text-rose-300'}>${p.unrealizedPnL.toFixed(2)}</span></span>
             </div>
           ))}

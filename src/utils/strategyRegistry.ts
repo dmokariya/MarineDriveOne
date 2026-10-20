@@ -614,6 +614,9 @@ export function evaluateAllStrategies(
  * requested side (option CE=BUY / PE=SELL, or the equity signal direction).
  * Deterministic so a strategy's track record is never polluted by another's.
  */
+/** Minimum genuine 5m bars before ANY strategy may be attributed to an entry. */
+export const MIN_STRATEGY_ATTRIBUTION_BARS = 25;
+
 export function selectBestQualifiedStrategy(
   candles: CandleData[],
   currentLtp: number,
@@ -623,6 +626,10 @@ export function selectBestQualifiedStrategy(
   preferVersions?: ReadonlySet<string>,
   context?: StrategyMarketContext
 ): { version: StrategyVersion; signal: StrategySignalResult } | null {
+  // Do not tag an entry with a strategy from a thin/partial candle cache. The
+  // server provider already caches only >=25-bar sets; this also gates the
+  // browser path so a strategy label always means a real 25-bar evaluation.
+  if (!Array.isArray(candles) || candles.length < MIN_STRATEGY_ATTRIBUTION_BARS) return null;
   const candidates = evaluateAllStrategies(candles, currentLtp, rvol, isOption, context)
     .filter((e) => e.signal.isQualified && e.signal.direction === targetDirection);
   if (candidates.length === 0) return null;
