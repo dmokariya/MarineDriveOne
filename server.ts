@@ -31,13 +31,14 @@ import { registerAlertRoutes } from "./server/routes/alertRoutes.js";
 import { registerAutoTraderRoutes } from "./server/routes/autoTraderRoutes.js";
 import { registerOperationsRoutes } from "./server/routes/operationsRoutes.js";
 import { initAutoTraderState, startAutoTraderWatchdog, getAutoTraderStatus } from "./server/autoTraderState.js";
-import { hydrateServerExecutorStateDurable, startServerExecutorLoop, setServerExecutorConfig } from "./server/autoTraderExecutor.js";
+import { hydrateServerExecutorStateDurable, startServerExecutorLoop, stopServerExecutorLoop, setServerExecutorConfig } from "./server/autoTraderExecutor.js";
 import { hydrateQuoteObservationRegistry } from "./server/quoteObservationRegistry.js";
 import { isLiteBookEnabled } from "./server/marineDriveLiteStore.js";
 import { runLiveExitMonitorCycle } from "./server/liveExitMonitor.js";
 import { startLearningScheduler } from "./server/learningScheduler.js";
 import { startEodScheduler } from "./server/eodScheduler.js";
 import { startBackupScheduler, runShutdownBackup } from "./server/backupManager.js";
+import { getExecutorLease } from "./server/executorLease.js";
 import { registerShadowSampleRoutes } from "./server/routes/shadowSampleRoutes.js";
 import { registerLearningPipelineRoutes } from "./server/routes/learningPipelineRoutes.js";
 import { registerResearchRoutes } from "./server/routes/researchRoutes.js";
@@ -182,8 +183,20 @@ async function startServer() {
   const onShutdown = (signal: string) => {
     if (shuttingDown) return;
     shuttingDown = true;
-    console.log(`[Backup] ${signal} — writing final snapshot before exit…`);
-    void runShutdownBackup().finally(() => process.exit(0));
+    console.log(`[Backup] ${signal} — releasing executor leadership, then final snapshot before exit…`);
+    stopServerExecutorLoop();
+    void (async () => {
+      // Release S1 leadership first (bounded) so a restart does not have to wait
+      // for the lease TTL before it can open new positions. Best-effort only:
+      // expiry remains the safety net.
+      try {
+        await Promise.race([
+          getExecutorLease().release(),
+          new Promise((resolve) => setTimeout(resolve, 2_000))
+        ]);
+      } catch { /* expiry remains the fallback */ }
+      await runShutdownBackup();
+    })().finally(() => process.exit(0));
     setTimeout(() => process.exit(0), 12_000).unref();
   };
   process.on('SIGTERM', () => onShutdown('SIGTERM'));

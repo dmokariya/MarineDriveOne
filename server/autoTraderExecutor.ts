@@ -45,7 +45,7 @@ import {
   type CrossSectionalPersistedContext
 } from '../src/utils/crossSectionalResearch.js';
 import { getUsSessionBucket } from '../src/utils/decisionTimeSnapshot.js';
-import { runLiteBookCycle, isLiteBookEnabled } from './marineDriveLiteStore.js';
+import { runLiteBookCycle, isLiteBookEnabled, reapExpiredLiteBookPositions } from './marineDriveLiteStore.js';
 import { recordSelectionCycle } from './marineDriveSelectionStore.js';
 import { candidateThesisKey } from '../src/utils/marineDriveLitePolicy.js';
 import { buildSelectionDecisionRecord } from '../src/utils/marineDriveSelectionLedger.js';
@@ -1668,6 +1668,20 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
     lastExitBlocks = exitResult.blocks;
     logExitBlocks(exitResult.blocks);
 
+    // LITE expired-contract maintenance must run even when FULL entry admission or
+    // the session quota is blocking new entries; otherwise the isolated LITE book
+    // accumulates dead contracts (no quote -> no exit) for the rest of the day.
+    if (status.effectiveMode !== 'LIVE' && isLiteBookEnabled()) {
+      try {
+        const reaped = await reapExpiredLiteBookPositions(exitT0);
+        if (reaped > 0) {
+          console.log(`[LITE book] reaped ${reaped} expired contract(s) from the open book (no fabricated P&L)`);
+        }
+      } catch (liteReapErr: unknown) {
+        errors.push(`LITE book reap: ${liteReapErr instanceof Error ? liteReapErr.message : String(liteReapErr)}`);
+      }
+    }
+
     // Option entitlement: without OPRA the option quotes stay INDICATIVE and can
     // never become ALPACA_LIVE, so surface it honestly instead of silently not
     // trading options.
@@ -1909,6 +1923,9 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
       if (!liveMode && isLiteBookEnabled()) {
         try {
           const lite = await runLiteBookCycle(signals, quotes, nowMs, fullOpenedTheses);
+          if (lite.reapedExpired > 0) {
+            console.log(`[LITE book] reaped ${lite.reapedExpired} expired contract(s) from the open book (no fabricated P&L)`);
+          }
           if (lite.opened > 0 || lite.closed > 0) {
             console.log(`[LITE book] cycle ${cycleCount}: opened=${lite.opened} closed=${lite.closed} open=${lite.openCount} liteCandidates=${lite.liteCandidates}`);
           }

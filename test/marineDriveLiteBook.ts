@@ -137,3 +137,27 @@ test('a closed LITE position yields a LITE_V1-tagged outcome and frees the book'
   assert.equal(result.closed[0].strategyVersion, 'ORB_BREAKOUT_V1');
   assert.equal(result.state.positions.length, 0);
 });
+
+test('LITE reaps expired option contracts without fabricating P&L', () => {
+  const expired = openLitePosition();
+  expired.id = 'POS_LITE_EXPIRED';
+  expired.symbol = 'SPY261002C00600000';
+  expired.tradingsymbol = 'SPY261002C00600000';
+
+  const live = openLitePosition();
+  live.id = 'POS_LITE_LIVE';
+  live.symbol = 'TEST';
+  live.tradingsymbol = 'TEST';
+
+  const result = stepLiteBook({
+    atMs: NOW,
+    state: { positions: [expired, live], seq: 2 },
+    candidates: [],
+    quotes: {}
+  });
+
+  assert.equal(result.reapedExpired, 1, 'one expired contract reaped');
+  assert.equal(result.closed.length, 0, 'no exit/P&L is fabricated for the expired contract');
+  assert.deepEqual(result.state.positions.map((p) => p.id), ['POS_LITE_LIVE']);
+  assert.ok(result.rejections.some((r) => r.reason.includes('EXPIRED_CONTRACT_REAPED')));
+});

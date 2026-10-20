@@ -102,3 +102,18 @@ test('LITE state round-trips through its own durable doc', async () => {
   assert.equal(loaded.closed.length, 1);
   assert.equal(loaded.closed[0].decisionPolicy, 'LITE_V1');
 });
+
+test('expired LITE contracts are reaped outside the FULL entry/quota path', async () => {
+  const now = Date.now();
+  const base = emptyLiteBookDoc();
+  const expired: any = { id: 'POS_LITE_EXP_A', symbol: 'SPY261002C00600000', tradingsymbol: 'SPY261002C00600000', status: 'OPEN', direction: 'BUY', quantity: 1, entryPrice: 1 };
+  const live: any = { id: 'POS_LITE_LIVE_B', symbol: 'TEST', tradingsymbol: 'TEST', status: 'OPEN', direction: 'BUY', quantity: 1, entryPrice: 1 };
+  await saveLiteBook({ ...base, state: { positions: [expired, live], seq: 2 }, updatedAtMs: now }, true);
+
+  const { reapExpiredLiteBookPositions } = await import('../server/marineDriveLiteStore.js');
+  const reaped = await reapExpiredLiteBookPositions(now);
+  assert.equal(reaped, 1);
+  const after = await loadLiteBook();
+  assert.deepEqual(after.state.positions.map((p) => p.id), ['POS_LITE_LIVE_B']);
+  assert.ok(after.rejections.some((r) => r.reason === 'EXPIRED_CONTRACT_REAPED'));
+});

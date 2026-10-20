@@ -412,13 +412,16 @@ export function stopBackupScheduler(): void {
 }
 
 /** Best-effort final snapshot on shutdown (bounded; never blocks exit forever). */
-export async function runShutdownBackup(maxWaitMs = 10_000): Promise<void> {
+export async function runShutdownBackup(maxWaitMs = 4_000): Promise<void> {
+  const startedAtMs = Date.now();
+  let completed = false;
   try {
     await Promise.race([
-      runBackup('shutdown'),
+      runBackup('shutdown').then(() => { completed = true; }),
       new Promise((resolve) => setTimeout(resolve, maxWaitMs))
     ]);
   } catch { /* never block shutdown */ }
+  console.log(`[Backup] Shutdown snapshot ${completed ? 'completed' : 'timed out'} in ${Date.now() - startedAtMs}ms (cap ${maxWaitMs}ms); periodic/startup snapshots remain authoritative.`);
 }
 
 export function resetBackupStatusForTests(): void {

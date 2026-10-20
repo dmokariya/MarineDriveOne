@@ -74,3 +74,25 @@ test('fetchWithTimeout stops at maxTotalMs so a retried read cannot exceed the s
 });
 
 console.log('✓ fetchWithTimeout bounded retry verified.');
+
+test('fetchWithTimeout honors Retry-After and still respects the total budget', async () => {
+  let calls = 0;
+  const orig = globalThis.fetch;
+  globalThis.fetch = (async () => {
+    calls += 1;
+    return new Response('rate limited', { status: 429, headers: { 'Retry-After': '5' } });
+  }) as unknown as typeof fetch;
+  const start = Date.now();
+  let threw = false;
+  try {
+    await fetchWithTimeout('http://example.test/retry-after', {}, 1000, { retries: 3, retryDelayMs: 1, maxTotalMs: 120 });
+  } catch {
+    threw = true;
+  } finally {
+    globalThis.fetch = orig;
+  }
+  const elapsed = Date.now() - start;
+  assert.ok(calls >= 1);
+  assert.ok(elapsed < 500, `Retry-After is capped by maxTotalMs (took ${elapsed}ms)`);
+  assert.ok(threw, 'budget exhaustion fails closed instead of sleeping past the cap');
+});

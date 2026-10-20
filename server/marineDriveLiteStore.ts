@@ -14,6 +14,7 @@ import {
   LITE_MAX_CLOSED,
   LITE_MAX_POSITIONS,
   emptyLiteBookState,
+  isExpiredLitePosition,
   stepLiteBook,
   type LiteBookState,
   type LiteOutcomeRecord
@@ -81,6 +82,34 @@ export function getCachedLiteBook(): LiteBookDoc | null {
 }
 
 /**
+ * Maintenance-only: remove expired OCC contracts from the LITE open book.
+ *
+ * Runs independently of FULL entry admission/quota (the LITE advance lives inside
+ * the FULL entry branch, so a reached session quota otherwise froze dead
+ * contracts for the rest of the day). No exit price or P&L is fabricated.
+ */
+export async function reapExpiredLiteBookPositions(nowMs: number = Date.now()): Promise<number> {
+  const doc = cache ?? await loadLiteBook();
+  const kept: LiteBookState['positions'] = [];
+  const reaped: Array<{ symbol: string; reason: string }> = [];
+  for (const pos of doc.state.positions) {
+    if (pos.status === 'OPEN' && isExpiredLitePosition(pos, nowMs)) {
+      reaped.push({ symbol: pos.symbol, reason: 'EXPIRED_CONTRACT_REAPED' });
+    } else {
+      kept.push(pos);
+    }
+  }
+  if (reaped.length === 0) return 0;
+  await saveLiteBook({
+    ...doc,
+    state: { ...doc.state, positions: kept },
+    rejections: [...reaped, ...doc.rejections].slice(0, 20),
+    updatedAtMs: nowMs
+  }, true);
+  return reaped.length;
+}
+
+/**
  * MD-LITE-02: the LITE_V1 book runs ALONGSIDE the FULL Shadow/Paper book whenever
  * evidence collection is running, using the same market snapshot. It is
  * SHADOW-only and never places LIVE orders. Default OFF (opt-in): enable
@@ -105,6 +134,7 @@ export interface LiteCycleSummary {
   closed: number;
   openCount: number;
   liteCandidates: number;
+  reapedExpired: number;
   rejections: Array<{ symbol: string; reason: string }>;
   /** Phase 1: normalized LITE-book disposition funnel (observability only). */
   disposition: DispositionFunnel;
@@ -154,6 +184,7 @@ export async function runLiteBookCycle(
     closed: result.closed.length,
     openCount: result.state.positions.length,
     liteCandidates: result.liteCandidates,
+    reapedExpired: result.reapedExpired,
     rejections: result.rejections,
     disposition: result.disposition
   };

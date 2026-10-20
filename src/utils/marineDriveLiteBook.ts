@@ -96,12 +96,26 @@ export interface LiteStepResult {
   closed: LiteOutcomeRecord[];
   rejections: Array<{ symbol: string; reason: string }>;
   liteCandidates: number;
+  /** Expired option contracts removed from the open book (no fabricated P&L). */
+  reapedExpired: number;
   /** Phase 1: normalized LITE-book disposition funnel (observability only). */
   disposition: DispositionFunnel;
 }
 
 export function emptyLiteBookState(): LiteBookState {
   return { positions: [], seq: 0 };
+}
+
+/**
+ * True when an OPEN LITE position is an OCC option whose expiry instant has
+ * passed. Expired contracts have no executable quote, so they can never take a
+ * verified exit; they must be reaped from the open book (never priced).
+ */
+export function isExpiredLitePosition(pos: Partial<ActivePosition>, nowMs: number): boolean {
+  const parsed = parseOCCSymbol(String(pos.tradingsymbol || pos.symbol || ''));
+  if (!parsed.isValid) return false;
+  const expiryMs = parsed.expirationDate.getTime();
+  return Number.isFinite(expiryMs) && expiryMs < nowMs;
 }
 
 function isOptionSignal(signal: LiveTradeSignal): boolean {
@@ -266,6 +280,22 @@ export function stepLiteBook(input: LiteStepInput): LiteStepResult {
   const rejections: Array<{ symbol: string; reason: string }> = [];
   const opened: ActivePosition[] = [];
   const closed: LiteOutcomeRecord[] = [];
+  // Reap expired OCC contracts BEFORE exits/entries. An expired contract has no
+  // executable quote, so the exit path can never close it; without this it would
+  // occupy a LITE slot forever (observed 49 dead slots / 22-day-old positions).
+  // Removal is accounting-only: no exit price or P&L is invented.
+  const reapedExpired: Array<{ symbol: string; reason: string }> = [];
+  for (let i = positions.length - 1; i >= 0; i -= 1) {
+    const pos = positions[i];
+    if (pos.status !== 'OPEN' || !isExpiredLitePosition(pos, atMs)) continue;
+    const parsed = parseOCCSymbol(String(pos.tradingsymbol || pos.symbol || ''));
+    reapedExpired.push({
+      symbol: pos.symbol,
+      reason: `EXPIRED_CONTRACT_REAPED:${parsed.expirationDateStr || 'expired'}`
+    });
+    positions.splice(i, 1);
+  }
+  rejections.push(...reapedExpired);
   let seq = input.state.seq;
 
   const allCandidates = input.candidates || [];
@@ -461,6 +491,7 @@ export function stepLiteBook(input: LiteStepInput): LiteStepResult {
     closed,
     rejections: rejections.slice(0, 20),
     liteCandidates: liteCandidates.length,
+    reapedExpired: reapedExpired.length,
     disposition
   };
 }

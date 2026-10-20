@@ -57,9 +57,14 @@ export async function fetchWithTimeout(
     try {
       const res = await fetch(url, { ...init, signal: controller.signal });
       if (attempt < retries && TRANSIENT_STATUS.has(res.status)) {
-        // Drain the body so the socket can be reused, then retry with backoff.
+        // Drain the body so the socket can be reused. Honor Retry-After on 429/503
+        // when present; otherwise use the bounded linear backoff. The total budget
+        // still caps the wait so a large Retry-After cannot freeze the cycle.
+        const retryAfterSec = Number(res.headers.get('retry-after'));
+        const retryAfterMs = Number.isFinite(retryAfterSec) && retryAfterSec > 0 ? retryAfterSec * 1000 : 0;
         await res.arrayBuffer().catch(() => {});
-        await sleep(Math.min(baseDelay * (attempt + 1), Math.max(0, deadline - Date.now())));
+        const backoffMs = retryAfterMs > 0 ? retryAfterMs : baseDelay * (attempt + 1);
+        await sleep(Math.min(backoffMs, Math.max(0, deadline - Date.now())));
         continue;
       }
       return res;
