@@ -943,7 +943,7 @@ export function registerAlpacaRoutes(
           reduceOnly = false; // unknown → fail closed to the full risk admission
         }
       }
-      const admission = evaluateServerRiskAdmission({ userId, isRiskReducing: reduceOnly });
+      const admission = evaluateServerRiskAdmission({ userId, isRiskReducing: reduceOnly, mode: 'LIVE' });
       if (!admission.allowed) {
         return res.status(403).json({ ok: false, error: admission.reason, riskState: admission.riskState });
       }

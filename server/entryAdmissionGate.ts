@@ -54,7 +54,8 @@ export function evaluateAutomaticEntryAdmission(input: {
 }): AutomaticEntryAdmission {
   const risk = evaluateServerRiskAdmission({
     userId: input.userId || 'default_user',
-    isRiskReducing: false
+    isRiskReducing: false,
+    mode: SCOPE_MODE[input.scope]
   });
   if (!risk.allowed) {
     const code: AutomaticEntryAdmissionCode =

@@ -1,5 +1,7 @@
 import type { Express, RequestHandler } from 'express';
 import { requestUserId } from '../verifiedIdentity.js';
+import { auditEvent } from '../auditLog.js';
+import { resolveDayOneResetTargets } from '../riskResetTargets.js';
 import { resetRiskStateToDayOne } from '../riskStore.js';
 import {
   archiveOutcomesDb,
@@ -230,12 +232,22 @@ export function registerTradeEvidenceRoutes(app: Express, requireTerminalAuth: R
   app.post('/api/server/reset-day-one', requireTerminalAuth, (req, res) => {
     try {
       const userId = getReqUserId(req);
-      const riskState = resetRiskStateToDayOne(userId);
+      const { scope, targets } = resolveDayOneResetTargets(userId, req.body?.scope, SERVER_OWNED_USER_ID);
+      const riskStates = targets.map((target) => ({ userId: target, state: resetRiskStateToDayOne(target) }));
       const archiveResult = archiveOutcomesDb();
+      auditEvent(
+        'RISK_RESET_DAY_ONE',
+        `Day-1 risk reset scope=${scope} targets=${targets.join(',')} by ${userId}`,
+        { tradingMode: 'SHADOW' }
+      );
       res.json({
         success: true,
-        message: '✓ System successfully reset to Day 1. Realized PnL: $0.00, consecutive losses: 0, trade evidence archived (history preserved).',
-        riskState,
+        message: `✓ Reset to Day 1 for ${scope} (${targets.join(', ')}). Realized PnL: $0.00, consecutive losses: 0, trade evidence archived (history preserved).`,
+        scope,
+        targets,
+        riskStates,
+        // Backward-compatible single-state field (operator when included).
+        riskState: riskStates[0]?.state ?? null,
         archived: archiveResult.archived
       });
     } catch (err: any) {

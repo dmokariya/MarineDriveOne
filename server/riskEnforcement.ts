@@ -25,10 +25,17 @@ export interface ServerRiskAdmissionInput {
   userId: string;
   /** True when the order only reduces exposure (close/cancel recovery). */
   isRiskReducing: boolean;
+  /**
+   * Execution scope. Daily-loss and consecutive-loss latches are LIVE-only:
+   * SHADOW is paper research and must remain broad. The kill switch is always
+   * enforced for both scopes. Defaults to LIVE (fail-closed).
+   */
+  mode?: 'SHADOW' | 'LIVE';
 }
 
 export function evaluateServerRiskAdmission(input: ServerRiskAdmissionInput): ServerRiskAdmission {
   const state = getRiskState(input.userId);
+  const mode = input.mode ?? 'LIVE';
 
   // A risk-reducing close/cancel must always be able to flatten exposure —
   // an active halt can never make unwinding impossible.
@@ -45,24 +52,37 @@ export function evaluateServerRiskAdmission(input: ServerRiskAdmissionInput): Se
     };
   }
 
-  const dailyLossLimitAbs = (Number(state.dailyLossLimitPct) / 100) * Number(state.accountEquity);
-  if (state.dailyRealizedPnlUSD <= -dailyLossLimitAbs) {
-    return {
-      allowed: false,
-      code: 'DAILY_LOSS',
-      reason: `Daily loss limit breached: realized ${state.dailyRealizedPnlUSD} <= -${dailyLossLimitAbs.toFixed(2)}.`,
-      riskState: state
-    };
+  // Loss latches are LIVE-only. SHADOW is paper exploration; applying a
+  // real-money daily/consecutive loss halt to it would freeze research (and the
+  // counters are not even fed by server SHADOW closes). The kill switch above is
+  // still universal.
+  if (mode === 'LIVE') {
+    const dailyLossLimitAbs = (Number(state.dailyLossLimitPct) / 100) * Number(state.accountEquity);
+    if (state.dailyRealizedPnlUSD <= -dailyLossLimitAbs) {
+      return {
+        allowed: false,
+        code: 'DAILY_LOSS',
+        reason: `Daily loss limit breached: realized ${state.dailyRealizedPnlUSD} <= -${dailyLossLimitAbs.toFixed(2)}.`,
+        riskState: state
+      };
+    }
+
+    if (state.consecutiveLossCount >= state.maxConsecutiveLosses) {
+      return {
+        allowed: false,
+        code: 'CONSECUTIVE_LOSS',
+        reason: `Consecutive loss limit reached: ${state.consecutiveLossCount} >= ${state.maxConsecutiveLosses}.`,
+        riskState: state
+      };
+    }
   }
 
-  if (state.consecutiveLossCount >= state.maxConsecutiveLosses) {
-    return {
-      allowed: false,
-      code: 'CONSECUTIVE_LOSS',
-      reason: `Consecutive loss limit reached: ${state.consecutiveLossCount} >= ${state.maxConsecutiveLosses}.`,
-      riskState: state
-    };
-  }
-
-  return { allowed: true, code: 'ADMITTED', reason: 'Server risk admission passed.', riskState: state };
+  return {
+    allowed: true,
+    code: 'ADMITTED',
+    reason: mode === 'SHADOW'
+      ? 'Server risk admission passed (SHADOW: loss latches are LIVE-only).'
+      : 'Server risk admission passed.',
+    riskState: state
+  };
 }

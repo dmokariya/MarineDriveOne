@@ -14,6 +14,8 @@ const suites = [
   "test/championDisplay.ts",
   "test/canonicalEvidence.ts",
   "test/verifiedPnlFilter.ts",
+  "test/riskAdmissionMode.ts",
+  "test/riskResetTargets.ts",
   "test/regimeInstrumentDiagnostics.ts",
   "test/firestoreQuotaCircuitBreaker.ts",
   "test/automationTickReliability.ts",
