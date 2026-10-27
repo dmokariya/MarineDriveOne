@@ -1,13 +1,22 @@
 import assert from 'node:assert/strict';
-import {
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { isQuotaError, isClientQuotaTripped } from '../src/services/firestoreDurableStore.js';
+import type { DurableDocRef } from '../server/durableServerState.js';
+
+// Keep the local durable-file mirror out of the repository data directory.
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'md-quota-circuit-'));
+process.env.MARINEDRIVE_DATA_DIR = dataDir;
+process.env.GOLDENGATE_DATA_DIR = dataDir;
+
+const {
   isFirestoreQuotaExhausted,
   isQuotaCircuitBreakerActive,
   saveDurableJson,
   loadDurableJson,
-  resetQuotaCircuitBreakerForTests,
-  type DurableDocRef
-} from '../server/durableServerState.js';
-import { isQuotaError, isClientQuotaTripped } from '../src/services/firestoreDurableStore.js';
+  resetQuotaCircuitBreakerForTests
+} = await import('../server/durableServerState.js');
 
 // 1. Server quota error detection
 assert.equal(isFirestoreQuotaExhausted(new Error('Quota limit exceeded. Retry after quota limits are reset')), true);
@@ -31,20 +40,27 @@ const testRef: DurableDocRef = {
   fileName: 'test_lite_book_circuit_breaker.json'
 };
 
-const payload1 = { test: 'initial', atMs: Date.now() };
-const saved1 = await saveDurableJson(testRef, payload1);
-assert.equal(saved1, true);
+try {
+  const payload1 = { test: 'initial', atMs: Date.now() };
+  const saved1 = await saveDurableJson(testRef, payload1);
+  assert.equal(saved1, true);
 
-const loaded1 = await loadDurableJson<typeof payload1>(testRef);
-assert.deepEqual(loaded1, payload1);
+  const loaded1 = await loadDurableJson<typeof payload1>(testRef);
+  assert.deepEqual(loaded1, payload1);
 
-// Rapid repeat save (throttled): persists to local file mirror without error
-const payload2 = { test: 'second', atMs: Date.now() + 1000 };
-const saved2 = await saveDurableJson(testRef, payload2);
-assert.equal(saved2, true);
+  // Rapid repeat save (throttled): persists to local file mirror without error
+  const payload2 = { test: 'second', atMs: Date.now() + 1000 };
+  const saved2 = await saveDurableJson(testRef, payload2);
+  assert.equal(saved2, true);
 
-const loaded2 = await loadDurableJson<typeof payload2>(testRef);
-assert.deepEqual(loaded2, payload2);
+  const loaded2 = await loadDurableJson<typeof payload2>(testRef);
+  assert.deepEqual(loaded2, payload2);
+
+  const mirrorPath = path.join(dataDir, testRef.fileName);
+  assert.equal(fs.existsSync(mirrorPath), true, 'local mirror is written inside the isolated data dir');
+} finally {
+  fs.rmSync(dataDir, { recursive: true, force: true });
+}
 
 // Client quota tripped check works safely
 assert.equal(typeof isClientQuotaTripped(), 'boolean');

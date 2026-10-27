@@ -4,7 +4,13 @@
 import assert from 'node:assert/strict';
 import { countStrategyAndExecutionObservations, dedupeStrategyObservations } from '../src/utils/strategyObservations.js';
 import { buildLiveDiagnostics } from '../src/utils/liveDiagnostics.js';
-import { buildEodEvidenceReport, getEodDutyStatus, EOD_DUE_MINUTES } from '../server/eodEvidenceReport.js';
+import {
+  buildEodEvidenceReport,
+  filterRegressionErrorsBySessionDateET,
+  getEodDutyStatus,
+  EOD_DUE_MINUTES
+} from '../server/eodEvidenceReport.js';
+import type { RegressionErrorRecord } from '../server/regressionErrorStore.js';
 import type { EmpiricalTradeOutcome } from '../src/utils/probabilityCalibrator.js';
 
 // ---- strategyObservations ----
@@ -51,6 +57,23 @@ import type { EmpiricalTradeOutcome } from '../src/utils/probabilityCalibrator.j
   assert.equal(report.dashboard.scope, 'SESSION');
   assert.equal(report.dashboard.observedCount, 0);
   assert.ok(report.markdown.includes('MarineDrive End-of-Day Evidence Report'));
+}
+
+// ---- EOD regression-error session scoping ----
+{
+  const err = (id: string, occurredAt: string): RegressionErrorRecord => ({
+    id, occurredAt, source: 'SERVER', severity: 'ERROR', message: `boom-${id}`
+  });
+  const errors: RegressionErrorRecord[] = [
+    err('old', '2026-10-20T22:55:11.483Z'),
+    err('session-morning', '2026-10-26T14:00:00.000Z'),
+    err('session-evening', '2026-10-26T23:30:00.000Z'),
+    err('next-day', '2026-10-27T05:00:00.000Z'),
+    err('malformed', 'not-a-date')
+  ];
+  const scoped = filterRegressionErrorsBySessionDateET(errors, '2026-10-26');
+  assert.deepEqual(scoped.map((e) => e.id), ['session-morning', 'session-evening']);
+  assert.equal(filterRegressionErrorsBySessionDateET(errors, '2026-10-23').length, 0);
 }
 
 console.log('liveDiagnosticsAndEod: all assertions passed');

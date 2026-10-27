@@ -45,7 +45,7 @@ import {
   type CrossSectionalPersistedContext
 } from '../src/utils/crossSectionalResearch.js';
 import { getUsSessionBucket } from '../src/utils/decisionTimeSnapshot.js';
-import { runLiteBookCycle, isLiteBookEnabled, reapExpiredLiteBookPositions } from './marineDriveLiteStore.js';
+import { runLiteBookCycle, isLiteBookEnabled, reapExpiredLiteBookPositions, getCachedLiteBook, loadLiteBook } from './marineDriveLiteStore.js';
 import { recordSelectionCycle } from './marineDriveSelectionStore.js';
 import { candidateThesisKey } from '../src/utils/marineDriveLitePolicy.js';
 import { buildSelectionDecisionRecord } from '../src/utils/marineDriveSelectionLedger.js';
@@ -1636,6 +1636,16 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
     // Phase 2: universe + open-position symbols.
     const universe = getDynamicTradeableContractsMemo(spotIndices);
     const heldSymbols = new Set(openList().map((p) => p.symbol));
+    // LITE-book positions are managed by the same exit cycle but live in their own
+    // durable doc, so they are not in `openList()`. Without their symbols in the
+    // quote request an older LITE contract can drop out of the dynamic universe and
+    // then never receive an exit quote — it strands until expiry.
+    if (isLiteBookEnabled()) {
+      const liteDoc = getCachedLiteBook() ?? await loadLiteBook();
+      for (const p of liteDoc?.state?.positions ?? []) {
+        if (p.status === 'OPEN' && p.symbol) heldSymbols.add(p.symbol);
+      }
+    }
     const symbols = new Set<string>();
     for (const c of universe) symbols.add(c.symbol);
     for (const s of heldSymbols) symbols.add(s);

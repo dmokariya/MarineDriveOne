@@ -525,6 +525,40 @@ test('server executor: held-position symbols are never dropped by the asset filt
   resetServerAssetCacheForTests();
 });
 
+test('server executor: LITE-book held symbols are always quote-fetched for exits', async () => {
+  resetAutoTraderState();
+  resetServerExecutorForTests();
+  disarmLive();
+  setDesiredState({ running: true, mode: 'SHADOW' });
+
+  const now = Date.now();
+  const liteSymbol = 'SPY270116P00580000';
+  fs.writeFileSync(path.join(dataDir, 'marinedrive_lite_book.json'), JSON.stringify({
+    state: {
+      positions: [{
+        id: 'POS_LITE_HELD', orderId: 'LITE_HELD', symbol: liteSymbol, tradingsymbol: liteSymbol,
+        exchange: 'CBOE', direction: 'BUY', quantity: 1, lotSizeAtEntry: 1, entryPrice: 5,
+        currentPrice: 5, highestPriceReached: 5, lowestPriceReached: 5, stopLossPrice: 4.5,
+        initialStopLossPrice: 4.5, targetPrice: 5.5, trailingStopLossPrice: 4.5, status: 'OPEN',
+        mode: 'SHADOW', origin: 'AUTO', quoteSource: 'ALPACA_LIVE', instrumentToken: liteSymbol,
+        openedAtMs: now - 60_000, strategyVersion: 'VWAP_PULLBACK_V1', maxAllowedMins: 30, expiryDate: '2027-01-16'
+      }],
+      seq: 1
+    },
+    closed: [], rejections: [], buckets: {}, disposition: null, updatedAtMs: now
+  }), 'utf-8');
+
+  const requested: string[] = [];
+  setServerQuoteFetcherForTests(async (syms: string[]) => { requested.push(...syms); return emptyBundle(); });
+  process.env.MARINEDRIVE_LITE_BOOK = '1';
+  try {
+    await runServerExecutionCycle();
+  } finally {
+    delete process.env.MARINEDRIVE_LITE_BOOK;
+  }
+  assert.ok(requested.includes(liteSymbol), 'an open LITE position must always be quote-fetched so its exit can be evaluated');
+});
+
 test('server executor: an option that expires while running is reaped from the open book (no fake exit)', async () => {
   resetAutoTraderState();
   resetServerExecutorForTests();

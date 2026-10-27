@@ -67,6 +67,17 @@ export function filterOutcomesBySessionDateET(
   });
 }
 
+/** Filter regression errors to one ET trading session. Invalid timestamps fail closed. */
+export function filterRegressionErrorsBySessionDateET(
+  errors: readonly RegressionErrorRecord[],
+  sessionDate: string
+): RegressionErrorRecord[] {
+  return errors.filter((e) => {
+    const ms = Date.parse(String(e.occurredAt));
+    return Number.isFinite(ms) && etDateKey(ms) === sessionDate;
+  });
+}
+
 export interface EodEvidenceReport {
   status: EodEvidenceStatus;
   reason?: string;
@@ -358,7 +369,8 @@ export function buildEodEvidenceInput(
 ): EodEvidenceReportInput {
   const allOutcomes = (opts.outcomesOverride ?? collectOutcomesForReport(opts.userId)) as unknown as EmpiricalTradeOutcome[];
   const sessionOutcomes = filterOutcomesBySessionDateET(allOutcomes, opts.sessionDate);
-  const regressionErrors = opts.regressionErrorsOverride ?? getRegressionErrors(50);
+  const regressionErrors = opts.regressionErrorsOverride
+    ?? filterRegressionErrorsBySessionDateET(getRegressionErrors(500), opts.sessionDate);
   return {
     sessionDate: opts.sessionDate,
     userId: opts.userId,
