@@ -6,6 +6,14 @@
 import { CandleData } from '../../types';
 import { calculateEMA, calculateRSI, calculateTrueVWAP } from '../technicalIndicators';
 
+// Cached formatter: `toLocaleTimeString` rebuilds an ICU formatter on every call.
+// Resampling runs for each candidate each cycle, so rebuilding it there blocks
+// the server event loop and makes /api/health and the UI sluggish.
+const bucketTimeFormatter = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit' });
+function bucketTimeLabel(ms: number): string {
+  return bucketTimeFormatter.format(new Date(ms));
+}
+
 export interface TimeframeTrend {
   timeframe: '1m' | '5m' | '15m';
   trend: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
@@ -57,7 +65,7 @@ export function resampleCandles(candles: CandleData[], intervalMinutes: number):
     if (currentBucketStart === -1 || bucketStart !== currentBucketStart) {
       if (bucketCount > 0) {
         resampled.push({
-          time: new Date(currentBucketStart).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+          time: bucketTimeLabel(currentBucketStart),
           timestamp: currentBucketStart,
           open: currentOpen,
           high: currentHigh,
@@ -84,7 +92,7 @@ export function resampleCandles(candles: CandleData[], intervalMinutes: number):
 
   if (bucketCount > 0) {
     resampled.push({
-      time: new Date(currentBucketStart).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+      time: bucketTimeLabel(currentBucketStart),
       timestamp: currentBucketStart,
       open: currentOpen,
       high: currentHigh,

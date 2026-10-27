@@ -75,6 +75,11 @@ test('MTF Confluence: resamples 1-minute candles into 5-minute and 15-minute bar
   assert.equal(candles5m.length, 6, '30 1m candles should produce 6 5m bars');
   assert.equal(candles5m[0].open, candles1m[0].open);
   assert.equal(candles5m[0].close, candles1m[4].close);
+  assert.equal(
+    candles5m[0].time,
+    new Date(candles5m[0].timestamp).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+    'cached formatter must preserve the original time label'
+  );
 
   const candles15m = resampleCandles(candles1m, 15);
   assert.equal(candles15m.length, 2, '30 1m candles should produce 2 15m bars');
