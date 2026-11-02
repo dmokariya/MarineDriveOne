@@ -239,3 +239,11 @@ He also decided MarineDrive will be self-hosted, not deployed to Cloud Run. That
 
 What remains uncertain: the leave-safe flow has not been clicked through by the operator, and the paper positions held at the time had no stored stops or targets, so "keep positions" would have left them unmanaged. That needs an explicit decision before the next open.
 
+## 2026-11-02 — One Last 10-Session Run, With the Bar Written First
+
+Dinesh said the project is starting to feel like nonsense: many days, a lot of build effort, no proof and no real winning trades. He asked whether to close it. The honest baseline supports the frustration rather than dismissing it: 11,729 trusted SHADOW outcomes since 2026-09-22 net **−$78,509.81**, average **−$6.69** per trade, **−0.28R**, win rate **33.7%**, and every one of the last ten recorded sessions lost money. None of that is a recording bug — the trusted-evidence gate is intact and the evidence-chain tests pass. It is the actual measured result so far.
+
+Decision: do not close on mood, and do not keep building on hope. Run **one bounded 10-session SHADOW experiment with the pass/fail bar written down before it starts** (`docs/verification/SHADOW_RUN_2026-11-06_PREREG.md`). It cannot start until the already-running `NO_TARGET` exit-policy A/B is read out on 2026-11-05 16:30 ET, because mixing two exit policies would make the sample uninterpretable. The commit and exit policy are frozen for the window; only evidence-blocking fixes are allowed, and each must be logged. The run passes only with at least 30 new trusted outcomes, at least 95% complete entry/exit proof, and a **positive** new-sample average net P&L with a win rate at or above the 33.7% baseline. If it passes, that earns one small supervised Paper/Live evaluation — not Live sizing. If it fails, or produces too few trustworthy outcomes to judge, the trading-product hypothesis is closed or shelved.
+
+What remains uncertain: whether the system can even produce 30 clean trusted outcomes in 10 sessions (the latest period was heavily negative and 19 positions were open), and whether the loss is a strategy problem or still an exit/quote-artifact problem. Also noted: the 2,000-row durable mirror is stale (newest row 2026-10-08) even though the SQLite store is live through today, so the baseline deliberately used SQLite.
+
