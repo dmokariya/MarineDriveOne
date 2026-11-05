@@ -90,7 +90,7 @@ const PositionsTableBase: React.FC<PositionsTableProps> = ({
             // A position adopted from the shared broker account that this app did
             // not open. It stays visible for truth, but no desk action may close a
             // book another app owns (F-11: broker truth before closure).
-            const isExternal = pos.ownership === 'EXTERNAL';
+            const isExternal = pos.mode === 'LIVE' && pos.ownership !== 'MD';
 
             return (
               <tr

@@ -35,7 +35,15 @@ export const LiveBookStrip: React.FC = () => {
         <div className="grid gap-1 text-[11px]">
           {book.positions.map((p) => (
             <div key={p.id} className="flex justify-between rounded border border-slate-800 bg-slate-900 px-2 py-1">
-              <span className="font-bold text-slate-200 flex items-center gap-1">{p.symbol} <span className="text-slate-500">{p.direction}</span><MarketBiasBadge symbol={p.symbol} direction={p.direction} /></span>
+              <span className="font-bold text-slate-200 flex items-center gap-1">
+                {p.symbol} <span className="text-slate-500">{p.direction}</span>
+                {p.ownership === 'EXTERNAL' && (
+                  <span className="rounded border border-slate-600 bg-slate-800 px-1 text-[8px] font-black text-slate-300" title="Shared-account position not opened by MarineDrive; display-only and excluded from learning.">
+                    EXTERNAL
+                  </span>
+                )}
+                <MarketBiasBadge symbol={p.symbol} direction={p.direction} />
+              </span>
               <span className="tabular-nums text-slate-300">qty {p.quantity} · {p.entryPrice} → {p.currentPrice} · <span className={p.unrealizedPnL >= 0 ? 'text-emerald-300' : 'text-rose-300'}>${p.unrealizedPnL.toFixed(2)}</span></span>
             </div>
           ))}
@@ -45,7 +53,9 @@ export const LiveBookStrip: React.FC = () => {
         <div className="text-[10px] text-amber-300">Unmanaged broker positions: {book.unmanaged.slice(0, 5).map((u) => `${u.symbol} ${u.direction} ${u.quantity}`).join(', ')}{book.unmanaged.length > 5 ? ' …' : ''}</div>
       )}
       {book.closedByReconciliation.length > 0 && (
-        <div className="text-[10px] text-slate-500">Reconciled-closed: {book.closedByReconciliation.slice(-5).map((c) => c.symbol).join(', ')}</div>
+        <div className="text-[10px] text-slate-500">
+          Reconciled-closed: {book.closedByReconciliation.slice(-5).map((c) => `${c.symbol}${c.ownership === 'EXTERNAL' ? ' (external)' : ''}`).join(', ')}
+        </div>
       )}
     </section>
   );

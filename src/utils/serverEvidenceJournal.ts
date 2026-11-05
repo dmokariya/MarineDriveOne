@@ -51,6 +51,9 @@ export function mapServerOutcomeToJournalRecord(o: any): QuantTradeRecord {
     lessonLearned: '',
     verificationStatus,
     origin: o.origin || 'AUTO',
+    // Server outcomes are this app's own executor evidence unless explicitly
+    // tagged otherwise. EXTERNAL rows stay visible but are never learning input.
+    ownership: o.ownership === 'EXTERNAL' ? 'EXTERNAL' : 'MD',
     quoteSource: typeof o.quoteSource === 'string' ? o.quoteSource : undefined,
     // Prediction version is a MODEL version, not the evidence-config generation.
     // Server outcomes do not persist a prediction version, so this stays undefined

@@ -14,9 +14,10 @@ export interface ServerLiveBookView {
     currentPrice: number;
     unrealizedPnL: number;
     isPaper?: boolean;
+    ownership?: 'MD' | 'EXTERNAL';
   }>;
-  unmanaged: Array<{ symbol: string; direction: string; quantity: number; reason: string }>;
-  closedByReconciliation: Array<{ symbol: string; closedAtMs: number; reason: string }>;
+  unmanaged: Array<{ symbol: string; direction: string; quantity: number; reason: string; ownership?: 'MD' | 'EXTERNAL' }>;
+  closedByReconciliation: Array<{ symbol: string; closedAtMs: number; reason: string; ownership?: 'MD' | 'EXTERNAL' }>;
   updatedAtMs: number;
   lastReconcileAtMs: number;
   lastReconcileError: string | null;

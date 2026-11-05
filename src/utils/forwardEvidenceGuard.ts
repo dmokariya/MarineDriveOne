@@ -17,6 +17,7 @@ import type { EmpiricalTradeOutcome } from './probabilityCalibrator.js';
 export interface ForwardProvenanceView {
   id?: unknown;
   origin?: unknown;
+  ownership?: unknown;
   provenance?: unknown;
   evidenceProvenance?: unknown;
   evidenceClass?: unknown;
@@ -72,6 +73,10 @@ export function nonForwardProvenanceReason(record: ForwardProvenanceView | null 
 
   const origin = upper(record.origin);
   if (origin && (NON_FORWARD_ORIGINS.has(origin) || origin.startsWith('BACKTEST'))) return `origin=${origin}`;
+
+  // Shared Alpaca account: another app's position/order is never MarineDrive
+  // forward evidence, even if it carries otherwise-valid broker fills.
+  if (upper(record.ownership) === 'EXTERNAL') return 'ownership=EXTERNAL';
 
   const provenance = upper(record.provenance ?? record.evidenceProvenance ?? record.evidenceClass);
   if (provenance && NON_FORWARD_PROVENANCE.has(provenance)) return `provenance=${provenance}`;

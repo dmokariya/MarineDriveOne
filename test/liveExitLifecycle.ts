@@ -30,7 +30,8 @@ async function fixture(server = false) {
   const fake = new DelayedFillBroker({ positions: { [symbol]: 10 }, lastPrice: 94 });
   resetAlpacaServerAdapter(fake as any);
   const meta = { symbol, direction: 'BUY' as const, quantity: 10, stopLossPrice: 95, targetPrice: 110,
-    orderId: null, openedAtMs: Date.now(), origin: server ? 'SERVER' as const : 'BROWSER' as const };
+    orderId: null, openedAtMs: Date.now(), origin: server ? 'SERVER' as const : 'BROWSER' as const,
+    ownership: 'MD' as const };
   if (server) await upsertLivePositionMeta(meta);
   else await saveLivePositions([meta]);
   return { fake, symbol, held: async () => (await loadLivePositions()).some((p) => p.symbol === symbol) };

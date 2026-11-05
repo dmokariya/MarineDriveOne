@@ -112,6 +112,22 @@ test('B4: a canceled provider order is NOT protection and is replaced', async ()
   assert.equal(fake.workingProtection('AAPL').length, 1, 'protection restored');
 });
 
+test('B4: browser EXTERNAL/unknown metadata is never managed by the server', async () => {
+  const fake = new FakeAlpaca({ positions: { EXTERNAL_META: 10, UNKNOWN_META: 5 }, lastPrice: 80 });
+  install(fake);
+  await saveLivePositions([
+    { symbol: 'EXTERNAL_META', direction: 'BUY', quantity: 10, stopLossPrice: 95, targetPrice: 110, orderId: null, openedAtMs: Date.now(), origin: 'BROWSER', ownership: 'EXTERNAL' },
+    { symbol: 'UNKNOWN_META', direction: 'BUY', quantity: 5, stopLossPrice: 95, targetPrice: 110, orderId: null, openedAtMs: Date.now(), origin: 'BROWSER' }
+  ]);
+  const metas = await loadLivePositions();
+  assert.equal(metas.some((p) => p.symbol === 'EXTERNAL_META'), false, 'explicit external is not adopted');
+  assert.equal(metas.some((p) => p.symbol === 'UNKNOWN_META'), false, 'missing ownership fails closed');
+
+  const result = await runLiveExitMonitorCycle();
+  assert.equal(result.placed, 0, 'no external metadata reaches the exit monitor');
+  assert.equal(fake.placeCalls, 0);
+});
+
 test('B4: broker flat → no protection is left behind', async () => {
   const fake = new FakeAlpaca({ positions: { AAPL: 10 } });
   install(fake);
@@ -250,6 +266,10 @@ test('B5: emergency flatten is reduce-only, arm-independent and submits nothing 
   install(fake);
   resetLiveArm();
   disarmLive();
+  await saveLivePositions([
+    { symbol: 'AAPL260918C00150000', direction: 'BUY', quantity: 10, stopLossPrice: 95, targetPrice: 110, orderId: null, openedAtMs: Date.now(), origin: 'SERVER' },
+    { symbol: 'MSFT', direction: 'SELL', quantity: 4, stopLossPrice: 105, targetPrice: 90, orderId: null, openedAtMs: Date.now(), origin: 'SERVER' }
+  ]);
 
   const result = await runEmergencyFlatten();
   assert.equal(result.submitted, 2, 'every held symbol is flattened');
@@ -266,10 +286,24 @@ test('B5: emergency flatten is reduce-only, arm-independent and submits nothing 
 test('B5: flatten twice concurrently joins one run (no double flatten)', async () => {
   const fake = new FakeAlpaca({ positions: { 'AAPL260918C00150000': 10 } });
   install(fake);
+  await saveLivePositions([{ symbol: 'AAPL260918C00150000', direction: 'BUY', quantity: 10, stopLossPrice: 95, targetPrice: 110, orderId: null, openedAtMs: Date.now(), origin: 'SERVER', ownership: 'MD' }]);
   const [a, b] = await Promise.all([runEmergencyFlatten(), runEmergencyFlatten()]);
   assert.equal(a.submitted, 1);
   assert.equal(b.submitted, 1);
   assert.equal(fake.placeCalls, 1, 'one economic flatten, observed by both callers');
+});
+
+test('B5: external/shared-account positions are never flattened by default', async () => {
+  const fake = new FakeAlpaca({ positions: { EXTERNAL_ONLY: 7 } });
+  install(fake);
+  const blocked = await runEmergencyFlatten();
+  assert.equal(blocked.submitted, 0, 'another app’s book is not flattened');
+  assert.equal(blocked.results[0]?.status, 'SKIPPED_EXTERNAL');
+  assert.equal(fake.placeCalls, 0);
+
+  const forced = await runEmergencyFlatten({ includeExternal: true });
+  assert.equal(forced.submitted, 1, 'an explicit full-account flatten is still possible');
+  assert.equal(fake.placeCalls, 1);
 });
 
 test('B5: flatten with an unverified broker read fails closed and never guesses', async () => {

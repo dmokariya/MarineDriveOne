@@ -720,24 +720,27 @@ export function useAlpacaHttpSync({
           setPositions((prev) => mergeAutomaticLiveSnapshot(prev, broker, authority));
         }
 
-        // F-08 prerequisite: push LIVE position metadata to the server so it can
-        // observe exit levels even when no browser is attached (observability
-        // only; the server places no LIVE orders yet).
-        if (localLive.length > 0) {
+        // F-08: push only LIVE positions this app provably opened. EXTERNAL
+        // positions stay in broker truth for display but must never become
+        // server-managed exit/protection metadata. Sending the (possibly empty)
+        // owned set also clears stale browser rows on the server.
+        if (res.ok) {
+          const managedLive = localLive.filter((p) => p.mode === 'LIVE' && p.ownership === 'MD');
           void (async () => {
             try {
               await fetch('/api/alpaca/live-positions/sync', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', ...(await getOperatorAuthHeaders()) },
                 body: JSON.stringify({
-                  positions: localLive.map((p) => ({
+                  positions: managedLive.map((p) => ({
                     symbol: p.symbol,
                     direction: p.direction,
                     quantity: p.quantity,
                     stopLossPrice: p.stopLossPrice ?? null,
                     targetPrice: p.targetPrice ?? null,
                     orderId: p.orderId ?? null,
-                    openedAtMs: p.openedAtMs ?? Date.now()
+                    openedAtMs: p.openedAtMs ?? Date.now(),
+                    ownership: p.ownership
                   }))
                 })
               });

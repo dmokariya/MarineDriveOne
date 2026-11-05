@@ -85,6 +85,19 @@ const loadedJournal = getQuantTradeJournal();
 assert.ok(loadedJournal.length <= MAX_JOURNAL_RECORDS, `Journal length (${loadedJournal.length}) must be capped at ${MAX_JOURNAL_RECORDS}`);
 assert.equal(loadedJournal[0].symbol, 'NIFTY26AUG24500CE');
 
+// Shared-account guard: an EXTERNAL LIVE position is never journaled as learning evidence.
+const externalPos = {
+  ...mockPos,
+  id: 'pos-external-spy',
+  orderId: 'ALPACA-SPY',
+  symbol: 'SPY',
+  mode: 'LIVE' as const,
+  ownership: 'EXTERNAL' as const
+};
+const beforeExternal = getQuantTradeJournal().length;
+assert.equal(recordClosedTradeToJournal(externalPos, 'MANUAL_CLEARED_DESK'), null, 'external LIVE is not journaled');
+assert.equal(getQuantTradeJournal().length, beforeExternal, 'external close does not change the learning journal');
+
 // 2. Verify probabilityCalibrator MAX_EMPIRICAL_OUTCOMES_RETENTION overflow protection
 assert.equal(MAX_EMPIRICAL_OUTCOMES_RETENTION, 500, 'MAX_EMPIRICAL_OUTCOMES_RETENTION must be 500');
 clearStoredEmpiricalOutcomes();

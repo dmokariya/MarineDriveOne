@@ -46,13 +46,15 @@ const OrderHistoryTableBase: React.FC<OrderHistoryTableProps> = ({
             const q = lookupLiveQuote(ord.symbol, ord.tradingsymbol, quotes);
             const ltp = q && q.lastPrice > 0 ? q.lastPrice : ord.price;
             const { pnlVal, pnlPct } = calculateRealtimePnL(ord.price, ltp, ord.quantity, ord.side);
+            const isExternal = ord.mode === 'LIVE' && ord.ownership !== 'MD';
             const isBrokerVerified = Boolean(
               ord.brokerOrderId &&
               ord.fillPrice &&
               ord.fillPrice > 0 &&
               ord.quoteSource &&
               ord.timestamp &&
-              ord.mode === 'LIVE'
+              ord.mode === 'LIVE' &&
+              !isExternal
             );
             const isVerifiedShadow = Boolean(
               ord.mode === 'SHADOW' &&
@@ -62,7 +64,10 @@ const OrderHistoryTableBase: React.FC<OrderHistoryTableProps> = ({
             let verificationStatus = 'Estimated';
             let badgeStyle = 'bg-purple-950 text-purple-300 border-purple-500/50';
 
-            if (isBrokerVerified || ord.verificationStatus === 'BROKER_CONFIRMED') {
+            if (isExternal) {
+              verificationStatus = 'External';
+              badgeStyle = 'bg-slate-900 text-slate-300 border-slate-600';
+            } else if (isBrokerVerified || ord.verificationStatus === 'BROKER_CONFIRMED') {
               verificationStatus = 'Broker-confirmed';
               badgeStyle = 'bg-emerald-950 text-emerald-300 border-emerald-500/50';
             } else if (isVerifiedShadow || ord.verificationStatus === 'VERIFIED_SHADOW') {
@@ -82,6 +87,14 @@ const OrderHistoryTableBase: React.FC<OrderHistoryTableProps> = ({
                     <span className="text-[8px] px-1 py-0.2 rounded bg-gray-800 text-gray-300 font-mono">
                       {ord.origin || 'AUTO'}
                     </span>
+                    {isExternal && (
+                      <span
+                        className="text-[8px] px-1 py-0.2 rounded bg-slate-800 text-slate-300 font-mono"
+                        title="Not opened by MarineDrive; shared Alpaca account. Excluded from learning."
+                      >
+                        EXTERNAL
+                      </span>
+                    )}
                     {ord.entryOrderId && (
                       <span className="text-[7.5px] text-cyan-400 font-mono">Reconciled: {ord.entryOrderId}</span>
                     )}

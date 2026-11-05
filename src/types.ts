@@ -79,6 +79,8 @@ export interface TradeOrder {
   timestampMs?: number;
   latencyMs: number;
   origin: OrderOriginDisplay;
+  /** LIVE provenance: MD = this app's md- order; EXTERNAL = shared-account/other app. */
+  ownership?: 'MD' | 'EXTERNAL';
   strategyVersion: string;
   signalId?: string;
   expiresAtMs?: number;

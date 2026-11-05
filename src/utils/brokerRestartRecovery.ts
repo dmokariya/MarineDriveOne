@@ -94,6 +94,8 @@ export function reconstructPositionsFromBrokerSnapshot(
         status: 'OPEN',
         mode: 'LIVE',
         isPaper: false,
+        // Cold-start orphan: no local md- lineage, so another app or manual.
+        ownership: 'EXTERNAL',
         expectedTimeHorizon: 'Broker-synced position (entry time and risk controls unverified)',
         autoTimeStopEnabled: false,
         autoTrailingStopEnabled: false

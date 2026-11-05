@@ -51,6 +51,8 @@ export interface LiveReconciledClose {
   symbol: string;
   closedAtMs: number;
   reason: string;
+  /** Provenance at close time; EXTERNAL closes are audit-only, never learning. */
+  ownership?: 'MD' | 'EXTERNAL';
 }
 
 export interface LiveUnmanagedPosition {
@@ -58,6 +60,7 @@ export interface LiveUnmanagedPosition {
   direction: string;
   quantity: number;
   reason: string;
+  ownership?: 'MD' | 'EXTERNAL';
 }
 
 export interface LiveBookDoc {
@@ -159,7 +162,13 @@ export function reconcileLiveBookSnapshot(prev: LiveBookDoc, snapshot: LiveBroke
   const closed: LiveReconciledClose[] = [];
   for (const before of prev.positions) {
     if (byId.has(before.id)) continue;
-    closed.push({ id: before.id, symbol: before.symbol, closedAtMs: nowMs, reason: 'BROKER_FLAT_RECONCILED' });
+    closed.push({
+      id: before.id,
+      symbol: before.symbol,
+      closedAtMs: nowMs,
+      reason: 'BROKER_FLAT_RECONCILED',
+      ownership: before.ownership ?? 'EXTERNAL'
+    });
   }
 
   // Unmanaged: broker positions that were not tracked in the prior book. This is
@@ -168,7 +177,13 @@ export function reconcileLiveBookSnapshot(prev: LiveBookDoc, snapshot: LiveBroke
   const unmanaged: LiveUnmanagedPosition[] = opened.length > 0
     ? mapped
       .filter((p) => !priorIds.has(p.id))
-      .map((p) => ({ symbol: p.symbol, direction: p.direction, quantity: p.quantity, reason: 'BROKER_POSITION_WITHOUT_LOCAL_TRACKING' }))
+      .map((p) => ({
+        symbol: p.symbol,
+        direction: p.direction,
+        quantity: p.quantity,
+        reason: 'BROKER_POSITION_WITHOUT_LOCAL_TRACKING',
+        ownership: p.ownership ?? 'EXTERNAL'
+      }))
     : [];
 
   const mappedOrders = snapshot.orders

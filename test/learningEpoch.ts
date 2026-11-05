@@ -76,6 +76,14 @@ test('epoch gating does not weaken verified/unverified separation', () => {
   resetLearningEpochForTests();
 });
 
+test('shared-account EXTERNAL fills are never trusted learning evidence', () => {
+  setLearningEpochForTests(EPOCH);
+  const external = liveOutcome({ ownership: 'EXTERNAL' });
+  assert.equal(isTrustedLearningOutcome(external), false, 'the trust gate rejects external provenance');
+  assert.equal(isForwardLearningEligible(external), false, 'forward eligibility rejects external provenance');
+  resetLearningEpochForTests();
+});
+
 test('post-epoch backtest/replay provenance cannot become forward-learning evidence', () => {
   setLearningEpochForTests(EPOCH);
   const backtest = liveOutcome({ provenance: 'BACKTEST', id: 'backtest-epoch-1' });

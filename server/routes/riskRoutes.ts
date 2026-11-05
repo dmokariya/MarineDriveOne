@@ -36,10 +36,14 @@ export function registerRiskRoutes(app: Express, requireTerminalAuth: RequestHan
     const symbols = Array.isArray(req.body?.symbols)
       ? (req.body.symbols as unknown[]).map((s) => String(s)).slice(0, 50)
       : undefined;
-    void runEmergencyFlatten({ symbols, reason: `operator:${userId}` })
+    // Default false: a shared Alpaca account must not lose another app's book.
+    // A true value is an explicit full-account liquidation by an authorised
+    // operator and is recorded in the flatten result/reason.
+    const includeExternal = req.body?.includeExternal === true;
+    void runEmergencyFlatten({ symbols, includeExternal, reason: `operator:${userId}` })
       .then((result) => {
         console.log(
-          `[Emergency Flatten] operator=${userId} submitted=${result.submitted} alreadyFlat=${result.alreadyFlat} failed=${result.failed}`
+          `[Emergency Flatten] operator=${userId} includeExternal=${includeExternal} submitted=${result.submitted} alreadyFlat=${result.alreadyFlat} failed=${result.failed}`
         );
         res.json({ success: result.failed === 0, ...result });
       })

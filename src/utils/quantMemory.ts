@@ -50,6 +50,8 @@ export interface QuantTradeRecord {
   predictionVersion?: string;
   lessonLearned: string;
   origin?: OrderOrigin; // 'MANUAL' | 'AUTO'
+  /** Evidence provenance: EXTERNAL broker positions are not learning evidence. */
+  ownership?: 'MD' | 'EXTERNAL';
   signalId?: string;
   decisionId?: string;
   brokerOrderId?: string;
@@ -281,6 +283,10 @@ export function normalizeEmpiricalMarketRegime(regime?: string): 'BULLISH_TREND'
 }
 
 export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: string): QuantTradeRecord | null {
+  // Shared-account guard: a LIVE position this app did not open (or whose
+  // ownership could not be proven) must never become MarineDrive learning
+  // evidence, even if it disappears from the broker. Fail closed on unknown.
+  if (pos.mode === 'LIVE' && pos.ownership !== 'MD') return null;
   const currentJournal = getQuantTradeJournal();
   
   const isOption = isOptionSymbol(pos.symbol) || isOptionSymbol(pos.tradingsymbol);
@@ -444,6 +450,7 @@ export function recordClosedTradeToJournal(pos: ActivePosition, exitReason: stri
     winProbabilityPctAtEntry: typeof pos.winProbabilityPct === 'number' && !isNaN(pos.winProbabilityPct) ? pos.winProbabilityPct : 0,
     lessonLearned: lesson,
     origin: pos.origin || 'MANUAL',
+    ownership: pos.ownership,
     predictionCapturedAtMs: Number(pos.openedAtMs) || undefined,
     predictionVersion: pos.entryTimeContext?.predictionVersion,
     signalId: pos.signalId,

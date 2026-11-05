@@ -74,6 +74,7 @@ export function mapAlpacaOrder(o: Record<string, unknown>): TradeOrder {
   const hasFilled = Number.isFinite(filledMs);
   const latencyMs = hasSubmitted && hasFilled && filledMs >= submittedMs ? filledMs - submittedMs : 0;
   const brokerMs = hasFilled ? filledMs : hasSubmitted ? submittedMs : undefined;
+  const clientOrderId = String(o.client_order_id ?? '').trim().toLowerCase();
   return {
     id: String(o.id ?? `ord-${Date.now()}`),
     symbol: String(o.symbol ?? '').toUpperCase(),
@@ -90,6 +91,10 @@ export function mapAlpacaOrder(o: Record<string, unknown>): TradeOrder {
     latencyMs,
     mode: 'LIVE',
     origin: 'UNKNOWN',
+    // Shared-account provenance: only our md- client ids are MarineDrive orders.
+    // Anything else (Butterfly OptionFlow/..., manual) is external and must not
+    // be counted as MarineDrive order/learning evidence.
+    ownership: clientOrderId.startsWith('md-') ? 'MD' : 'EXTERNAL',
     strategyVersion: 'BROKER_SYNC',
     verificationStatus: 'UNVERIFIED'
   };

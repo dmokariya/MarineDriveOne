@@ -69,7 +69,10 @@ const ContractSparklineBase: React.FC<ContractSparklineProps> = ({
   const tradeEvents = useMemo(() => {
     const symUpper = symbol.toUpperCase();
     const activePos = positions.filter((p) => p.symbol.toUpperCase() === symUpper);
-    const relatedOrders = (orderHistory || []).filter((o) => (o.symbol || o.tradingsymbol || '').toUpperCase() === symUpper);
+    const relatedOrders = (orderHistory || []).filter(
+      (o) => (o.symbol || o.tradingsymbol || '').toUpperCase() === symUpper
+        && !(o.mode === 'LIVE' && o.ownership !== 'MD')
+    );
     const signal = liveSignals.find((s) => s.symbol.toUpperCase() === symUpper);
 
     return {

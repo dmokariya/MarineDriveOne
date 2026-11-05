@@ -95,6 +95,9 @@ export function isTrustedLearningOutcome(outcome: EmpiricalTradeOutcome): boolea
   // Fail closed at the gate itself: LITE-book evidence is research-only and must
   // never enter FULL trusted learning, even if it somehow carries verified fields.
   if ((outcome as { book?: string }).book === 'LITE') return false;
+  // Shared-account provenance: another app's broker fill is audit-only. This is
+  // deliberately independent of the UI/desk ownership guard.
+  if ((outcome as { ownership?: string }).ownership === 'EXTERNAL') return false;
   if (!isAfterLearningEpoch(outcome.timestampMs)) return false;
   if (outcome.executionQuality?.includes('OFF_HOURS')) return false;
   if (outcome.marketRegime === 'UNKNOWN') return false;

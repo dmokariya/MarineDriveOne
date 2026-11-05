@@ -23,6 +23,12 @@ export interface LivePositionMeta {
    * with no browser attached. They are never erased by a browser snapshot push.
    */
   origin?: 'SERVER' | 'BROWSER';
+  /**
+   * Broker-position ownership. Only MD rows may be protected or exited by this
+   * desk. EXTERNAL (shared Alpaca account / manual) rows are display-only.
+   * Fail closed on missing/unknown ownership.
+   */
+  ownership?: 'MD' | 'EXTERNAL';
 }
 
 const REF: DurableDocRef = {
@@ -42,6 +48,7 @@ function sanitize(raw: unknown): LivePositionMeta | null {
   const direction = String(r.direction || '').toUpperCase() === 'SELL' ? 'SELL' : 'BUY';
   const stop = Number(r.stopLossPrice);
   const target = Number(r.targetPrice);
+  const origin = r.origin === 'SERVER' ? 'SERVER' : 'BROWSER';
   return {
     symbol,
     direction,
@@ -50,15 +57,22 @@ function sanitize(raw: unknown): LivePositionMeta | null {
     targetPrice: Number.isFinite(target) && target > 0 ? target : null,
     orderId: typeof r.orderId === 'string' ? r.orderId : null,
     openedAtMs: Number.isFinite(Number(r.openedAtMs)) ? Number(r.openedAtMs) : Date.now(),
-    origin: r.origin === 'SERVER' ? 'SERVER' : 'BROWSER'
+    origin,
+    // Server-owned metadata is by construction opened by this app. Browser rows
+    // must prove ownership explicitly; unknown is never treated as ours.
+    ownership: r.ownership === 'MD' || origin === 'SERVER' ? 'MD' : 'EXTERNAL'
   };
 }
 
 /** Replace the browser-pushed LIVE-position set. Server-owned rows are preserved. */
 export async function saveLivePositions(rawPositions: unknown): Promise<number> {
-  const incoming = Array.isArray(rawPositions)
+  const parsed = Array.isArray(rawPositions)
     ? rawPositions.map(sanitize).filter((p): p is LivePositionMeta => p !== null).slice(0, MAX_POSITIONS)
     : [];
+  // Only positions provably opened by this app may be managed/learning inputs.
+  // EXTERNAL rows stay in the broker/book for display but never enter this
+  // server-owned management metadata.
+  const incoming = parsed.filter((p) => p.ownership === 'MD');
   // The browser is an OBSERVER, not canonical truth. A browser refresh/reconnect
   // must never erase the server's own management metadata for a LIVE position
   // (Part C: no valid position disappears because of browser state).
@@ -82,8 +96,9 @@ export async function saveLivePositions(rawPositions: unknown): Promise<number> 
  */
 export async function upsertLivePositionMeta(meta: LivePositionMeta): Promise<LivePositionMeta> {
   const row: LivePositionMeta = {
-    ...sanitize({ ...meta, origin: 'SERVER' })!,
-    origin: 'SERVER'
+    ...sanitize({ ...meta, origin: 'SERVER', ownership: 'MD' })!,
+    origin: 'SERVER',
+    ownership: 'MD'
   };
   const existing = await loadLivePositions();
   const next = [row, ...existing.filter((p) => p.symbol !== row.symbol)].slice(0, MAX_POSITIONS);
@@ -103,5 +118,16 @@ export async function removeLivePositionMeta(symbol: string): Promise<boolean> {
 
 export async function loadLivePositions(): Promise<LivePositionMeta[]> {
   const parsed = await loadDurableJson<{ positions?: LivePositionMeta[] }>(REF);
-  return Array.isArray(parsed?.positions) ? parsed!.positions!.slice(0, MAX_POSITIONS) : [];
+  if (!Array.isArray(parsed?.positions)) return [];
+  // Normalize legacy rows: server-written rows are ours; browser rows without
+  // an explicit MD proof are EXTERNAL. Management callers still check ownership
+  // explicitly, so this is defense in depth, not the only gate.
+  return parsed.positions.slice(0, MAX_POSITIONS).map((p) => {
+    const origin = p.origin === 'SERVER' ? 'SERVER' : 'BROWSER';
+    return {
+      ...p,
+      origin,
+      ownership: p.ownership === 'MD' || origin === 'SERVER' ? 'MD' : 'EXTERNAL'
+    };
+  });
 }

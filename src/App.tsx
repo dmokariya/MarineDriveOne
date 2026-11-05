@@ -547,7 +547,9 @@ export default function App() {
       if (p?.symbol) serverOpenSymbols.add(String(p.symbol).toUpperCase());
     }
   }
-  const pendingOrdersCount = orderHistory.filter((o) => o.status === 'PENDING').length;
+  const pendingOrdersCount = orderHistory.filter(
+    (o) => o.status === 'PENDING' && (o.mode !== 'LIVE' || o.ownership === 'MD')
+  ).length;
   // Nav badge must reflect the WHOLE open book: the browser's positions PLUS the
   // server executor's SHADOW positions (which never enter the browser list). Any
   // symbol already owned by the server is excluded from the browser count so a

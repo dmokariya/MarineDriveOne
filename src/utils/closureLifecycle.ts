@@ -64,10 +64,13 @@ export function findExistingClosureRecord(
  */
 export function mergeBrokerSnapshotIntoTracked(
   tracked: ActivePosition,
-  broker: Pick<ActivePosition, 'quantity' | 'currentPrice' | 'unrealizedPnL' | 'unrealizedPnLPct' | 'direction' | 'timestamp'>
+  broker: Pick<ActivePosition, 'quantity' | 'currentPrice' | 'unrealizedPnL' | 'unrealizedPnLPct' | 'direction' | 'timestamp' | 'ownership'>
 ): ActivePosition {
   return {
     ...tracked,
+    // Broker lineage is authoritative. A missing ownership is EXTERNAL
+    // (fail closed) so stale local state cannot re-enable desk actions.
+    ownership: broker.ownership ?? 'EXTERNAL',
     quantity: broker.quantity,
     currentPrice: broker.currentPrice,
     unrealizedPnL: broker.unrealizedPnL,

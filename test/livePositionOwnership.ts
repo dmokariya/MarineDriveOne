@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 const {
   classifyBrokerOwnership,
   isExternalBrokerPosition,
+  isManagedBrokerPosition,
   isMarineDriveClientOrderId
 } = await import('../src/utils/positionBook.js');
 
@@ -37,6 +38,27 @@ test('another app on the shared account is classified EXTERNAL (Butterfly Option
 test('no lineage at all is EXTERNAL (fail closed, never assume ownership)', () => {
   const [p] = classifyBrokerOwnership([opt('DIA261204C00542000')], [], []);
   assert.equal(p.ownership, 'EXTERNAL');
+  assert.equal(isExternalBrokerPosition(p), true);
+  assert.equal(isManagedBrokerPosition(p), false);
+});
+
+test('missing ownership is treated as EXTERNAL by every guard', () => {
+  const p = { symbol: 'SPY' };
+  assert.equal(isExternalBrokerPosition(p), true);
+  assert.equal(isManagedBrokerPosition(p), false);
+});
+
+test('an md- MLEG parent proves ownership for its leg symbols', () => {
+  const [p] = classifyBrokerOwnership(
+    [opt('SPY261204P00730000')],
+    [{
+      client_order_id: 'md-mleg-parent-1',
+      position_intent: 'sell_to_open',
+      legs: [{ symbol: 'SPY261204P00730000' }, { symbol: 'SPY261204P00700000' }]
+    }],
+    []
+  );
+  assert.equal(p.ownership, 'MD');
 });
 
 test('ownership is sticky once proven, so a bounded order window cannot demote it', () => {

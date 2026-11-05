@@ -40,6 +40,26 @@ export function isMarineDriveClientOrderId(value: unknown): boolean {
  * Ownership is sticky: once a symbol is provably ours, a bounded order window
  * scrolling past its entry order must not demote it to EXTERNAL.
  */
+function openingOrderSymbols(order: Record<string, unknown>): string[] {
+  if (!isMarineDriveClientOrderId(order?.client_order_id)) return [];
+  const intent = String(order?.position_intent ?? '').toLowerCase();
+  // Unknown intent (legacy orders) is accepted; an explicit exit intent is not.
+  if (intent && !intent.endsWith('_to_open')) return [];
+  const symbols = new Set<string>();
+  const add = (value: unknown) => {
+    const symbol = String(value ?? '').trim().toUpperCase();
+    if (symbol) symbols.add(symbol);
+  };
+  add(order?.symbol);
+  // Alpaca MLEG parents carry no top-level symbol and children carry their own
+  // UUID client ids. The md- parent is the opening lineage for every leg.
+  const legs = Array.isArray(order?.legs) ? order.legs : [];
+  for (const leg of legs) {
+    if (leg && typeof leg === 'object') add((leg as Record<string, unknown>).symbol);
+  }
+  return [...symbols];
+}
+
 export function classifyBrokerOwnership<T extends PositionOwnershipFields>(
   brokerPositions: readonly T[],
   rawBrokerOrders: readonly Record<string, unknown>[] = [],
@@ -47,12 +67,7 @@ export function classifyBrokerOwnership<T extends PositionOwnershipFields>(
 ): Array<T & { ownership: PositionOwnership }> {
   const openedByThisApp = new Set<string>();
   for (const order of rawBrokerOrders) {
-    if (!isMarineDriveClientOrderId(order?.client_order_id)) continue;
-    const intent = String(order?.position_intent ?? '').toLowerCase();
-    // Unknown intent (legacy orders) is accepted; an explicit exit intent is not.
-    if (intent && !intent.endsWith('_to_open')) continue;
-    const symbol = String(order?.symbol ?? '').toUpperCase();
-    if (symbol) openedByThisApp.add(symbol);
+    for (const symbol of openingOrderSymbols(order)) openedByThisApp.add(symbol);
   }
   const previouslyOwned = new Set(
     previousPositions
@@ -66,9 +81,14 @@ export function classifyBrokerOwnership<T extends PositionOwnershipFields>(
   });
 }
 
-/** True for a broker position this app did not open: display-only, never exit-able. */
+/** True only for a broker position this app opened (fail closed when unknown). */
+export function isManagedBrokerPosition(p: PositionOwnershipFields): boolean {
+  return p.ownership === 'MD';
+}
+
+/** True for any broker position that is not provably ours: display-only, never exit-able. */
 export function isExternalBrokerPosition(p: PositionOwnershipFields): boolean {
-  return p.ownership === 'EXTERNAL';
+  return p.ownership !== 'MD';
 }
 
 /** True only for simulated Shadow positions (never for broker-held positions). */

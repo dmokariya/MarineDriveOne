@@ -64,7 +64,7 @@ export const PositionsDeskScreen: React.FC<PositionsDeskScreenProps> = ({
             ['SERVER CYCLES', String(serverExecutor?.cycleCount ?? 0)],
             ['SHADOW OPEN', String(serverExecutor?.openPositionCount ?? 0)],
             ['BROKER/BROWSER OPEN', String(positions.length)],
-            ['PENDING ORDERS', String(orderHistory.filter(o=>o.status==='PENDING').length)],
+            ['PENDING ORDERS', String(orderHistory.filter(o=>o.status==='PENDING' && (o.mode!=='LIVE' || o.ownership==='MD')).length)],
             ['RECONCILIATION', serverAutoTrader?.reconciliationClean === true ? 'CLEAN' : serverAutoTrader?.reconciliationClean === false ? 'BLOCKED' : 'UNKNOWN'],
             ['FEED AGE', serverAutoTrader?.feedAgeMs == null ? 'UNKNOWN' : `${Math.round(serverAutoTrader.feedAgeMs/1000)}s`]
           ].map(([k,v])=><div key={k} className="rounded border border-slate-800 bg-slate-900 p-2"><div className="text-[10px] text-slate-500">{k}</div><div className="font-bold text-slate-100 truncate">{v}</div></div>)}

@@ -142,7 +142,9 @@ export async function reconcileAlpacaProviderProtection(nowMs = Date.now()): Pro
   const adapter = getAlpacaServerAdapter();
   if (!adapter.hasCredentials()) return read();
 
-  const metas = await loadLivePositions();
+  // Shared-account guard: provider protection may only be placed on positions
+  // this app provably opened. EXTERNAL rows are display-only.
+  const metas = (await loadLivePositions()).filter((p) => p.ownership === 'MD');
 
   // Broker is truth for both exposure size and DIRECTION. Metadata direction is
   // only a hint: protection/exit side must match the signed broker position or
@@ -164,6 +166,18 @@ export async function reconcileAlpacaProviderProtection(nowMs = Date.now()): Pro
   }
 
   const previous = new Map((await read()).map((r) => [r.symbol, r]));
+  const managedSymbols = new Set(metas.map((p) => p.symbol.toUpperCase()));
+  // Cancel protection that belongs to a position no longer provably ours. This
+  // is the upgrade/ownership-loss path: an external position must not retain a
+  // MarineDrive OCO or server exit level.
+  for (const [symbol, old] of previous) {
+    if (managedSymbols.has(symbol)) continue;
+    if (!old.providerOrderId && !old.clientOrderId) continue;
+    await cancelSupersededProtection(adapter, symbol, null, {
+      providerOrderId: old.providerOrderId,
+      clientOrderId: old.clientOrderId
+    });
+  }
   const next: ProtectionRecord[] = [];
 
   for (const p of metas) {

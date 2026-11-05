@@ -150,6 +150,8 @@ export const UnifiedPnLDashboard: React.FC<UnifiedPnLDashboardProps> = ({
     return positions.filter(p => {
       if (p.status !== 'OPEN') return false;
       if (activeBook === 'LIVE_REAL') {
+        // Shared-account guard: another app's position is not MarineDrive P&L.
+        if (p.ownership === 'EXTERNAL') return false;
         return p.mode === 'LIVE' || (!p.isPaper && p.orderId && !p.orderId.startsWith('SHADOW-'));
       } else {
         return isShadowBookPosition(p);

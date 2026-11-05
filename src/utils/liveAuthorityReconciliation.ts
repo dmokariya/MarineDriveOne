@@ -10,7 +10,7 @@ import type { ActivePosition } from '../types.js';
 
 export interface ServerLiveAuthorityView {
   positions: Array<{ id: string; symbol: string; direction?: string; quantity?: number; entryPrice?: number; currentPrice?: number; unrealizedPnL?: number; ownership?: 'MD' | 'EXTERNAL' }>;
-  closedByReconciliation: Array<{ id: string; symbol: string }>;
+  closedByReconciliation: Array<{ id: string; symbol: string; ownership?: 'MD' | 'EXTERNAL' }>;
   /**
    * False until the server has completed a real broker reconcile. An UNVERIFIED
    * book is not authority: a cold server that has never looked at the broker
@@ -85,6 +85,9 @@ export function reconcileBrowserWithServerAuthority(
     if (serverOpenSymbols.has(sym)) {
       const source = server.positions.find((sp) => sp.symbol.toUpperCase() === sym)!;
       out.push({ ...p,
+        // Server authority carries the proven ownership. Missing ownership is
+        // EXTERNAL (fail closed), never silently treated as ours.
+        ownership: source.ownership ?? 'EXTERNAL',
         direction: source.direction ? (source.direction === 'SELL' || source.direction.toUpperCase() === 'SHORT' ? 'SELL' : 'BUY') : p.direction,
         quantity: source.quantity ?? p.quantity,
         entryPrice: source.entryPrice ?? p.entryPrice,

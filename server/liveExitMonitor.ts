@@ -74,7 +74,9 @@ export async function runLiveExitMonitorCycle(nowMs: number = Date.now()): Promi
     // Live only: paper is not real capital and SHADOW has no broker position.
     if (!adapter.hasCredentials() || adapter.isPaper) return idle;
 
-    const positions = await loadLivePositions();
+    // Shared-account guard: only metadata this app provably opened may be
+    // managed. EXTERNAL rows are broker truth for display, never our book.
+    const positions = (await loadLivePositions()).filter((p) => p.ownership === 'MD');
     if (positions.length === 0) return idle;
     // Ensure broker-held protection exists before relying on the server monitor.
     // Equity OCO protection is provider-native; options remain server-managed because Alpaca does not support OCO/bracket for options.

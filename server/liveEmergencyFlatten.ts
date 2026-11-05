@@ -15,13 +15,13 @@
 
 import { getAlpacaServerAdapter } from './adapters/alpacaAdapter.js';
 import { submitReduceOnlyExit, type LiveOrderAdapter } from './serverLiveExecution.js';
-import { removeLivePositionMeta } from './livePositionStore.js';
+import { loadLivePositions, removeLivePositionMeta } from './livePositionStore.js';
 import { notify } from './alertPipeline.js';
 import { etDateKey } from '../src/utils/etClock.js';
 
 export interface EmergencyFlattenSymbolResult {
   symbol: string;
-  status: 'SUBMITTED' | 'ALREADY_FLAT' | 'SKIPPED_NO_CREDENTIALS' | 'SKIPPED_PAPER' | 'FAILED';
+  status: 'SUBMITTED' | 'ALREADY_FLAT' | 'SKIPPED_NO_CREDENTIALS' | 'SKIPPED_PAPER' | 'SKIPPED_EXTERNAL' | 'FAILED';
   brokerQuantity: number;
   submittedQuantity: number;
   clientOrderId?: string;
@@ -42,7 +42,7 @@ let inFlight: Promise<EmergencyFlattenResult> | null = null;
 
 /** Flatten every LIVE broker position (optionally filtered by symbol). */
 export function runEmergencyFlatten(
-  options: { symbols?: string[]; nowMs?: number; reason?: string } = {}
+  options: { symbols?: string[]; nowMs?: number; reason?: string; includeExternal?: boolean } = {}
 ): Promise<EmergencyFlattenResult> {
   // Concurrent emergency requests join the SAME run rather than submitting twice.
   if (inFlight) return inFlight;
@@ -53,10 +53,32 @@ export function runEmergencyFlatten(
   return run;
 }
 
-async function flattenOnce(options: { symbols?: string[]; nowMs?: number; reason?: string }): Promise<EmergencyFlattenResult> {
+async function flattenOnce(options: { symbols?: string[]; nowMs?: number; reason?: string; includeExternal?: boolean }): Promise<EmergencyFlattenResult> {
   const nowMs = options.nowMs ?? Date.now();
   const wanted = new Set((options.symbols || []).map((s) => String(s || '').toUpperCase()).filter(Boolean));
   const empty: EmergencyFlattenResult = { requestedAtMs: nowMs, symbols: [...wanted], results: [], submitted: 0, alreadyFlat: 0, failed: 0 };
+  let ownedSymbols: Set<string>;
+  try {
+    ownedSymbols = new Set(
+      (await loadLivePositions())
+        .filter((p) => p.ownership === 'MD')
+        .map((p) => p.symbol.toUpperCase())
+    );
+  } catch (err) {
+    // Cannot prove ownership, so cannot safely distinguish our book from the
+    // other app's on the shared account. Fail closed.
+    return {
+      ...empty,
+      failed: 1,
+      results: [{
+        symbol: '*',
+        status: 'FAILED',
+        brokerQuantity: 0,
+        submittedQuantity: 0,
+        reason: `ownership metadata unavailable: ${err instanceof Error ? err.message : String(err)}`
+      }]
+    };
+  }
 
   const adapter = getAlpacaServerAdapter();
   if (!adapter.hasCredentials()) {
@@ -99,6 +121,20 @@ async function flattenOnce(options: { symbols?: string[]; nowMs?: number; reason
     const symbol = String(position?.symbol || '').toUpperCase();
     if (!symbol) continue;
     if (wanted.size > 0 && !wanted.has(symbol)) continue;
+    // Shared-account guard: never flatten another app's book by default. An
+    // operator can explicitly request includeExternal for a full-account
+    // liquidation, but the normal "flatten and stop" path is owned-only.
+    if (!options.includeExternal && !ownedSymbols.has(symbol)) {
+      const signedQty = Number(position?.qty ?? 0);
+      results.push({
+        symbol,
+        status: 'SKIPPED_EXTERNAL',
+        brokerQuantity: Number.isFinite(signedQty) ? Math.abs(signedQty) : 0,
+        submittedQuantity: 0,
+        reason: 'not opened by MarineDrive; shared-account ownership guard'
+      });
+      continue;
+    }
     const signedQty = Number(position?.qty ?? 0);
     if (!Number.isFinite(signedQty) || signedQty === 0) {
       results.push({ symbol, status: 'ALREADY_FLAT', brokerQuantity: 0, submittedQuantity: 0 });

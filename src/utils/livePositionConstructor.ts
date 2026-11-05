@@ -94,6 +94,8 @@ export function constructLivePosition({
     status: 'OPEN',
     mode: 'LIVE',
     isPaper: false,
+    // This constructor only runs for a fill this app just submitted.
+    ownership: 'MD',
     origin,
     strategyVersion: resolveStrategyVersion(signal.strategyVersion),
     executionStrategyTag: signal.executionStrategyTag || 'SINGLE_DIRECTIONAL',
