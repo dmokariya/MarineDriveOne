@@ -170,4 +170,25 @@ test('unmanaged is the CURRENT exception set, not an accumulating history', asyn
   assert.equal(fourth.book.unmanaged.length, 0, 'once it is in the book it stops being an exception');
 });
 
+test('broker positions carry order-lineage ownership (shared-account guard)', async () => {
+  freshStore();
+  const prev = emptyLiveBook();
+  const foreign = reconcileLiveBookSnapshot(
+    prev,
+    snapshot([{ ...EQUITY, symbol: 'XOM' }], [{ symbol: 'XOM', client_order_id: 'OptionFlow:abc', status: 'filled' }]),
+    1000
+  );
+  assert.equal(foreign.book.positions[0].ownership, 'EXTERNAL', 'another app’s position is not ours');
+
+  const owned = reconcileLiveBookSnapshot(
+    prev,
+    snapshot([EQUITY], [{ symbol: 'AAPL', client_order_id: 'md-0123456789ab', position_intent: 'buy_to_open', status: 'filled' }]),
+    1000
+  );
+  assert.equal(owned.book.positions[0].ownership, 'MD', 'our own opening order proves ownership');
+  // Stickiness: the entry order scrolling out of the bounded window must not demote it.
+  const sticky = reconcileLiveBookSnapshot(owned.book, snapshot([EQUITY]), 2000);
+  assert.equal(sticky.book.positions[0].ownership, 'MD');
+});
+
 console.log('Live position reconciler (S2) assertions passed.');

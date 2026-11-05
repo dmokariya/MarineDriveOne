@@ -27,6 +27,7 @@
 import { loadDurableJson, saveDurableJson, type DurableDocRef } from './durableServerState.js';
 import type { ActivePosition, TradeOrder } from '../src/types.js';
 import { mapAlpacaPosition, mapAlpacaOrder } from '../src/utils/alpacaReconciliation.js';
+import { classifyBrokerOwnership } from '../src/utils/positionBook.js';
 import { getAlpacaServerAdapter } from './adapters/alpacaAdapter.js';
 
 const REF: DurableDocRef = {
@@ -141,9 +142,13 @@ export interface ReconcileResult {
  * Deterministic and idempotent for a given (prev, snapshot, nowMs).
  */
 export function reconcileLiveBookSnapshot(prev: LiveBookDoc, snapshot: LiveBrokerSnapshot, nowMs: number): ReconcileResult {
-  const mapped = snapshot.positions
-    .map((p) => mapAlpacaPosition(p as Record<string, unknown>, snapshot.isPaper ? 'PAPER' : 'LIVE'))
-    .filter((p): p is ActivePosition => p !== null);
+  const mapped = classifyBrokerOwnership(
+    snapshot.positions
+      .map((p) => mapAlpacaPosition(p as Record<string, unknown>, snapshot.isPaper ? 'PAPER' : 'LIVE'))
+      .filter((p): p is ActivePosition => p !== null),
+    snapshot.orders,
+    prev.positions
+  );
   const byId = new Map(mapped.map((p) => [p.id, p]));
 
   const priorIds = new Set(prev.positions.map((p) => p.id));

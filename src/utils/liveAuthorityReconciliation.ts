@@ -9,7 +9,7 @@
 import type { ActivePosition } from '../types.js';
 
 export interface ServerLiveAuthorityView {
-  positions: Array<{ id: string; symbol: string; direction?: string; quantity?: number; entryPrice?: number; currentPrice?: number; unrealizedPnL?: number }>;
+  positions: Array<{ id: string; symbol: string; direction?: string; quantity?: number; entryPrice?: number; currentPrice?: number; unrealizedPnL?: number; ownership?: 'MD' | 'EXTERNAL' }>;
   closedByReconciliation: Array<{ id: string; symbol: string }>;
   /**
    * False until the server has completed a real broker reconcile. An UNVERIFIED
@@ -50,6 +50,9 @@ function mapServerPosition(sp: ServerLiveAuthorityView['positions'][number]): Ac
     status: 'OPEN',
     mode: 'LIVE',
     origin: 'AUTO',
+    // Fail closed: a server-canonical position whose lineage the server did not
+    // prove belongs to another app/manual trade → display-only on this desk.
+    ownership: sp.ownership ?? 'EXTERNAL',
     expectedTimeHorizon: 'Server-canonical LIVE position (reconciled from Alpaca)',
     autoTimeStopEnabled: false,
     autoTrailingStopEnabled: false,

@@ -87,6 +87,10 @@ const PositionsTableBase: React.FC<PositionsTableProps> = ({
             const elapsedMins = metrics.holdingTimeMins;
             const maxAllowedMins = pos.maxAllowedMins || 12;
             const badges = deriveActivePositionBadges(pos);
+            // A position adopted from the shared broker account that this app did
+            // not open. It stays visible for truth, but no desk action may close a
+            // book another app owns (F-11: broker truth before closure).
+            const isExternal = pos.ownership === 'EXTERNAL';
 
             return (
               <tr
@@ -114,14 +118,18 @@ const PositionsTableBase: React.FC<PositionsTableProps> = ({
                         pos.timestamp &&
                         pos.mode === 'LIVE'
                       );
-                      const status = isBrokerVerified
+                      const status = isExternal
+                        ? 'External'
+                        : isBrokerVerified
                         ? 'Broker-confirmed'
                         : badges.verifiedShadow
                         ? 'Verified Shadow'
                         : pos.mode === 'LIVE'
                         ? 'Unverified'
                         : 'Estimated';
-                      const badgeStyle = isBrokerVerified
+                      const badgeStyle = isExternal
+                        ? 'bg-slate-900 text-slate-300 border-slate-600'
+                        : isBrokerVerified
                         ? 'bg-emerald-950 text-emerald-300 border-emerald-500/50'
                         : badges.verifiedShadow
                         ? 'bg-cyan-950 text-cyan-300 border-cyan-500/50'
@@ -130,7 +138,16 @@ const PositionsTableBase: React.FC<PositionsTableProps> = ({
                         : 'bg-purple-950 text-purple-300 border-purple-500/50';
 
                       return (
-                        <span className={`text-[8px] px-1 py-0.2 rounded font-bold border ${badgeStyle}`} title={isBrokerVerified ? `Verified Order #${pos.brokerOrderId}` : badges.verifiedShadow ? 'Entry quote, executable depth and lot size verified against live Alpaca feed' : 'Awaiting broker settlement reconciliation'}>
+                        <span
+                          className={`text-[8px] px-1 py-0.2 rounded font-bold border ${badgeStyle}`}
+                          title={isExternal
+                            ? 'Held at the shared broker account, not opened by MarineDrive. Display-only — this desk will not exit or clear it.'
+                            : isBrokerVerified
+                            ? `Verified Order #${pos.brokerOrderId}`
+                            : badges.verifiedShadow
+                            ? 'Entry quote, executable depth and lot size verified against live Alpaca feed'
+                            : 'Awaiting broker settlement reconciliation'}
+                        >
                           {status}
                         </span>
                       );
@@ -284,10 +301,11 @@ const PositionsTableBase: React.FC<PositionsTableProps> = ({
                   <div className="flex items-center justify-end space-x-1">
                     <button
                       type="button"
-                      disabled={pendingExitId !== null}
+                      disabled={pendingExitId !== null || isExternal}
                       aria-busy={pendingExitId === pos.id}
                       onClick={(e) => {
                         e.stopPropagation();
+                        if (isExternal) return;
                         if (exitInFlightRef.current || pendingExitId !== null) return;
                         exitInFlightRef.current = true;
                         setPendingExitId(pos.id);
@@ -299,11 +317,11 @@ const PositionsTableBase: React.FC<PositionsTableProps> = ({
                         });
                       }}
                       className={`font-bold px-2.5 py-1 rounded text-[9.5px] uppercase flex items-center space-x-1 shadow transition-all border ${
-                        pendingExitId !== null
+                        pendingExitId !== null || isExternal
                           ? 'bg-gray-800 text-gray-500 border-gray-700 cursor-not-allowed'
                           : 'bg-red-600/90 hover:bg-red-500 text-white active:scale-95 border-red-400/30'
                       }`}
-                      title="Send live Square-off order"
+                      title={isExternal ? 'Not opened by MarineDrive — exit it in the app that owns it' : 'Send live Square-off order'}
                     >
                       {pendingExitId === pos.id
                         ? <Loader2 className="w-3 h-3 shrink-0 animate-spin" />
@@ -313,11 +331,16 @@ const PositionsTableBase: React.FC<PositionsTableProps> = ({
 
                     {onForceRemovePosition && (
                       <button
-                        onClick={(e) => { e.stopPropagation(); onForceRemovePosition(pos); }}
-                        className="bg-[#1F2937] hover:bg-[#374151] text-gray-300 hover:text-white font-bold px-1.5 py-1 rounded text-[9px] uppercase flex items-center space-x-0.5 border border-gray-700 transition-colors"
-                        title="Closed already at the broker? Click to clear from desk"
+                        onClick={(e) => { e.stopPropagation(); if (isExternal) return; onForceRemovePosition(pos); }}
+                        disabled={isExternal}
+                        className={`font-bold px-1.5 py-1 rounded text-[9px] uppercase flex items-center space-x-0.5 border transition-colors ${
+                          isExternal
+                            ? 'bg-[#1F2937] text-gray-600 border-gray-800 cursor-not-allowed'
+                            : 'bg-[#1F2937] hover:bg-[#374151] text-gray-300 hover:text-white border-gray-700'
+                        }`}
+                        title={isExternal ? 'Not opened by MarineDrive — clearing is blocked to protect the owning app' : 'Closed already at the broker? Click to clear from desk'}
                       >
-                        <XCircle className="w-3 h-3 text-gray-400" />
+                        <XCircle className={`w-3 h-3 ${isExternal ? 'text-gray-600' : 'text-gray-400'}`} />
                         <span className="hidden xl:inline">CLEAR</span>
                       </button>
                     )}

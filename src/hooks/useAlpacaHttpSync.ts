@@ -22,7 +22,7 @@ import { useAlpacaStreamSync } from './useAlpacaStreamSync.js';
 import { toNormalizedQuote, AlpacaStreamQuote } from '../utils/alpacaStreamManager.js';
 import { listAlpacaPositions, listAlpacaOrders } from '../utils/alpacaOrderApi.js';
 import { mapAlpacaPosition, mapAlpacaOrder } from '../utils/alpacaReconciliation.js';
-import { isShadowBookPosition } from '../utils/positionBook.js';
+import { isShadowBookPosition, classifyBrokerOwnership } from '../utils/positionBook.js';
 import { clearFlatPendingSquareOffs } from '../utils/pendingSquareOffDispatch.js';
 import { recordOrderLifecycleDiff } from '../utils/orderLifecycleEvents.js';
 import { mergeLiveOrders } from '../utils/orderHistoryMerge.js';
@@ -701,9 +701,13 @@ export function useAlpacaHttpSync({
           listAlpacaOrders('all', 100),
           readServerLiveAuthority()
         ]);
-        const broker = res.positions
-          .map((p) => mapAlpacaPosition(p, res.environment))
-          .filter((p): p is ActivePosition => p !== null);
+        const broker = classifyBrokerOwnership(
+          res.positions
+            .map((p) => mapAlpacaPosition(p, res.environment))
+            .filter((p): p is ActivePosition => p !== null),
+          rawOrders,
+          marketStateRef.current.positions
+        );
         if (cancelled) return;
         const brokerOrders = rawOrders.map((o) => mapAlpacaOrder(o));
         if (brokerOrders.length > 0) {
@@ -764,9 +768,13 @@ export function useAlpacaHttpSync({
         listAlpacaOrders('all', 100)
       ]);
 
-      const liveAlpacaPositions: ActivePosition[] = positionsResult.positions
-        .map((p) => mapAlpacaPosition(p, positionsResult.environment))
-        .filter((p): p is ActivePosition => p !== null);
+      const liveAlpacaPositions: ActivePosition[] = classifyBrokerOwnership(
+        positionsResult.positions
+          .map((p) => mapAlpacaPosition(p, positionsResult.environment))
+          .filter((p): p is ActivePosition => p !== null),
+        rawOrders,
+        marketStateRef.current.positions
+      );
       const liveAlpacaOrders: TradeOrder[] = rawOrders.map((o) => mapAlpacaOrder(o));
 
       // F-01: produce a REAL reconciliation report from local-vs-broker truth so

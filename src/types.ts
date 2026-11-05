@@ -704,6 +704,12 @@ export interface ActivePosition {
   mode?: TradingMode; // 'SHADOW' | 'LIVE'
   isPaper?: boolean;
   expectedTimeHorizon?: string;
+  /**
+   * LIVE provenance. 'MD' = this app's own order lineage opened the position;
+   * 'EXTERNAL' = adopted from the shared broker account (another app or manual).
+   * EXTERNAL positions are display-only: never exit-able from this desk.
+   */
+  ownership?: 'MD' | 'EXTERNAL';
   winProbabilityPct?: number;
   timeStopRule?: string;
   holdingTimeMins?: number;
