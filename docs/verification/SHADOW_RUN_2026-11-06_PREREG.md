@@ -146,3 +146,80 @@ Stop and record, rather than silently continuing:
 This run does not test Live execution, futures, multi-leg combos, promo/upsize logic,
 or profitability claims beyond the trusted-SHADOW sample. It does not authorize
 loosening any live risk gate.
+
+---
+
+## Addendum A — pre-start corrections (written 2026-11-09 06:15 IST, before session 1)
+
+This addendum supersedes §2/§3 start details. It was written **before the first
+counted session**, not during the window.
+
+### A1. Readout gate satisfied (late)
+
+The `NO_TARGET` readout was scheduled for 2026-11-05 16:30 ET via
+`com.marinedrive.evidence-review`, but the job never produced a log. Manual run
+`bash scripts/runEvidenceReview.sh` on 2026-11-09 06:03 IST returned `status=0`:
+
+- log: `~/Library/Logs/MarineDrive/evidence-review-2026-11-05.log`
+- marker: `~/.marinedrive_evidence_review_2026-11-05.done`
+
+**Decision (per the pre-committed rule, not operator discretion):** keep
+`NO_TARGET`. Rule = keep if avgR improves ≥0.10R with no win-rate/regime-breadth
+regression.
+
+| Metric | PRE-flip (default) | POST-flip (NO_TARGET) | Rule check |
+|---|---|---|---|
+| n | 4,482 | 10,038 | — |
+| avgR | −0.3923 | −0.2085 | **+0.1838R ≥ +0.10R ✓** |
+| win % | 44.4 | 47.7 | no regression ✓ |
+| avg net USD | −5.82 | −8.25 | **worse — flagged, not part of the rule** |
+| breadth | options CE/PE + equity; 3 regimes | same breadth, 10 strategies | no regression ✓ |
+
+Neither policy is profitable; the pass bar (`avg net USD > 0`) fails for both.
+The absolute-USD regression is recorded so it cannot be discovered later as if
+it were new.
+
+### A2. Timing correction — Nov-06 ran before the readout
+
+The daemon was already `desiredRunning=true, desiredMode=SHADOW`, so it traded
+on 2026-11-06 (1,001 trusted outcomes) even though the readout had not run. Those
+outcomes are **excluded from the counted window by timestamp**, not deleted:
+
+- counted-window start: **2026-11-09 09:30 ET = 2026-11-09T14:30Z = 1794234600000 ms**
+- trusted outcomes at/after that instant at write time: **0**
+
+### A3. Frozen deployment (deviation from §3 `b000287`, logged)
+
+Deployed commit: **`e303ceb`**, `dist/server.cjs` built **2026-11-09 06:03 IST**,
+daemon restarted and verified `:3002` healthy, sole MarineDrive instance.
+
+Deviation reason: `a832b3d`/`e303ceb` add **shared-broker ownership lineage** —
+positions/evidence opened by another app on the same Alpaca account are marked
+EXTERNAL, refused by the desk, and rejected from the journal/learning gate. This
+is an evidence-integrity fix (this document's §8 category), not an entry, exit,
+sizing, risk-threshold, strategy or learning-math change. Without it, foreign
+positions can enter or clear this book and invalidate the sample.
+
+### A4. Baseline recomputed at the start instant
+
+Same filter as §4 (`quote_source='ALPACA_LIVE' AND is_execution_verified=1 AND archived=0`),
+queried 2026-11-09 06:12 IST:
+
+| Metric | Value |
+|---|---|
+| Trusted outcomes | 14,683 |
+| Net P&L (USD, modeled) | −108,238.76 |
+| Avg net / trade | −7.37 |
+| Avg R | −0.2650 |
+| Win rate | 46.8% |
+| First → last (UTC) | 2026-09-22 13:36 → 2026-11-06 20:55 |
+
+### A5. Clean-session operations
+
+- AutoTrader `desiredRunning=true`, `desiredMode=SHADOW`, `maxConcurrentTrades=100`.
+- Session quota reset for `2026-11-09` (`sessionTradesCount=0`, cap 1000).
+- 8 stale SHADOW rows (>24h, opened 2026-11-06) were **not restored** by recovery
+  and were **not** closed with invented exits; expiry reaper handles them.
+- No LIVE orders; no safety gate changed.
+
+Pass bar in §5 is unchanged.
