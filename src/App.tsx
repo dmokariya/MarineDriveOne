@@ -18,6 +18,7 @@ import { AlpacaConnectionHeader } from './components/AlpacaConnectionHeader';
 import { LazyLoadingFallback } from './components/LazyLoadingFallback';
 import { LiveTickerBar } from './components/LiveTickerBar';
 import { UnifiedPnLDashboard } from './components/UnifiedPnLDashboard';
+import { PortfolioSnapshotBar } from './components/PortfolioSnapshotBar';
 import { ToastContainer, ToastNotification } from './components/ToastContainer';
 import { reduceToastGrouped, toastGroupKey } from './utils/toastGrouping';
 import { LiveTradingCautionBanner } from './components/LiveTradingCautionBanner';
@@ -1114,6 +1115,9 @@ export default function App() {
 
       {/* Primary Body Content Area with Dynamic Active Screen Switching */}
       <main className="flex-1 p-3 sm:p-5 max-w-[1920px] mx-auto w-full space-y-4">
+        {/* Always-visible realized P&L (today + all time, every book) and the
+            plain-English reason when no trade was taken. */}
+        <PortfolioSnapshotBar serverAutoTrader={serverAutoTrader} serverExecutor={serverExecutor} />
         {/* PERF-006: lazy-loaded tab screens suspend into this fallback. */}
         <React.Suspense fallback={<LazyLoadingFallback />}>
 

@@ -5,6 +5,7 @@ import { strategyCoveragePriority } from './strategyCoverage.js';
 import { resolveStrategyVersion } from './strategyAttribution.js';
 import { isOptionSymbol } from './occOptionParser.js';
 import { signalCohortEdgeKey } from './cohortEdgeGate.js';
+import { shadowProbeBucketKey, SHADOW_PROBE_RANK_BOOST } from './shadowProbeCohort.js';
 import {
   championResearchBoost,
   type ChallengerResearchContext,
@@ -86,6 +87,12 @@ export interface ShadowResearchContext {
    * it never eliminates a candidate and never affects LIVE.
    */
   focusStrategies?: ReadonlySet<string>;
+  /**
+   * Operator-directed SHADOW probe: `${STRATEGY}:${REGIME}` buckets that get a
+   * bounded rank boost so a pre-declared set accrues evidence faster. Rank-only
+   * and SHADOW-only; it never eliminates a candidate and never affects LIVE.
+   */
+  probeBuckets?: ReadonlySet<string>;
 }
 
 /**
@@ -235,6 +242,16 @@ function candidateRank(
     // pre-screened strategy first, without silencing any other candidate.
     if (research.focusStrategies && research.focusStrategies.size > 0 && research.focusStrategies.has(signal.strategyVersion || '')) {
       adjGS += 2;
+    }
+    // Operator-directed SHADOW probe: bounded +8 GS for pre-declared
+    // strategy x regime buckets. Rank-only; the coverage quota above remains the
+    // first sort key, so broad exploration is preserved and no candidate is
+    // eliminated. LIVE never reaches this block.
+    if (research.probeBuckets && research.probeBuckets.size > 0) {
+      const probeKey = shadowProbeBucketKey(signal.strategyVersion, signal.marketRegime);
+      if (probeKey !== '' && research.probeBuckets.has(probeKey)) {
+        adjGS += SHADOW_PROBE_RANK_BOOST;
+      }
     }
   }
 

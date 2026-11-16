@@ -60,6 +60,7 @@ import {
 import { getExecutedTodayByStrategy, recordStrategyExecution, underQuotaStrategyVersions } from '../src/utils/strategyCoverage.js';
 import { getStrategyMaxHoldingMins } from '../src/utils/strategyRegistry.js';
 import { prepareShadowPositionEntry, prepareShadowPositionExit, type PreparedShadowExit } from '../src/utils/shadowExecutionPreparation.js';
+import { shadowProbeConfigFromEnv, type ShadowProbeConfig } from '../src/utils/shadowProbeCohort.js';
 import { evaluatePortfolioRiskGovernor } from '../src/utils/portfolioRiskGovernor.js';
 import { evaluateAllOpenPositionsRisk } from '../src/utils/positionRiskGuardian.js';
 import { normalizeQuantityToLot } from '../src/utils/shadowEvidence.js';
@@ -133,6 +134,28 @@ const CORE_ETFS = ['SPY', 'QQQ', 'DIA', 'IWM', 'XLK', 'XLF'];
  */
 const FOCUS_STRATEGIES_TTL_MS = 60 * 60_000;
 let focusStrategiesCache: { atMs: number; set: ReadonlySet<string> } | null = null;
+
+/**
+ * Operator-directed SHADOW probe (`MARINEDRIVE_SHADOW_PROBE_BUCKETS` /
+ * `_UNTIL`). Read at most once a minute; inactive when unset, malformed, or
+ * expired. Rank-only and SHADOW-only — it never gates execution or LIVE.
+ */
+const SHADOW_PROBE_TTL_MS = 60_000;
+let shadowProbeCache: { atMs: number; config: ShadowProbeConfig } | null = null;
+let lastShadowProbeLogSignature = '';
+function getShadowProbeConfig(nowMs: number): ShadowProbeConfig {
+  if (shadowProbeCache && nowMs - shadowProbeCache.atMs < SHADOW_PROBE_TTL_MS) return shadowProbeCache.config;
+  const config = shadowProbeConfigFromEnv(nowMs);
+  const signature = config.active ? [...config.buckets].sort().join('|') : 'inactive';
+  if (signature !== lastShadowProbeLogSignature) {
+    lastShadowProbeLogSignature = signature;
+    if (config.active) {
+      console.log(`[Server Executor] SHADOW probe active: ${config.buckets.size} bucket(s), until ${new Date(config.untilMs as number).toISOString()}`);
+    }
+  }
+  shadowProbeCache = { atMs: nowMs, config };
+  return config;
+}
 function getFocusStrategies(nowMs: number): ReadonlySet<string> {
   if (focusStrategiesCache && nowMs - focusStrategiesCache.atMs < FOCUS_STRATEGIES_TTL_MS) return focusStrategiesCache.set;
   const set = new Set<string>();
@@ -1833,6 +1856,8 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
         // Phase 6: advisory only — a Brain failure must never abort the entry scan.
         const brainStatuses = getCachedBrainStatuses();
         if (!liveMode) scheduleExecutorAdvisory('brain', () => ensureBrainEvaluated(Date.now()));
+        const shadowProbeConfig = getShadowProbeConfig(nowMs);
+        const shadowProbeActive = !liveMode && shadowProbeConfig.active;
         const batch = rankAutoTraderCandidates(eligible, execMode, batchLimit, liveMode ? undefined : {
           executedTodayByStrategy: getExecutedTodayByStrategy(),
           brainStatuses: new Map(Object.entries(brainStatuses)),
@@ -1848,7 +1873,9 @@ async function runServerExecutionCycleInner(): Promise<ServerCycleSummary> {
           crossSectionalPriority: xsecPriority,
           // Pace: concentrate scarce thesis slots on historically-robust
           // strategies (bounded +2 GS, rank-only, SHADOW-only).
-          focusStrategies: getFocusStrategies(nowMs)
+          focusStrategies: getFocusStrategies(nowMs),
+          // Operator-directed, time-boxed SHADOW probe (bounded +8 GS, rank-only).
+          probeBuckets: shadowProbeActive ? shadowProbeConfig.buckets : undefined
         });
         selectedCount = batch.length;
         const batchKeys = new Set(batch.map((s) => s.symbol.toUpperCase()));
@@ -2144,6 +2171,8 @@ export function setServerExecutorConfig(config: { maxConcurrentTrades?: number; 
 /** Test-only: clear all in-memory and persisted executor state. */
 export function resetServerExecutorForTests(): void {
   stopServerExecutorLoop();
+  shadowProbeCache = null;
+  lastShadowProbeLogSignature = '';
   openPositions.clear();
   inFlightSymbols.clear();
   recentlyExitedSymbols.clear();
