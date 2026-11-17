@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>HOME</key>
+		<string>/Users/dinesh</string>
+		<key>MARINEDRIVE_BACKUP_DIR</key>
+		<string>/Users/dinesh/Documents/TradingBackups/MarineDriveOne</string>
+		<key>MARINEDRIVE_LOCAL_SINGLE_INSTANCE</key>
+		<string>true</string>
+		<key>MARINEDRIVE_SHADOW_EXIT_POLICY</key>
+		<string>NO_TARGET</string>
+		<key>MARINEDRIVE_SHADOW_PROBE_BUCKETS</key>
+		<string>EMA_CROSS_MOMENTUM_V1:BULLISH_TREND,LIQUIDITY_SWEEP_V1:BEARISH_TREND,LIQUIDITY_SWEEP_V1:BULLISH_TREND,KELTNER_BREAKOUT_V1:BEARISH_TREND,VWAP_PULLBACK_V1:BEARISH_TREND,HEIKIN_ASHI_TREND_V1:BULLISH_TREND,ORB_BREAKOUT_V1:BULLISH_TREND</string>
+		<key>MARINEDRIVE_SHADOW_PROBE_UNTIL</key>
+		<string>2026-11-30T21:00:00Z</string>
+		<key>NODE_ENV</key>
+		<string>production</string>
+		<key>PATH</key>
+		<string>/opt/homebrew/opt/node@22/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+		<key>PORT</key>
+		<string>3002</string>
+	</dict>
+	<key>KeepAlive</key>
+	<true/>
+	<key>Label</key>
+	<string>com.marinedrive.terminal</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/usr/bin/caffeinate</string>
+		<string>-s</string>
+		<string>-i</string>
+		<string>/opt/homebrew/opt/node@22/bin/node</string>
+		<string>/Users/dinesh/Documents/GitHub/MarineDriveOne/dist/server.cjs</string>
+	</array>
+	<key>RunAtLoad</key>
+	<false/>
+	<key>StandardErrorPath</key>
+	<string>/Users/dinesh/Library/Logs/MarineDrive/terminal.err.log</string>
+	<key>StandardOutPath</key>
+	<string>/Users/dinesh/Library/Logs/MarineDrive/terminal.out.log</string>
+	<key>ThrottleInterval</key>
+	<integer>10</integer>
+	<key>WorkingDirectory</key>
+	<string>/Users/dinesh/Documents/GitHub/MarineDriveOne</string>
+</dict>
+</plist>

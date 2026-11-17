@@ -1,0 +1,959 @@
+{
+  "version": "HIST_RESEARCH_V2",
+  "researchOnly": true,
+  "generatedAtMs": 1791940418062,
+  "days": 60,
+  "symbols": [
+    "SPY",
+    "QQQ",
+    "IWM",
+    "AAPL",
+    "MSFT",
+    "NVDA",
+    "TSLA",
+    "AMZN",
+    "META",
+    "GOOGL",
+    "JPM"
+  ],
+  "perSymbol": [
+    {
+      "symbol": "SPY",
+      "bars": 3386,
+      "entries": 669,
+      "verdict": "TIME_STOP_OK",
+      "bestPolicy": "TRAILING_ATR"
+    },
+    {
+      "symbol": "QQQ",
+      "bars": 3822,
+      "entries": 756,
+      "verdict": "TIME_STOP_OK",
+      "bestPolicy": "TRAILING_ATR"
+    },
+    {
+      "symbol": "IWM",
+      "bars": 3405,
+      "entries": 673,
+      "verdict": "TIME_STOP_OK",
+      "bestPolicy": "TRAILING_ATR"
+    },
+    {
+      "symbol": "AAPL",
+      "bars": 3356,
+      "entries": 663,
+      "verdict": "TIME_STOP_OK",
+      "bestPolicy": "TRAILING_ATR"
+    },
+    {
+      "symbol": "MSFT",
+      "bars": 3303,
+      "entries": 652,
+      "verdict": "TIME_STOP_OK",
+      "bestPolicy": "TRAILING_ATR"
+    },
+    {
+      "symbol": "NVDA",
+      "bars": 3316,
+      "entries": 655,
+      "verdict": "TIME_STOP_OK",
+      "bestPolicy": "TRAILING_ATR"
+    },
+    {
+      "symbol": "TSLA",
+      "bars": 3309,
+      "entries": 654,
+      "verdict": "TIME_STOP_OK",
+      "bestPolicy": "TRAILING_ATR"
+    },
+    {
+      "symbol": "AMZN",
+      "bars": 3267,
+      "entries": 645,
+      "verdict": "TIME_STOP_OK",
+      "bestPolicy": "FIXED_2R"
+    },
+    {
+      "symbol": "META",
+      "bars": 3276,
+      "entries": 647,
+      "verdict": "FIXED_TARGET_WOULD_HELP",
+      "bestPolicy": "FIXED_1R"
+    },
+    {
+      "symbol": "GOOGL",
+      "bars": 3285,
+      "entries": 649,
+      "verdict": "TRAILING_WOULD_HELP",
+      "bestPolicy": "TRAILING_ATR"
+    },
+    {
+      "symbol": "JPM",
+      "bars": 3199,
+      "entries": 632,
+      "verdict": "TIME_STOP_OK",
+      "bestPolicy": "TRAILING_ATR"
+    }
+  ],
+  "exitPolicies": [
+    {
+      "policy": "FIXED_1R",
+      "n": 7295,
+      "avgR": -0.0465,
+      "winRatePct": 47.7,
+      "totalR": -339.131
+    },
+    {
+      "policy": "FIXED_2R",
+      "n": 7295,
+      "avgR": -0.0139,
+      "winRatePct": 37,
+      "totalR": -101.636
+    },
+    {
+      "policy": "TRAILING_ATR",
+      "n": 7295,
+      "avgR": 0.1532,
+      "winRatePct": 33,
+      "totalR": 1117.608
+    },
+    {
+      "policy": "TIME_STOP",
+      "n": 7295,
+      "avgR": 0.198,
+      "winRatePct": 31.9,
+      "totalR": 1444.169
+    }
+  ],
+  "strategies": [
+    {
+      "strategyVersion": "BOLLINGER_SQUEEZE_BREAKOUT_V1",
+      "n": 1,
+      "expectancyR": 1.961,
+      "winRatePct": 100,
+      "totalR": 1.961
+    },
+    {
+      "strategyVersion": "HAMMER_REVERSAL_V1",
+      "n": 62,
+      "expectancyR": 0.3797,
+      "winRatePct": 43.5,
+      "totalR": 23.54
+    },
+    {
+      "strategyVersion": "SHOOTING_STAR_REVERSAL_V1",
+      "n": 103,
+      "expectancyR": 0.257,
+      "winRatePct": 38.8,
+      "totalR": 26.468
+    },
+    {
+      "strategyVersion": "EXHAUSTION_REVERSAL_V1",
+      "n": 97,
+      "expectancyR": 0.2204,
+      "winRatePct": 44.3,
+      "totalR": 21.376
+    },
+    {
+      "strategyVersion": "FIBONACCI_PULLBACK_V1",
+      "n": 2723,
+      "expectancyR": 0.0714,
+      "winRatePct": 24.9,
+      "totalR": 194.543
+    },
+    {
+      "strategyVersion": "MACD_SIGNAL_CROSS_V1",
+      "n": 572,
+      "expectancyR": 0.0689,
+      "winRatePct": 44.1,
+      "totalR": 39.423
+    },
+    {
+      "strategyVersion": "LIQUIDITY_SWEEP_V1",
+      "n": 662,
+      "expectancyR": 0.0486,
+      "winRatePct": 44.9,
+      "totalR": 32.19
+    },
+    {
+      "strategyVersion": "KELTNER_MEAN_REVERSION_V1",
+      "n": 637,
+      "expectancyR": 0.0294,
+      "winRatePct": 13,
+      "totalR": 18.723
+    },
+    {
+      "strategyVersion": "EMA_TREND_PULLBACK_V1",
+      "n": 1078,
+      "expectancyR": 0.0287,
+      "winRatePct": 44.2,
+      "totalR": 30.962
+    },
+    {
+      "strategyVersion": "MEAN_REVERSION_V1",
+      "n": 251,
+      "expectancyR": 0.0243,
+      "winRatePct": 47.4,
+      "totalR": 6.108
+    },
+    {
+      "strategyVersion": "RSI_DIVERGENCE_V1",
+      "n": 613,
+      "expectancyR": 0.0081,
+      "winRatePct": 41.9,
+      "totalR": 4.991
+    },
+    {
+      "strategyVersion": "DONCHIAN_BREAKOUT_V1",
+      "n": 926,
+      "expectancyR": -0.0002,
+      "winRatePct": 45.7,
+      "totalR": -0.147
+    },
+    {
+      "strategyVersion": "ATR_VOLATILITY_BREAKOUT_V1",
+      "n": 519,
+      "expectancyR": -0.0016,
+      "winRatePct": 45.3,
+      "totalR": -0.809
+    },
+    {
+      "strategyVersion": "MFI_EXTREME_V1",
+      "n": 737,
+      "expectancyR": -0.0061,
+      "winRatePct": 41.9,
+      "totalR": -4.475
+    },
+    {
+      "strategyVersion": "VWAP_PULLBACK_V1",
+      "n": 652,
+      "expectancyR": -0.0214,
+      "winRatePct": 46.9,
+      "totalR": -13.977
+    },
+    {
+      "strategyVersion": "KELTNER_BREAKOUT_V1",
+      "n": 1833,
+      "expectancyR": -0.0237,
+      "winRatePct": 45.6,
+      "totalR": -43.526
+    },
+    {
+      "strategyVersion": "ORB_BREAKOUT_V1",
+      "n": 596,
+      "expectancyR": -0.0268,
+      "winRatePct": 45,
+      "totalR": -15.966
+    },
+    {
+      "strategyVersion": "SMA_CROSS_V1",
+      "n": 118,
+      "expectancyR": -0.0282,
+      "winRatePct": 41.5,
+      "totalR": -3.33
+    },
+    {
+      "strategyVersion": "BULL_FLAG_BREAKOUT_V1",
+      "n": 86,
+      "expectancyR": -0.0441,
+      "winRatePct": 44.2,
+      "totalR": -3.793
+    },
+    {
+      "strategyVersion": "ENGULFING_REVERSAL_V1",
+      "n": 804,
+      "expectancyR": -0.0465,
+      "winRatePct": 43.2,
+      "totalR": -37.38
+    },
+    {
+      "strategyVersion": "VOLUME_PROFILE_V1",
+      "n": 909,
+      "expectancyR": -0.0501,
+      "winRatePct": 36.6,
+      "totalR": -45.568
+    },
+    {
+      "strategyVersion": "VOLUME_SPIKE_BREAKOUT_V1",
+      "n": 441,
+      "expectancyR": -0.0654,
+      "winRatePct": 32.2,
+      "totalR": -28.829
+    },
+    {
+      "strategyVersion": "EMA_CROSS_MOMENTUM_V1",
+      "n": 165,
+      "expectancyR": -0.0713,
+      "winRatePct": 40,
+      "totalR": -11.759
+    },
+    {
+      "strategyVersion": "ANCHORED_VWAP_V1",
+      "n": 3077,
+      "expectancyR": -0.0775,
+      "winRatePct": 48.6,
+      "totalR": -238.613
+    },
+    {
+      "strategyVersion": "HEIKIN_ASHI_TREND_V1",
+      "n": 2670,
+      "expectancyR": -0.0909,
+      "winRatePct": 33.7,
+      "totalR": -242.688
+    },
+    {
+      "strategyVersion": "MACD_ZERO_CROSS_V1",
+      "n": 265,
+      "expectancyR": -0.0912,
+      "winRatePct": 38.5,
+      "totalR": -24.161
+    },
+    {
+      "strategyVersion": "CCI_EXTREME_V1",
+      "n": 641,
+      "expectancyR": -0.0943,
+      "winRatePct": 39.6,
+      "totalR": -60.431
+    },
+    {
+      "strategyVersion": "MOMENTUM_SURGE_V1",
+      "n": 172,
+      "expectancyR": -0.0948,
+      "winRatePct": 38.4,
+      "totalR": -16.307
+    },
+    {
+      "strategyVersion": "BREAKOUT_RETEST_V1",
+      "n": 1456,
+      "expectancyR": -0.1074,
+      "winRatePct": 46.8,
+      "totalR": -156.304
+    },
+    {
+      "strategyVersion": "STOCHASTIC_EXTREME_V1",
+      "n": 532,
+      "expectancyR": -0.1108,
+      "winRatePct": 37.4,
+      "totalR": -58.93
+    },
+    {
+      "strategyVersion": "OBV_DIVERGENCE_V1",
+      "n": 149,
+      "expectancyR": -0.1173,
+      "winRatePct": 34.9,
+      "totalR": -17.484
+    },
+    {
+      "strategyVersion": "VWAP_RECLAIM_V1",
+      "n": 48,
+      "expectancyR": -0.4503,
+      "winRatePct": 22.9,
+      "totalR": -21.615
+    },
+    {
+      "strategyVersion": "RANGE_FADE_V1",
+      "n": 149,
+      "expectancyR": -0.9246,
+      "winRatePct": 1.3,
+      "totalR": -137.769
+    }
+  ],
+  "walkForward": [
+    {
+      "strategyVersion": "SHOOTING_STAR_REVERSAL_V1",
+      "trainN": 65,
+      "testN": 38,
+      "trainExpectancyR": 0.0471,
+      "testExpectancyR": 0.616,
+      "verdict": "SURVIVOR"
+    },
+    {
+      "strategyVersion": "EXHAUSTION_REVERSAL_V1",
+      "trainN": 79,
+      "testN": 18,
+      "trainExpectancyR": 0.2152,
+      "testExpectancyR": 0.2429,
+      "verdict": "SURVIVOR"
+    },
+    {
+      "strategyVersion": "FIBONACCI_PULLBACK_V1",
+      "trainN": 1861,
+      "testN": 862,
+      "trainExpectancyR": 0.0367,
+      "testExpectancyR": 0.1464,
+      "verdict": "SURVIVOR"
+    },
+    {
+      "strategyVersion": "EMA_TREND_PULLBACK_V1",
+      "trainN": 731,
+      "testN": 347,
+      "trainExpectancyR": -0.0221,
+      "testExpectancyR": 0.1357,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "MFI_EXTREME_V1",
+      "trainN": 523,
+      "testN": 214,
+      "trainExpectancyR": -0.0474,
+      "testExpectancyR": 0.0951,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "LIQUIDITY_SWEEP_V1",
+      "trainN": 447,
+      "testN": 215,
+      "trainExpectancyR": 0.0506,
+      "testExpectancyR": 0.0444,
+      "verdict": "SURVIVOR"
+    },
+    {
+      "strategyVersion": "RSI_DIVERGENCE_V1",
+      "trainN": 430,
+      "testN": 183,
+      "trainExpectancyR": -0.0043,
+      "testExpectancyR": 0.0372,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "HAMMER_REVERSAL_V1",
+      "trainN": 56,
+      "testN": 6,
+      "trainExpectancyR": 0.4166,
+      "testExpectancyR": 0.0353,
+      "verdict": "SURVIVOR"
+    },
+    {
+      "strategyVersion": "VWAP_PULLBACK_V1",
+      "trainN": 570,
+      "testN": 82,
+      "trainExpectancyR": -0.0271,
+      "testExpectancyR": 0.018,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "SMA_CROSS_V1",
+      "trainN": 91,
+      "testN": 27,
+      "trainExpectancyR": -0.04,
+      "testExpectancyR": 0.0114,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "DONCHIAN_BREAKOUT_V1",
+      "trainN": 660,
+      "testN": 266,
+      "trainExpectancyR": -0.0046,
+      "testExpectancyR": 0.0109,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "MACD_SIGNAL_CROSS_V1",
+      "trainN": 374,
+      "testN": 198,
+      "trainExpectancyR": 0.1046,
+      "testExpectancyR": 0.0016,
+      "verdict": "SURVIVOR"
+    },
+    {
+      "strategyVersion": "BOLLINGER_SQUEEZE_BREAKOUT_V1",
+      "trainN": 1,
+      "testN": 0,
+      "trainExpectancyR": 1.9613,
+      "testExpectancyR": 0,
+      "verdict": "INSUFFICIENT"
+    },
+    {
+      "strategyVersion": "KELTNER_MEAN_REVERSION_V1",
+      "trainN": 457,
+      "testN": 180,
+      "trainExpectancyR": 0.0418,
+      "testExpectancyR": -0.0022,
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "ORB_BREAKOUT_V1",
+      "trainN": 391,
+      "testN": 205,
+      "trainExpectancyR": -0.0301,
+      "testExpectancyR": -0.0204,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "VOLUME_PROFILE_V1",
+      "trainN": 617,
+      "testN": 292,
+      "trainExpectancyR": -0.0622,
+      "testExpectancyR": -0.0245,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "KELTNER_BREAKOUT_V1",
+      "trainN": 1307,
+      "testN": 526,
+      "trainExpectancyR": -0.0144,
+      "testExpectancyR": -0.0469,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "ANCHORED_VWAP_V1",
+      "trainN": 2110,
+      "testN": 967,
+      "trainExpectancyR": -0.0875,
+      "testExpectancyR": -0.0559,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "ATR_VOLATILITY_BREAKOUT_V1",
+      "trainN": 364,
+      "testN": 155,
+      "trainExpectancyR": 0.0257,
+      "testExpectancyR": -0.0655,
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "MEAN_REVERSION_V1",
+      "trainN": 202,
+      "testN": 49,
+      "trainExpectancyR": 0.0474,
+      "testExpectancyR": -0.0706,
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "BREAKOUT_RETEST_V1",
+      "trainN": 994,
+      "testN": 462,
+      "trainExpectancyR": -0.1199,
+      "testExpectancyR": -0.0803,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "STOCHASTIC_EXTREME_V1",
+      "trainN": 384,
+      "testN": 148,
+      "trainExpectancyR": -0.1216,
+      "testExpectancyR": -0.0825,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "VOLUME_SPIKE_BREAKOUT_V1",
+      "trainN": 298,
+      "testN": 143,
+      "trainExpectancyR": -0.0507,
+      "testExpectancyR": -0.0959,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "HEIKIN_ASHI_TREND_V1",
+      "trainN": 1860,
+      "testN": 810,
+      "trainExpectancyR": -0.0788,
+      "testExpectancyR": -0.1186,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "CCI_EXTREME_V1",
+      "trainN": 452,
+      "testN": 189,
+      "trainExpectancyR": -0.0813,
+      "testExpectancyR": -0.1253,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "OBV_DIVERGENCE_V1",
+      "trainN": 107,
+      "testN": 42,
+      "trainExpectancyR": -0.112,
+      "testExpectancyR": -0.1309,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "ENGULFING_REVERSAL_V1",
+      "trainN": 543,
+      "testN": 261,
+      "trainExpectancyR": -0.0004,
+      "testExpectancyR": -0.1425,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "MACD_ZERO_CROSS_V1",
+      "trainN": 203,
+      "testN": 62,
+      "trainExpectancyR": -0.0656,
+      "testExpectancyR": -0.175,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "BULL_FLAG_BREAKOUT_V1",
+      "trainN": 63,
+      "testN": 23,
+      "trainExpectancyR": 0.0397,
+      "testExpectancyR": -0.2735,
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "EMA_CROSS_MOMENTUM_V1",
+      "trainN": 120,
+      "testN": 45,
+      "trainExpectancyR": 0.008,
+      "testExpectancyR": -0.2826,
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "MOMENTUM_SURGE_V1",
+      "trainN": 123,
+      "testN": 49,
+      "trainExpectancyR": -0.0016,
+      "testExpectancyR": -0.3289,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "RANGE_FADE_V1",
+      "trainN": 89,
+      "testN": 60,
+      "trainExpectancyR": -1.0182,
+      "testExpectancyR": -0.7858,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "VWAP_RECLAIM_V1",
+      "trainN": 44,
+      "testN": 4,
+      "trainExpectancyR": -0.4168,
+      "testExpectancyR": -0.8186,
+      "verdict": "INSUFFICIENT"
+    }
+  ],
+  "rollingWalkForward": [
+    {
+      "strategyVersion": "SHOOTING_STAR_REVERSAL_V1",
+      "trainN": 37,
+      "testN": 66,
+      "trainExpectancyR": 0.0946,
+      "testExpectancyR": 0.348,
+      "evaluableWindows": 8,
+      "positiveWindows": 6,
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "HAMMER_REVERSAL_V1",
+      "trainN": 26,
+      "testN": 36,
+      "trainExpectancyR": 0.5024,
+      "testExpectancyR": 0.291,
+      "evaluableWindows": 4,
+      "positiveWindows": 3,
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "KELTNER_MEAN_REVERSION_V1",
+      "trainN": 278,
+      "testN": 359,
+      "trainExpectancyR": -0.2662,
+      "testExpectancyR": 0.2583,
+      "evaluableWindows": 33,
+      "positiveWindows": 13,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "EMA_TREND_PULLBACK_V1",
+      "trainN": 414,
+      "testN": 664,
+      "trainExpectancyR": -0.0804,
+      "testExpectancyR": 0.0967,
+      "evaluableWindows": 33,
+      "positiveWindows": 22,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "EXHAUSTION_REVERSAL_V1",
+      "trainN": 43,
+      "testN": 54,
+      "trainExpectancyR": 0.3833,
+      "testExpectancyR": 0.0906,
+      "evaluableWindows": 10,
+      "positiveWindows": 7,
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "MACD_SIGNAL_CROSS_V1",
+      "trainN": 193,
+      "testN": 379,
+      "trainExpectancyR": 0.0622,
+      "testExpectancyR": 0.0724,
+      "evaluableWindows": 33,
+      "positiveWindows": 17,
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "SMA_CROSS_V1",
+      "trainN": 49,
+      "testN": 69,
+      "trainExpectancyR": -0.1355,
+      "testExpectancyR": 0.0479,
+      "evaluableWindows": 13,
+      "positiveWindows": 6,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "FIBONACCI_PULLBACK_V1",
+      "trainN": 1032,
+      "testN": 1691,
+      "trainExpectancyR": 0.132,
+      "testExpectancyR": 0.0345,
+      "evaluableWindows": 33,
+      "positiveWindows": 18,
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "MFI_EXTREME_V1",
+      "trainN": 327,
+      "testN": 410,
+      "trainExpectancyR": -0.0524,
+      "testExpectancyR": 0.0309,
+      "evaluableWindows": 33,
+      "positiveWindows": 17,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "LIQUIDITY_SWEEP_V1",
+      "trainN": 251,
+      "testN": 411,
+      "trainExpectancyR": 0.0783,
+      "testExpectancyR": 0.0304,
+      "evaluableWindows": 33,
+      "positiveWindows": 15,
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "DONCHIAN_BREAKOUT_V1",
+      "trainN": 372,
+      "testN": 554,
+      "trainExpectancyR": -0.0073,
+      "testExpectancyR": 0.0046,
+      "evaluableWindows": 33,
+      "positiveWindows": 16,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "BOLLINGER_SQUEEZE_BREAKOUT_V1",
+      "trainN": 1,
+      "testN": 0,
+      "trainExpectancyR": 1.9613,
+      "testExpectancyR": 0,
+      "evaluableWindows": 0,
+      "positiveWindows": 0,
+      "verdict": "INSUFFICIENT"
+    },
+    {
+      "strategyVersion": "RSI_DIVERGENCE_V1",
+      "trainN": 239,
+      "testN": 374,
+      "trainExpectancyR": 0.0243,
+      "testExpectancyR": -0.0022,
+      "evaluableWindows": 33,
+      "positiveWindows": 17,
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "VWAP_PULLBACK_V1",
+      "trainN": 430,
+      "testN": 222,
+      "trainExpectancyR": -0.0296,
+      "testExpectancyR": -0.0057,
+      "evaluableWindows": 16,
+      "positiveWindows": 8,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "KELTNER_BREAKOUT_V1",
+      "trainN": 748,
+      "testN": 1085,
+      "trainExpectancyR": -0.0493,
+      "testExpectancyR": -0.0061,
+      "evaluableWindows": 33,
+      "positiveWindows": 15,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "VOLUME_SPIKE_BREAKOUT_V1",
+      "trainN": 164,
+      "testN": 277,
+      "trainExpectancyR": -0.1553,
+      "testExpectancyR": -0.0121,
+      "evaluableWindows": 33,
+      "positiveWindows": 17,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "ATR_VOLATILITY_BREAKOUT_V1",
+      "trainN": 200,
+      "testN": 319,
+      "trainExpectancyR": 0.0178,
+      "testExpectancyR": -0.0137,
+      "evaluableWindows": 33,
+      "positiveWindows": 16,
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "ORB_BREAKOUT_V1",
+      "trainN": 214,
+      "testN": 382,
+      "trainExpectancyR": 0.0115,
+      "testExpectancyR": -0.0482,
+      "evaluableWindows": 33,
+      "positiveWindows": 14,
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "MEAN_REVERSION_V1",
+      "trainN": 112,
+      "testN": 139,
+      "trainExpectancyR": 0.1203,
+      "testExpectancyR": -0.053,
+      "evaluableWindows": 16,
+      "positiveWindows": 5,
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "VOLUME_PROFILE_V1",
+      "trainN": 338,
+      "testN": 571,
+      "trainExpectancyR": -0.0115,
+      "testExpectancyR": -0.073,
+      "evaluableWindows": 33,
+      "positiveWindows": 12,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "ANCHORED_VWAP_V1",
+      "trainN": 1190,
+      "testN": 1887,
+      "trainExpectancyR": -0.0837,
+      "testExpectancyR": -0.0737,
+      "evaluableWindows": 33,
+      "positiveWindows": 10,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "ENGULFING_REVERSAL_V1",
+      "trainN": 296,
+      "testN": 508,
+      "trainExpectancyR": 0.0076,
+      "testExpectancyR": -0.078,
+      "evaluableWindows": 33,
+      "positiveWindows": 12,
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "BREAKOUT_RETEST_V1",
+      "trainN": 572,
+      "testN": 884,
+      "trainExpectancyR": -0.1289,
+      "testExpectancyR": -0.0934,
+      "evaluableWindows": 33,
+      "positiveWindows": 8,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "STOCHASTIC_EXTREME_V1",
+      "trainN": 233,
+      "testN": 299,
+      "trainExpectancyR": -0.1137,
+      "testExpectancyR": -0.1085,
+      "evaluableWindows": 33,
+      "positiveWindows": 12,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "HEIKIN_ASHI_TREND_V1",
+      "trainN": 1055,
+      "testN": 1615,
+      "trainExpectancyR": -0.0573,
+      "testExpectancyR": -0.1128,
+      "evaluableWindows": 33,
+      "positiveWindows": 8,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "MACD_ZERO_CROSS_V1",
+      "trainN": 127,
+      "testN": 138,
+      "trainExpectancyR": -0.0434,
+      "testExpectancyR": -0.1351,
+      "evaluableWindows": 26,
+      "positiveWindows": 6,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "BULL_FLAG_BREAKOUT_V1",
+      "trainN": 37,
+      "testN": 49,
+      "trainExpectancyR": 0.078,
+      "testExpectancyR": -0.1363,
+      "evaluableWindows": 10,
+      "positiveWindows": 4,
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "OBV_DIVERGENCE_V1",
+      "trainN": 60,
+      "testN": 89,
+      "trainExpectancyR": -0.082,
+      "testExpectancyR": -0.1411,
+      "evaluableWindows": 15,
+      "positiveWindows": 7,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "EMA_CROSS_MOMENTUM_V1",
+      "trainN": 68,
+      "testN": 97,
+      "trainExpectancyR": 0.0377,
+      "testExpectancyR": -0.1477,
+      "evaluableWindows": 18,
+      "positiveWindows": 6,
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "CCI_EXTREME_V1",
+      "trainN": 269,
+      "testN": 372,
+      "trainExpectancyR": -0.0168,
+      "testExpectancyR": -0.1503,
+      "evaluableWindows": 33,
+      "positiveWindows": 12,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "MOMENTUM_SURGE_V1",
+      "trainN": 57,
+      "testN": 115,
+      "trainExpectancyR": 0.108,
+      "testExpectancyR": -0.1953,
+      "evaluableWindows": 19,
+      "positiveWindows": 6,
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "VWAP_RECLAIM_V1",
+      "trainN": 30,
+      "testN": 18,
+      "trainExpectancyR": -0.4743,
+      "testExpectancyR": -0.4103,
+      "evaluableWindows": 1,
+      "positiveWindows": 1,
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "RANGE_FADE_V1",
+      "trainN": 31,
+      "testN": 118,
+      "trainExpectancyR": -1.0376,
+      "testExpectancyR": -0.8949,
+      "evaluableWindows": 9,
+      "positiveWindows": 0,
+      "verdict": "NO_EDGE"
+    }
+  ]
+}

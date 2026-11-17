@@ -1,5 +1,10 @@
 # MarineDrive Project Ledger
 
+> **PROJECT CLOSED — 2026-11-18.** No further development, trading or runtime work is planned.
+> Final record: **`postmortem/POSTMORTEM.md`** and **`postmortem/EVIDENCE.md`**.
+> Verdict: 21,284 verified SHADOW outcomes, net −$177,912, avg R −0.262, zero live trades; the loss was structural (winners +0.54R vs losers −1.24R), and every selection/exit variant tested preserved the negative expectancy.
+> Everything below is retained as engineering history only — do not resume from it without re-validating the market thesis on the instrument you intend to trade.
+
 Compact source of truth for unfinished development work. Completed history: `docs/COMPLETED_LEDGER.md`. Detailed `FIXED_UNVERIFIED` record: `docs/FIXED_UNVERIFIED_LEDGER.md`. Environment/market checks: `docs/READINESS_CHECKLIST.md`. Full rationale: git history.
 
 ## Rules (5 lines)

@@ -1,0 +1,168 @@
+{
+  "overall": {
+    "k": "overall",
+    "n": 21284,
+    "net": -177912.46,
+    "avgR": -0.2621,
+    "wr": 46.5,
+    "avgWin": 23.77,
+    "avgLoss": -36.32,
+    "firstTs": 1790084217484,
+    "lastTs": 1794950468034
+  },
+  "weekly": [
+    {
+      "week": "2026-W38",
+      "n": 229,
+      "net": 915.51,
+      "avgR": -0.2303
+    },
+    {
+      "week": "2026-W39",
+      "n": 626,
+      "net": -3088.48,
+      "avgR": -0.4753
+    },
+    {
+      "week": "2026-W40",
+      "n": 2389,
+      "net": -11504.03,
+      "avgR": -0.3192
+    },
+    {
+      "week": "2026-W41",
+      "n": 1750,
+      "net": -12721.35,
+      "avgR": -0.4296
+    },
+    {
+      "week": "2026-W42",
+      "n": 4046,
+      "net": -27545.02,
+      "avgR": -0.1746
+    },
+    {
+      "week": "2026-W43",
+      "n": 2673,
+      "net": -19166.94,
+      "avgR": -0.2418
+    },
+    {
+      "week": "2026-W44",
+      "n": 2970,
+      "net": -35128.45,
+      "avgR": -0.2268
+    },
+    {
+      "week": "2026-W45",
+      "n": 4881,
+      "net": -45230.9,
+      "avgR": -0.233
+    },
+    {
+      "week": "2026-W46",
+      "n": 1720,
+      "net": -24442.8,
+      "avgR": -0.3199
+    }
+  ],
+  "exits": [
+    {
+      "exitReason": "TRAILING_STOP_HIT",
+      "n": 7719,
+      "avgR": 0.536,
+      "net": 188877.49
+    },
+    {
+      "exitReason": "STOP_LOSS_HIT",
+      "n": 7699,
+      "avgR": -1.244,
+      "net": -369122.57
+    },
+    {
+      "exitReason": "TIME_STOP_EXPIRED",
+      "n": 4672,
+      "avgR": -0.0068,
+      "net": -4800.95
+    },
+    {
+      "exitReason": "(none)",
+      "n": 858,
+      "avgR": -0.4092,
+      "net": -2185.9
+    },
+    {
+      "exitReason": "TARGET_HIT",
+      "n": 225,
+      "avgR": 1.1698,
+      "net": 9141.03
+    },
+    {
+      "exitReason": "TIME_STOP_EXPIRED_SLIPPED_PRICE",
+      "n": 95,
+      "avgR": 0.1798,
+      "net": 222.22
+    }
+  ],
+  "instruments": [
+    {
+      "instrument": "OPTION",
+      "n": 15988,
+      "avgR": -0.201,
+      "net": -172799.28,
+      "wr": 48.84
+    },
+    {
+      "instrument": "EQUITY",
+      "n": 5296,
+      "avgR": -0.4465,
+      "net": -5113.18,
+      "wr": 39.44
+    }
+  ],
+  "lite": {
+    "n": 500,
+    "net": -10205.939999999948,
+    "wins": 207,
+    "avgR": -0.41246000000000027,
+    "firstTs": 1794589547498,
+    "lastTs": 1794948518243
+  },
+  "selectionWalkForward": {
+    "note": "Only trade buckets that were net-positive on prior data; tested on the following week.",
+    "baseline_all_buckets": {
+      "trades": 21055,
+      "netUSD": -178828,
+      "avgR": -0.262
+    },
+    "prior_winners_n20_netpos": {
+      "trades": 1815,
+      "netUSD": -25690,
+      "avgR": -0.265
+    },
+    "prior_winners_n40_netpos_avgRpos": {
+      "trades": 1176,
+      "netUSD": -14100,
+      "avgR": -0.28
+    },
+    "top5_by_net": {
+      "trades": 768,
+      "netUSD": -17788,
+      "avgR": -0.331
+    },
+    "top3_by_avgR": {
+      "trades": 840,
+      "netUSD": -9424,
+      "avgR": -0.363
+    }
+  },
+  "liveClosedTrades": 0,
+  "probeWindow_2026_11_16_17": {
+    "probeTrades": 43,
+    "probeAvgR": -0.133,
+    "probeNetUSD": -98.77,
+    "otherTrades": 1677,
+    "otherAvgR": -0.325,
+    "otherNetUSD": -24344.03
+  }
+}

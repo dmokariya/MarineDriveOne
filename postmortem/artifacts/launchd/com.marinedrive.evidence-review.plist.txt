@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.marinedrive.evidence-review</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>/Users/dinesh/Documents/GitHub/MarineDriveOne/scripts/runEvidenceReview.sh</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Year</key>
+    <integer>2026</integer>
+    <key>Month</key>
+    <integer>11</integer>
+    <key>Day</key>
+    <integer>6</integer>
+    <key>Hour</key>
+    <integer>3</integer>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>StandardOutPath</key>
+  <string>/Users/dinesh/Library/Logs/MarineDrive/evidence-review.launchd.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/dinesh/Library/Logs/MarineDrive/evidence-review.launchd.err.log</string>
+</dict>
+</plist>

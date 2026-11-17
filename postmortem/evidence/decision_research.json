@@ -1,0 +1,2356 @@
+{
+  "version": "DECISION_RESEARCH_V1",
+  "researchOnly": true,
+  "mayAlterTrading": false,
+  "generatedAtMs": 1792094937120,
+  "symbols": [
+    "SPY",
+    "QQQ",
+    "IWM",
+    "AAPL",
+    "MSFT",
+    "NVDA",
+    "TSLA",
+    "AMZN",
+    "META",
+    "GOOGL",
+    "JPM"
+  ],
+  "acceptance": {
+    "minEffectiveN": 40,
+    "minTestExpectancyR": 0.02,
+    "trainFraction": 0.4,
+    "folds": 3,
+    "minWindowEffectiveN": 4
+  },
+  "rows": [
+    {
+      "strategyVersion": "HAMMER_REVERSAL_V1",
+      "policy": "TIME_STOP",
+      "n": 62,
+      "effectiveN": 62,
+      "trainExpectancyR": -0.2249,
+      "testExpectancyR": 2.0006,
+      "evaluableWindows": 3,
+      "positiveWindows": 3,
+      "windowTestExpectancyR": [
+        0.2159,
+        1.8268,
+        4.1224
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "HAMMER_REVERSAL_V1",
+      "policy": "TRAILING_ATR",
+      "n": 62,
+      "effectiveN": 62,
+      "trainExpectancyR": 0.2269,
+      "testExpectancyR": 1.673,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        -0.0745,
+        1.1499,
+        4.1328
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "SHOOTING_STAR_REVERSAL_V1",
+      "policy": "TRAILING_ATR",
+      "n": 106,
+      "effectiveN": 106,
+      "trainExpectancyR": 1.6014,
+      "testExpectancyR": 1.6475,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        0.0787,
+        4.7639,
+        -0.0548
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "SHOOTING_STAR_REVERSAL_V1",
+      "policy": "TIME_STOP",
+      "n": 106,
+      "effectiveN": 106,
+      "trainExpectancyR": 1.4807,
+      "testExpectancyR": 1.3629,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        0.015,
+        4.3062,
+        -0.3921
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "KELTNER_MEAN_REVERSION_V1",
+      "policy": "TIME_STOP",
+      "n": 665,
+      "effectiveN": 665,
+      "trainExpectancyR": 0.8923,
+      "testExpectancyR": 1.1698,
+      "evaluableWindows": 3,
+      "positiveWindows": 3,
+      "windowTestExpectancyR": [
+        0.8483,
+        1.7428,
+        0.9184
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "strategyVersion": "KELTNER_MEAN_REVERSION_V1",
+      "policy": "TRAILING_ATR",
+      "n": 665,
+      "effectiveN": 665,
+      "trainExpectancyR": 0.5172,
+      "testExpectancyR": 0.6953,
+      "evaluableWindows": 3,
+      "positiveWindows": 3,
+      "windowTestExpectancyR": [
+        0.5615,
+        1.145,
+        0.3793
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "strategyVersion": "VOLUME_SPIKE_BREAKOUT_V1",
+      "policy": "TIME_STOP",
+      "n": 459,
+      "effectiveN": 459,
+      "trainExpectancyR": 0.4425,
+      "testExpectancyR": 0.654,
+      "evaluableWindows": 3,
+      "positiveWindows": 3,
+      "windowTestExpectancyR": [
+        0.8124,
+        0.8702,
+        0.2793
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "strategyVersion": "VOLUME_SPIKE_BREAKOUT_V1",
+      "policy": "TRAILING_ATR",
+      "n": 459,
+      "effectiveN": 459,
+      "trainExpectancyR": 0.1766,
+      "testExpectancyR": 0.5681,
+      "evaluableWindows": 3,
+      "positiveWindows": 3,
+      "windowTestExpectancyR": [
+        0.5552,
+        0.6343,
+        0.5148
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "strategyVersion": "MACD_SIGNAL_CROSS_V1",
+      "policy": "TIME_STOP",
+      "n": 599,
+      "effectiveN": 599,
+      "trainExpectancyR": 0.1209,
+      "testExpectancyR": 0.4111,
+      "evaluableWindows": 3,
+      "positiveWindows": 3,
+      "windowTestExpectancyR": [
+        0.5106,
+        0.501,
+        0.2217
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "strategyVersion": "MACD_SIGNAL_CROSS_V1",
+      "policy": "TRAILING_ATR",
+      "n": 599,
+      "effectiveN": 599,
+      "trainExpectancyR": 0.187,
+      "testExpectancyR": 0.3313,
+      "evaluableWindows": 3,
+      "positiveWindows": 3,
+      "windowTestExpectancyR": [
+        0.4051,
+        0.2243,
+        0.3644
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "strategyVersion": "BULL_FLAG_BREAKOUT_V1",
+      "policy": "TIME_STOP",
+      "n": 91,
+      "effectiveN": 91,
+      "trainExpectancyR": 0.8912,
+      "testExpectancyR": 0.3268,
+      "evaluableWindows": 3,
+      "positiveWindows": 3,
+      "windowTestExpectancyR": [
+        0.4079,
+        0.4799,
+        0.0651
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "strategyVersion": "EMA_TREND_PULLBACK_V1",
+      "policy": "TIME_STOP",
+      "n": 1108,
+      "effectiveN": 1108,
+      "trainExpectancyR": 0.0931,
+      "testExpectancyR": 0.2947,
+      "evaluableWindows": 3,
+      "positiveWindows": 3,
+      "windowTestExpectancyR": [
+        0.4316,
+        0.3179,
+        0.134
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "strategyVersion": "FIBONACCI_PULLBACK_V1",
+      "policy": "TIME_STOP",
+      "n": 2817,
+      "effectiveN": 2817,
+      "trainExpectancyR": 0.1777,
+      "testExpectancyR": 0.2858,
+      "evaluableWindows": 3,
+      "positiveWindows": 3,
+      "windowTestExpectancyR": [
+        0.1158,
+        0.143,
+        0.5991
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "strategyVersion": "VOLUME_PROFILE_V1",
+      "policy": "TIME_STOP",
+      "n": 956,
+      "effectiveN": 956,
+      "trainExpectancyR": 0.1369,
+      "testExpectancyR": 0.27,
+      "evaluableWindows": 3,
+      "positiveWindows": 3,
+      "windowTestExpectancyR": [
+        0.4589,
+        0.1129,
+        0.2377
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "strategyVersion": "EMA_CROSS_MOMENTUM_V1",
+      "policy": "TIME_STOP",
+      "n": 169,
+      "effectiveN": 169,
+      "trainExpectancyR": 0.409,
+      "testExpectancyR": 0.2537,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        -0.2611,
+        -0.0198,
+        1.0419
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "EMA_TREND_PULLBACK_V1",
+      "policy": "TRAILING_ATR",
+      "n": 1108,
+      "effectiveN": 1108,
+      "trainExpectancyR": 0.0539,
+      "testExpectancyR": 0.2491,
+      "evaluableWindows": 3,
+      "positiveWindows": 3,
+      "windowTestExpectancyR": [
+        0.4334,
+        0.0937,
+        0.22
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "strategyVersion": "VOLUME_PROFILE_V1",
+      "policy": "TRAILING_ATR",
+      "n": 956,
+      "effectiveN": 956,
+      "trainExpectancyR": 0.027,
+      "testExpectancyR": 0.2145,
+      "evaluableWindows": 3,
+      "positiveWindows": 3,
+      "windowTestExpectancyR": [
+        0.4537,
+        0.0234,
+        0.1657
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "strategyVersion": "OBV_DIVERGENCE_V1",
+      "policy": "TIME_STOP",
+      "n": 158,
+      "effectiveN": 158,
+      "trainExpectancyR": 0.0576,
+      "testExpectancyR": 0.1765,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        0.7263,
+        -0.4072,
+        0.2115
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "ATR_VOLATILITY_BREAKOUT_V1",
+      "policy": "TRAILING_ATR",
+      "n": 541,
+      "effectiveN": 541,
+      "trainExpectancyR": 0.0416,
+      "testExpectancyR": 0.1714,
+      "evaluableWindows": 3,
+      "positiveWindows": 3,
+      "windowTestExpectancyR": [
+        0.2126,
+        0.0361,
+        0.2673
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "strategyVersion": "MFI_EXTREME_V1",
+      "policy": "TIME_STOP",
+      "n": 785,
+      "effectiveN": 785,
+      "trainExpectancyR": 0.0402,
+      "testExpectancyR": 0.1454,
+      "evaluableWindows": 3,
+      "positiveWindows": 3,
+      "windowTestExpectancyR": [
+        0.2379,
+        0.151,
+        0.0474
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "strategyVersion": "SMA_CROSS_V1",
+      "policy": "TIME_STOP",
+      "n": 120,
+      "effectiveN": 120,
+      "trainExpectancyR": -0.1155,
+      "testExpectancyR": 0.1432,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        -0.1474,
+        0.5397,
+        0.0372
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "ATR_VOLATILITY_BREAKOUT_V1",
+      "policy": "TIME_STOP",
+      "n": 541,
+      "effectiveN": 541,
+      "trainExpectancyR": 0.0113,
+      "testExpectancyR": 0.1403,
+      "evaluableWindows": 3,
+      "positiveWindows": 3,
+      "windowTestExpectancyR": [
+        0.2444,
+        0.0635,
+        0.1125
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "strategyVersion": "HEIKIN_ASHI_TREND_V1",
+      "policy": "TIME_STOP",
+      "n": 2811,
+      "effectiveN": 2811,
+      "trainExpectancyR": 0.0764,
+      "testExpectancyR": 0.1381,
+      "evaluableWindows": 3,
+      "positiveWindows": 3,
+      "windowTestExpectancyR": [
+        0.1594,
+        0.0189,
+        0.2362
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "strategyVersion": "EMA_TREND_PULLBACK_V1",
+      "policy": "FIXED_2R",
+      "n": 1108,
+      "effectiveN": 1108,
+      "trainExpectancyR": -0.1001,
+      "testExpectancyR": 0.1177,
+      "evaluableWindows": 3,
+      "positiveWindows": 3,
+      "windowTestExpectancyR": [
+        0.1008,
+        0.0644,
+        0.1881
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "MACD_ZERO_CROSS_V1",
+      "policy": "TIME_STOP",
+      "n": 275,
+      "effectiveN": 275,
+      "trainExpectancyR": 0.1318,
+      "testExpectancyR": 0.1147,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        -0.145,
+        0.2488,
+        0.2402
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "BULL_FLAG_BREAKOUT_V1",
+      "policy": "TRAILING_ATR",
+      "n": 91,
+      "effectiveN": 91,
+      "trainExpectancyR": 0.9478,
+      "testExpectancyR": 0.1143,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        0.4079,
+        0.0062,
+        -0.0931
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "RANGE_FADE_V1",
+      "policy": "TIME_STOP",
+      "n": 149,
+      "effectiveN": 149,
+      "trainExpectancyR": -0.2735,
+      "testExpectancyR": 0.0994,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        -0.1463,
+        0.4238,
+        0.0209
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "SHOOTING_STAR_REVERSAL_V1",
+      "policy": "FIXED_2R",
+      "n": 106,
+      "effectiveN": 106,
+      "trainExpectancyR": -0.1103,
+      "testExpectancyR": 0.0969,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        0.0626,
+        0.4593,
+        -0.2641
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "LIQUIDITY_SWEEP_V1",
+      "policy": "TIME_STOP",
+      "n": 688,
+      "effectiveN": 688,
+      "trainExpectancyR": 0.2359,
+      "testExpectancyR": 0.0963,
+      "evaluableWindows": 3,
+      "positiveWindows": 3,
+      "windowTestExpectancyR": [
+        0.1369,
+        0.1376,
+        0.0138
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "strategyVersion": "SMA_CROSS_V1",
+      "policy": "TRAILING_ATR",
+      "n": 120,
+      "effectiveN": 120,
+      "trainExpectancyR": -0.1155,
+      "testExpectancyR": 0.0933,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        -0.1474,
+        0.4206,
+        0.0066
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "ANCHORED_VWAP_V1",
+      "policy": "TIME_STOP",
+      "n": 3217,
+      "effectiveN": 3217,
+      "trainExpectancyR": -0.0283,
+      "testExpectancyR": 0.0928,
+      "evaluableWindows": 3,
+      "positiveWindows": 3,
+      "windowTestExpectancyR": [
+        0.085,
+        0.0953,
+        0.0981
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "MFI_EXTREME_V1",
+      "policy": "TRAILING_ATR",
+      "n": 785,
+      "effectiveN": 785,
+      "trainExpectancyR": 0.0298,
+      "testExpectancyR": 0.0889,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        0.1144,
+        0.1946,
+        -0.0424
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "HEIKIN_ASHI_TREND_V1",
+      "policy": "TRAILING_ATR",
+      "n": 2811,
+      "effectiveN": 2811,
+      "trainExpectancyR": 0.006,
+      "testExpectancyR": 0.0833,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        0.1703,
+        -0.1084,
+        0.1884
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "MACD_SIGNAL_CROSS_V1",
+      "policy": "FIXED_2R",
+      "n": 599,
+      "effectiveN": 599,
+      "trainExpectancyR": 0.0676,
+      "testExpectancyR": 0.0786,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        0.1889,
+        0.0601,
+        -0.0131
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "MOMENTUM_SURGE_V1",
+      "policy": "TIME_STOP",
+      "n": 177,
+      "effectiveN": 177,
+      "trainExpectancyR": 0.3937,
+      "testExpectancyR": 0.0763,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        0.5824,
+        -0.0223,
+        -0.3428
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "ANCHORED_VWAP_V1",
+      "policy": "TRAILING_ATR",
+      "n": 3217,
+      "effectiveN": 3217,
+      "trainExpectancyR": -0.0265,
+      "testExpectancyR": 0.0739,
+      "evaluableWindows": 3,
+      "positiveWindows": 3,
+      "windowTestExpectancyR": [
+        0.0615,
+        0.0402,
+        0.12
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "HAMMER_REVERSAL_V1",
+      "policy": "FIXED_2R",
+      "n": 62,
+      "effectiveN": 62,
+      "trainExpectancyR": -0.1362,
+      "testExpectancyR": 0.0705,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        -0.4219,
+        0.089,
+        0.584
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "BREAKOUT_RETEST_V1",
+      "policy": "TIME_STOP",
+      "n": 1528,
+      "effectiveN": 1528,
+      "trainExpectancyR": 0.0132,
+      "testExpectancyR": 0.0702,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        0.1704,
+        -0.0893,
+        0.1296
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "FIBONACCI_PULLBACK_V1",
+      "policy": "TRAILING_ATR",
+      "n": 2817,
+      "effectiveN": 2817,
+      "trainExpectancyR": 0.0127,
+      "testExpectancyR": 0.0634,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        -0.0537,
+        -0.1741,
+        0.4185
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "BREAKOUT_RETEST_V1",
+      "policy": "TRAILING_ATR",
+      "n": 1528,
+      "effectiveN": 1528,
+      "trainExpectancyR": 0.0086,
+      "testExpectancyR": 0.0561,
+      "evaluableWindows": 3,
+      "positiveWindows": 3,
+      "windowTestExpectancyR": [
+        0.134,
+        0.0017,
+        0.0325
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "strategyVersion": "RSI_DIVERGENCE_V1",
+      "policy": "TIME_STOP",
+      "n": 652,
+      "effectiveN": 652,
+      "trainExpectancyR": 0.1227,
+      "testExpectancyR": 0.0516,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        -0.0909,
+        0.1606,
+        0.0853
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "KELTNER_BREAKOUT_V1",
+      "policy": "TIME_STOP",
+      "n": 1930,
+      "effectiveN": 1930,
+      "trainExpectancyR": -0.0278,
+      "testExpectancyR": 0.0497,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        0.2073,
+        -0.043,
+        -0.0152
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "EXHAUSTION_REVERSAL_V1",
+      "policy": "TIME_STOP",
+      "n": 97,
+      "effectiveN": 97,
+      "trainExpectancyR": 0.4855,
+      "testExpectancyR": 0.0496,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        0.4927,
+        -0.5143,
+        0.1766
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "KELTNER_BREAKOUT_V1",
+      "policy": "TRAILING_ATR",
+      "n": 1930,
+      "effectiveN": 1930,
+      "trainExpectancyR": -0.0268,
+      "testExpectancyR": 0.0477,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        0.2107,
+        -0.0515,
+        -0.0162
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "MACD_ZERO_CROSS_V1",
+      "policy": "TRAILING_ATR",
+      "n": 275,
+      "effectiveN": 275,
+      "trainExpectancyR": 0.0905,
+      "testExpectancyR": 0.0417,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        -0.2072,
+        0.1812,
+        0.151
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "SMA_CROSS_V1",
+      "policy": "FIXED_2R",
+      "n": 120,
+      "effectiveN": 120,
+      "trainExpectancyR": -0.1172,
+      "testExpectancyR": 0.0392,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        -0.1091,
+        0.215,
+        0.0117
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "RANGE_FADE_V1",
+      "policy": "TRAILING_ATR",
+      "n": 149,
+      "effectiveN": 149,
+      "trainExpectancyR": -0.2309,
+      "testExpectancyR": 0.0391,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        -0.1463,
+        0.1988,
+        0.0648
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "EXHAUSTION_REVERSAL_V1",
+      "policy": "FIXED_2R",
+      "n": 97,
+      "effectiveN": 97,
+      "trainExpectancyR": 0.4012,
+      "testExpectancyR": 0.0389,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        0.4235,
+        -0.5528,
+        0.2569
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "HAMMER_REVERSAL_V1",
+      "policy": "FIXED_1R",
+      "n": 62,
+      "effectiveN": 62,
+      "trainExpectancyR": -0.189,
+      "testExpectancyR": 0.0382,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        -0.3225,
+        0.0399,
+        0.4272
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "EMA_TREND_PULLBACK_V1",
+      "policy": "FIXED_1R",
+      "n": 1108,
+      "effectiveN": 1108,
+      "trainExpectancyR": -0.0711,
+      "testExpectancyR": 0.0318,
+      "evaluableWindows": 3,
+      "positiveWindows": 3,
+      "windowTestExpectancyR": [
+        0.0143,
+        0.0097,
+        0.0716
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "LIQUIDITY_SWEEP_V1",
+      "policy": "TRAILING_ATR",
+      "n": 688,
+      "effectiveN": 688,
+      "trainExpectancyR": 0.1633,
+      "testExpectancyR": 0.0298,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        0.0978,
+        0.045,
+        -0.0541
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "CCI_EXTREME_V1",
+      "policy": "TIME_STOP",
+      "n": 672,
+      "effectiveN": 672,
+      "trainExpectancyR": 0.0631,
+      "testExpectancyR": 0.0262,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        0.0827,
+        -0.0847,
+        0.081
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "EXHAUSTION_REVERSAL_V1",
+      "policy": "TRAILING_ATR",
+      "n": 97,
+      "effectiveN": 97,
+      "trainExpectancyR": 0.3768,
+      "testExpectancyR": 0.023,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        0.4971,
+        -0.5143,
+        0.0896
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "DONCHIAN_BREAKOUT_V1",
+      "policy": "TIME_STOP",
+      "n": 977,
+      "effectiveN": 977,
+      "trainExpectancyR": 0.0093,
+      "testExpectancyR": 0.0188,
+      "evaluableWindows": 3,
+      "positiveWindows": 3,
+      "windowTestExpectancyR": [
+        0.0234,
+        0.0088,
+        0.0241
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "VOLUME_SPIKE_BREAKOUT_V1",
+      "policy": "FIXED_2R",
+      "n": 459,
+      "effectiveN": 459,
+      "trainExpectancyR": -0.2026,
+      "testExpectancyR": 0.0138,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        0.1358,
+        -0.1214,
+        0.0269
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "VWAP_PULLBACK_V1",
+      "policy": "TIME_STOP",
+      "n": 678,
+      "effectiveN": 678,
+      "trainExpectancyR": -0.0434,
+      "testExpectancyR": 0.0094,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        -0.0012,
+        -0.0589,
+        0.0889
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "DONCHIAN_BREAKOUT_V1",
+      "policy": "TRAILING_ATR",
+      "n": 977,
+      "effectiveN": 977,
+      "trainExpectancyR": 0.0129,
+      "testExpectancyR": 0.0089,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        0.0114,
+        -0.0088,
+        0.0241
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "MEAN_REVERSION_V1",
+      "policy": "FIXED_1R",
+      "n": 252,
+      "effectiveN": 252,
+      "trainExpectancyR": 0.065,
+      "testExpectancyR": 0.0068,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        0.2033,
+        -0.2124,
+        0.0301
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "DONCHIAN_BREAKOUT_V1",
+      "policy": "FIXED_2R",
+      "n": 977,
+      "effectiveN": 977,
+      "trainExpectancyR": -0.0043,
+      "testExpectancyR": 0.0065,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        0.0191,
+        0.0045,
+        -0.0042
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "ATR_VOLATILITY_BREAKOUT_V1",
+      "policy": "FIXED_2R",
+      "n": 541,
+      "effectiveN": 541,
+      "trainExpectancyR": 0.0259,
+      "testExpectancyR": 0.0049,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        0.1266,
+        -0.0754,
+        -0.0373
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "KELTNER_BREAKOUT_V1",
+      "policy": "FIXED_2R",
+      "n": 1930,
+      "effectiveN": 1930,
+      "trainExpectancyR": -0.0457,
+      "testExpectancyR": 0.0011,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        0.0981,
+        -0.076,
+        -0.0189
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "BOLLINGER_SQUEEZE_BREAKOUT_V1",
+      "policy": "FIXED_1R",
+      "n": 1,
+      "effectiveN": 1,
+      "trainExpectancyR": 0.9613,
+      "testExpectancyR": 0,
+      "evaluableWindows": 0,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [],
+      "verdict": "INSUFFICIENT"
+    },
+    {
+      "strategyVersion": "BOLLINGER_SQUEEZE_BREAKOUT_V1",
+      "policy": "FIXED_2R",
+      "n": 1,
+      "effectiveN": 1,
+      "trainExpectancyR": 1.9613,
+      "testExpectancyR": 0,
+      "evaluableWindows": 0,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [],
+      "verdict": "INSUFFICIENT"
+    },
+    {
+      "strategyVersion": "BOLLINGER_SQUEEZE_BREAKOUT_V1",
+      "policy": "TRAILING_ATR",
+      "n": 1,
+      "effectiveN": 1,
+      "trainExpectancyR": 2.6577,
+      "testExpectancyR": 0,
+      "evaluableWindows": 0,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [],
+      "verdict": "INSUFFICIENT"
+    },
+    {
+      "strategyVersion": "BOLLINGER_SQUEEZE_BREAKOUT_V1",
+      "policy": "TIME_STOP",
+      "n": 1,
+      "effectiveN": 1,
+      "trainExpectancyR": 2.6577,
+      "testExpectancyR": 0,
+      "evaluableWindows": 0,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [],
+      "verdict": "INSUFFICIENT"
+    },
+    {
+      "strategyVersion": "ANCHORED_VWAP_V1",
+      "policy": "FIXED_2R",
+      "n": 3217,
+      "effectiveN": 3217,
+      "trainExpectancyR": -0.0944,
+      "testExpectancyR": -0.0041,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        -0.0186,
+        -0.0437,
+        0.0501
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "VWAP_PULLBACK_V1",
+      "policy": "FIXED_2R",
+      "n": 678,
+      "effectiveN": 678,
+      "trainExpectancyR": -0.0355,
+      "testExpectancyR": -0.0048,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        -0.0018,
+        -0.0577,
+        0.0454
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "KELTNER_BREAKOUT_V1",
+      "policy": "FIXED_1R",
+      "n": 1930,
+      "effectiveN": 1930,
+      "trainExpectancyR": -0.0581,
+      "testExpectancyR": -0.0061,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        0.0613,
+        -0.0725,
+        -0.0072
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "VWAP_PULLBACK_V1",
+      "policy": "TRAILING_ATR",
+      "n": 678,
+      "effectiveN": 678,
+      "trainExpectancyR": -0.0398,
+      "testExpectancyR": -0.0062,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        -0.01,
+        -0.0589,
+        0.0507
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "BULL_FLAG_BREAKOUT_V1",
+      "policy": "FIXED_1R",
+      "n": 91,
+      "effectiveN": 91,
+      "trainExpectancyR": 0.01,
+      "testExpectancyR": -0.0086,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        0.1234,
+        -0.1633,
+        0.0166
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "VWAP_PULLBACK_V1",
+      "policy": "FIXED_1R",
+      "n": 678,
+      "effectiveN": 678,
+      "trainExpectancyR": -0.0454,
+      "testExpectancyR": -0.009,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        -0.034,
+        -0.0641,
+        0.0716
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "LIQUIDITY_SWEEP_V1",
+      "policy": "FIXED_2R",
+      "n": 688,
+      "effectiveN": 688,
+      "trainExpectancyR": 0.0836,
+      "testExpectancyR": -0.009,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        0.0165,
+        0.0615,
+        -0.1057
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "MFI_EXTREME_V1",
+      "policy": "FIXED_2R",
+      "n": 785,
+      "effectiveN": 785,
+      "trainExpectancyR": -0.041,
+      "testExpectancyR": -0.0133,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        0.012,
+        -0.0104,
+        -0.0415
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "MEAN_REVERSION_V1",
+      "policy": "FIXED_2R",
+      "n": 252,
+      "effectiveN": 252,
+      "trainExpectancyR": 0.1006,
+      "testExpectancyR": -0.0182,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        0.2171,
+        -0.2735,
+        0.0022
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "RSI_DIVERGENCE_V1",
+      "policy": "TRAILING_ATR",
+      "n": 652,
+      "effectiveN": 652,
+      "trainExpectancyR": 0.0664,
+      "testExpectancyR": -0.0184,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        -0.1193,
+        0.0686,
+        -0.0043
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "MOMENTUM_SURGE_V1",
+      "policy": "TRAILING_ATR",
+      "n": 177,
+      "effectiveN": 177,
+      "trainExpectancyR": 0.3596,
+      "testExpectancyR": -0.0195,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        0.429,
+        -0.1535,
+        -0.3428
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "DONCHIAN_BREAKOUT_V1",
+      "policy": "FIXED_1R",
+      "n": 977,
+      "effectiveN": 977,
+      "trainExpectancyR": -0.0216,
+      "testExpectancyR": -0.0201,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.0187,
+        -0.0135,
+        -0.0281
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "EXHAUSTION_REVERSAL_V1",
+      "policy": "FIXED_1R",
+      "n": 97,
+      "effectiveN": 97,
+      "trainExpectancyR": 0.1844,
+      "testExpectancyR": -0.0261,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        0.2286,
+        -0.503,
+        0.2077
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "MEAN_REVERSION_V1",
+      "policy": "TIME_STOP",
+      "n": 252,
+      "effectiveN": 252,
+      "trainExpectancyR": 0.1046,
+      "testExpectancyR": -0.0263,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        0.2678,
+        -0.2853,
+        -0.0622
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "STOCHASTIC_EXTREME_V1",
+      "policy": "TIME_STOP",
+      "n": 560,
+      "effectiveN": 560,
+      "trainExpectancyR": -0.1015,
+      "testExpectancyR": -0.0283,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        -0.1666,
+        0.2708,
+        -0.1891
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "ANCHORED_VWAP_V1",
+      "policy": "FIXED_1R",
+      "n": 3217,
+      "effectiveN": 3217,
+      "trainExpectancyR": -0.0952,
+      "testExpectancyR": -0.029,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        -0.0469,
+        -0.0596,
+        0.0197
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "LIQUIDITY_SWEEP_V1",
+      "policy": "FIXED_1R",
+      "n": 688,
+      "effectiveN": 688,
+      "trainExpectancyR": 0.0203,
+      "testExpectancyR": -0.0293,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.0269,
+        -0.0569,
+        -0.004
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "SMA_CROSS_V1",
+      "policy": "FIXED_1R",
+      "n": 120,
+      "effectiveN": 120,
+      "trainExpectancyR": -0.0887,
+      "testExpectancyR": -0.0353,
+      "evaluableWindows": 3,
+      "positiveWindows": 2,
+      "windowTestExpectancyR": [
+        -0.1536,
+        0.0359,
+        0.0117
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "CCI_EXTREME_V1",
+      "policy": "TRAILING_ATR",
+      "n": 672,
+      "effectiveN": 672,
+      "trainExpectancyR": 0.0892,
+      "testExpectancyR": -0.0393,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        0.0389,
+        -0.1412,
+        -0.0155
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "MEAN_REVERSION_V1",
+      "policy": "TRAILING_ATR",
+      "n": 252,
+      "effectiveN": 252,
+      "trainExpectancyR": 0.1157,
+      "testExpectancyR": -0.0396,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        0.2284,
+        -0.2853,
+        -0.0622
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "STOCHASTIC_EXTREME_V1",
+      "policy": "TRAILING_ATR",
+      "n": 560,
+      "effectiveN": 560,
+      "trainExpectancyR": -0.0856,
+      "testExpectancyR": -0.0398,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        -0.1938,
+        0.272,
+        -0.1976
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "ENGULFING_REVERSAL_V1",
+      "policy": "TIME_STOP",
+      "n": 842,
+      "effectiveN": 842,
+      "trainExpectancyR": 0.0625,
+      "testExpectancyR": -0.04,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        0.0937,
+        -0.1443,
+        -0.0696
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "MACD_SIGNAL_CROSS_V1",
+      "policy": "FIXED_1R",
+      "n": 599,
+      "effectiveN": 599,
+      "trainExpectancyR": 0.0127,
+      "testExpectancyR": -0.0439,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        0.0122,
+        -0.1352,
+        -0.0088
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "ORB_BREAKOUT_V1",
+      "policy": "FIXED_2R",
+      "n": 638,
+      "effectiveN": 638,
+      "trainExpectancyR": -0.0092,
+      "testExpectancyR": -0.0446,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.0525,
+        -0.0608,
+        -0.0203
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "VOLUME_PROFILE_V1",
+      "policy": "FIXED_2R",
+      "n": 956,
+      "effectiveN": 956,
+      "trainExpectancyR": -0.0429,
+      "testExpectancyR": -0.0489,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        -0.0314,
+        -0.1226,
+        0.0079
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "EMA_CROSS_MOMENTUM_V1",
+      "policy": "TRAILING_ATR",
+      "n": 169,
+      "effectiveN": 169,
+      "trainExpectancyR": 0.2044,
+      "testExpectancyR": -0.0496,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        0.0768,
+        -0.1161,
+        -0.1094
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "ORB_BREAKOUT_V1",
+      "policy": "TIME_STOP",
+      "n": 638,
+      "effectiveN": 638,
+      "trainExpectancyR": -0.0022,
+      "testExpectancyR": -0.0497,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.0488,
+        -0.0496,
+        -0.0506
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "BREAKOUT_RETEST_V1",
+      "policy": "FIXED_2R",
+      "n": 1528,
+      "effectiveN": 1528,
+      "trainExpectancyR": -0.1338,
+      "testExpectancyR": -0.051,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        -0.023,
+        -0.1387,
+        0.009
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "ATR_VOLATILITY_BREAKOUT_V1",
+      "policy": "FIXED_1R",
+      "n": 541,
+      "effectiveN": 541,
+      "trainExpectancyR": -0.0246,
+      "testExpectancyR": -0.0514,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        0.0049,
+        -0.1191,
+        -0.0399
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "ORB_BREAKOUT_V1",
+      "policy": "FIXED_1R",
+      "n": 638,
+      "effectiveN": 638,
+      "trainExpectancyR": -0.0313,
+      "testExpectancyR": -0.0527,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.0413,
+        -0.0843,
+        -0.0324
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "ORB_BREAKOUT_V1",
+      "policy": "TRAILING_ATR",
+      "n": 638,
+      "effectiveN": 638,
+      "trainExpectancyR": -0.0022,
+      "testExpectancyR": -0.0558,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.0488,
+        -0.0722,
+        -0.0464
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "SHOOTING_STAR_REVERSAL_V1",
+      "policy": "FIXED_1R",
+      "n": 106,
+      "effectiveN": 106,
+      "trainExpectancyR": -0.0955,
+      "testExpectancyR": -0.0619,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        -0.2175,
+        0.2837,
+        -0.2709
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "RSI_DIVERGENCE_V1",
+      "policy": "FIXED_2R",
+      "n": 652,
+      "effectiveN": 652,
+      "trainExpectancyR": 0.0485,
+      "testExpectancyR": -0.0651,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        -0.1945,
+        0.1029,
+        -0.1041
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "ENGULFING_REVERSAL_V1",
+      "policy": "TRAILING_ATR",
+      "n": 842,
+      "effectiveN": 842,
+      "trainExpectancyR": 0.0716,
+      "testExpectancyR": -0.0655,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        0.0805,
+        -0.1932,
+        -0.084
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "FIBONACCI_PULLBACK_V1",
+      "policy": "FIXED_2R",
+      "n": 2817,
+      "effectiveN": 2817,
+      "trainExpectancyR": -0.1097,
+      "testExpectancyR": -0.067,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.1116,
+        -0.0573,
+        -0.032
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "HEIKIN_ASHI_TREND_V1",
+      "policy": "FIXED_2R",
+      "n": 2811,
+      "effectiveN": 2811,
+      "trainExpectancyR": -0.0874,
+      "testExpectancyR": -0.0795,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        -0.0458,
+        -0.2202,
+        0.0279
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "ENGULFING_REVERSAL_V1",
+      "policy": "FIXED_1R",
+      "n": 842,
+      "effectiveN": 842,
+      "trainExpectancyR": -0.0267,
+      "testExpectancyR": -0.0839,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.0277,
+        -0.1248,
+        -0.0992
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "BREAKOUT_RETEST_V1",
+      "policy": "FIXED_1R",
+      "n": 1528,
+      "effectiveN": 1528,
+      "trainExpectancyR": -0.0977,
+      "testExpectancyR": -0.0868,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.1096,
+        -0.142,
+        -0.0084
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "MACD_ZERO_CROSS_V1",
+      "policy": "FIXED_2R",
+      "n": 275,
+      "effectiveN": 275,
+      "trainExpectancyR": 0.0055,
+      "testExpectancyR": -0.0887,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        -0.3151,
+        -0.0802,
+        0.1293
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "ENGULFING_REVERSAL_V1",
+      "policy": "FIXED_2R",
+      "n": 842,
+      "effectiveN": 842,
+      "trainExpectancyR": 0.0421,
+      "testExpectancyR": -0.0902,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        0.0011,
+        -0.2029,
+        -0.0685
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "VOLUME_SPIKE_BREAKOUT_V1",
+      "policy": "FIXED_1R",
+      "n": 459,
+      "effectiveN": 459,
+      "trainExpectancyR": -0.2322,
+      "testExpectancyR": -0.094,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.0946,
+        -0.1178,
+        -0.0697
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "VOLUME_PROFILE_V1",
+      "policy": "FIXED_1R",
+      "n": 956,
+      "effectiveN": 956,
+      "trainExpectancyR": -0.0851,
+      "testExpectancyR": -0.0971,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        -0.149,
+        -0.1707,
+        0.0297
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "RANGE_FADE_V1",
+      "policy": "FIXED_2R",
+      "n": 149,
+      "effectiveN": 149,
+      "trainExpectancyR": -0.1791,
+      "testExpectancyR": -0.0991,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        -0.1463,
+        0.0179,
+        -0.1689
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "BULL_FLAG_BREAKOUT_V1",
+      "policy": "FIXED_2R",
+      "n": 91,
+      "effectiveN": 91,
+      "trainExpectancyR": -0.0573,
+      "testExpectancyR": -0.1083,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        0.1158,
+        -0.2476,
+        -0.203
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "MFI_EXTREME_V1",
+      "policy": "FIXED_1R",
+      "n": 785,
+      "effectiveN": 785,
+      "trainExpectancyR": -0.0616,
+      "testExpectancyR": -0.11,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.1068,
+        -0.1119,
+        -0.1113
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "HEIKIN_ASHI_TREND_V1",
+      "policy": "FIXED_1R",
+      "n": 2811,
+      "effectiveN": 2811,
+      "trainExpectancyR": -0.0908,
+      "testExpectancyR": -0.1152,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.0926,
+        -0.2325,
+        -0.0203
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "OBV_DIVERGENCE_V1",
+      "policy": "FIXED_1R",
+      "n": 158,
+      "effectiveN": 158,
+      "trainExpectancyR": -0.0954,
+      "testExpectancyR": -0.117,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.1529,
+        -0.1743,
+        -0.0207
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "CCI_EXTREME_V1",
+      "policy": "FIXED_2R",
+      "n": 672,
+      "effectiveN": 672,
+      "trainExpectancyR": -0.0238,
+      "testExpectancyR": -0.1172,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.0517,
+        -0.2403,
+        -0.0591
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "RSI_DIVERGENCE_V1",
+      "policy": "FIXED_1R",
+      "n": 652,
+      "effectiveN": 652,
+      "trainExpectancyR": -0.0003,
+      "testExpectancyR": -0.1258,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.2073,
+        -0.0025,
+        -0.168
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "CCI_EXTREME_V1",
+      "policy": "FIXED_1R",
+      "n": 672,
+      "effectiveN": 672,
+      "trainExpectancyR": -0.0563,
+      "testExpectancyR": -0.1262,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.0726,
+        -0.1845,
+        -0.1214
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "KELTNER_MEAN_REVERSION_V1",
+      "policy": "FIXED_2R",
+      "n": 665,
+      "effectiveN": 665,
+      "trainExpectancyR": -0.1967,
+      "testExpectancyR": -0.127,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.2165,
+        -0.0823,
+        -0.0822
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "MACD_ZERO_CROSS_V1",
+      "policy": "FIXED_1R",
+      "n": 275,
+      "effectiveN": 275,
+      "trainExpectancyR": -0.0736,
+      "testExpectancyR": -0.1367,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        -0.2876,
+        -0.1638,
+        0.0413
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "EMA_CROSS_MOMENTUM_V1",
+      "policy": "FIXED_2R",
+      "n": 169,
+      "effectiveN": 169,
+      "trainExpectancyR": 0.082,
+      "testExpectancyR": -0.1393,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.0612,
+        -0.2618,
+        -0.0948
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "STOCHASTIC_EXTREME_V1",
+      "policy": "FIXED_2R",
+      "n": 560,
+      "effectiveN": 560,
+      "trainExpectancyR": -0.0955,
+      "testExpectancyR": -0.1412,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.1834,
+        -0.0413,
+        -0.1988
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "EMA_CROSS_MOMENTUM_V1",
+      "policy": "FIXED_1R",
+      "n": 169,
+      "effectiveN": 169,
+      "trainExpectancyR": 0.016,
+      "testExpectancyR": -0.1455,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        -0.1524,
+        -0.3451,
+        0.0611
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "FIBONACCI_PULLBACK_V1",
+      "policy": "FIXED_1R",
+      "n": 2817,
+      "effectiveN": 2817,
+      "trainExpectancyR": -0.1632,
+      "testExpectancyR": -0.1469,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.2228,
+        -0.1264,
+        -0.0913
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "RANGE_FADE_V1",
+      "policy": "FIXED_1R",
+      "n": 149,
+      "effectiveN": 149,
+      "trainExpectancyR": -0.2518,
+      "testExpectancyR": -0.1483,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.1407,
+        -0.1353,
+        -0.1689
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "STOCHASTIC_EXTREME_V1",
+      "policy": "FIXED_1R",
+      "n": 560,
+      "effectiveN": 560,
+      "trainExpectancyR": -0.1507,
+      "testExpectancyR": -0.1486,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.1509,
+        -0.0703,
+        -0.2247
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "VWAP_RECLAIM_V1",
+      "policy": "TIME_STOP",
+      "n": 50,
+      "effectiveN": 50,
+      "trainExpectancyR": -1.0287,
+      "testExpectancyR": -0.1534,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        -0.2609,
+        -0.8383,
+        0.6391
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "OBV_DIVERGENCE_V1",
+      "policy": "TRAILING_ATR",
+      "n": 158,
+      "effectiveN": 158,
+      "trainExpectancyR": 0.0964,
+      "testExpectancyR": -0.1644,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        0.1146,
+        -0.4072,
+        -0.2018
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "OBV_DIVERGENCE_V1",
+      "policy": "FIXED_2R",
+      "n": 158,
+      "effectiveN": 158,
+      "trainExpectancyR": -0.0658,
+      "testExpectancyR": -0.174,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        -0.2135,
+        -0.341,
+        0.0393
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "MOMENTUM_SURGE_V1",
+      "policy": "FIXED_2R",
+      "n": 177,
+      "effectiveN": 177,
+      "trainExpectancyR": 0.0375,
+      "testExpectancyR": -0.2166,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.228,
+        -0.1639,
+        -0.2589
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "KELTNER_MEAN_REVERSION_V1",
+      "policy": "FIXED_1R",
+      "n": 665,
+      "effectiveN": 665,
+      "trainExpectancyR": -0.3818,
+      "testExpectancyR": -0.2484,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.3049,
+        -0.2012,
+        -0.2392
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "MOMENTUM_SURGE_V1",
+      "policy": "FIXED_1R",
+      "n": 177,
+      "effectiveN": 177,
+      "trainExpectancyR": 0.0337,
+      "testExpectancyR": -0.2919,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.2995,
+        -0.246,
+        -0.3313
+      ],
+      "verdict": "OVERFIT"
+    },
+    {
+      "strategyVersion": "VWAP_RECLAIM_V1",
+      "policy": "FIXED_1R",
+      "n": 50,
+      "effectiveN": 50,
+      "trainExpectancyR": -0.6287,
+      "testExpectancyR": -0.3563,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.465,
+        -0.4383,
+        -0.1656
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "VWAP_RECLAIM_V1",
+      "policy": "FIXED_2R",
+      "n": 50,
+      "effectiveN": 50,
+      "trainExpectancyR": -0.5787,
+      "testExpectancyR": -0.3649,
+      "evaluableWindows": 3,
+      "positiveWindows": 0,
+      "windowTestExpectancyR": [
+        -0.1907,
+        -0.8383,
+        -0.0656
+      ],
+      "verdict": "NO_EDGE"
+    },
+    {
+      "strategyVersion": "VWAP_RECLAIM_V1",
+      "policy": "TRAILING_ATR",
+      "n": 50,
+      "effectiveN": 50,
+      "trainExpectancyR": 0.3041,
+      "testExpectancyR": -0.4082,
+      "evaluableWindows": 3,
+      "positiveWindows": 1,
+      "windowTestExpectancyR": [
+        0.0375,
+        -0.8383,
+        -0.4238
+      ],
+      "verdict": "OVERFIT"
+    }
+  ],
+  "winners": [
+    {
+      "strategyVersion": "KELTNER_MEAN_REVERSION_V1",
+      "policy": "TIME_STOP",
+      "effectiveN": 665,
+      "testExpectancyR": 1.1698,
+      "positiveWindows": 3,
+      "evaluableWindows": 3
+    },
+    {
+      "strategyVersion": "KELTNER_MEAN_REVERSION_V1",
+      "policy": "TRAILING_ATR",
+      "effectiveN": 665,
+      "testExpectancyR": 0.6953,
+      "positiveWindows": 3,
+      "evaluableWindows": 3
+    },
+    {
+      "strategyVersion": "VOLUME_SPIKE_BREAKOUT_V1",
+      "policy": "TIME_STOP",
+      "effectiveN": 459,
+      "testExpectancyR": 0.654,
+      "positiveWindows": 3,
+      "evaluableWindows": 3
+    },
+    {
+      "strategyVersion": "VOLUME_SPIKE_BREAKOUT_V1",
+      "policy": "TRAILING_ATR",
+      "effectiveN": 459,
+      "testExpectancyR": 0.5681,
+      "positiveWindows": 3,
+      "evaluableWindows": 3
+    },
+    {
+      "strategyVersion": "MACD_SIGNAL_CROSS_V1",
+      "policy": "TIME_STOP",
+      "effectiveN": 599,
+      "testExpectancyR": 0.4111,
+      "positiveWindows": 3,
+      "evaluableWindows": 3
+    },
+    {
+      "strategyVersion": "MACD_SIGNAL_CROSS_V1",
+      "policy": "TRAILING_ATR",
+      "effectiveN": 599,
+      "testExpectancyR": 0.3313,
+      "positiveWindows": 3,
+      "evaluableWindows": 3
+    },
+    {
+      "strategyVersion": "BULL_FLAG_BREAKOUT_V1",
+      "policy": "TIME_STOP",
+      "effectiveN": 91,
+      "testExpectancyR": 0.3268,
+      "positiveWindows": 3,
+      "evaluableWindows": 3
+    },
+    {
+      "strategyVersion": "EMA_TREND_PULLBACK_V1",
+      "policy": "TIME_STOP",
+      "effectiveN": 1108,
+      "testExpectancyR": 0.2947,
+      "positiveWindows": 3,
+      "evaluableWindows": 3
+    },
+    {
+      "strategyVersion": "FIBONACCI_PULLBACK_V1",
+      "policy": "TIME_STOP",
+      "effectiveN": 2817,
+      "testExpectancyR": 0.2858,
+      "positiveWindows": 3,
+      "evaluableWindows": 3
+    },
+    {
+      "strategyVersion": "VOLUME_PROFILE_V1",
+      "policy": "TIME_STOP",
+      "effectiveN": 956,
+      "testExpectancyR": 0.27,
+      "positiveWindows": 3,
+      "evaluableWindows": 3
+    },
+    {
+      "strategyVersion": "EMA_TREND_PULLBACK_V1",
+      "policy": "TRAILING_ATR",
+      "effectiveN": 1108,
+      "testExpectancyR": 0.2491,
+      "positiveWindows": 3,
+      "evaluableWindows": 3
+    },
+    {
+      "strategyVersion": "VOLUME_PROFILE_V1",
+      "policy": "TRAILING_ATR",
+      "effectiveN": 956,
+      "testExpectancyR": 0.2145,
+      "positiveWindows": 3,
+      "evaluableWindows": 3
+    },
+    {
+      "strategyVersion": "ATR_VOLATILITY_BREAKOUT_V1",
+      "policy": "TRAILING_ATR",
+      "effectiveN": 541,
+      "testExpectancyR": 0.1714,
+      "positiveWindows": 3,
+      "evaluableWindows": 3
+    },
+    {
+      "strategyVersion": "MFI_EXTREME_V1",
+      "policy": "TIME_STOP",
+      "effectiveN": 785,
+      "testExpectancyR": 0.1454,
+      "positiveWindows": 3,
+      "evaluableWindows": 3
+    },
+    {
+      "strategyVersion": "ATR_VOLATILITY_BREAKOUT_V1",
+      "policy": "TIME_STOP",
+      "effectiveN": 541,
+      "testExpectancyR": 0.1403,
+      "positiveWindows": 3,
+      "evaluableWindows": 3
+    },
+    {
+      "strategyVersion": "HEIKIN_ASHI_TREND_V1",
+      "policy": "TIME_STOP",
+      "effectiveN": 2811,
+      "testExpectancyR": 0.1381,
+      "positiveWindows": 3,
+      "evaluableWindows": 3
+    },
+    {
+      "strategyVersion": "LIQUIDITY_SWEEP_V1",
+      "policy": "TIME_STOP",
+      "effectiveN": 688,
+      "testExpectancyR": 0.0963,
+      "positiveWindows": 3,
+      "evaluableWindows": 3
+    },
+    {
+      "strategyVersion": "BREAKOUT_RETEST_V1",
+      "policy": "TRAILING_ATR",
+      "effectiveN": 1528,
+      "testExpectancyR": 0.0561,
+      "positiveWindows": 3,
+      "evaluableWindows": 3
+    }
+  ],
+  "regimePolicy": [
+    {
+      "regime": "BEARISH_TREND",
+      "policy": "FIXED_1R",
+      "n": 12316,
+      "effectiveN": 3653,
+      "expectancyR": -0.0675
+    },
+    {
+      "regime": "BEARISH_TREND",
+      "policy": "FIXED_2R",
+      "n": 12316,
+      "effectiveN": 3653,
+      "expectancyR": -0.0173
+    },
+    {
+      "regime": "BEARISH_TREND",
+      "policy": "TRAILING_ATR",
+      "n": 12316,
+      "effectiveN": 3653,
+      "expectancyR": 0.1572
+    },
+    {
+      "regime": "BEARISH_TREND",
+      "policy": "TIME_STOP",
+      "n": 12316,
+      "effectiveN": 3653,
+      "expectancyR": 0.2226
+    },
+    {
+      "regime": "BULLISH_TREND",
+      "policy": "FIXED_1R",
+      "n": 12325,
+      "effectiveN": 3614,
+      "expectancyR": -0.0945
+    },
+    {
+      "regime": "BULLISH_TREND",
+      "policy": "FIXED_2R",
+      "n": 12325,
+      "effectiveN": 3614,
+      "expectancyR": -0.0707
+    },
+    {
+      "regime": "BULLISH_TREND",
+      "policy": "TRAILING_ATR",
+      "n": 12325,
+      "effectiveN": 3614,
+      "expectancyR": 0.0104
+    },
+    {
+      "regime": "BULLISH_TREND",
+      "policy": "TIME_STOP",
+      "n": 12325,
+      "effectiveN": 3614,
+      "expectancyR": 0.0671
+    },
+    {
+      "regime": "CHOPPY_SIDEWAYS",
+      "policy": "FIXED_1R",
+      "n": 189,
+      "effectiveN": 75,
+      "expectancyR": -0.2287
+    },
+    {
+      "regime": "CHOPPY_SIDEWAYS",
+      "policy": "FIXED_2R",
+      "n": 189,
+      "effectiveN": 75,
+      "expectancyR": -0.2986
+    },
+    {
+      "regime": "CHOPPY_SIDEWAYS",
+      "policy": "TRAILING_ATR",
+      "n": 189,
+      "effectiveN": 75,
+      "expectancyR": -0.2655
+    },
+    {
+      "regime": "CHOPPY_SIDEWAYS",
+      "policy": "TIME_STOP",
+      "n": 189,
+      "effectiveN": 75,
+      "expectancyR": -0.2297
+    }
+  ]
+}
