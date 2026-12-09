@@ -27,14 +27,14 @@ GoldenGate's `docs/verification/2026-09-08-verification-audit.md` records a diff
 
 MarineDrive's `2e6a4b8` commit says eight parity modules are complete, but several claimed files are absent (opening dampener, counterfactual benchmark helper, learning dashboards/provenance/routes). Its later security commit includes helpers whose integrations remain incomplete. This report trusts current code over commit prose, cached test counts or ledger labels.
 
-## How a future agent should use this document
+## How a future engineer should use this document
 
 1. Wait for the user's separate Step 2 publishing instruction. Publishing documentation does not authorize implementing every proposal.
 2. After approval, place the backlog/register/JSON under MarineDrive documentation and link them from its existing ledger/workflow. Revalidate both HEADs and any changed task areas first; retain this frozen record.
 3. Select one explicitly approved task and a small coherent phase. A task is a work package, not one bulk patch: follow MarineDrive’s existing limits (normally at most five files / about 250 changed lines per phase), and separate structural extraction from behavioral changes. Read only its source/target files, named commits and tests. Do not restart a repository-wide audit.
 4. Preserve existing MD ownership. `src/utils/strangle/*` is a divergent implementation of upstream `src/utils/strategies/*`; `istClock` is an ET compatibility facade; top-level `services/firestoreDurableStore.ts` must not become a second active owner. Names containing Zerodha may still be compatibility names: inspect call sites before replacing them.
 5. Record status as NOT_STARTED → IN_PROGRESS → FIXED_UNVERIFIED → VERIFIED only for the named evidence actually obtained. Record commit, changed paths, tests, runtime gaps and next action. Current adoption classification is separate from implementation status.
-6. The existing MarineDrive AGENTS protects learning math/eligibility files and defers some research features. Gathering is permitted; future implementation touching those files needs explicit scope approval. Do not silently rewrite that policy to make a port easier.
+6. The existing `ENGINEERING.md` protects learning math/eligibility files and defers some research features. Gathering is permitted; future implementation touching those files needs explicit scope approval. Do not silently rewrite that policy to make a port easier.
 7. Keep broker execution independent of reporting/persistence failures. Preserve verified entry/exit evidence, ALPACA_LIVE, source/origin separation, free-tier limits and bounded work. Never manufacture missing prices, Greeks, OI, fill state or evidence of durability.
 
 ## Suggested order
@@ -785,7 +785,7 @@ Since this gathering document was written (08 Sep), the following tasks have bee
 
 **GoldenGate changes:** GoldenGate adds focused regression suites and React test tooling, an build-state fingerprint cache and stricter separation between task ledger, code map and verification evidence.
 
-**MarineDrive now:** MarineDrive has an build-state generator and isolated runner, but its ledger still lists implemented OCC work NOT_STARTED, older 79/79 counts and deferred features described as complete elsewhere. Its AGENTS says read build state first as a project snapshot, unlike upstream cache-only ownership. Current GG HEAD has additional tests, but its older audit is not proof they all pass now.
+**MarineDrive now:** MarineDrive has an build-state generator and isolated runner, but its ledger still lists implemented OCC work NOT_STARTED, older 79/79 counts and deferred features described as complete elsewhere. Its engineering rules say read build state first as a project snapshot, unlike upstream cache-only ownership. Current GG HEAD has additional tests, but its older audit is not proof they all pass now.
 
 **What MarineDrive should do:** 1. Use this report to reconcile status only after user approves Step 2. 2. Keep task state in one compact ledger; link detailed backlog. 3. Treat cached checks as stale unless tied to the current commit. 4. Register new focused tests with the existing runner and add only required compatible dependencies/lockfile changes. 5. Run from isolated cwd/data directories; auth revocation must not touch real security state.
 

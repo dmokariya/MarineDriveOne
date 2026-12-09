@@ -10,7 +10,7 @@ GoldenGate is the origin system for India trading and is STRICTLY READ-ONLY. Mar
 
 The goal is NOT to copy GoldenGate blindly. Every item below must be translated into MarineDrive-native logic using US market structure, Alpaca, OCC option symbols, OPRA/SIP/IEX provenance, America/New_York session time, US fees, US execution semantics and MarineDrive's existing architecture.
 
-## Rules for agents
+## Rules for contributors
 
 1. Never modify GoldenGate.
 2. Before implementing any GGMD task, inspect MarineDrive first. If the behavior already exists under a different name, verify it and mark the task ALREADY_IMPLEMENTED instead of duplicating it.

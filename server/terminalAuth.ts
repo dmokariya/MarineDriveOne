@@ -6,7 +6,6 @@ import { verifyGoogleIdToken } from './utils/googleIdToken.js';
 import { isOperatorAllowed, getOperatorAllowlist } from './operatorAuth.js';
 import { getAdminFirestore } from './durableServerState.js';
 
-const DEFAULT_SALT = 'REPLACE_WITH_A_RANDOM_32_BYTE_SALT';
 const DEFAULT_DATA_DIR = process.env.MARINEDRIVE_DATA_DIR || process.env.GOLDENGATE_DATA_DIR || 'data';
 const OWNER_STATE_COLLECTION = 'marinedrive_terminal_auth';
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
@@ -73,7 +72,7 @@ export function createTerminalAuth(
   options: { dataDir?: string } = {}
 ) {
   const verifyIdToken = deps.verifyIdToken || verifyGoogleIdToken;
-  const salt = env.TERMINAL_SALT || DEFAULT_SALT;
+  const salt = env.TERMINAL_SALT || crypto.randomBytes(32).toString('hex');
   const dataDir = options.dataDir || env.MARINEDRIVE_DATA_DIR || env.GOLDENGATE_DATA_DIR ||
     process.env.MARINEDRIVE_DATA_DIR || process.env.GOLDENGATE_DATA_DIR || DEFAULT_DATA_DIR;
   const configuredHash = env.TERMINAL_MASTER_HASH;

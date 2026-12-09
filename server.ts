@@ -206,7 +206,7 @@ async function startServer() {
   // (server/adapters/alpacaAdapter.ts). The legacy India (NSE/BSE/NFO) instrument
   // master is intentionally NOT loaded here — see server/instrumentMaster.ts.
 
-  // Lazy Gemini API Client Initialization
+  // Lazy model client initialization
   let aiClient: GoogleGenAI | null = null;
   function getGeminiClient(): GoogleGenAI | null {
     if (!aiClient && process.env.GEMINI_API_KEY) {

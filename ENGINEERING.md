@@ -1,4 +1,4 @@
-# MarineDriveTwo / MarineDrive Agent Instructions
+# MarineDriveTwo / MarineDrive Engineering Instructions
 
 **CRITICAL APP IDENTITY & REMIX CONTEXT (MarineDrive / US App)**:
 - **This app is a remix/fork of GoldenGate (the primary upstream app, formerly referred to as "the primary MarineDrive repository").** The user uses GoldenGate for core bug fixing and then ports prompts to this app ("MarineDrive", the US/Alpaca terminal).
