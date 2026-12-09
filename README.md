@@ -156,5 +156,3 @@ SELECT exit_reason, COUNT(*), ROUND(AVG(r_multiple),3), ROUND(SUM(net_pnl_usd),2
 FROM outcomes WHERE trading_mode='SHADOW' AND is_execution_verified=1
 GROUP BY exit_reason ORDER BY COUNT(*) DESC;"
 ```
-
-
